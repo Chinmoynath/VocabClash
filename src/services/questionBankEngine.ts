@@ -1,6 +1,7 @@
 import { Question, QuestionCategory, ExamType, Difficulty, ImportanceLevel, ExamAppearance } from '../types';
 import { questionReviewScheduler, ReviewState } from './questionReviewScheduler';
 import { VOCAB_MASTER_EXTENDED, WordEntry } from '../data/vocabMasterData';
+import { VERIFIED_VOCAB_ENTRIES } from '../data/verifiedVocabEntries';
 import { OWS_MASTER_EXTENDED, OWSEntry } from '../data/owsMasterData';
 import { IDIOM_MASTER_EXTENDED, IdiomEntry } from '../data/idiomMasterData';
 import { fetchPublishedQuestionBank } from './pyqFirestoreService';
@@ -322,12 +323,27 @@ export function buildMemoryKey(
   return `concept:${norm}`;
 }
 
+export interface QuestionBankUpdateEvent {
+  type: 'upsert' | 'hide' | 'restore' | 'delete';
+  questionId: string;
+  question?: Question;
+  timestamp: number;
+}
+
+export type QuestionBankUpdateListener = (event: QuestionBankUpdateEvent) => void;
+
 export class QuestionBankEngine {
   private synonymsPool: Question[] = [];
   private antonymsPool: Question[] = [];
   private owsPool: Question[] = [];
   private idiomsPool: Question[] = [];
   private importedPool: Question[] = [];
+
+  // Canonical Firestore overrides for bundled/generated questions & runtime hidden/deleted tracking
+  private canonicalOverrides: Map<string, Question> = new Map();
+  private deletedQuestionIds: Set<string> = new Set();
+  private updateListeners: Set<QuestionBankUpdateListener> = new Set();
+  private masterByWordMap: Map<string, WordEntry> | null = null;
 
   // Grouped canonical concept dictionary for true concept-level scheduling
   private playableConcepts: Map<QuestionCategory, Map<string, ConceptGroup>> = new Map();
@@ -337,6 +353,88 @@ export class QuestionBankEngine {
   private lastCloudFetchTime: number = 0;
   private lastSelectedCategory: QuestionCategory | null = null;
   private consecutiveCategoryCount: number = 0;
+
+  public isBundledQuestionId(id: string): boolean {
+    if (!id) return false;
+    return /^(?:syn|ant|ows|idm|first)-/i.test(id);
+  }
+
+  private getMasterByWordMap(): Map<string, WordEntry> {
+    if (!this.masterByWordMap) {
+      this.masterByWordMap = new Map<string, WordEntry>();
+      for (const entry of ALL_VOCAB_MASTER) {
+        const key = entry.word.trim().toLowerCase();
+        if (!this.masterByWordMap.has(key)) {
+          this.masterByWordMap.set(key, entry);
+        }
+      }
+    }
+    return this.masterByWordMap;
+  }
+
+  private lookupWordMetadata(word: string): {
+    meaning: string;
+    hindi: string;
+    example: string;
+    mnemonic: string;
+    root: string;
+    synonyms?: string[];
+    antonyms?: string[];
+  } | null {
+    const key = String(word || '').trim().toLowerCase();
+    if (!key) return null;
+    const master = this.getMasterByWordMap().get(key);
+    if (master) {
+      return {
+        meaning: master.meaning,
+        hindi: master.hindi,
+        example: master.example,
+        mnemonic: master.mnemonic,
+        root: master.root,
+        synonyms: master.synonyms,
+        antonyms: master.antonyms,
+      };
+    }
+    const verified = VERIFIED_VOCAB_ENTRIES[key];
+    if (verified) {
+      return {
+        meaning: verified.english,
+        hindi: verified.hindi,
+        example: verified.example || '',
+        mnemonic: verified.mnemonic || '',
+        root: verified.root || '',
+      };
+    }
+    return null;
+  }
+
+  private emitQuestionUpdate(event: QuestionBankUpdateEvent): void {
+    for (const listener of this.updateListeners) {
+      try {
+        listener(event);
+      } catch (e) {
+        console.warn('[QuestionBankEngine] Update listener error:', e);
+      }
+    }
+  }
+
+  public subscribeToQuestionUpdates(listener: QuestionBankUpdateListener): () => void {
+    this.updateListeners.add(listener);
+    return () => {
+      this.updateListeners.delete(listener);
+    };
+  }
+
+  private applyOverrideToPool(pool: Question[], updated: Question): boolean {
+    let replaced = false;
+    for (let i = 0; i < pool.length; i++) {
+      if (pool[i].id === updated.id || pool[i].canonicalQuestionId === updated.id) {
+        pool[i] = { ...pool[i], ...updated };
+        replaced = true;
+      }
+    }
+    return replaced;
+  }
 
   public init() {
     if (this.initialized) return;
@@ -389,7 +487,14 @@ export class QuestionBankEngine {
       ...this.importedPool,
     ];
 
-    for (const q of allQuestions) {
+    for (const rawQ of allQuestions) {
+      const q = this.canonicalOverrides.get(rawQ.id) || rawQ;
+
+      // Never serve hidden or permanently deleted questions in live student sessions
+      if (q.isHidden || this.deletedQuestionIds.has(q.id)) {
+        continue;
+      }
+
       // Safety guard against corrupted instruction questions
       const lower = String(q.wordOrPhrase || '').toLowerCase();
       if (
@@ -438,24 +543,39 @@ export class QuestionBankEngine {
   /**
    * CANONICAL GET PLAYABLE POOL:
    * Merges generated practice variations with active Firestore published PYQs.
+   * Automatically excludes hidden & deleted questions and applies canonical overrides.
    */
-  public getPlayablePool(category: QuestionCategory | 'mixed'): Question[] {
+  public getPlayablePool(category: QuestionCategory | 'mixed', includeHidden: boolean = false): Question[] {
     this.init();
+    const resolveAndFilter = (items: Question[]) => {
+      const seen = new Set<string>();
+      const out: Question[] = [];
+      for (const rawItem of items) {
+        const q = this.canonicalOverrides.get(rawItem.id) || rawItem;
+        if (this.deletedQuestionIds.has(q.id)) continue;
+        if (!includeHidden && q.isHidden) continue;
+        if (seen.has(q.id)) continue;
+        seen.add(q.id);
+        out.push(q);
+      }
+      return out;
+    };
+
     if (category === 'mixed') {
-      return [
+      return resolveAndFilter([
+        ...this.importedPool,
         ...this.synonymsPool,
         ...this.antonymsPool,
         ...this.owsPool,
         ...this.idiomsPool,
-        ...this.importedPool,
-      ];
+      ]);
     }
 
     const importedInCat = this.importedPool.filter(q => q.category === category);
-    if (category === 'synonyms') return [...importedInCat, ...this.synonymsPool];
-    if (category === 'antonyms') return [...importedInCat, ...this.antonymsPool];
-    if (category === 'ows') return [...importedInCat, ...this.owsPool];
-    if (category === 'idioms') return [...importedInCat, ...this.idiomsPool];
+    if (category === 'synonyms') return resolveAndFilter([...importedInCat, ...this.synonymsPool]);
+    if (category === 'antonyms') return resolveAndFilter([...importedInCat, ...this.antonymsPool]);
+    if (category === 'ows') return resolveAndFilter([...importedInCat, ...this.owsPool]);
+    if (category === 'idioms') return resolveAndFilter([...importedInCat, ...this.idiomsPool]);
     return [];
   }
 
@@ -541,29 +661,43 @@ export class QuestionBankEngine {
         raw.instruction || raw.question
       );
 
+      const isBundledOverride = Boolean(raw.isBundledOverride || this.isBundledQuestionId(canonicalId));
       const q: Question = {
         ...raw,
         id: canonicalId,
         canonicalQuestionId: canonicalId,
         fingerprint,
         identityKey,
-        isPYQ: true,
-        verified: true,
-        sourceType: 'verified_pyq',
+        isPYQ: raw.isPYQ ?? !isBundledOverride,
+        verified: raw.verified ?? true,
+        sourceType: raw.sourceType || (isBundledOverride ? 'generated_practice' : 'verified_pyq'),
+        isBundledOverride,
         memoryKey,
         conceptKey: memoryKey,
       };
 
+      // If this Firestore record is an admin override for a bundled/generated question,
+      // apply it in-place to the generated pools instead of creating a duplicate entry.
+      if (isBundledOverride) {
+        this.canonicalOverrides.set(q.id, q);
+        this.applyOverrideToPool(this.synonymsPool, q);
+        this.applyOverrideToPool(this.antonymsPool, q);
+        this.applyOverrideToPool(this.owsPool, q);
+        this.applyOverrideToPool(this.idiomsPool, q);
+        merged++;
+        continue;
+      }
+
       const existingIdx = this.importedPool.findIndex(
-        item => item.id === q.id || 
-                item.canonicalQuestionId === q.canonicalQuestionId || 
+        item => item.id === q.id ||
+                item.canonicalQuestionId === q.canonicalQuestionId ||
                 (item.fingerprint && item.fingerprint === q.fingerprint) ||
                 (item.category === q.category && item.wordOrPhrase.toLowerCase() === q.wordOrPhrase.toLowerCase())
       );
 
       if (existingIdx >= 0) {
         const existing = this.importedPool[existingIdx];
-        
+
         // Merge appearances
         const incomingApps = Array.isArray(q.appearances) && q.appearances.length > 0
           ? q.appearances
@@ -597,19 +731,46 @@ export class QuestionBankEngine {
           existing.examDate = primaryApp.examDate || existing.examDate;
         }
 
-        existing.options = q.options;
-        existing.correctIndex = q.correctIndex;
-        existing.meaning = q.meaning || existing.meaning;
-        existing.hindiMeaning = q.hindiMeaning || existing.hindiMeaning;
-        existing.mnemonic = q.mnemonic || existing.mnemonic;
-        existing.exampleSentence = q.exampleSentence || existing.exampleSentence;
-        existing.rootWordInfo = q.rootWordInfo || existing.rootWordInfo;
-        existing.explanation = q.explanation || existing.explanation;
-        if (Array.isArray(q.optionDetails) && q.optionDetails.length === 4) {
-          existing.optionDetails = q.optionDetails;
-        }
-        if (q.enrichment) {
-          existing.enrichment = q.enrichment;
+        const protectExistingManual = Boolean(
+          existing.manuallyVerified &&
+          !q.manuallyVerified &&
+          !q.manualOverride &&
+          (q.updatedAt || 0) <= (existing.updatedAt || 0)
+        );
+
+        if (!protectExistingManual) {
+          existing.question = q.question ?? existing.question;
+          existing.instruction = q.instruction ?? existing.instruction;
+          existing.wordOrPhrase = q.wordOrPhrase || existing.wordOrPhrase;
+          existing.options = q.options;
+          existing.correctIndex = q.correctIndex;
+          existing.meaning = q.meaning ?? existing.meaning;
+          existing.hindiMeaning = q.hindiMeaning ?? existing.hindiMeaning;
+          existing.correctAnswerMeaning = q.correctAnswerMeaning ?? existing.correctAnswerMeaning;
+          existing.correctAnswerHindi = q.correctAnswerHindi ?? existing.correctAnswerHindi;
+          existing.mnemonic = q.mnemonic ?? existing.mnemonic;
+          existing.exampleSentence = q.exampleSentence ?? existing.exampleSentence;
+          existing.rootWordInfo = q.rootWordInfo ?? existing.rootWordInfo;
+          existing.explanation = q.explanation ?? existing.explanation;
+          if (Array.isArray(q.optionDetails) && q.optionDetails.length === 4) {
+            existing.optionDetails = q.optionDetails;
+          }
+          if (q.enrichment) {
+            existing.enrichment = q.enrichment;
+          }
+          existing.manuallyVerified = q.manuallyVerified ?? existing.manuallyVerified;
+          existing.manuallyVerifiedAt = q.manuallyVerifiedAt ?? existing.manuallyVerifiedAt;
+          existing.manuallyVerifiedBy = q.manuallyVerifiedBy ?? existing.manuallyVerifiedBy;
+          existing.manualOverride = q.manualOverride ?? existing.manualOverride;
+          existing.manualOverrides = q.manualOverrides ?? existing.manualOverrides;
+          existing.isHidden = q.isHidden ?? existing.isHidden;
+          existing.hiddenAt = q.hiddenAt ?? existing.hiddenAt;
+          existing.hiddenBy = q.hiddenBy ?? existing.hiddenBy;
+          existing.hiddenReason = q.hiddenReason ?? existing.hiddenReason;
+          existing.editVersion = q.editVersion ?? existing.editVersion;
+          existing.lastEditedAt = q.lastEditedAt ?? existing.lastEditedAt;
+          existing.lastEditedBy = q.lastEditedBy ?? existing.lastEditedBy;
+          existing.updatedAt = q.updatedAt ?? existing.updatedAt;
         }
         existing.verified = true;
         existing.sourceType = 'verified_pyq';
@@ -681,17 +842,128 @@ export class QuestionBankEngine {
   }
 
   /**
+   * Look up the single authoritative latest version of a question by ID across
+   * canonical overrides, Firestore importedPool, and bundled pools.
+   */
+  public getCanonicalQuestionById(questionId: string): Question | null {
+    this.init();
+    if (!questionId || this.deletedQuestionIds.has(questionId)) return null;
+    const override = this.canonicalOverrides.get(questionId);
+    if (override) return override;
+
+    const fromImported = this.importedPool.find(q => q.id === questionId || q.canonicalQuestionId === questionId);
+    if (fromImported) return fromImported;
+
+    const pools = [this.synonymsPool, this.antonymsPool, this.owsPool, this.idiomsPool];
+    for (const pool of pools) {
+      const found = pool.find(q => q.id === questionId || q.canonicalQuestionId === questionId);
+      if (found) return found;
+    }
+    return null;
+  }
+
+  /**
+   * Targeted single-question in-memory update after an Admin edit/verify/hide/restore/rollback.
+   * Avoids refetching the entire question bank and immediately notifies subscribed views.
+   */
+  public upsertCanonicalQuestion(updated: Question): void {
+    this.init();
+    if (!updated?.id) return;
+    this.deletedQuestionIds.delete(updated.id);
+
+    const isBundled = Boolean(updated.isBundledOverride || this.isBundledQuestionId(updated.id));
+    if (isBundled) {
+      const merged: Question = { ...updated, isBundledOverride: true };
+      this.canonicalOverrides.set(merged.id, merged);
+      this.applyOverrideToPool(this.synonymsPool, merged);
+      this.applyOverrideToPool(this.antonymsPool, merged);
+      this.applyOverrideToPool(this.owsPool, merged);
+      this.applyOverrideToPool(this.idiomsPool, merged);
+    } else {
+      const idx = this.importedPool.findIndex(q => q.id === updated.id || q.canonicalQuestionId === updated.id);
+      if (idx >= 0) {
+        this.importedPool[idx] = { ...this.importedPool[idx], ...updated };
+      } else {
+        this.importedPool.unshift(updated);
+      }
+    }
+
+    this.rebuildConceptMap();
+    this.emitQuestionUpdate({
+      type: updated.isHidden ? 'hide' : 'upsert',
+      questionId: updated.id,
+      question: updated,
+      timestamp: Date.now(),
+    });
+  }
+
+  public hideQuestionById(questionId: string, meta?: Partial<Question>): void {
+    this.init();
+    const existing = this.getCanonicalQuestionById(questionId);
+    if (existing) {
+      const hiddenQuestion: Question = {
+        ...existing,
+        ...meta,
+        isHidden: true,
+        hiddenAt: meta?.hiddenAt || Date.now(),
+      };
+      this.upsertCanonicalQuestion(hiddenQuestion);
+    }
+  }
+
+  public restoreQuestionById(questionId: string, meta?: Partial<Question>): void {
+    this.init();
+    const existing = this.getCanonicalQuestionById(questionId);
+    if (existing) {
+      const restoredQuestion: Question = {
+        ...existing,
+        ...meta,
+        isHidden: false,
+        hiddenReason: undefined,
+      };
+      this.upsertCanonicalQuestion(restoredQuestion);
+      this.emitQuestionUpdate({
+        type: 'restore',
+        questionId,
+        question: restoredQuestion,
+        timestamp: Date.now(),
+      });
+    }
+  }
+
+  /**
    * Delete a single question by ID from the runtime pool and rebuild concepts
    */
   public deleteQuestionById(questionId: string): boolean {
     this.init();
-    const prevLen = this.importedPool.length;
+    this.deletedQuestionIds.add(questionId);
+    this.canonicalOverrides.delete(questionId);
+
+    const prevImported = this.importedPool.length;
     this.importedPool = this.importedPool.filter(q => q.id !== questionId && q.canonicalQuestionId !== questionId);
-    if (this.importedPool.length !== prevLen) {
-      this.rebuildConceptMap();
-      return true;
-    }
-    return false;
+    const prevSyn = this.synonymsPool.length;
+    this.synonymsPool = this.synonymsPool.filter(q => q.id !== questionId);
+    const prevAnt = this.antonymsPool.length;
+    this.antonymsPool = this.antonymsPool.filter(q => q.id !== questionId);
+    const prevOws = this.owsPool.length;
+    this.owsPool = this.owsPool.filter(q => q.id !== questionId);
+    const prevIdm = this.idiomsPool.length;
+    this.idiomsPool = this.idiomsPool.filter(q => q.id !== questionId);
+
+    const removed =
+      this.importedPool.length !== prevImported ||
+      this.synonymsPool.length !== prevSyn ||
+      this.antonymsPool.length !== prevAnt ||
+      this.owsPool.length !== prevOws ||
+      this.idiomsPool.length !== prevIdm;
+
+    this.rebuildConceptMap();
+    this.emitQuestionUpdate({
+      type: 'delete',
+      questionId,
+      timestamp: Date.now(),
+    });
+    return removed;
   }
 
   /**
@@ -1033,8 +1305,13 @@ export class QuestionBankEngine {
       }
     ];
 
-    const shuffledEasy = this.shuffle(easyWordsPool).slice(0, 7);
-    const shuffledMed = this.shuffle(mediumWordsPool).slice(0, 3);
+    const applyFirstMatchOverrides = (arr: Question[]) =>
+      arr
+        .map(q => this.canonicalOverrides.get(q.id) || q)
+        .filter(q => !q.isHidden && !this.deletedQuestionIds.has(q.id));
+
+    const shuffledEasy = this.shuffle(applyFirstMatchOverrides(easyWordsPool)).slice(0, 7);
+    const shuffledMed = this.shuffle(applyFirstMatchOverrides(mediumWordsPool)).slice(0, 3);
     const picked = this.shuffle([...shuffledEasy, ...shuffledMed]).slice(0, 10);
 
     // Ensure metadata matches the selected exam family if specified
@@ -2121,11 +2398,16 @@ export class QuestionBankEngine {
       const normalizedPrompt = promptWord.trim().toLowerCase();
       const normalizedTarget = targetAnswer.toLowerCase();
 
+      const promptMeta = isReverse ? this.lookupWordMetadata(promptWord) : null;
+      const answerMeta = !isReverse ? this.lookupWordMetadata(targetAnswer) : null;
+
       const prohibited = new Set<string>([
         normalizedPrompt,
         normalizedTarget,
         baseEntry.word.toLowerCase(),
-        ...baseEntry.synonyms.map(s => s.trim().toLowerCase())
+        ...baseEntry.synonyms.map(s => s.trim().toLowerCase()),
+        ...(promptMeta?.synonyms || []).map(s => s.trim().toLowerCase()),
+        ...(answerMeta?.synonyms || []).map(s => s.trim().toLowerCase()),
       ]);
 
       const candidateDistractors: string[] = [];
@@ -2170,7 +2452,16 @@ export class QuestionBankEngine {
       const correctIdx = shuffledOptions.indexOf(targetAnswer);
 
       const meta = getAuthenticTemplateForIndex(i);
-      const memoryKey = `word:${baseEntry.word.toLowerCase().trim()}`;
+      const memoryKey = `word:${normalizedPrompt}`;
+
+      // Strictly keep promptWord's own metadata separate from baseEntry when reversed
+      const targetMeaning = isReverse ? (promptMeta?.meaning || '') : baseEntry.meaning;
+      const targetHindi = isReverse ? (promptMeta?.hindi || '') : baseEntry.hindi;
+      const targetExample = isReverse ? (promptMeta?.example || '') : baseEntry.example;
+      const targetMnemonic = isReverse ? (promptMeta?.mnemonic || '') : baseEntry.mnemonic;
+      const targetRoot = isReverse ? (promptMeta?.root || '') : baseEntry.root;
+      const correctAnswerMeaning = isReverse ? baseEntry.meaning : (answerMeta?.meaning || undefined);
+      const correctAnswerHindi = isReverse ? baseEntry.hindi : (answerMeta?.hindi || undefined);
 
       pool.push({
         id: `syn-${idCounter++}`,
@@ -2179,11 +2470,13 @@ export class QuestionBankEngine {
         instruction: 'Select the most appropriate SYNONYM of the given word:',
         options: shuffledOptions,
         correctIndex: correctIdx,
-        meaning: baseEntry.meaning,
-        hindiMeaning: baseEntry.hindi,
-        exampleSentence: baseEntry.example,
-        mnemonic: baseEntry.mnemonic,
-        rootWordInfo: baseEntry.root,
+        meaning: targetMeaning,
+        hindiMeaning: targetHindi,
+        ...(correctAnswerMeaning ? { correctAnswerMeaning } : {}),
+        ...(correctAnswerHindi ? { correctAnswerHindi } : {}),
+        exampleSentence: targetExample,
+        mnemonic: targetMnemonic,
+        rootWordInfo: targetRoot,
         examFamily: meta.examFamily,
         exam: meta.exam,
         year: meta.year,
@@ -2202,7 +2495,7 @@ export class QuestionBankEngine {
     return pool;
   }
 
-  // 2. Generate Antonyms Pool with Bidirectional Variations
+  // 2. Generate Antonyms Pool with Bidirectional Variations (Strictly Separated Meanings & Unambiguous Options)
   private generateAntonymsPool(targetCount: number): Question[] {
     const pool: Question[] = [];
     let idCounter = 1;
@@ -2224,20 +2517,40 @@ export class QuestionBankEngine {
       const normalizedPrompt = promptWord.trim().toLowerCase();
       const normalizedTarget = targetAnswer.toLowerCase();
 
+      const promptMeta = isReverse ? this.lookupWordMetadata(promptWord) : null;
+      const answerMeta = !isReverse ? this.lookupWordMetadata(targetAnswer) : null;
+
+      // CRITICAL AMBIGUITY GUARD:
+      // - In forward mode (prompt = baseEntry.word, answer = one of baseEntry.antonyms):
+      //   Prohibit ALL other baseEntry.antonyms AND synonyms of targetAnswer!
+      //   Safe semantic distractors: baseEntry.synonyms (same polarity as prompt) + unrelated words.
+      // - In reverse mode (prompt = one of baseEntry.antonyms, answer = baseEntry.word):
+      //   Prohibit ALL baseEntry.synonyms (because they are ALSO valid antonyms of promptWord, e.g. ENRAGE -> Pacify/Appease/Mollify!)
+      //   and prohibit promptMeta.antonyms!
+      //   Safe semantic distractors: OTHER baseEntry.antonyms (same polarity as promptWord) + unrelated words.
       const prohibited = new Set<string>([
         normalizedPrompt,
         normalizedTarget,
         baseEntry.word.toLowerCase(),
-        ...baseEntry.antonyms.map(a => a.trim().toLowerCase())
       ]);
+
+      if (isReverse) {
+        for (const syn of baseEntry.synonyms) prohibited.add(syn.trim().toLowerCase());
+        for (const ant of (promptMeta?.antonyms || [])) prohibited.add(ant.trim().toLowerCase());
+      } else {
+        for (const ant of baseEntry.antonyms) prohibited.add(ant.trim().toLowerCase());
+        for (const syn of (answerMeta?.synonyms || [])) prohibited.add(syn.trim().toLowerCase());
+      }
 
       const candidateDistractors: string[] = [];
 
-      for (const syn of baseEntry.synonyms) {
-        const norm = syn.trim().toLowerCase();
+      // Same-polarity semantic distractors (harder, realistic, and NEVER valid antonyms of promptWord)
+      const samePolarityPool = isReverse ? baseEntry.antonyms : baseEntry.synonyms;
+      for (const word of samePolarityPool) {
+        const norm = word.trim().toLowerCase();
         if (norm !== normalizedPrompt && norm !== normalizedTarget && !prohibited.has(norm)) {
           if (!candidateDistractors.some(c => c.trim().toLowerCase() === norm)) {
-            candidateDistractors.push(syn.trim());
+            candidateDistractors.push(word.trim());
           }
         }
       }
@@ -2282,7 +2595,17 @@ export class QuestionBankEngine {
       const correctIdx = shuffledOptions.indexOf(targetAnswer);
 
       const meta = getAuthenticTemplateForIndex(i + 5);
-      const memoryKey = `word:${baseEntry.word.toLowerCase().trim()}`;
+      const memoryKey = `word:${normalizedPrompt}`;
+
+      // CRITICAL MEANING SEPARATION GUARD:
+      // In reverse mode, NEVER stamp baseEntry's (antonym's!) meaning/Hindi/mnemonic/example/root onto promptWord!
+      const targetMeaning = isReverse ? (promptMeta?.meaning || '') : baseEntry.meaning;
+      const targetHindi = isReverse ? (promptMeta?.hindi || '') : baseEntry.hindi;
+      const targetExample = isReverse ? (promptMeta?.example || '') : baseEntry.example;
+      const targetMnemonic = isReverse ? (promptMeta?.mnemonic || '') : baseEntry.mnemonic;
+      const targetRoot = isReverse ? (promptMeta?.root || '') : baseEntry.root;
+      const correctAnswerMeaning = isReverse ? baseEntry.meaning : (answerMeta?.meaning || undefined);
+      const correctAnswerHindi = isReverse ? baseEntry.hindi : (answerMeta?.hindi || undefined);
 
       pool.push({
         id: `ant-${idCounter++}`,
@@ -2291,11 +2614,13 @@ export class QuestionBankEngine {
         instruction: 'Select the most appropriate ANTONYM of the given word:',
         options: shuffledOptions,
         correctIndex: correctIdx,
-        meaning: baseEntry.meaning,
-        hindiMeaning: baseEntry.hindi,
-        exampleSentence: baseEntry.example,
-        mnemonic: baseEntry.mnemonic,
-        rootWordInfo: baseEntry.root,
+        meaning: targetMeaning,
+        hindiMeaning: targetHindi,
+        ...(correctAnswerMeaning ? { correctAnswerMeaning } : {}),
+        ...(correctAnswerHindi ? { correctAnswerHindi } : {}),
+        exampleSentence: targetExample,
+        mnemonic: targetMnemonic,
+        rootWordInfo: targetRoot,
         examFamily: meta.examFamily,
         exam: meta.exam,
         year: meta.year,

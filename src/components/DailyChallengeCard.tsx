@@ -55,7 +55,14 @@ export const DailyChallengeCard: React.FC<DailyChallengeCardProps> = ({ player, 
       refreshChallengeState();
     };
 
+    const handleOnlineReconnect = () => {
+      syncDailyChallengeWithBackend(player?.id, player?.email).then(() => {
+        refreshChallengeState();
+      });
+    };
+
     window.addEventListener('daily-challenge-updated', handleChallengeUpdate);
+    window.addEventListener('online', handleOnlineReconnect);
 
     const interval = setInterval(() => {
       const { hours, minutes } = getTimeUntilNextReset();
@@ -64,6 +71,7 @@ export const DailyChallengeCard: React.FC<DailyChallengeCardProps> = ({ player, 
 
     return () => {
       window.removeEventListener('daily-challenge-updated', handleChallengeUpdate);
+      window.removeEventListener('online', handleOnlineReconnect);
       clearInterval(interval);
     };
   }, [player?.id, player?.email]);
@@ -145,6 +153,7 @@ export const DailyChallengeCard: React.FC<DailyChallengeCardProps> = ({ player, 
             <button
               onClick={() => {
                 soundManager.playTap();
+                refreshChallengeState();
                 setIsReportOpen(true);
               }}
               className="flex-1 sm:flex-none px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700/80 font-bold text-xs transition-all flex items-center justify-center gap-1.5"
@@ -185,6 +194,7 @@ export const DailyChallengeCard: React.FC<DailyChallengeCardProps> = ({ player, 
           handleChallengeComplete(attempt);
         }}
         onOpenReport={() => {
+          refreshChallengeState();
           setIsQuizOpen(false);
           setIsReportOpen(true);
         }}

@@ -1,24 +1,25 @@
-import { 
-  collection, 
-  doc, 
-  getDocs, 
+import {
+  collection,
+  doc,
+  getDocs,
   getDoc,
-  writeBatch, 
-  setDoc, 
-  deleteDoc, 
-  query, 
-  orderBy, 
-  limit 
+  writeBatch,
+  setDoc,
+  deleteDoc,
+  query,
+  where,
+  orderBy,
+  limit
 } from 'firebase/firestore';
-import { 
-  db, 
-  handleFirestoreError, 
-  OperationType, 
-  auth, 
-  isFirestoreQuotaExhausted, 
-  markFirestoreQuotaExhausted 
+import {
+  db,
+  handleFirestoreError,
+  OperationType,
+  auth,
+  isFirestoreQuotaExhausted,
+  markFirestoreQuotaExhausted
 } from './firebaseService';
-import { Question, QuestionCategory, QuestionOptionDetail, ExamAppearance } from '../types';
+import { Question, QuestionCategory, QuestionOptionDetail, ExamAppearance, QuestionEditHistoryEntry } from '../types';
 import { ImportBatch, AnswerConflictDetails } from '../types/pyqImport';
 import { formatExamTag, normalizeExamDate } from './jsonPyqParser';
 import { 
@@ -61,6 +62,157 @@ export function isUserAdmin(email?: string | null): boolean {
   return norm === ADMIN_EMAIL.toLowerCase();
 }
 
+export function mapFirestoreDocToQuestion(docId: string, data: any): Question | null {
+  if (!data || !data.category || !data.wordOrPhrase || !Array.isArray(data.options)) {
+    return null;
+  }
+
+  let validOptionDetails: QuestionOptionDetail[] | undefined = undefined;
+  if (Array.isArray(data.optionDetails) && data.optionDetails.length === 4) {
+    validOptionDetails = data.optionDetails.map((od: any, idx: number) => ({
+      option: String(od?.option || data.options[idx] || ''),
+      englishMeaning: String(od?.englishMeaning || od?.meaning || ''),
+      hindiMeaning: String(od?.hindiMeaning || od?.hindi || ''),
+      explanation: od?.explanation ? String(od.explanation) : undefined,
+      shortExplanation: od?.shortExplanation ? String(od.shortExplanation) : undefined,
+      mnemonicHook: od?.mnemonicHook ? String(od.mnemonicHook) : undefined,
+      isCorrect: typeof od?.isCorrect === 'boolean' ? od.isCorrect : undefined,
+    }));
+  }
+
+  const category = data.category as QuestionCategory;
+  const wordOrPhrase = String(data.wordOrPhrase);
+  const options = data.options.map((o: any) => String(o || ''));
+
+  const hasNumberedOptions = Array.isArray(options) && options.some((opt: any) => {
+    const s = String(opt || '').trim().toLowerCase();
+    return s === '1 only' || s === '2 only' || s === '3 only' || s === '4 only' ||
+           s.startsWith('both 1') || s.startsWith('neither 1') ||
+           /^\d\s*,\s*\d\s*,\s*\d/.test(s);
+  });
+  if (hasNumberedOptions) {
+    return null;
+  }
+
+  const correctIndex = typeof data.correctIndex === 'number' ? data.correctIndex : 0;
+  const instruction = data.instruction || `Select the most appropriate ${String(category).toUpperCase()} of the given word:`;
+
+  const fingerprint = data.fingerprint || computeQuestionFingerprint(
+    category,
+    wordOrPhrase,
+    options,
+    correctIndex,
+    instruction
+  );
+
+  const identityKey = data.identityKey || computeQuestionIdentityKey(
+    category,
+    wordOrPhrase,
+    options,
+    instruction
+  );
+
+  const rawAppearances: ExamAppearance[] = Array.isArray(data.appearances) && data.appearances.length > 0
+    ? data.appearances.map((a: any) => ({
+        examFamily: a.examFamily || data.examFamily || 'SSC',
+        exam: a.exam || data.exam || 'SSC CGL',
+        year: typeof a.year === 'number' ? a.year : (data.year || 2024),
+        tier: a.tier !== undefined ? a.tier : (data.tier || ''),
+        shift: a.shift || null,
+        examDate: a.examDate || null,
+        questionNumber: a.questionNumber,
+      }))
+    : [
+        {
+          examFamily: data.examFamily || 'SSC',
+          exam: data.exam || 'SSC CGL',
+          year: data.year || 2024,
+          tier: data.tier || '',
+          shift: data.shift || null,
+          examDate: data.examDate || null,
+          questionNumber: data.questionNumber,
+        }
+      ];
+
+  const appearances = sortAppearances(rawAppearances);
+  const primaryApp = appearances[0];
+
+  const examHistory = Array.isArray(data.examHistory) && data.examHistory.length > 0
+    ? data.examHistory
+    : appearances.map(app => formatExamTag(app.exam, app.year, app.tier));
+
+  const repeatCount = computeRepeatCount(appearances, typeof data.repeatCount === 'number' ? data.repeatCount : 1);
+  const importanceLevel = computeImportanceLevel(repeatCount);
+
+  return {
+    id: docId,
+    canonicalQuestionId: data.canonicalQuestionId || docId,
+    category,
+    wordOrPhrase,
+    question: data.question || undefined,
+    instruction,
+    options,
+    correctIndex,
+    meaning: data.meaning || '',
+    hindiMeaning: data.hindiMeaning || '',
+    correctAnswerMeaning: data.correctAnswerMeaning || undefined,
+    correctAnswerHindi: data.correctAnswerHindi || undefined,
+    exampleSentence: data.exampleSentence || '',
+    mnemonic: data.mnemonic || '',
+    rootWordInfo: data.rootWordInfo || '',
+    explanation: data.explanation || '',
+    optionDetails: validOptionDetails,
+    enrichment: data.enrichment || undefined,
+    fingerprint,
+    identityKey,
+    appearances,
+    examHistory,
+    repeatCount,
+    importanceLevel: data.importanceLevel || importanceLevel,
+    difficulty: data.difficulty || 'medium',
+    isPYQ: data.isPYQ !== undefined ? Boolean(data.isPYQ) : true,
+    verified: data.verified !== undefined ? Boolean(data.verified) : true,
+    sourceType: data.sourceType || 'verified_pyq',
+    examFamily: primaryApp.examFamily || data.examFamily || 'SSC',
+    exam: primaryApp.exam || data.exam || 'SSC CGL',
+    year: primaryApp.year || data.year || 2024,
+    tier: primaryApp.tier !== undefined ? primaryApp.tier : (data.tier || ''),
+    shift: primaryApp.shift || data.shift || null,
+    examDate: primaryApp.examDate || data.examDate || null,
+    questionNumber: primaryApp.questionNumber || data.questionNumber || undefined,
+    manuallyVerified: Boolean(data.manuallyVerified),
+    manuallyVerifiedAt: typeof data.manuallyVerifiedAt === 'number' ? data.manuallyVerifiedAt : undefined,
+    manuallyVerifiedBy: typeof data.manuallyVerifiedBy === 'string' ? data.manuallyVerifiedBy : undefined,
+    manualOverride: Boolean(data.manualOverride),
+    manualOverrides: Array.isArray(data.manualOverrides) ? data.manualOverrides.map(String) : undefined,
+    isHidden: Boolean(data.isHidden),
+    hiddenAt: typeof data.hiddenAt === 'number' ? data.hiddenAt : undefined,
+    hiddenBy: typeof data.hiddenBy === 'string' ? data.hiddenBy : undefined,
+    hiddenReason: typeof data.hiddenReason === 'string' ? data.hiddenReason : undefined,
+    isBundledOverride: Boolean(data.isBundledOverride),
+    lastEditedAt: typeof data.lastEditedAt === 'number' ? data.lastEditedAt : undefined,
+    lastEditedBy: typeof data.lastEditedBy === 'string' ? data.lastEditedBy : undefined,
+    editVersion: typeof data.editVersion === 'number' ? data.editVersion : undefined,
+    createdAt: typeof data.createdAt === 'number' ? data.createdAt : undefined,
+    updatedAt: typeof data.updatedAt === 'number' ? data.updatedAt : undefined,
+  };
+}
+
+/**
+ * Fetch a single canonical question document directly from Firestore `question_bank/{id}`
+ */
+export async function fetchCanonicalQuestionFromFirestore(questionId: string): Promise<Question | null> {
+  if (!questionId || isFirestoreQuotaExhausted()) return null;
+  try {
+    const snap = await getDoc(doc(db, 'question_bank', questionId));
+    if (!snap.exists()) return null;
+    return mapFirestoreDocToQuestion(snap.id, snap.data());
+  } catch (err) {
+    console.warn(`[Firestore] Failed to fetch canonical question ${questionId}:`, err);
+    return null;
+  }
+}
+
 /**
  * Fetch all published questions from Firestore `question_bank` collection
  */
@@ -76,120 +228,9 @@ export async function fetchPublishedQuestionBank(): Promise<Question[]> {
     const questions: Question[] = [];
 
     snapshot.forEach(docSnap => {
-      const data = docSnap.data();
-      if (data && data.category && data.wordOrPhrase && Array.isArray(data.options)) {
-        let validOptionDetails: QuestionOptionDetail[] | undefined = undefined;
-        if (Array.isArray(data.optionDetails) && data.optionDetails.length === 4) {
-          validOptionDetails = data.optionDetails.map((od: any) => ({
-            option: String(od.option || ''),
-            englishMeaning: String(od.englishMeaning || od.meaning || ''),
-            hindiMeaning: String(od.hindiMeaning || od.hindi || ''),
-            explanation: od.explanation ? String(od.explanation) : undefined,
-            shortExplanation: od.shortExplanation ? String(od.shortExplanation) : undefined,
-            mnemonicHook: od.mnemonicHook ? String(od.mnemonicHook) : undefined,
-          }));
-        }
-
-        const category = data.category as QuestionCategory;
-        const wordOrPhrase = data.wordOrPhrase;
-        const options = data.options;
-
-        // Skip any malformed or statement-numbered questions (e.g., "1 only", "2 only", "Both 1 and 2", "1,2,3,4")
-        const hasNumberedOptions = Array.isArray(options) && options.some((opt: any) => {
-          const s = String(opt || '').trim().toLowerCase();
-          return s === '1 only' || s === '2 only' || s === '3 only' || s === '4 only' ||
-                 s.startsWith('both 1') || s.startsWith('neither 1') ||
-                 /^\d\s*,\s*\d\s*,\s*\d/.test(s);
-        });
-        if (hasNumberedOptions) {
-          return;
-        }
-
-        const correctIndex = typeof data.correctIndex === 'number' ? data.correctIndex : 0;
-        const instruction = data.instruction || `Select the most appropriate ${String(category).toUpperCase()} of the given word:`;
-
-        const fingerprint = data.fingerprint || computeQuestionFingerprint(
-          category,
-          wordOrPhrase,
-          options,
-          correctIndex,
-          instruction
-        );
-
-        const identityKey = data.identityKey || computeQuestionIdentityKey(
-          category,
-          wordOrPhrase,
-          options,
-          instruction
-        );
-
-        // Resolve appearances list
-        const rawAppearances: ExamAppearance[] = Array.isArray(data.appearances) && data.appearances.length > 0
-          ? data.appearances.map((a: any) => ({
-              examFamily: a.examFamily || data.examFamily || 'SSC',
-              exam: a.exam || data.exam || 'SSC CGL',
-              year: typeof a.year === 'number' ? a.year : (data.year || 2024),
-              tier: a.tier !== undefined ? a.tier : (data.tier || ''),
-              shift: a.shift || null,
-              examDate: a.examDate || null,
-              questionNumber: a.questionNumber,
-            }))
-          : [
-              {
-                examFamily: data.examFamily || 'SSC',
-                exam: data.exam || 'SSC CGL',
-                year: data.year || 2024,
-                tier: data.tier || '',
-                shift: data.shift || null,
-                examDate: data.examDate || null,
-                questionNumber: data.questionNumber,
-              }
-            ];
-
-        const appearances = sortAppearances(rawAppearances);
-        const primaryApp = appearances[0];
-
-        // Format dynamic exam history tags from appearances
-        const examHistory = Array.isArray(data.examHistory) && data.examHistory.length > 0
-          ? data.examHistory
-          : appearances.map(app => formatExamTag(app.exam, app.year, app.tier));
-
-        const repeatCount = computeRepeatCount(appearances, typeof data.repeatCount === 'number' ? data.repeatCount : 1);
-        const importanceLevel = computeImportanceLevel(repeatCount);
-
-        questions.push({
-          id: docSnap.id,
-          category,
-          wordOrPhrase,
-          instruction,
-          options,
-          correctIndex,
-          meaning: data.meaning || '',
-          hindiMeaning: data.hindiMeaning || '',
-          exampleSentence: data.exampleSentence || '',
-          mnemonic: data.mnemonic || '',
-          rootWordInfo: data.rootWordInfo || '',
-          explanation: data.explanation || '',
-          optionDetails: validOptionDetails,
-          enrichment: data.enrichment || undefined,
-          fingerprint,
-          identityKey,
-          appearances,
-          examHistory,
-          repeatCount,
-          importanceLevel: data.importanceLevel || importanceLevel,
-          difficulty: data.difficulty || 'medium',
-          isPYQ: data.isPYQ !== undefined ? Boolean(data.isPYQ) : true,
-          verified: data.verified !== undefined ? Boolean(data.verified) : true,
-          sourceType: data.sourceType || 'verified_pyq',
-          examFamily: primaryApp.examFamily || data.examFamily || 'SSC',
-          exam: primaryApp.exam || data.exam || 'SSC CGL',
-          year: primaryApp.year || data.year || 2024,
-          tier: primaryApp.tier !== undefined ? primaryApp.tier : (data.tier || ''),
-          shift: primaryApp.shift || data.shift || null,
-          examDate: primaryApp.examDate || data.examDate || null,
-          questionNumber: primaryApp.questionNumber || data.questionNumber || undefined,
-        });
+      const mapped = mapFirestoreDocToQuestion(docSnap.id, docSnap.data());
+      if (mapped) {
+        questions.push(mapped);
       }
     });
 
@@ -422,11 +463,14 @@ export async function publishApprovedQuestionsToFirestore(
           canonicalQuestionId: targetDocId,
           category: q.category,
           wordOrPhrase: q.wordOrPhrase,
+          question: q.question || null,
           instruction: q.instruction || `Select the most appropriate ${q.category.toUpperCase()} of the given word:`,
           options: q.options,
           correctIndex: q.correctIndex,
           meaning: q.meaning || '',
           hindiMeaning: q.hindiMeaning || '',
+          correctAnswerMeaning: q.correctAnswerMeaning || '',
+          correctAnswerHindi: q.correctAnswerHindi || '',
           exampleSentence: q.exampleSentence || '',
           mnemonic: q.mnemonic || '',
           rootWordInfo: q.rootWordInfo || '',
@@ -451,7 +495,20 @@ export async function publishApprovedQuestionsToFirestore(
           verified: q.verified !== undefined ? q.verified : true,
           sourceType: q.sourceType || (q.isPYQ === false ? 'generated_practice' : 'verified_pyq'),
           sourceBatchId: batch.batchId,
-          createdAt: Date.now(),
+          ...(q.manuallyVerified !== undefined ? { manuallyVerified: q.manuallyVerified } : {}),
+          ...(q.manuallyVerifiedAt !== undefined ? { manuallyVerifiedAt: q.manuallyVerifiedAt } : {}),
+          ...(q.manuallyVerifiedBy !== undefined ? { manuallyVerifiedBy: q.manuallyVerifiedBy } : {}),
+          ...(q.manualOverride !== undefined ? { manualOverride: q.manualOverride } : {}),
+          ...(q.manualOverrides !== undefined ? { manualOverrides: q.manualOverrides } : {}),
+          ...(q.isHidden !== undefined ? { isHidden: q.isHidden } : {}),
+          ...(q.hiddenAt !== undefined ? { hiddenAt: q.hiddenAt } : {}),
+          ...(q.hiddenBy !== undefined ? { hiddenBy: q.hiddenBy } : {}),
+          ...(q.hiddenReason !== undefined ? { hiddenReason: q.hiddenReason } : {}),
+          ...(q.isBundledOverride !== undefined ? { isBundledOverride: q.isBundledOverride } : {}),
+          ...(q.lastEditedAt !== undefined ? { lastEditedAt: q.lastEditedAt } : {}),
+          ...(q.lastEditedBy !== undefined ? { lastEditedBy: q.lastEditedBy } : {}),
+          ...(q.editVersion !== undefined ? { editVersion: q.editVersion } : {}),
+          createdAt: q.createdAt || Date.now(),
           updatedAt: Date.now(),
         });
       });
@@ -1166,6 +1223,589 @@ export async function purgeAllSscCpoQuestions(
   onProgress?: (progress: { current: number; total: number; stage: string }) => void
 ): Promise<PurgeExamResult> {
   return purgeQuestionsByExam('SSC CPO', onProgress);
+}
+
+// ============================================================================
+// CANONICAL ADMIN QUESTION EDITING, AUDIT HISTORY, HIDE/RESTORE & ROLLBACK
+// ============================================================================
+
+const TRACKED_AUDIT_FIELDS: (keyof Question)[] = [
+  'category',
+  'wordOrPhrase',
+  'question',
+  'instruction',
+  'options',
+  'correctIndex',
+  'meaning',
+  'hindiMeaning',
+  'correctAnswerMeaning',
+  'correctAnswerHindi',
+  'explanation',
+  'mnemonic',
+  'exampleSentence',
+  'rootWordInfo',
+  'optionDetails',
+  'examFamily',
+  'exam',
+  'year',
+  'tier',
+  'shift',
+  'repeatCount',
+  'examHistory',
+  'manuallyVerified',
+  'isHidden',
+  'hiddenReason',
+];
+
+function computeQuestionFieldDiff(
+  prev: Partial<Question> | null | undefined,
+  next: Partial<Question>
+): {
+  changedFields: string[];
+  previousValues: Record<string, any>;
+  updatedValues: Record<string, any>;
+} {
+  const changedFields: string[] = [];
+  const previousValues: Record<string, any> = {};
+  const updatedValues: Record<string, any> = {};
+
+  for (const field of TRACKED_AUDIT_FIELDS) {
+    const oldVal = prev ? (prev as any)[field] : undefined;
+    const newVal = (next as any)[field];
+    const oldNorm = JSON.stringify(oldVal ?? null);
+    const newNorm = JSON.stringify(newVal ?? null);
+    if (oldNorm !== newNorm) {
+      changedFields.push(String(field));
+      previousValues[String(field)] = oldVal === undefined ? null : oldVal;
+      updatedValues[String(field)] = newVal === undefined ? null : newVal;
+    }
+  }
+
+  return { changedFields, previousValues, updatedValues };
+}
+
+async function persistAuditHistoryEntry(entry: QuestionEditHistoryEntry, idToken: string): Promise<boolean> {
+  const sanitizedEntry = sanitizeForFirestore(entry);
+  try {
+    const abortController = new AbortController();
+    const timer = setTimeout(() => abortController.abort(), 10000);
+    const res = await fetch('/api/admin/question-history', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${idToken}`,
+      },
+      body: JSON.stringify({ entry: sanitizedEntry }),
+      signal: abortController.signal,
+    });
+    clearTimeout(timer);
+    if (res.ok) {
+      const ct = res.headers.get('content-type') || '';
+      if (ct.includes('application/json')) {
+        const json = await res.json().catch(() => ({}));
+        if (json.success) return true;
+      }
+    }
+  } catch {
+    // Fallback to direct Firestore SDK (e.g. Capacitor native APK)
+  }
+
+  try {
+    await withFirestoreTimeout(
+      setDoc(doc(db, 'question_edit_history', entry.id), sanitizedEntry),
+      12000,
+      'Recording audit history'
+    );
+    return true;
+  } catch (err) {
+    console.warn('[Admin Audit] Failed to write question_edit_history entry:', err);
+    return false;
+  }
+}
+
+export interface SaveAdminQuestionEditParams {
+  question: Question;
+  previousQuestion?: Question | null;
+  action?: QuestionEditHistoryEntry['action'];
+  expectedUpdatedAt?: number;
+  expectedEditVersion?: number;
+  markManuallyVerified?: boolean;
+  note?: string;
+  skipConcurrencyCheck?: boolean;
+}
+
+export interface SaveAdminQuestionEditResult {
+  success: boolean;
+  savedQuestion?: Question;
+  historyEntry?: QuestionEditHistoryEntry;
+  conflict?: boolean;
+  latestQuestion?: Question | null;
+  error?: string;
+}
+
+/**
+ * Authoritative Admin persistence for editing, verifying, hiding, restoring, or rolling back
+ * ANY question (Firestore PYQ or bundled/generated override) in `question_bank/{id}`.
+ *
+ * Guarantees:
+ * - Enforces authenticated admin account (`ADMIN_EMAIL`) + fresh Firebase ID token
+ * - Checks optimistic concurrency against live Firestore doc before writing
+ * - Waits for real Firestore server confirmation before returning `success: true`
+ * - Appends an immutable diff record into `question_edit_history`
+ */
+export async function saveAdminQuestionEdit(
+  params: SaveAdminQuestionEditParams
+): Promise<SaveAdminQuestionEditResult> {
+  const {
+    question,
+    previousQuestion,
+    action = 'edit',
+    expectedUpdatedAt,
+    expectedEditVersion,
+    markManuallyVerified,
+    note,
+    skipConcurrencyCheck = false,
+  } = params;
+
+  try {
+    if (typeof (auth as any).authStateReady === 'function') {
+      await (auth as any).authStateReady();
+    }
+  } catch {}
+
+  const currentUser = auth.currentUser;
+  if (!currentUser || !isUserAdmin(currentUser.email)) {
+    return {
+      success: false,
+      error: `Unauthorized: Only the authorized admin (${ADMIN_EMAIL}) can edit questions.`,
+    };
+  }
+
+  if (isFirestoreQuotaExhausted()) {
+    return {
+      success: false,
+      error: 'Firestore daily write quota is temporarily exhausted. Please try again later.',
+    };
+  }
+
+  const targetId = (question.canonicalQuestionId || question.id || '').trim();
+  if (!targetId) {
+    return { success: false, error: 'Missing stable question ID.' };
+  }
+
+  let idToken = '';
+  try {
+    idToken = await currentUser.getIdToken(true);
+  } catch (err: any) {
+    return { success: false, error: `Authentication token refresh failed: ${err?.message || 'Sign in again.'}` };
+  }
+
+  // 1. Optimistic concurrency check against live Firestore record
+  let remoteDoc: Question | null = null;
+  try {
+    remoteDoc = await fetchCanonicalQuestionFromFirestore(targetId);
+  } catch {}
+
+  if (!skipConcurrencyCheck && remoteDoc) {
+    const versionMismatch =
+      typeof expectedEditVersion === 'number' &&
+      typeof remoteDoc.editVersion === 'number' &&
+      remoteDoc.editVersion !== expectedEditVersion;
+    const timestampMismatch =
+      typeof expectedUpdatedAt === 'number' &&
+      typeof remoteDoc.updatedAt === 'number' &&
+      remoteDoc.updatedAt > expectedUpdatedAt;
+
+    if (versionMismatch || timestampMismatch) {
+      return {
+        success: false,
+        conflict: true,
+        latestQuestion: remoteDoc,
+        error: `Conflict detected: This question was modified by ${remoteDoc.lastEditedBy || 'another admin session'} at ${new Date(remoteDoc.updatedAt || Date.now()).toLocaleTimeString()}. Reload the latest version before saving.`,
+      };
+    }
+  }
+
+  const baseline = remoteDoc || previousQuestion || null;
+  const now = Date.now();
+  const nextVersion = Math.max(baseline?.editVersion || 0, question.editVersion || 0) + 1;
+  const isBundledOverride = Boolean(
+    question.isBundledOverride || /^(?:syn|ant|ows|idm|first)-/i.test(targetId)
+  );
+
+  // Determine manual verification state (NEVER auto-verify unless explicitly requested)
+  let nextManuallyVerified = Boolean(question.manuallyVerified);
+  let nextManuallyVerifiedAt = question.manuallyVerifiedAt;
+  let nextManuallyVerifiedBy = question.manuallyVerifiedBy;
+  if (markManuallyVerified === true) {
+    nextManuallyVerified = true;
+    nextManuallyVerifiedAt = now;
+    nextManuallyVerifiedBy = currentUser.email || ADMIN_EMAIL;
+  } else if (markManuallyVerified === false) {
+    nextManuallyVerified = false;
+    nextManuallyVerifiedAt = undefined;
+    nextManuallyVerifiedBy = undefined;
+  }
+
+  // Recompute examHistory & appearances cleanly
+  const appearances: ExamAppearance[] = Array.isArray(question.appearances) && question.appearances.length > 0
+    ? sortAppearances(question.appearances)
+    : [{
+        examFamily: question.examFamily || 'SSC',
+        exam: question.exam || 'SSC CGL',
+        year: question.year || 2024,
+        tier: question.tier || '',
+        shift: question.shift || null,
+        examDate: question.examDate || null,
+        questionNumber: question.questionNumber ?? null,
+      }];
+
+  const examHistory = Array.isArray(question.examHistory) && question.examHistory.length > 0
+    ? question.examHistory
+    : appearances.map(a => formatExamTag(a.exam, a.year, a.tier));
+
+  const repeatCount = typeof question.repeatCount === 'number' && question.repeatCount >= 1
+    ? question.repeatCount
+    : computeRepeatCount(appearances, 1);
+
+  const fingerprint = computeQuestionFingerprint(
+    question.category,
+    question.wordOrPhrase,
+    question.options,
+    question.correctIndex,
+    question.instruction || question.question
+  );
+  const identityKey = computeQuestionIdentityKey(
+    question.category,
+    question.wordOrPhrase,
+    question.options,
+    question.instruction || question.question
+  );
+
+  const candidateQuestion: Question = {
+    ...question,
+    id: targetId,
+    canonicalQuestionId: targetId,
+    fingerprint,
+    identityKey,
+    appearances,
+    examHistory,
+    repeatCount,
+    importanceLevel: question.importanceLevel || computeImportanceLevel(repeatCount),
+    isBundledOverride,
+    manualOverride: true,
+    manuallyVerified: nextManuallyVerified,
+    manuallyVerifiedAt: nextManuallyVerifiedAt,
+    manuallyVerifiedBy: nextManuallyVerifiedBy,
+    lastEditedAt: now,
+    lastEditedBy: currentUser.email || ADMIN_EMAIL,
+    editVersion: nextVersion,
+    createdAt: baseline?.createdAt || question.createdAt || now,
+    updatedAt: now,
+  };
+
+  const { changedFields, previousValues, updatedValues } = computeQuestionFieldDiff(baseline, candidateQuestion);
+  const existingOverrides = Array.isArray(baseline?.manualOverrides) ? baseline!.manualOverrides! : [];
+  candidateQuestion.manualOverrides = Array.from(new Set([...existingOverrides, ...changedFields]));
+
+  const firestorePayload = sanitizeForFirestore({
+    id: candidateQuestion.id,
+    canonicalQuestionId: candidateQuestion.canonicalQuestionId,
+    category: candidateQuestion.category,
+    wordOrPhrase: candidateQuestion.wordOrPhrase,
+    question: candidateQuestion.question || null,
+    instruction: candidateQuestion.instruction || '',
+    options: candidateQuestion.options,
+    correctIndex: candidateQuestion.correctIndex,
+    meaning: candidateQuestion.meaning || '',
+    hindiMeaning: candidateQuestion.hindiMeaning || '',
+    correctAnswerMeaning: candidateQuestion.correctAnswerMeaning || '',
+    correctAnswerHindi: candidateQuestion.correctAnswerHindi || '',
+    exampleSentence: candidateQuestion.exampleSentence || '',
+    mnemonic: candidateQuestion.mnemonic || '',
+    rootWordInfo: candidateQuestion.rootWordInfo || '',
+    explanation: candidateQuestion.explanation || '',
+    optionDetails: Array.isArray(candidateQuestion.optionDetails) && candidateQuestion.optionDetails.length === 4
+      ? candidateQuestion.optionDetails
+      : null,
+    enrichment: candidateQuestion.enrichment || null,
+    fingerprint: candidateQuestion.fingerprint,
+    identityKey: candidateQuestion.identityKey,
+    appearances: candidateQuestion.appearances,
+    examFamily: candidateQuestion.examFamily || 'SSC',
+    exam: candidateQuestion.exam || 'SSC CGL',
+    year: candidateQuestion.year || 2024,
+    tier: candidateQuestion.tier || '',
+    shift: candidateQuestion.shift || null,
+    examDate: candidateQuestion.examDate || null,
+    questionNumber: candidateQuestion.questionNumber ?? null,
+    examHistory: candidateQuestion.examHistory,
+    repeatCount: candidateQuestion.repeatCount,
+    importanceLevel: candidateQuestion.importanceLevel,
+    difficulty: candidateQuestion.difficulty || 'medium',
+    isPYQ: candidateQuestion.isPYQ !== undefined ? candidateQuestion.isPYQ : !isBundledOverride,
+    verified: candidateQuestion.verified !== undefined ? candidateQuestion.verified : true,
+    sourceType: candidateQuestion.sourceType || (isBundledOverride ? 'generated_practice' : 'verified_pyq'),
+    isBundledOverride,
+    manualOverride: true,
+    manualOverrides: candidateQuestion.manualOverrides,
+    manuallyVerified: candidateQuestion.manuallyVerified || false,
+    manuallyVerifiedAt: candidateQuestion.manuallyVerifiedAt ?? null,
+    manuallyVerifiedBy: candidateQuestion.manuallyVerifiedBy ?? null,
+    isHidden: candidateQuestion.isHidden || false,
+    hiddenAt: candidateQuestion.hiddenAt ?? null,
+    hiddenBy: candidateQuestion.hiddenBy ?? null,
+    hiddenReason: candidateQuestion.hiddenReason ?? null,
+    lastEditedAt: now,
+    lastEditedBy: currentUser.email || ADMIN_EMAIL,
+    editVersion: nextVersion,
+    createdAt: candidateQuestion.createdAt,
+    updatedAt: now,
+  });
+
+  // 2. Persist to Firestore question_bank/{id} (REST primary + SDK fallback)
+  let persisted = false;
+  let lastError = '';
+
+  try {
+    const abortController = new AbortController();
+    const timer = setTimeout(() => abortController.abort(), 14000);
+    const response = await fetch('/api/admin/publish-questions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${idToken}`,
+      },
+      body: JSON.stringify({ questions: [firestorePayload] }),
+      signal: abortController.signal,
+    });
+    clearTimeout(timer);
+
+    const contentType = response.headers.get('content-type') || '';
+    const json = contentType.includes('application/json') ? await response.json().catch(() => ({})) : {};
+    if (response.ok && json.success) {
+      persisted = true;
+    } else if (response.status === 401 || response.status === 403) {
+      return { success: false, error: json.error || 'Permission denied by Firestore security rules.' };
+    } else {
+      lastError = json.error || `REST status ${response.status}`;
+    }
+  } catch (restErr: any) {
+    lastError = restErr?.message || 'REST endpoint unavailable';
+  }
+
+  if (!persisted) {
+    try {
+      await withFirestoreTimeout(
+        setDoc(doc(db, 'question_bank', targetId), firestorePayload, { merge: true }),
+        15000,
+        'Saving question to Firestore'
+      );
+      persisted = true;
+    } catch (sdkErr: any) {
+      return {
+        success: false,
+        error: sdkErr?.message || lastError || 'Failed to save changes to Firestore.',
+      };
+    }
+  }
+
+  // 3. Record immutable audit log in `question_edit_history`
+  const historyEntry: QuestionEditHistoryEntry = {
+    id: `hist_${targetId}_${now}_${Math.random().toString(36).slice(2, 6)}`,
+    questionId: targetId,
+    editedByUid: currentUser.uid,
+    editedByEmail: currentUser.email || ADMIN_EMAIL,
+    editedAt: now,
+    action,
+    changedFields,
+    previousValues,
+    updatedValues,
+    previousVersion: baseline?.editVersion || 0,
+    newVersion: nextVersion,
+    note: note || undefined,
+  };
+
+  await persistAuditHistoryEntry(historyEntry, idToken);
+
+  return {
+    success: true,
+    savedQuestion: candidateQuestion,
+    historyEntry,
+  };
+}
+
+export async function hideAdminQuestion(
+  question: Question,
+  reason?: string,
+  expectedUpdatedAt?: number
+): Promise<SaveAdminQuestionEditResult> {
+  const now = Date.now();
+  const email = auth.currentUser?.email || ADMIN_EMAIL;
+  return saveAdminQuestionEdit({
+    question: {
+      ...question,
+      isHidden: true,
+      hiddenAt: now,
+      hiddenBy: email,
+      hiddenReason: reason?.trim() || 'Hidden by admin',
+    },
+    previousQuestion: question,
+    action: 'hide',
+    expectedUpdatedAt,
+    note: reason?.trim() || 'Hidden from student sessions',
+  });
+}
+
+export async function restoreAdminQuestion(
+  question: Question,
+  expectedUpdatedAt?: number
+): Promise<SaveAdminQuestionEditResult> {
+  return saveAdminQuestionEdit({
+    question: {
+      ...question,
+      isHidden: false,
+      hiddenAt: undefined,
+      hiddenBy: undefined,
+      hiddenReason: undefined,
+    },
+    previousQuestion: question,
+    action: 'restore',
+    expectedUpdatedAt,
+    note: 'Restored to active student sessions',
+  });
+}
+
+export async function permanentlyDeleteAdminQuestion(
+  question: Question,
+  linkedReportIds: string[] = []
+): Promise<{ success: boolean; error?: string }> {
+  const currentUser = auth.currentUser;
+  if (!currentUser || !isUserAdmin(currentUser.email)) {
+    return { success: false, error: `Unauthorized: Only ${ADMIN_EMAIL} can delete questions.` };
+  }
+
+  const targetId = (question.canonicalQuestionId || question.id || '').trim();
+  if (!targetId) return { success: false, error: 'Missing question ID.' };
+
+  let idToken = '';
+  try {
+    idToken = await currentUser.getIdToken(true);
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Auth token failed.' };
+  }
+
+  // Record audit history entry before permanent delete
+  const now = Date.now();
+  const deleteEntry: QuestionEditHistoryEntry = {
+    id: `hist_${targetId}_${now}_del`,
+    questionId: targetId,
+    editedByUid: currentUser.uid,
+    editedByEmail: currentUser.email || ADMIN_EMAIL,
+    editedAt: now,
+    action: 'delete',
+    changedFields: ['deleted'],
+    previousValues: {
+      wordOrPhrase: question.wordOrPhrase,
+      category: question.category,
+      options: question.options,
+      correctIndex: question.correctIndex,
+      meaning: question.meaning || '',
+      hindiMeaning: question.hindiMeaning || '',
+    },
+    updatedValues: { deleted: true },
+    previousVersion: question.editVersion || 0,
+    newVersion: (question.editVersion || 0) + 1,
+    note: 'Permanently deleted by admin',
+  };
+  await persistAuditHistoryEntry(deleteEntry, idToken);
+
+  // If bundled question, write a permanently hidden override OR delete Firestore doc if it's a Firestore PYQ
+  const isBundled = /^(?:syn|ant|ows|idm|first)-/i.test(targetId);
+  if (isBundled) {
+    const hideRes = await hideAdminQuestion(question, 'Permanently removed bundled question by admin');
+    return { success: hideRes.success, error: hideRes.error };
+  }
+
+  const deleted = await deleteQuestionFromFirestore(targetId);
+  if (!deleted) {
+    try {
+      await withFirestoreTimeout(deleteDoc(doc(db, 'question_bank', targetId)), 12000, 'Deleting question');
+      return { success: true };
+    } catch (sdkErr: any) {
+      return { success: false, error: sdkErr?.message || 'Failed to delete question from Firestore.' };
+    }
+  }
+
+  // Resolve any linked reports if provided
+  if (linkedReportIds.length > 0) {
+    try {
+      await fetch('/api/admin/resolve-reports', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${idToken}` },
+        body: JSON.stringify({ reportIds: linkedReportIds, status: 'resolved', resolutionNotes: 'Question deleted by admin' }),
+      });
+    } catch {}
+  }
+
+  return { success: true };
+}
+
+/**
+ * Fetch edit history entries for a specific question (newest first)
+ */
+export async function fetchQuestionEditHistory(questionId: string): Promise<QuestionEditHistoryEntry[]> {
+  if (!questionId || isFirestoreQuotaExhausted()) return [];
+  const currentUser = auth.currentUser;
+  if (!currentUser || !isUserAdmin(currentUser.email)) return [];
+
+  try {
+    const qRef = query(
+      collection(db, 'question_edit_history'),
+      where('questionId', '==', questionId),
+      limit(30)
+    );
+    const snap = await getDocs(qRef);
+    const entries: QuestionEditHistoryEntry[] = [];
+    snap.forEach(docSnap => {
+      const d = docSnap.data() as QuestionEditHistoryEntry;
+      if (d && d.questionId) {
+        entries.push({ ...d, id: docSnap.id });
+      }
+    });
+    entries.sort((a, b) => (b.editedAt || 0) - (a.editedAt || 0));
+    return entries;
+  } catch (err) {
+    console.warn(`[Admin Audit] Could not fetch edit history for ${questionId}:`, err);
+    return [];
+  }
+}
+
+/**
+ * Roll back a question to the state recorded BEFORE a specific history entry
+ */
+export async function rollbackAdminQuestionEdit(
+  currentQuestion: Question,
+  historyEntry: QuestionEditHistoryEntry
+): Promise<SaveAdminQuestionEditResult> {
+  if (!historyEntry?.previousValues || typeof historyEntry.previousValues !== 'object') {
+    return { success: false, error: 'Selected history entry has no rollback snapshot.' };
+  }
+
+  const restoredQuestion: Question = { ...currentQuestion };
+  for (const [key, prevVal] of Object.entries(historyEntry.previousValues)) {
+    if (key === 'deleted') continue;
+    (restoredQuestion as any)[key] = prevVal === null ? undefined : prevVal;
+  }
+
+  return saveAdminQuestionEdit({
+    question: restoredQuestion,
+    previousQuestion: currentQuestion,
+    action: 'rollback',
+    expectedUpdatedAt: currentQuestion.updatedAt,
+    expectedEditVersion: currentQuestion.editVersion,
+    note: `Rolled back edit ${historyEntry.id} (${new Date(historyEntry.editedAt).toLocaleString()})`,
+  });
 }
 
 

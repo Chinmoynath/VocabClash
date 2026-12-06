@@ -7,6 +7,7 @@ import { trackDueRevisionStart, trackDueRevisionComplete } from '../services/ana
 import { soundManager } from '../utils/audio';
 import { triggerGlobalQuestionSolved } from '../utils/streakManager';
 import { resolveRevisionCard, NormalizedMistakeVaultItem } from '../utils/mistakeVaultCardResolver';
+import { questionBankEngine } from '../services/questionBankEngine';
 import { 
   Brain, 
   X, 
@@ -52,6 +53,13 @@ export const DueRevisionSessionModal: React.FC<DueRevisionSessionModalProps> = (
   });
   const [isCompleted, setIsCompleted] = useState<boolean>(false);
   const [cardStartTime, setCardStartTime] = useState<number>(Date.now());
+  const [, setBankRevision] = useState<number>(0);
+
+  useEffect(() => {
+    return questionBankEngine.subscribeToQuestionUpdates(() => {
+      setBankRevision(prev => prev + 1);
+    });
+  }, []);
 
   useEffect(() => {
     if (isOpen) {

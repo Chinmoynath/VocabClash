@@ -2,7 +2,9 @@ import { Question, QuestionOptionDetail } from '../types';
 import { ExtractedQuestion } from '../types/pyqImport';
 import { backfillBatchEnrichments, fetchPublishedQuestionBank } from './pyqFirestoreService';
 import { questionBankEngine } from './questionBankEngine';
-import { resolveCardEducation, lookupMasterEntry } from '../utils/questionEducationResolver';
+import { resolveCardEducation, lookupMasterEntry, isPlaceholderDefinitionText } from '../utils/questionEducationResolver';
+
+const isPlaceholderEnrichmentText = isPlaceholderDefinitionText;
 
 export interface EnrichmentProgress {
   current: number;
@@ -111,6 +113,10 @@ export function isFallbackEnrichment(q: Partial<ExtractedQuestion | Question> | 
  * or only has robotic template fallbacks that need real AI enrichment.
  */
 export function needsEnrichment(q: ExtractedQuestion | Question): boolean {
+  // Never auto-overwrite manually verified or manually overridden questions
+  if ((q as Question).manuallyVerified || (q as Question).manualOverride) {
+    return false;
+  }
   if (!q.meaning || q.meaning.trim() === '') return true;
   if (!q.hindiMeaning || q.hindiMeaning.trim() === '') return true;
   if (!q.rootWordInfo || q.rootWordInfo.trim() === '') return true;
@@ -120,15 +126,18 @@ export function needsEnrichment(q: ExtractedQuestion | Question): boolean {
 
   // If question is using robotic template fallback, it needs real AI enrichment
   if (isFallbackEnrichment(q)) return true;
-  
+
   // Check if option details are empty or placeholder
   const hasIncompleteOptions = q.optionDetails.some(
-    od => !od.englishMeaning || 
+    od => !od.englishMeaning ||
           od.englishMeaning.trim() === '' ||
-          od.englishMeaning.toLowerCase().includes('vocabulary meaning') || 
+          od.englishMeaning.toLowerCase().includes('vocabulary meaning') ||
+          od.englishMeaning.toLowerCase().includes('exam concept:') ||
+          od.englishMeaning.toLowerCase().includes('concept denoting') ||
           !od.hindiMeaning ||
           od.hindiMeaning.trim() === '' ||
-          od.hindiMeaning.startsWith('अर्थ: "')
+          od.hindiMeaning.startsWith('अर्थ: "') ||
+          od.hindiMeaning.includes('का अर्थ')
   );
   if (hasIncompleteOptions) return true;
 
@@ -144,26 +153,59 @@ export function isEnrichmentComplete(q: ExtractedQuestion | Question): boolean {
 
 /**
  * Merges enriched fields into the original question while strictly protecting authoritative exam fields
+ * and manually edited/verified admin data.
  */
 export function mergeEnrichment(
   original: ExtractedQuestion,
-  enriched: Partial<ExtractedQuestion>
+  enriched: Partial<ExtractedQuestion> & { correctAnswerMeaning?: string; correctAnswerHindi?: string }
 ): ExtractedQuestion {
-  // Normalize option details to match original 4 options exactly
+  const isAntonym = original.category === 'antonyms';
+  const isLockedManual = Boolean((original as any).manuallyVerified || (original as any).manualOverride);
+  if (isLockedManual) {
+    return original;
+  }
+
+  // Normalize option details to match original 4 options exactly (matching by option text first!)
   let finalOptionDetails: QuestionOptionDetail[] | undefined = original.optionDetails;
 
-  if (Array.isArray(enriched.optionDetails) && enriched.optionDetails.length === 4) {
+  if (Array.isArray(enriched.optionDetails) && enriched.optionDetails.length > 0) {
     finalOptionDetails = original.options.map((origOpt, idx) => {
-      const incoming = enriched.optionDetails?.[idx];
+      const normOpt = String(origOpt || '').trim().toLowerCase();
+      const incoming =
+        enriched.optionDetails?.find(od => od && String(od.option || '').trim().toLowerCase() === normOpt) ||
+        enriched.optionDetails?.[idx];
       const isCorrect = idx === original.correctIndex;
       const masterLookup = lookupMasterEntry(origOpt);
-      const fallbackEnglish = masterLookup?.english || (isCorrect && enriched.meaning ? enriched.meaning : `Exam concept: "${origOpt}"`);
-      const fallbackHindi = masterLookup?.hindi || (isCorrect && enriched.hindiMeaning ? enriched.hindiMeaning : `"${origOpt}" का अर्थ`);
+
+      let eng = incoming?.englishMeaning?.trim() || '';
+      let hin = incoming?.hindiMeaning?.trim() || '';
+
+      // Strip placeholder strings rather than persisting them
+      if (isPlaceholderEnrichmentText(eng)) eng = '';
+      if (isPlaceholderEnrichmentText(hin)) hin = '';
+
+      // On ANTONYM questions, NEVER copy target word meaning onto the correct answer option
+      if (isAntonym && isCorrect) {
+        if (eng && enriched.meaning && eng.toLowerCase() === enriched.meaning.trim().toLowerCase()) {
+          eng = '';
+        }
+        if (hin && enriched.hindiMeaning && hin.toLowerCase() === enriched.hindiMeaning.trim().toLowerCase()) {
+          hin = '';
+        }
+      }
+
+      if (!eng) {
+        eng = masterLookup?.english || (isCorrect && enriched.correctAnswerMeaning ? enriched.correctAnswerMeaning.trim() : '');
+      }
+      if (!hin) {
+        hin = masterLookup?.hindi || (isCorrect && enriched.correctAnswerHindi ? enriched.correctAnswerHindi.trim() : '');
+      }
+
       return {
         option: origOpt,
-        englishMeaning: incoming?.englishMeaning?.trim() || fallbackEnglish,
-        hindiMeaning: incoming?.hindiMeaning?.trim() || fallbackHindi,
-        explanation: incoming?.explanation?.trim() || incoming?.shortExplanation?.trim() || (isCorrect ? 'Correct Answer' : 'Distractor option'),
+        englishMeaning: eng,
+        hindiMeaning: hin,
+        explanation: incoming?.explanation?.trim() || incoming?.shortExplanation?.trim() || (isCorrect ? 'Correct Answer' : ''),
         shortExplanation: incoming?.shortExplanation?.trim() || (isCorrect ? 'Correct Answer' : undefined),
         mnemonicHook: incoming?.mnemonicHook?.trim() || masterLookup?.mnemonic || undefined,
         isCorrect,
@@ -172,6 +214,14 @@ export function mergeEnrichment(
   }
 
   const isFallback = isFallbackEnrichment(enriched);
+  const cleanMeaning = isPlaceholderEnrichmentText(enriched.meaning) ? '' : (enriched.meaning?.trim() || '');
+  const cleanHindi = isPlaceholderEnrichmentText(enriched.hindiMeaning) ? '' : (enriched.hindiMeaning?.trim() || '');
+  const cleanCorrectMeaning = isPlaceholderEnrichmentText(enriched.correctAnswerMeaning) ? '' : (enriched.correctAnswerMeaning?.trim() || '');
+  const cleanCorrectHindi = isPlaceholderEnrichmentText(enriched.correctAnswerHindi) ? '' : (enriched.correctAnswerHindi?.trim() || '');
+
+  const hasAllOptionMeanings = Array.isArray(finalOptionDetails) &&
+    finalOptionDetails.length === 4 &&
+    finalOptionDetails.every(od => Boolean(od.englishMeaning?.trim()));
 
   return {
     ...original,
@@ -198,24 +248,26 @@ export function mergeEnrichment(
     pageNumber: original.pageNumber,
     rawText: original.rawText,
 
-    // Merge educational fields with fallback to original
+    // Merge educational fields with fallback to original (never overwriting with placeholders)
     instruction: original.instruction || enriched.instruction,
-    meaning: enriched.meaning?.trim() || original.meaning || '',
-    hindiMeaning: enriched.hindiMeaning?.trim() || original.hindiMeaning || '',
-    mnemonic: enriched.mnemonic?.trim() || original.mnemonic || '',
-    exampleSentence: enriched.exampleSentence?.trim() || original.exampleSentence || '',
-    rootWordInfo: enriched.rootWordInfo?.trim() || original.rootWordInfo || '',
+    meaning: cleanMeaning || original.meaning || '',
+    hindiMeaning: cleanHindi || original.hindiMeaning || '',
+    ...(cleanCorrectMeaning ? { correctAnswerMeaning: cleanCorrectMeaning } : {}),
+    ...(cleanCorrectHindi ? { correctAnswerHindi: cleanCorrectHindi } : {}),
+    mnemonic: isPlaceholderEnrichmentText(enriched.mnemonic) ? (original.mnemonic || '') : (enriched.mnemonic?.trim() || original.mnemonic || ''),
+    exampleSentence: isPlaceholderEnrichmentText(enriched.exampleSentence) ? (original.exampleSentence || '') : (enriched.exampleSentence?.trim() || original.exampleSentence || ''),
+    rootWordInfo: isPlaceholderEnrichmentText(enriched.rootWordInfo) ? (original.rootWordInfo || '') : (enriched.rootWordInfo?.trim() || original.rootWordInfo || ''),
     explanation: enriched.explanation?.trim() || original.explanation || '',
     optionDetails: finalOptionDetails,
     enrichment: {
-      status: (!isFallback && (enriched.meaning || original.meaning) && (enriched.hindiMeaning || original.hindiMeaning) && finalOptionDetails) ? 'complete' : 'partial',
-      version: 'learning-v1',
+      status: (!isFallback && (cleanMeaning || original.meaning) && (cleanHindi || original.hindiMeaning) && hasAllOptionMeanings) ? 'complete' : 'partial',
+      version: 'learning-v2',
       enrichedAt: Date.now(),
-      provider: enriched.enrichment?.provider || (isFallback ? 'contextual_fallback' : 'gemini-ai'),
-      warnings: isFallback ? 'Template fallback generated. Real AI re-enrichment recommended.' : undefined,
+      provider: enriched.enrichment?.provider || (isFallback ? 'dictionary_partial' : 'gemini-ai'),
+      warnings: isFallback ? 'Partial dictionary enrichment only. Admin review or AI re-enrichment recommended.' : undefined,
     },
-    enrichmentWarning: isFallback ? 'Template Fallback (Needs AI)' : undefined,
-  };
+    enrichmentWarning: isFallback ? 'Partial Enrichment (Needs Review)' : undefined,
+  } as ExtractedQuestion;
 }
 
 /**
@@ -426,21 +478,25 @@ export async function enrichFirestoreQuestions(
     true
   );
 
-  // Prepare updates for Firestore
-  const updates = enrichedQuestions.map(eq => ({
-    id: eq.tempId,
-    fields: {
-      meaning: eq.meaning,
-      hindiMeaning: eq.hindiMeaning,
-      mnemonic: eq.mnemonic,
-      exampleSentence: eq.exampleSentence,
-      rootWordInfo: eq.rootWordInfo,
-      explanation: eq.explanation,
-      optionDetails: eq.optionDetails,
-      enrichment: eq.enrichment,
-      enrichmentWarning: eq.enrichmentWarning,
-    },
-  }));
+  // Prepare updates for Firestore (strictly skip manually verified / overridden items)
+  const updates = enrichedQuestions
+    .filter(eq => !(eq as any).manuallyVerified && !(eq as any).manualOverride)
+    .map(eq => ({
+      id: eq.tempId,
+      fields: {
+        meaning: eq.meaning,
+        hindiMeaning: eq.hindiMeaning,
+        ...((eq as any).correctAnswerMeaning ? { correctAnswerMeaning: (eq as any).correctAnswerMeaning } : {}),
+        ...((eq as any).correctAnswerHindi ? { correctAnswerHindi: (eq as any).correctAnswerHindi } : {}),
+        mnemonic: eq.mnemonic,
+        exampleSentence: eq.exampleSentence,
+        rootWordInfo: eq.rootWordInfo,
+        explanation: eq.explanation,
+        optionDetails: eq.optionDetails,
+        enrichment: eq.enrichment,
+        enrichmentWarning: eq.enrichmentWarning,
+      },
+    }));
 
   if (onProgress) {
     onProgress({
@@ -456,12 +512,15 @@ export async function enrichFirestoreQuestions(
   // Update local runtime QuestionBankEngine
   const updatedQuestionsMap = new Map(enrichedQuestions.map(eq => [eq.tempId, eq]));
   const fullUpdatedQuestions: Question[] = questions.map(orig => {
+    if (orig.manuallyVerified || orig.manualOverride) return orig;
     const enriched = updatedQuestionsMap.get(orig.id);
     if (!enriched) return orig;
     return {
       ...orig,
       meaning: enriched.meaning || orig.meaning,
       hindiMeaning: enriched.hindiMeaning || orig.hindiMeaning,
+      correctAnswerMeaning: (enriched as any).correctAnswerMeaning || orig.correctAnswerMeaning,
+      correctAnswerHindi: (enriched as any).correctAnswerHindi || orig.correctAnswerHindi,
       mnemonic: enriched.mnemonic || orig.mnemonic,
       exampleSentence: enriched.exampleSentence || orig.exampleSentence,
       rootWordInfo: enriched.rootWordInfo || orig.rootWordInfo,
@@ -519,108 +578,77 @@ export async function backfillQuestionBankEnrichment(
 }
 
 /**
- * Intelligent contextual fallback when offline or API is unavailable
+ * Verified dictionary-only fallback when offline or API is unavailable.
+ * NEVER fabricates placeholder definitions, NEVER guesses etymology by naive prefix,
+ * and NEVER copies an antonym's target meaning onto the correct answer option.
  */
-function generateContextualFallback(q: ExtractedQuestion): Partial<ExtractedQuestion> {
+function generateContextualFallback(q: ExtractedQuestion): Partial<ExtractedQuestion> & { correctAnswerMeaning?: string; correctAnswerHindi?: string } {
   const correctIdx = typeof q.correctIndex === 'number' ? q.correctIndex : 0;
-  const correctOption = q.options[correctIdx] || 'Correct Option';
+  const correctOption = q.options[correctIdx] || '';
   const targetWord = (q.wordOrPhrase || q.question || '').trim();
-  const lowerTarget = targetWord.toLowerCase();
+  const isAntonym = q.category === 'antonyms';
 
-  // Resolve educational fields with comprehensive dictionary lookup
   const cardEdu = resolveCardEducation(q as any);
   const masterLookup = lookupMasterEntry(targetWord);
+  const correctLookup = lookupMasterEntry(correctOption);
 
-  let meaning = q.meaning || masterLookup?.english || cardEdu.meaning;
-  let hindiMeaning = q.hindiMeaning || masterLookup?.hindi || cardEdu.hindiMeaning;
-  let explanation = q.explanation || '';
-  let mnemonic = q.mnemonic || masterLookup?.mnemonic || cardEdu.mnemonic;
-  let exampleSentence = q.exampleSentence || masterLookup?.example || cardEdu.exampleSentence;
-  let rootWordInfo = q.rootWordInfo || masterLookup?.root || '';
+  const clean = (v?: string) => (v && !isPlaceholderEnrichmentText(v) ? v.trim() : '');
 
-  // Determine root/etymology heuristic if not set
-  if (!rootWordInfo) {
-    if (lowerTarget.startsWith('pan')) {
-      rootWordInfo = 'Greek pan- ("all, whole") -> formal speech of praise delivered in public gathering.';
-    } else if (lowerTarget.startsWith('castig') || lowerTarget.startsWith('chast')) {
-      rootWordInfo = 'Latin castigare (castus "pure" + agere "to drive") -> to punish or criticize severely.';
-    } else if (lowerTarget.startsWith('fastid')) {
-      rootWordInfo = 'Latin fastidium ("loathing, distaste") -> difficult to please; excessively particular.';
-    } else if (lowerTarget.startsWith('bene') || lowerTarget.startsWith('bon')) {
-      rootWordInfo = 'Latin bene ("well, good") -> expressing kindness or favorable disposition.';
-    } else if (lowerTarget.startsWith('mal')) {
-      rootWordInfo = 'Latin malus ("bad, ill") -> denoting harmful or hostile condition.';
-    } else if (lowerTarget.startsWith('equ')) {
-      rootWordInfo = 'Latin aequus ("even, equal") -> denoting calmness, balance, or fair proportion.';
-    } else if (lowerTarget.startsWith('tacit')) {
-      rootWordInfo = 'Latin tacere ("to be silent") -> expressing quietness or habitual lack of speech.';
-    } else if (lowerTarget.startsWith('loqu') || lowerTarget.startsWith('locu')) {
-      rootWordInfo = 'Latin loqui ("to speak") -> tending to speak fluently or at great length.';
-    } else if (q.category === 'idioms') {
-      rootWordInfo = `Idiomatic English expression tested in competitive Govt exams.`;
-    } else {
-      rootWordInfo = `Etymology and root structure tested frequently in SSC CGL examinations.`;
-    }
-  }
-
-  if (q.category === 'idioms') {
-    if (lowerTarget.includes('hard up')) {
-      meaning = `Be hard up – Having very little money; experiencing severe financial difficulty or shortage of funds.`;
-      hindiMeaning = `Be hard up: अत्यधिक आर्थिक तंगी में होना / पैसे की भारी किल्लत होना / कंगाली की स्थिति`;
-      mnemonic = `Memory Hook: "Hard + Up" -> Jab paise khatam ho jayein aur guzara karna bohot "hard" ho jaye, to insaan "hard up" (tangi me) hota hai.`;
-      exampleSentence = `"After losing his job unexpectedly, he was hard up and had to curtail all unnecessary expenses."`;
-      explanation = `The idiom "Be hard up" means having very little money, which precisely matches "${correctOption}".`;
-      rootWordInfo = `19th-century nautical idiom: describes a ship's helm turned all the way ('hard up') in storm distress.`;
-    } else {
-      if (!meaning) meaning = `${targetWord} – ${correctOption}.`;
-      if (!hindiMeaning) hindiMeaning = `मुहावरे "${targetWord}" का अर्थ: ${correctOption}`;
-      if (!explanation) explanation = `The idiom "${targetWord}" conveys "${correctOption}".`;
-      if (!mnemonic) mnemonic = `Memory Hook: Visualize the literal phrase "${targetWord}" to recall its figurative sense "${correctOption}".`;
-      if (!exampleSentence) exampleSentence = `"The author used the idiom '${targetWord}' to describe the protagonist's dilemma."`;
-    }
-  } else if (q.category === 'ows') {
-    if (!meaning) meaning = `One Word Substitution: "${correctOption}" – ${q.question || targetWord}.`;
-    if (!hindiMeaning) hindiMeaning = `"${correctOption}": ${q.question || targetWord}`;
-    if (!explanation) explanation = `Option ${String.fromCharCode(65 + correctIdx)} ("${correctOption}") accurately substitutes the description.`;
-    if (!mnemonic) mnemonic = `Memory Hook: Break down the root of "${correctOption}" to recall this one-word substitution easily.`;
-    if (!exampleSentence) exampleSentence = `"In formal English, the concept is denoted by the word '${correctOption}'."`;
-  } else {
-    if (!meaning) meaning = `${targetWord} – ${correctOption}.`;
-    if (!hindiMeaning) hindiMeaning = `"${targetWord}": ${q.category === 'synonyms' ? 'समानार्थी' : 'विलोमार्थी'} शब्द -> ${correctOption}`;
-    if (!explanation) explanation = `"${correctOption}" is the accurate ${q.category === 'synonyms' ? 'synonym' : 'antonym'} for "${targetWord}".`;
-    if (!mnemonic) mnemonic = `Memory Hook: Associate "${targetWord}" with "${correctOption}" in your daily revision notes.`;
-    if (!exampleSentence) exampleSentence = `"The word '${targetWord}' is used in competitive English passages to convey this exact sense."`;
-  }
+  const meaning = clean(q.meaning) || clean(masterLookup?.english) || clean(cardEdu.meaningsBreakdown?.targetMeaning) || '';
+  const hindiMeaning = clean(q.hindiMeaning) || clean(masterLookup?.hindi) || clean(cardEdu.meaningsBreakdown?.targetHindi) || '';
+  const correctAnswerMeaning = clean(correctLookup?.english) || clean(cardEdu.meaningsBreakdown?.correctMeaning) || '';
+  const correctAnswerHindi = clean(correctLookup?.hindi) || clean(cardEdu.meaningsBreakdown?.correctHindi) || '';
+  const explanation = clean(q.explanation) || '';
+  const mnemonic = clean(q.mnemonic) || clean(masterLookup?.mnemonic) || clean(cardEdu.mnemonic) || '';
+  const exampleSentence = clean(q.exampleSentence) || clean(masterLookup?.example) || clean(cardEdu.exampleSentence) || '';
+  const rootWordInfo = clean(q.rootWordInfo) || clean(masterLookup?.root) || '';
 
   const optionDetails: QuestionOptionDetail[] = q.options.map((opt, idx) => {
     const isCorrect = idx === correctIdx;
     const cleanOpt = String(opt || '').trim();
     const optLookup = lookupMasterEntry(cleanOpt);
 
+    let eng = clean(optLookup?.english);
+    let hin = clean(optLookup?.hindi);
+
+    if (isCorrect) {
+      if (!eng && correctAnswerMeaning && (!isAntonym || correctAnswerMeaning.toLowerCase() !== meaning.toLowerCase())) {
+        eng = correctAnswerMeaning;
+      }
+      if (!hin && correctAnswerHindi && (!isAntonym || correctAnswerHindi.toLowerCase() !== hindiMeaning.toLowerCase())) {
+        hin = correctAnswerHindi;
+      }
+    }
+
     return {
       option: cleanOpt,
-      englishMeaning: isCorrect ? meaning : (optLookup?.english || `Concept denoting "${cleanOpt}".`),
-      hindiMeaning: isCorrect ? hindiMeaning : (optLookup?.hindi || `"${cleanOpt}" का अर्थ`),
-      explanation: isCorrect ? 'Correct Answer: Accurately satisfies the exam requirement.' : 'Distractor Option: Differs in nuance from the target requirement.',
+      englishMeaning: eng,
+      hindiMeaning: hin,
+      explanation: isCorrect ? 'Correct Answer' : '',
       shortExplanation: isCorrect ? 'Correct Option' : undefined,
       mnemonicHook: optLookup?.mnemonic || undefined,
       isCorrect,
     };
   });
 
+  const hasAllOptions = optionDetails.every(od => Boolean(od.englishMeaning));
+
   return {
     meaning,
     hindiMeaning,
+    ...(correctAnswerMeaning ? { correctAnswerMeaning } : {}),
+    ...(correctAnswerHindi ? { correctAnswerHindi } : {}),
     explanation,
     mnemonic,
     exampleSentence,
     rootWordInfo,
     optionDetails,
     enrichment: {
-      status: 'complete',
-      version: 'learning-v1',
+      status: (meaning && hindiMeaning && hasAllOptions) ? 'complete' : 'partial',
+      version: 'learning-v2',
       enrichedAt: Date.now(),
-      provider: 'dictionary_synthesizer',
+      provider: 'dictionary_partial',
+      warnings: hasAllOptions ? undefined : 'Partial dictionary enrichment — AI or manual review needed for missing fields.',
     },
   };
 }

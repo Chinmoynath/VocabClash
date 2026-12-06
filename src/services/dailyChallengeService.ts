@@ -1,4 +1,4 @@
-import { QuestionCategory, PlayerProfile } from '../types';
+import { PlayerProfile } from '../types';
 import { 
   DailyChallengeAttempt,
   DailyChallengeReportStats,
@@ -13,14 +13,16 @@ import {
   calculateDailyChallengeReportStats
 } from '../utils/dailyChallengeHistoryUtils';
 import { 
-  saveDailyChallengeToFirestore, 
-  deleteDailyChallengeDayFromFirestore,
-  fetchDailyChallengeHistoryFromFirestore, 
-  atomicIncrementLPInFirestore,
+  commitDailyChallengeToFirestore,
+  backfillDailyChallengesToCanonicalFirestore,
+  fetchDailyChallengeWindowFromFirestore,
+  clearDailyChallengeFirestoreState,
+  DailyChallengeCommitResult,
   auth 
 } from './firebaseService';
+import { computeDailyChallengeLP } from './dailyChallengePersistenceCore';
 
-export type { DailyChallengeAttempt, DailyChallengeReportStats };
+export type { DailyChallengeAttempt, DailyChallengeReportStats, DailyChallengeCommitResult };
 export { 
   getTodayDateString, 
   formatDisplayDate, 
@@ -37,6 +39,11 @@ export {
 const STORAGE_KEY_V2_PREFIX = 'vocabclash_daily_challenge_v2_';
 const STORAGE_KEY_V2_LEGACY = 'vocabclash_daily_challenge_v2';
 const OLD_STORAGE_KEY = 'vocabclash_daily_challenge_history';
+const PENDING_QUEUE_PREFIX = 'vocabclash_dc_pending_v1_';
+
+// Bounded retry backoff delays (ms) when canonical Firestore commit fails or times out
+const RETRY_BACKOFF_DELAYS_MS = [4000, 12000];
+const activeRetryTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
 /**
  * Returns user-specific storage key to completely isolate data between accounts on the same phone/device
@@ -47,6 +54,54 @@ export function getDailyChallengeStorageKey(userId?: string | null): string {
     return `${STORAGE_KEY_V2_PREFIX}${uid}`;
   }
   return `${STORAGE_KEY_V2_PREFIX}guest`;
+}
+
+function getPendingQueueStorageKey(userId: string): string {
+  return `${PENDING_QUEUE_PREFIX}${userId}`;
+}
+
+/**
+ * Reads attempts awaiting confirmed canonical Firestore persistence for a specific user.
+ */
+export function getPendingDailyChallengeAttempts(userId?: string | null): DailyChallengeAttempt[] {
+  if (typeof window === 'undefined' || !userId || userId === 'default_user' || userId.startsWith('guest_')) {
+    return [];
+  }
+  try {
+    const raw = localStorage.getItem(getPendingQueueStorageKey(userId));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return deduplicateDailyChallengeHistory(parsed);
+  } catch {
+    return [];
+  }
+}
+
+function enqueuePendingAttempt(userId: string, attempt: DailyChallengeAttempt): void {
+  if (typeof window === 'undefined' || !userId || userId === 'default_user' || userId.startsWith('guest_')) {
+    return;
+  }
+  try {
+    const current = getPendingDailyChallengeAttempts(userId);
+    const updated = deduplicateDailyChallengeHistory([...current, attempt]);
+    localStorage.setItem(getPendingQueueStorageKey(userId), JSON.stringify(updated));
+  } catch (err) {
+    console.warn('[Daily Challenge] Failed to enqueue pending attempt:', err);
+  }
+}
+
+function dequeuePendingAttempt(userId: string, date: string): void {
+  if (typeof window === 'undefined' || !userId) return;
+  try {
+    const current = getPendingDailyChallengeAttempts(userId);
+    const remaining = current.filter(a => a.date !== date);
+    if (remaining.length === 0) {
+      localStorage.removeItem(getPendingQueueStorageKey(userId));
+    } else {
+      localStorage.setItem(getPendingQueueStorageKey(userId), JSON.stringify(remaining));
+    }
+  } catch {}
 }
 
 /**
@@ -138,13 +193,29 @@ export function setDailyChallengeHistoryForUser(userId?: string | null, history:
 }
 
 /**
- * Clears local cache for a user, or all daily challenge caches on logout
+ * Clears local cache and in-memory Firestore read caches for a user, or all caches on logout
  */
 export function clearDailyChallengeLocalCache(userId?: string | null): void {
+  clearDailyChallengeFirestoreState(userId || undefined);
+
+  // Cancel any pending retry timers on logout/switch
+  if (!userId) {
+    activeRetryTimers.forEach((timer) => clearTimeout(timer));
+    activeRetryTimers.clear();
+  } else {
+    activeRetryTimers.forEach((timer, key) => {
+      if (key.startsWith(`${userId}:`)) {
+        clearTimeout(timer);
+        activeRetryTimers.delete(key);
+      }
+    });
+  }
+
   if (typeof window === 'undefined') return;
   try {
     if (userId) {
       localStorage.removeItem(getDailyChallengeStorageKey(userId));
+      localStorage.removeItem(getPendingQueueStorageKey(userId));
     } else {
       localStorage.removeItem(STORAGE_KEY_V2_LEGACY);
       localStorage.removeItem(OLD_STORAGE_KEY);
@@ -152,7 +223,7 @@ export function clearDailyChallengeLocalCache(userId?: string | null): void {
       const keysToRemove: string[] = [];
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
-        if (k && k.startsWith(STORAGE_KEY_V2_PREFIX)) {
+        if (k && (k.startsWith(STORAGE_KEY_V2_PREFIX) || k.startsWith(PENDING_QUEUE_PREFIX))) {
           keysToRemove.push(k);
         }
       }
@@ -195,8 +266,128 @@ export function hasCompletedTodayChallenge(userId?: string | null): boolean {
 }
 
 /**
- * Saves a completed daily challenge attempt both locally, to Firestore (cloud), and to backend.
- * Only awards LP on the FIRST official attempt of the day (idempotent LP safety).
+ * Persists a single attempt through the atomic canonical Firestore transaction with explicit outcome handling.
+ * - Never claims success if the transaction fails or times out.
+ * - Retains pending attempts in local durable storage and retries with bounded backoff.
+ * - Reconciles cleanly with zero duplicate LP if another device or a prior timed-out write already committed.
+ */
+async function persistAttemptToCanonicalWithRetry(
+  uid: string,
+  attempt: DailyChallengeAttempt,
+  retryIndex: number = 0
+): Promise<DailyChallengeCommitResult> {
+  const timerKey = `${uid}:${attempt.date}`;
+  const existingTimer = activeRetryTimers.get(timerKey);
+  if (existingTimer) {
+    clearTimeout(existingTimer);
+    activeRetryTimers.delete(timerKey);
+  }
+
+  const result = await commitDailyChallengeToFirestore(uid, attempt);
+
+  if (result.status === 'synced') {
+    dequeuePendingAttempt(uid, attempt.date);
+
+    // Replace local record with authoritative server record
+    const localHistory = getDailyChallengeHistory(uid);
+    const updated = deduplicateDailyChallengeHistory([
+      ...localHistory.filter(a => a.date !== result.attempt.date),
+      result.attempt,
+    ]);
+    setDailyChallengeHistoryForUser(uid, updated);
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('daily-challenge-updated'));
+      window.dispatchEvent(
+        new CustomEvent('daily-challenge-synced', {
+          detail: {
+            attempt: result.attempt,
+            lpAwarded: result.lpAwarded,
+            authoritativeTotalLP: result.authoritativeTotalLP,
+          },
+        })
+      );
+    }
+
+    console.log(
+      `[Daily Challenge] Canonical cloud sync confirmed: date=${result.attempt.date}, lpAwarded=${result.lpAwarded}, score=${result.attempt.score}/${result.attempt.maxMarks}`
+    );
+    return result;
+  }
+
+  if (result.status === 'already_completed') {
+    dequeuePendingAttempt(uid, attempt.date);
+
+    // Reconcile local state to the server-authoritative attempt (never overwrite newer/first server record)
+    const localHistory = getDailyChallengeHistory(uid);
+    const reconciled = deduplicateDailyChallengeHistory([
+      ...localHistory.filter(a => a.date !== result.attempt.date),
+      result.attempt,
+    ]);
+    setDailyChallengeHistoryForUser(uid, reconciled);
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('daily-challenge-updated'));
+      window.dispatchEvent(
+        new CustomEvent('daily-challenge-reconciled', {
+          detail: {
+            attempt: result.attempt,
+            lpAwarded: 0,
+            authoritativeTotalLP: result.authoritativeTotalLP,
+          },
+        })
+      );
+    }
+
+    console.log(
+      `[Daily Challenge] Reconciled with existing server completion (no duplicate LP): date=${result.attempt.date}`
+    );
+    return result;
+  }
+
+  // status === 'pending_retry': keep safely in pending queue and schedule bounded retry
+  console.warn(
+    `[Daily Challenge] Cloud sync pending retry (attempt ${retryIndex + 1}) for date=${attempt.date}: ${result.error || 'network/timeout'}`
+  );
+
+  if (retryIndex < RETRY_BACKOFF_DELAYS_MS.length && typeof window !== 'undefined') {
+    const delayMs = RETRY_BACKOFF_DELAYS_MS[retryIndex];
+    const timer = setTimeout(() => {
+      activeRetryTimers.delete(timerKey);
+      // Only retry if still signed in as the same UID
+      if (auth.currentUser?.uid === uid) {
+        persistAttemptToCanonicalWithRetry(uid, attempt, retryIndex + 1).catch(() => {});
+      }
+    }, delayMs);
+    activeRetryTimers.set(timerKey, timer);
+  }
+
+  return result;
+}
+
+/**
+ * Flushes any pending locally-saved attempts whose earlier canonical Firestore write failed or timed out.
+ * Idempotent and safe to run on startup, reconnect, or repeated syncs.
+ */
+export async function flushPendingDailyChallengeAttempts(uid?: string | null): Promise<number> {
+  if (!uid || uid === 'default_user' || uid.startsWith('guest_')) return 0;
+  const pending = getPendingDailyChallengeAttempts(uid);
+  if (pending.length === 0) return 0;
+
+  let flushedCount = 0;
+  for (const att of pending) {
+    const res = await persistAttemptToCanonicalWithRetry(uid, att, RETRY_BACKOFF_DELAYS_MS.length);
+    if (res.status === 'synced' || res.status === 'already_completed') {
+      flushedCount++;
+    }
+  }
+  return flushedCount;
+}
+
+/**
+ * Saves a completed daily challenge attempt locally, enqueues durable pending sync,
+ * and atomically commits to canonical Firestore (`users/{uid}/dailyChallenges/{date}` + idempotent LP).
+ * Only awards LP on the FIRST official attempt of the day (enforced both locally and transactionally in Firestore).
  */
 export function saveDailyChallengeAttempt(
   attempt: DailyChallengeAttempt,
@@ -208,9 +399,9 @@ export function saveDailyChallengeAttempt(
   const existingHistory = getDailyChallengeHistory(effectiveUid);
   const existingTodayAttempt = existingHistory.find(a => a.date === attempt.date);
 
-  // LP is awarded exactly once per day on the first official completion
+  // LP is awarded exactly once per day on the first official completion (exact existing formula: 25 + correctCount * 2)
   const isFirstAttemptToday = !existingTodayAttempt;
-  const rankPointsGained = isFirstAttemptToday ? (25 + attempt.correctCount * 2) : 0;
+  const rankPointsGained = isFirstAttemptToday ? computeDailyChallengeLP(attempt.correctCount) : 0;
 
   const normalized = normalizeDailyChallengeAttempt({
     ...attempt,
@@ -226,24 +417,19 @@ export function saveDailyChallengeAttempt(
     userEmail: effectiveEmail || undefined,
   };
 
-  // Replace any existing attempt for today while keeping all other dates intact
+  // Preserve all existing dates while recording today's attempt
   const filteredHistory = existingHistory.filter(a => a.date !== attempt.date);
   const updatedHistory = deduplicateDailyChallengeHistory([...filteredHistory, finalizedAttempt]);
 
   // 1. User-scoped Local Storage persistence
   setDailyChallengeHistoryForUser(effectiveUid, updatedHistory);
 
-  // 2. Persistent Firestore Synchronization (Cross-device phone & laptop sync)
+  // 2. Durable pending queue + Atomic Canonical Firestore Transaction (idempotent LP + cross-device safe)
   if (effectiveUid) {
-    saveDailyChallengeToFirestore(effectiveUid, finalizedAttempt, updatedHistory).catch(err => {
-      console.warn('[Daily Challenge] Firestore persistence notice:', err);
+    enqueuePendingAttempt(effectiveUid, finalizedAttempt);
+    persistAttemptToCanonicalWithRetry(effectiveUid, finalizedAttempt, 0).catch(err => {
+      console.warn('[Daily Challenge] Canonical commit error (retained in pending queue):', err);
     });
-
-    if (rankPointsGained > 0) {
-      atomicIncrementLPInFirestore(effectiveUid, rankPointsGained).catch(err => {
-        console.warn('[Daily Challenge] Atomic LP increment notice:', err);
-      });
-    }
   }
 
   // 3. Sync with Backend Server API (asynchronous fallback)
@@ -260,22 +446,31 @@ export function saveDailyChallengeAttempt(
     // ignore fetch error in offline modes
   }
 
-  // 4. Notify UI components
+  // 4. Notify UI components immediately (server reconciliation will correct if concurrent completion occurred)
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('daily-challenge-updated'));
     if (rankPointsGained > 0) {
-      window.dispatchEvent(new CustomEvent('daily-challenge-completed', { detail: { attempt: finalizedAttempt, rankPointsGained } }));
+      window.dispatchEvent(
+        new CustomEvent('daily-challenge-completed', {
+          detail: { attempt: finalizedAttempt, rankPointsGained },
+        })
+      );
     }
   }
 
-  console.log(`[Sync] Daily Challenge saved: date=${finalizedAttempt.date}, lpGained=${rankPointsGained}, score=${finalizedAttempt.score}/${finalizedAttempt.maxMarks}`);
+  console.log(
+    `[Daily Challenge] Recorded locally (pending cloud confirmation): date=${finalizedAttempt.date}, expectedLP=${rankPointsGained}, score=${finalizedAttempt.score}/${finalizedAttempt.maxMarks}`
+  );
 
   return { history: updatedHistory, rankPointsGained };
 }
 
 /**
- * Fetches Firestore history and merges with user-scoped client local history.
- * Ensures local history is NEVER wiped if cloud returns empty.
+ * Synchronizes Daily Challenge history with canonical Firestore using the shared 30-day bounded
+ * deduplicated coordinator:
+ * 1. Flushes any pending retries from prior failed/timed-out completions.
+ * 2. Reuses startup TTL cache / in-flight promise (eliminating duplicate startup reads).
+ * 3. Surgically backfills ONLY dates missing from canonical `users/{uid}/dailyChallenges`.
  */
 export async function syncDailyChallengeWithBackend(
   userId?: string | null,
@@ -286,22 +481,40 @@ export async function syncDailyChallengeWithBackend(
 
   const localBefore = getDailyChallengeHistory(effectiveUid);
 
-  // 1. First priority: Firestore Cloud Sync (user-scoped)
+  // 1. First priority: Canonical Firestore Cloud Sync (30-day bounded, cached & deduplicated)
   if (effectiveUid) {
     try {
-      const rawCloud = await fetchDailyChallengeHistoryFromFirestore(effectiveUid);
-      const cleanCloud = sanitizeDailyChallengeHistory(rawCloud, effectiveUid, effectiveEmail);
+      // Flush any locally queued attempts from prior failed/timed-out writes first
+      await flushPendingDailyChallengeAttempts(effectiveUid);
+
+      const windowRes = await fetchDailyChallengeWindowFromFirestore(effectiveUid);
+      const cleanCloud = sanitizeDailyChallengeHistory(windowRes.attempts, effectiveUid, effectiveEmail);
 
       // Merge cloud attempts with local attempts so neither is lost
       const merged = mergeDailyChallengeHistory(cleanCloud, effectiveUid);
 
       const todayStr = getTodayDateString();
       const todayAttempt = merged.find(a => a.date === todayStr);
-      console.log(`[Sync] Daily Challenge synced: date=${todayStr}, completed=${!!todayAttempt}, score=${todayAttempt?.score ?? 0}`);
+      console.log(
+        `[Sync] Daily Challenge synced (${windowRes.fromCache ? 'cache' : 'canonical-30d'}): date=${todayStr}, completed=${!!todayAttempt}, score=${todayAttempt?.score ?? 0}`
+      );
 
-      // If local had records that cloud lacked, sync merged state up to Firestore
-      if (merged.length > cleanCloud.length) {
-        saveDailyChallengeToFirestore(effectiveUid, null, merged).catch(() => {});
+      // Surgical backfill: identify dates missing specifically from canonical subcollection
+      // (both from local-only 30-day records AND from controlled one-time legacy recovery)
+      const { startDate, endDate } = getLast30DaysRange(todayStr);
+      const localWindowMissing = merged.filter(
+        a => a.date >= startDate && a.date <= endDate && !windowRes.canonicalDates.has(a.date)
+      );
+      const missingForCanonical = deduplicateDailyChallengeHistory([
+        ...windowRes.missingFromCanonical,
+        ...localWindowMissing,
+      ]);
+
+      if (missingForCanonical.length > 0) {
+        backfillDailyChallengesToCanonicalFirestore(effectiveUid, missingForCanonical, {
+          knownCanonicalDates: windowRes.canonicalDates,
+          markLegacyRecoveryWhenComplete: windowRes.legacyScanExecuted,
+        }).catch(() => {});
       }
 
       return merged;

@@ -3,11 +3,14 @@ import { QuestionCategory, ExamType, Question } from '../types';
 import { getNextDrillQuestion } from '../services/matchmakingService';
 import { questionReviewScheduler, ReviewState } from '../services/questionReviewScheduler';
 import { getPersistentSeenWords } from '../utils/questionHistoryManager';
-import { getOptionBreakdown, OptionDetail } from '../utils/optionExplanations';
+import { getOptionBreakdown, resolveQuestionOptionDetails, OptionDetail } from '../utils/optionExplanations';
 import { soundManager } from '../utils/audio';
 import { recordQuestionAttempt } from '../utils/userStatsManager';
 import { AttemptSource } from '../services/attemptTrackingService';
+import { isUserAdmin } from '../services/pyqFirestoreService';
+import { AdminQuestionEditModal } from './AdminQuestionEditModal';
 import { 
+  Pencil,
   Target, 
   Check, 
   X, 
@@ -84,6 +87,7 @@ interface PracticeModeProps {
   onRecordMistake?: (question: Question) => void;
   bookmarkedIds: string[];
   isPremium?: boolean;
+  isAdmin?: boolean;
   currentUser?: FirebaseUser | null;
   onUserChange?: (user: FirebaseUser | null) => void;
   // Targeted coaching drill session support & SSC Top 100
@@ -233,6 +237,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
   onRecordMistake,
   bookmarkedIds,
   isPremium = false,
+  isAdmin = false,
   currentUser = null,
   onUserChange,
   customTargetQueue = null,
@@ -256,6 +261,10 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
   const [exam, setExam] = useState<ExamType>(() => {
     return examProp || getStoredPyqFilterPreferences().exam;
   });
+
+  // Strict admin check for inline PYQ editing (never visible to non-admins or guests)
+  const canAdminEdit = Boolean(currentUser?.email && isUserAdmin(currentUser.email)) || Boolean(isAdmin && currentUser?.email);
+  const [showAdminEditModal, setShowAdminEditModal] = useState<boolean>(false);
 
   // Guest-to-sign-in conversion flow for PYQ Drill
   const [showGuestPyqModal, setShowGuestPyqModal] = useState<boolean>(false);
@@ -311,12 +320,16 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
     const initialCat = categoryProp || getStoredPyqFilterPreferences().category;
     const initialEx = examProp || getStoredPyqFilterPreferences().exam;
 
-    // Never change active question on navigation/tab-switch if it matches current filter
+    // Never change active question on navigation/tab-switch if it matches current filter,
+    // but always resolve the freshest canonical version so edits & hidden flags apply immediately
     if (initialStoredDrill && initialStoredDrill.question && initialStoredDrill.question.id) {
-      const matchesCategory = initialCat === 'mixed' || initialStoredDrill.question.category === initialCat;
-      const matchesExam = initialEx === 'ALL' || matchesExamFamilyFilter(initialStoredDrill.question, initialEx);
-      if (matchesCategory && matchesExam) {
-        return initialStoredDrill.question;
+      const canonicalStored = questionBankEngine.getCanonicalQuestionById(initialStoredDrill.question.id) || initialStoredDrill.question;
+      if (!canonicalStored.isHidden) {
+        const matchesCategory = initialCat === 'mixed' || canonicalStored.category === initialCat;
+        const matchesExam = initialEx === 'ALL' || matchesExamFamilyFilter(canonicalStored, initialEx);
+        if (matchesCategory && matchesExam) {
+          return canonicalStored;
+        }
       }
     }
 
@@ -496,6 +509,27 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
     }
     return false;
   });
+
+  // Subscribe to live canonical question edits so PracticeMode stays synchronized with Admin Studio / inline edits
+  useEffect(() => {
+    return questionBankEngine.subscribeToQuestionUpdates((evt) => {
+      if (!currentQ || evt.questionId !== currentQ.id) return;
+      if (evt.type === 'upsert' || evt.type === 'restore') {
+        if (evt.question) {
+          setCurrentQ(evt.question);
+          saveStoredActiveDrill({
+            question: evt.question,
+            selectedOption,
+            isAnswered,
+            category,
+            exam,
+            customSessionTitle,
+            customQueueIndex,
+          });
+        }
+      }
+    });
+  }, [currentQ, selectedOption, isAnswered, category, exam, customSessionTitle, customQueueIndex]);
   const [flyItems, setFlyItems] = useState<VaultFlyItem[]>([]);
   const [showAllOptionBreakdown, setShowAllOptionBreakdown] = useState<boolean>(true);
   const [showReportModal, setShowReportModal] = useState<boolean>(false);
@@ -603,7 +637,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
       }
 
       if (!isActive) return;
-      if (showReportModal || showSupportModal) return;
+      if (showReportModal || showSupportModal || showAdminEditModal) return;
 
       // Bookmark shortcut
       if (e.key === 's' || e.key === 'S' || e.key === 'b' || e.key === 'B') {
@@ -632,7 +666,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isActive, isAnswered, currentQ, showReportModal, showSupportModal, bookmarkedIds]);
+  }, [isActive, isAnswered, currentQ, showReportModal, showSupportModal, showAdminEditModal, bookmarkedIds]);
 
   const handleApplyFilter = (newCat: QuestionCategory | 'mixed', newExam: ExamType) => {
     soundManager.playTap();
@@ -999,26 +1033,10 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
 
   const isBookmarked = currentQ ? bookmarkedIds.includes(currentQ.id) : false;
 
-  // Compute detailed breakdowns for all 4 options (prioritizing question.optionDetails)
+  // Compute detailed breakdowns for all 4 options using option-keyed canonical resolver (zero placeholders, safe on shuffled options & antonyms)
   const optionDetails: OptionDetail[] = useMemo(() => {
     if (!currentQ) return [];
-    if (Array.isArray(currentQ.optionDetails) && currentQ.optionDetails.length === 4) {
-      return currentQ.optionDetails.map((od, idx) => ({
-        option: od.option || currentQ.options[idx] || `Option ${String.fromCharCode(65 + idx)}`,
-        englishMeaning: od.englishMeaning || '',
-        hindiMeaning: od.hindiMeaning || '',
-        isCorrect: idx === currentQ.correctIndex,
-        mnemonicHook: od.mnemonicHook,
-      }));
-    }
-    return getOptionBreakdown(
-      currentQ.options,
-      currentQ.correctIndex,
-      currentQ.category,
-      currentQ.wordOrPhrase,
-      currentQ.meaning,
-      currentQ.hindiMeaning
-    );
+    return resolveQuestionOptionDetails(currentQ);
   }, [currentQ]);
 
   // Guaranteed educational fields resolution with disambiguated word & option meanings
@@ -1787,8 +1805,26 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
               )}
             </div>
 
-            {/* Right side: Transparent Red Flag Icon + Save Symbol Only + Next Question Symbol */}
+            {/* Right side: Admin Edit Pencil (Admin ONLY) + Transparent Red Flag + Save + Next */}
             <div className="flex items-center gap-1.5 shrink-0">
+              {/* Admin-Only Inline Question Edit Pencil Button */}
+              {canAdminEdit && currentQ && (
+                <button
+                  type="button"
+                  id="pyq-admin-edit-button"
+                  onClick={() => {
+                    soundManager.playTap();
+                    setIsCountdownPaused(true);
+                    setShowAdminEditModal(true);
+                  }}
+                  className="p-2 rounded-xl bg-emerald-950/50 hover:bg-emerald-900/60 text-emerald-400 hover:text-emerald-300 border border-emerald-700/50 active:scale-90 transition-all"
+                  title="Admin Edit Question (Database-Connected)"
+                  aria-label="Edit Question (Admin)"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                </button>
+              )}
+
               {/* Transparent Red Flag Report Button */}
               <button
                 onClick={() => {
@@ -1993,85 +2029,108 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                 </div>
               )}
 
-              {/* 4 Options Comprehensive Breakdown Section */}
-              <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-3 space-y-2.5">
-                <div className="flex items-center justify-between border-b border-slate-800 pb-1.5">
-                  <div className="flex items-center gap-1.5">
-                    <Layers className="w-4 h-4 text-amber-400" />
-                    <span className="text-xs font-black uppercase tracking-wider text-slate-200">
-                      All 4 Options Meaning & Explanation:
-                    </span>
+              {/* Option explanations Section */}
+              <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-2.5 sm:p-3 space-y-2">
+                <div className="flex items-center justify-between gap-2 border-b border-slate-800/90 pb-1.5">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <Layers className="w-4 h-4 text-amber-400 shrink-0" aria-hidden="true" />
+                    <h3 className="text-[13px] sm:text-sm font-bold text-slate-100 tracking-tight truncate">
+                      Option explanations
+                    </h3>
                   </div>
                   <button
+                    type="button"
                     onClick={() => setShowAllOptionBreakdown(!showAllOptionBreakdown)}
-                    className="text-slate-400 hover:text-slate-200 text-[11px] flex items-center gap-0.5 font-medium"
+                    aria-expanded={showAllOptionBreakdown}
+                    className="text-slate-400 hover:text-slate-200 text-xs flex items-center gap-1 font-medium shrink-0 min-h-[36px] -my-1.5 px-2 -mr-1.5 rounded-lg active:bg-slate-800/70 transition-colors cursor-pointer"
                   >
                     <span>{showAllOptionBreakdown ? 'Hide' : 'Show All'}</span>
-                    {showAllOptionBreakdown ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                    {showAllOptionBreakdown ? (
+                      <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
+                    ) : (
+                      <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+                    )}
                   </button>
                 </div>
 
                 {showAllOptionBreakdown && (
-                  <div className="space-y-2 pt-0.5">
+                  <div className="space-y-1.5 sm:space-y-2">
                     {optionDetails.map((detail, idx) => {
                       const letter = String.fromCharCode(65 + idx);
                       const isCorrect = detail.isCorrect;
                       const isUserChoice = selectedOption === idx;
+                      const isSelectedIncorrect = isUserChoice && !isCorrect;
 
                       return (
                         <div
                           key={idx}
-                          className={`p-2.5 rounded-xl border text-xs space-y-1 transition-all ${
+                          className={`px-2.5 py-2 sm:p-2.5 rounded-xl border transition-all ${
                             isCorrect
                               ? 'bg-emerald-950/70 border-emerald-500/80 text-emerald-100 shadow-sm ring-1 ring-emerald-500/30'
-                              : isUserChoice
+                              : isSelectedIncorrect
                               ? 'bg-rose-950/60 border-rose-600/70 text-slate-200'
                               : 'bg-slate-850/80 border-slate-750 text-slate-300'
                           }`}
                         >
                           <div className="flex items-start justify-between gap-2">
-                            <div className="flex items-center gap-2">
-                              <span className={`w-5 h-5 rounded-md font-mono text-[10px] font-black flex items-center justify-center border ${
-                                isCorrect
-                                  ? 'bg-emerald-800 border-emerald-400 text-emerald-100'
-                                  : isUserChoice
-                                  ? 'bg-rose-800 border-rose-400 text-rose-100'
-                                  : 'bg-slate-800 border-slate-700 text-slate-300'
-                              }`}>
+                            <div className="flex items-start gap-2 min-w-0 flex-1">
+                              <span
+                                className={`mt-0.5 w-5 h-5 rounded-md font-mono text-[11px] font-black flex items-center justify-center border shrink-0 ${
+                                  isCorrect
+                                    ? 'bg-emerald-800 border-emerald-400 text-emerald-100'
+                                    : isSelectedIncorrect
+                                    ? 'bg-rose-800 border-rose-400 text-rose-100'
+                                    : 'bg-slate-800 border-slate-700 text-slate-300'
+                                }`}
+                              >
                                 {letter}
                               </span>
-                              <span className="font-extrabold text-slate-100 text-[13px]">
+                              <span className="font-bold text-slate-100 text-[13px] sm:text-sm leading-snug break-words min-w-0">
                                 {detail.option}
                               </span>
                             </div>
 
-                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                              isCorrect
-                                ? 'bg-emerald-900/90 text-emerald-300 border-emerald-600'
-                                : 'bg-slate-800 text-slate-400 border-slate-700'
-                            }`}>
-                              {isCorrect ? '✓ Correct Option' : 'Option Meaning'}
-                            </span>
+                            {isCorrect ? (
+                              <span
+                                className="shrink-0 mt-0.5 text-emerald-400"
+                                role="img"
+                                aria-label="Correct option"
+                                title="Correct option"
+                              >
+                                <Check className="w-4 h-4 stroke-[2.75]" aria-hidden="true" />
+                              </span>
+                            ) : isSelectedIncorrect ? (
+                              <span
+                                className="shrink-0 mt-0.5 text-rose-400"
+                                role="img"
+                                aria-label="Selected incorrect option"
+                                title="Selected incorrect option"
+                              >
+                                <X className="w-4 h-4 stroke-[2.75]" aria-hidden="true" />
+                              </span>
+                            ) : null}
                           </div>
 
-                          <div className="pl-7 space-y-0.5">
-                            {detail.hindiMeaning && (
-                              <div className="text-amber-300 font-semibold text-[11px]">
-                                {detail.hindiMeaning}
-                              </div>
-                            )}
-                            {detail.englishMeaning && (
-                              <div className="text-slate-300 text-[11px] leading-relaxed">
-                                {detail.englishMeaning}
-                              </div>
-                            )}
-                            {detail.mnemonicHook && (
-                              <div className="text-[10px] text-sky-400 flex items-center gap-1 pt-0.5">
-                                <Lightbulb className="w-3 h-3 text-sky-400 shrink-0" />
-                                <span><b>Hook:</b> {detail.mnemonicHook}</span>
-                              </div>
-                            )}
-                          </div>
+                          {(detail.hindiMeaning || detail.englishMeaning || detail.mnemonicHook) && (
+                            <div className="pl-7 mt-1 space-y-0.5">
+                              {detail.hindiMeaning && (
+                                <div className="text-amber-300 font-semibold text-xs leading-snug break-words">
+                                  {detail.hindiMeaning}
+                                </div>
+                              )}
+                              {detail.englishMeaning && (
+                                <div className="text-slate-300 text-xs leading-snug break-words">
+                                  {detail.englishMeaning}
+                                </div>
+                              )}
+                              {detail.mnemonicHook && (
+                                <div className="text-[11px] text-sky-400 flex items-start gap-1 pt-0.5 leading-snug">
+                                  <Lightbulb className="w-3 h-3 text-sky-400 shrink-0 mt-0.5" aria-hidden="true" />
+                                  <span className="break-words"><b>Hook:</b> {detail.mnemonicHook}</span>
+                                </div>
+                              )}
+                            </div>
+                          )}
                         </div>
                       );
                     })}
@@ -2269,6 +2328,37 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
         <ReportQuestionModal
           question={currentQ}
           onClose={() => setShowReportModal(false)}
+        />
+      )}
+
+      {/* Admin-Only Inline Database-Connected Question Editor */}
+      {showAdminEditModal && canAdminEdit && currentQ && (
+        <AdminQuestionEditModal
+          question={currentQ}
+          contextLabel="PYQ Drill Inline Edit"
+          onClose={() => setShowAdminEditModal(false)}
+          onSaved={(savedQ) => {
+            setCurrentQ(savedQ);
+            saveStoredActiveDrill({
+              question: savedQ,
+              selectedOption,
+              isAnswered,
+              category,
+              exam,
+              customSessionTitle,
+              customQueueIndex,
+            });
+          }}
+          onHidden={() => {
+            setShowAdminEditModal(false);
+            saveStoredActiveDrill(null);
+            proceedWithNextQuestion();
+          }}
+          onDeleted={() => {
+            setShowAdminEditModal(false);
+            saveStoredActiveDrill(null);
+            proceedWithNextQuestion();
+          }}
         />
       )}
 

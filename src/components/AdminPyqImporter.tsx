@@ -43,6 +43,7 @@ import { ExtractedQuestion, ImportBatch, ReviewStatus } from '../types/pyqImport
 import { parseAndValidatePyqJSON, SkippedQuestionItem, extractJsonMetadata, formatExamTag, normalizeExamDate } from '../services/jsonPyqParser';
 import { questionBankEngine } from '../services/questionBankEngine';
 import { AdminPyqQualityReview } from './AdminPyqQualityReview';
+import { AdminQuestionEditModal } from './AdminQuestionEditModal';
 import { 
   publishApprovedQuestionsToFirestore, 
   deduplicateAndMigrateQuestionBank, 
@@ -172,6 +173,7 @@ export const AdminPyqImporter: React.FC<AdminPyqImporterProps> = ({ userEmail, o
   const [explorerCategory, setExplorerCategory] = useState<string>('ALL');
   const [explorerSearch, setExplorerSearch] = useState<string>('');
   const [expandedQuestionId, setExpandedQuestionId] = useState<string | null>(null);
+  const [editingExplorerQuestion, setEditingExplorerQuestion] = useState<Question | null>(null);
 
   // Question Purge / Maintenance State
   const [isPurging, setIsPurging] = useState<boolean>(false);
@@ -188,6 +190,14 @@ export const AdminPyqImporter: React.FC<AdminPyqImporterProps> = ({ userEmail, o
     setHealthData(questionBankEngine.getCloudVsRuntimeCounts());
     setExplorerQuestions(questionBankEngine.getImportedQuestions());
   }, [adminView, importSummary]);
+
+  // Keep Explorer & Health Diagnostics live-synced with edits from PYQ Drill or Quality Review
+  useEffect(() => {
+    return questionBankEngine.subscribeToQuestionUpdates(() => {
+      setExplorerQuestions(questionBankEngine.getImportedQuestions());
+      setHealthData(questionBankEngine.getCloudVsRuntimeCounts());
+    });
+  }, []);
 
   // Security guard for non-admin visitors
   if (!isAdmin) {
@@ -2729,6 +2739,13 @@ export const AdminPyqImporter: React.FC<AdminPyqImporterProps> = ({ userEmail, o
                               size="sm"
                             />
                             <button
+                              onClick={() => setEditingExplorerQuestion(q)}
+                              className="text-xs text-sky-400 hover:text-sky-200 p-1 rounded hover:bg-sky-950/60 transition"
+                              title={`Edit "${q.wordOrPhrase}" in Firestore`}
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
                               onClick={() => setExpandedQuestionId(isExpanded ? null : (q.id || String(idx)))}
                               className="text-xs text-slate-400 hover:text-white p-1 rounded hover:bg-slate-800 transition"
                               title={isExpanded ? 'Collapse' : 'Expand full details'}
@@ -3368,6 +3385,49 @@ export const AdminPyqImporter: React.FC<AdminPyqImporterProps> = ({ userEmail, o
             </div>
           </div>
         </div>
+      )}
+
+      {/* Unified Canonical Question Editor for Cloud Explorer */}
+      {editingExplorerQuestion && (
+        <AdminQuestionEditModal
+          question={editingExplorerQuestion}
+          contextLabel="Admin Studio Explorer"
+          onClose={() => setEditingExplorerQuestion(null)}
+          onSaved={(savedQ) => {
+            setExplorerQuestions(questionBankEngine.getImportedQuestions());
+            setHealthData(questionBankEngine.getCloudVsRuntimeCounts());
+            setPurgeToast({
+              message: `Saved "${savedQ.wordOrPhrase}" directly to Firestore question_bank.`,
+              type: 'success',
+            });
+            setEditingExplorerQuestion(null);
+          }}
+          onHidden={(hiddenQ) => {
+            setExplorerQuestions(questionBankEngine.getImportedQuestions());
+            setPurgeToast({
+              message: `Hidden "${hiddenQ.wordOrPhrase}" from live drills.`,
+              type: 'success',
+            });
+            setEditingExplorerQuestion(null);
+          }}
+          onRestored={(restoredQ) => {
+            setExplorerQuestions(questionBankEngine.getImportedQuestions());
+            setPurgeToast({
+              message: `Restored "${restoredQ.wordOrPhrase}" to live drills.`,
+              type: 'success',
+            });
+            setEditingExplorerQuestion(null);
+          }}
+          onDeleted={(deletedId) => {
+            setExplorerQuestions(questionBankEngine.getImportedQuestions());
+            setHealthData(questionBankEngine.getCloudVsRuntimeCounts());
+            setPurgeToast({
+              message: `Permanently deleted question ${deletedId}.`,
+              type: 'success',
+            });
+            setEditingExplorerQuestion(null);
+          }}
+        />
       )}
     </div>
   );

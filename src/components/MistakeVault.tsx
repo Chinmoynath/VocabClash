@@ -33,6 +33,7 @@ import { resolveCardEducation } from '../utils/questionEducationResolver';
 import { QuestionSolutionBreakdown } from './QuestionSolutionBreakdown';
 import { MistakeVaultRevisionCard } from './MistakeVaultRevisionCard';
 import { resolveRevisionCard } from '../utils/mistakeVaultCardResolver';
+import { questionBankEngine } from '../services/questionBankEngine';
 
 const PAGE_SIZE = 20;
 
@@ -67,7 +68,15 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
   const [isFlipped, setIsFlipped] = useState<boolean>(false);
   const [swipeDirection, setSwipeDirection] = useState<number>(1);
   const [reportingQuestion, setReportingQuestion] = useState<Question | null>(null);
+  const [bankRevision, setBankRevision] = useState<number>(0);
   const isDraggingRef = useRef<boolean>(false);
+
+  // Sync live canonical question edits immediately into Mistake Vault without losing saved/mistake history
+  useEffect(() => {
+    return questionBankEngine.subscribeToQuestionUpdates(() => {
+      setBankRevision(prev => prev + 1);
+    });
+  }, []);
 
   // Debounce search query by 250ms to prevent expensive re-filters during rapid keystrokes
   useEffect(() => {
@@ -93,26 +102,27 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
   const filteredWords = useMemo(() => {
     return savedWords.filter(item => {
       if (!item || !item.question) return false;
+      const liveQ = questionBankEngine.getCanonicalQuestionById(item.question.id) || item.question;
 
       // 1. Origin Filter: Saved vs Mistakes vs All
       if (filterOrigin === 'saved_by_me' && !isItemSaved(item)) return false;
       if (filterOrigin === 'mistakes' && !isItemMistake(item)) return false;
 
       // 2. Category Filter
-      if (filterCategory !== 'all' && item.question.category !== filterCategory) return false;
+      if (filterCategory !== 'all' && liveQ.category !== filterCategory) return false;
 
       // 3. Search query: strictly filtered within the currently selected collection
       if (debouncedSearchQuery.trim()) {
         const q = debouncedSearchQuery.toLowerCase();
-        const matchWord = item.question.wordOrPhrase?.toLowerCase().includes(q) || false;
-        const matchHindi = item.question.hindiMeaning?.toLowerCase().includes(q) || false;
-        const matchMeaning = item.question.meaning?.toLowerCase().includes(q) || false;
+        const matchWord = liveQ.wordOrPhrase?.toLowerCase().includes(q) || false;
+        const matchHindi = liveQ.hindiMeaning?.toLowerCase().includes(q) || false;
+        const matchMeaning = liveQ.meaning?.toLowerCase().includes(q) || false;
         return matchWord || matchHindi || matchMeaning;
       }
 
       return true;
     });
-  }, [savedWords, filterOrigin, filterCategory, debouncedSearchQuery]);
+  }, [savedWords, filterOrigin, filterCategory, debouncedSearchQuery, bankRevision]);
 
   // Deduplicate and window items for fast, incremental list rendering
   const paginatedWords = useMemo(() => {

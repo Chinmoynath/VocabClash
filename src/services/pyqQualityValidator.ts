@@ -1,5 +1,11 @@
-import { Question, QuestionCategory } from '../types';
+import { Question, QuestionCategory, QuestionOptionDetail } from '../types';
 import { QualityIssueDetail, QuestionQualityResult, QualityStatus } from '../types/pyqQuality';
+import {
+  isPlaceholderDefinitionText,
+  splitCombinedMeaningParts,
+  lookupMasterEntry,
+} from '../utils/questionEducationResolver';
+import { ALL_VOCAB_MASTER } from './questionBankEngine';
 
 /**
  * Clean and normalize a string for deterministic comparison:
@@ -15,6 +21,64 @@ export function normalizeText(str?: string | null): string {
     .replace(/^[“”"''`«»\s\.\,\;\:\-\(\)]+|[“”"''`«»\s\.\,\;\:\-\(\)]+$/g, '')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function containsWholeWord(haystack: string, needle: string): boolean {
+  const cleanNeedle = normalizeText(needle);
+  if (!cleanNeedle || cleanNeedle.length < 3 || !haystack) return false;
+  const rx = new RegExp(`\\b${escapeRegExp(cleanNeedle)}\\b`, 'i');
+  return rx.test(haystack);
+}
+
+function stripLeadingWordLabel(text: string, word?: string): string {
+  let cleaned = (text || '').trim();
+  if (!cleaned) return '';
+  if (word) {
+    cleaned = cleaned.replace(new RegExp(`^${escapeRegExp(word)}(?:\\s*\\([^)]*\\))?\\s*[-–:]\\s*`, 'i'), '').trim();
+  }
+  cleaned = cleaned
+    .replace(/^(?:target\s*word|given\s*word|question\s*term|word|meaning|correct\s*answer|answer|option|हिन्दी|भावार्थ|अर्थ)\s*[-–:]\s*/i, '')
+    .trim();
+  cleaned = cleaned.replace(/\s*।\s*$/, '').trim();
+  return cleaned;
+}
+
+/**
+ * Lazily-built synonym clusters derived from ALL_VOCAB_MASTER for deterministic
+ * ambiguity detection (never mutates questions or auto-rewrites PYQ keys).
+ */
+let _synonymClusterMap: Map<string, Set<string>> | null = null;
+
+function getSynonymClusterMap(): Map<string, Set<string>> {
+  if (_synonymClusterMap) return _synonymClusterMap;
+  const map = new Map<string, Set<string>>();
+  const addLink = (a: string, b: string) => {
+    const na = normalizeText(a);
+    const nb = normalizeText(b);
+    if (!na || !nb || na === nb) return;
+    if (!map.has(na)) map.set(na, new Set());
+    if (!map.has(nb)) map.set(nb, new Set());
+    map.get(na)!.add(nb);
+    map.get(nb)!.add(na);
+  };
+
+  if (Array.isArray(ALL_VOCAB_MASTER)) {
+    for (const entry of ALL_VOCAB_MASTER) {
+      const group = [entry.word, ...(entry.synonyms || [])].map(normalizeText).filter(Boolean);
+      for (let i = 0; i < group.length; i++) {
+        for (let j = i + 1; j < group.length; j++) {
+          addLink(group[i], group[j]);
+        }
+      }
+    }
+  }
+
+  _synonymClusterMap = map;
+  return map;
 }
 
 /**
@@ -38,8 +102,8 @@ const GRAMMAR_IMPROVEMENT_FRAGMENTS = [
 ];
 
 /**
- * Validates a single question deterministically against high-confidence data quality rules.
- * Never modifies or mutates the question object.
+ * Validates a single question deterministically against high-confidence data quality
+ * and enrichment-mapping rules. Never modifies or mutates the question object.
  */
 export function validateQuestionQuality(
   question: Question | (Partial<Question> & { wordOrPhrase?: string; options?: string[]; correctIndex?: number | null; category?: any }),
@@ -53,15 +117,16 @@ export function validateQuestionQuality(
   const options = Array.isArray(question.options) ? question.options : [];
   const correctIndex = question.correctIndex;
   const instruction = question.instruction || question.question || '';
+  const hasValidCorrectIdx = typeof correctIndex === 'number' && !isNaN(correctIndex) && correctIndex >= 0 && correctIndex < options.length;
+  const correctOption = hasValidCorrectIdx ? (options[correctIndex] || '') : '';
 
   const normTarget = normalizeText(wordOrPhrase);
+  const normCorrectOption = normalizeText(correctOption);
   const normOptions = options.map(opt => normalizeText(opt));
 
   // ==========================================
   // Check A: TARGET_EQUALS_OPTION
   // ==========================================
-  // In synonyms, antonyms, and idioms, the tested target word/phrase must not appear as an option.
-  // Example: target "breathed his last" appearing as option "breathed his last".
   if (normTarget.length > 0 && (category === 'synonyms' || category === 'antonyms' || category === 'idioms')) {
     const matchingOptionIndices: number[] = [];
     normOptions.forEach((normOpt, idx) => {
@@ -85,7 +150,6 @@ export function validateQuestionQuality(
   // ==========================================
   // Check B: DUPLICATE_OPTIONS
   // ==========================================
-  // Two or more options are identical after basic normalization.
   const seenNormOptions = new Map<string, number>();
   const duplicatePairs: string[] = [];
 
@@ -113,7 +177,6 @@ export function validateQuestionQuality(
   // ==========================================
   // Check C: INVALID_CORRECT_ANSWER
   // ==========================================
-  // Missing, NaN, out-of-range, or referencing empty option string.
   let isAnswerInvalid = false;
   let answerReason = '';
 
@@ -141,7 +204,6 @@ export function validateQuestionQuality(
   // ==========================================
   // Check D: EMPTY_OR_MALFORMED_OPTIONS
   // ==========================================
-  // Missing options, fewer than 4 options, empty strings, or GS statement numbers.
   const emptyIndices: number[] = [];
   const gsArtifacts: string[] = [];
 
@@ -193,8 +255,6 @@ export function validateQuestionQuality(
   // ==========================================
   // Check E: SUSPICIOUS_CATEGORY_MISMATCH
   // ==========================================
-  // Detects grammar/sentence improvement fragments in vocabulary categories
-  // (e.g., target "charming" with options "in the three families", "No substitution required").
   const grammarHits: string[] = [];
   for (const opt of options) {
     const normOpt = normalizeText(opt);
@@ -206,7 +266,6 @@ export function validateQuestionQuality(
     }
   }
 
-  // Also check if wordOrPhrase is a single vocabulary word while all 4 options are long sentences or clauses
   const isSingleWordTarget = wordOrPhrase.trim().split(/\s+/).length <= 2;
   const isAllOptionsLongClauses = options.length >= 4 && options.every(opt => opt.trim().split(/\s+/).length >= 7);
 
@@ -231,7 +290,6 @@ export function validateQuestionQuality(
   // ==========================================
   // Check F: QUESTION_TEXT_AS_OPTION / INSTRUCTION EMBEDDED
   // ==========================================
-  // Stem or instruction accidentally stored as an option or inside target word
   if (normTarget.includes('select the most appropriate') || normTarget.includes('given word')) {
     issues.push({
       code: 'QUESTION_TEXT_AS_OPTION',
@@ -286,18 +344,316 @@ export function validateQuestionQuality(
   }
 
   // ==========================================
+  // SYSTEMATIC ENRICHMENT & SEMANTIC QUALITY CHECKS (13-rule suite)
+  // ==========================================
+  const rawMeaning = (question.meaning || '').trim();
+  const rawHindi = (question.hindiMeaning || '').trim();
+  const rawAnswerEn = (question.correctAnswerMeaning || '').trim();
+  const rawAnswerHi = (question.correctAnswerHindi || '').trim();
+  const optionDetails = Array.isArray(question.optionDetails) ? question.optionDetails : [];
+
+  const matchedCorrectDetail = hasValidCorrectIdx
+    ? (optionDetails.find(od => od && normalizeText(od.option) === normCorrectOption) || optionDetails[correctIndex!])
+    : undefined;
+
+  const [meaningPartA, meaningPartB] = splitCombinedMeaningParts(rawMeaning);
+  const [hindiPartA, hindiPartB] = splitCombinedMeaningParts(rawHindi);
+
+  const effectiveTargetEn = stripLeadingWordLabel(meaningPartA || rawMeaning, wordOrPhrase);
+  const effectiveTargetHi = stripLeadingWordLabel(hindiPartA || rawHindi, wordOrPhrase);
+  const effectiveAnswerEn = stripLeadingWordLabel(
+    rawAnswerEn || matchedCorrectDetail?.englishMeaning || meaningPartB || '',
+    correctOption
+  );
+  const effectiveAnswerHi = stripLeadingWordLabel(
+    rawAnswerHi || matchedCorrectDetail?.hindiMeaning || hindiPartB || '',
+    correctOption
+  );
+
+  // Check I: MIXED_TARGET_ANSWER_DEFINITION
+  const mixedOffenders: string[] = [];
+  if (meaningPartB && meaningPartB.length > 2) {
+    mixedOffenders.push(`English meaning contains combined target & answer: "${rawMeaning.slice(0, 90)}"`);
+  }
+  if (hindiPartB && hindiPartB.length > 2) {
+    mixedOffenders.push(`Hindi meaning contains combined target & answer: "${rawHindi.slice(0, 90)}"`);
+  }
+  if (mixedOffenders.length > 0) {
+    issues.push({
+      code: 'MIXED_TARGET_ANSWER_DEFINITION',
+      severity: 'suspicious',
+      title: 'Mixed Target & Answer Definition',
+      description: `Target and correct-answer meanings are combined inside one field using "|" or "/". Separate them cleanly into Target Word vs Correct Answer fields.`,
+      offendingValues: mixedOffenders,
+    });
+  }
+
+  // Check J: ANTONYM_MEANING_DUPLICATED
+  if (category === 'antonyms' && hasValidCorrectIdx && normTarget && normCorrectOption && normTarget !== normCorrectOption) {
+    const normTEn = normalizeText(effectiveTargetEn);
+    const normAEn = normalizeText(effectiveAnswerEn);
+    const normTHi = normalizeText(effectiveTargetHi);
+    const normAHi = normalizeText(effectiveAnswerHi);
+
+    const duplicatedEn = Boolean(normTEn && normAEn && normTEn.length >= 4 && normTEn === normAEn);
+    const duplicatedHi = Boolean(normTHi && normAHi && normTHi.length >= 2 && normTHi === normAHi);
+
+    if (duplicatedEn || duplicatedHi) {
+      const offenders: string[] = [];
+      if (duplicatedEn) offenders.push(`English duplicated: "${effectiveTargetEn}"`);
+      if (duplicatedHi) offenders.push(`Hindi duplicated: "${effectiveTargetHi}"`);
+      issues.push({
+        code: 'ANTONYM_MEANING_DUPLICATED',
+        severity: 'critical',
+        title: 'Antonym Meaning Duplicated',
+        description: `Target word "${wordOrPhrase}" and its antonym "${correctOption}" share the identical ${duplicatedEn && duplicatedHi ? 'English & Hindi' : duplicatedEn ? 'English' : 'Hindi'} meaning.`,
+        offendingValues: offenders,
+      });
+    }
+  }
+
+  // Check K: TARGET_ANSWER_MEANING_MISMATCH
+  if (category === 'antonyms' && hasValidCorrectIdx && normTarget && normCorrectOption && normTarget !== normCorrectOption) {
+    const targetDict = lookupMasterEntry(wordOrPhrase);
+    const answerDict = lookupMasterEntry(correctOption);
+    const mismatchReasons: string[] = [];
+
+    // 1. Target meaning explicitly starts with the correct answer's label (e.g. "Nefarious – ...")
+    if (normCorrectOption.length >= 4) {
+      const answerPrefixRx = new RegExp(`^${escapeRegExp(correctOption)}(?:\\s*\\([^)]*\\))?\\s*[-–:]`, 'i');
+      if (answerPrefixRx.test(rawMeaning)) {
+        mismatchReasons.push(`Target English starts with antonym label "${correctOption}"`);
+      }
+      if (answerPrefixRx.test(rawHindi)) {
+        mismatchReasons.push(`Target Hindi starts with antonym label "${correctOption}"`);
+      }
+    }
+
+    // 2. Target meaning matches the verified dictionary definition of the antonym instead of the target
+    if (answerDict && effectiveTargetEn) {
+      const normStoredT = normalizeText(effectiveTargetEn);
+      const normDictA = normalizeText(answerDict.english);
+      const normDictT = targetDict ? normalizeText(targetDict.english) : '';
+      if (normStoredT && normDictA && normStoredT === normDictA && normStoredT !== normDictT) {
+        mismatchReasons.push(`Target "${wordOrPhrase}" displays the dictionary definition of its antonym "${correctOption}"`);
+      }
+    }
+    if (answerDict && effectiveTargetHi) {
+      const normStoredTHi = normalizeText(effectiveTargetHi);
+      const normDictAHi = normalizeText(answerDict.hindi);
+      const normDictTHi = targetDict ? normalizeText(targetDict.hindi) : '';
+      if (normStoredTHi && normDictAHi && normStoredTHi === normDictAHi && normStoredTHi !== normDictTHi) {
+        mismatchReasons.push(`Target "${wordOrPhrase}" displays the Hindi meaning of its antonym "${correctOption}"`);
+      }
+    }
+
+    if (mismatchReasons.length > 0) {
+      issues.push({
+        code: 'TARGET_ANSWER_MEANING_MISMATCH',
+        severity: 'critical',
+        title: 'Target / Antonym Meaning Swapped',
+        description: mismatchReasons.join('; ') + '.',
+        offendingValues: mismatchReasons,
+      });
+    }
+  }
+
+  // Check L: PLACEHOLDER_DEFINITION
+  const placeholderHits: string[] = [];
+  const checkFieldPlaceholder = (label: string, val?: string) => {
+    if (val && isPlaceholderDefinitionText(val)) {
+      placeholderHits.push(`${label}: "${val.slice(0, 70)}"`);
+    }
+  };
+  checkFieldPlaceholder('Target Meaning', rawMeaning);
+  checkFieldPlaceholder('Target Hindi', rawHindi);
+  checkFieldPlaceholder('Correct Answer Meaning', rawAnswerEn);
+  checkFieldPlaceholder('Correct Answer Hindi', rawAnswerHi);
+  checkFieldPlaceholder('Mnemonic', question.mnemonic);
+  checkFieldPlaceholder('Example', question.exampleSentence);
+  checkFieldPlaceholder('Root/Etymology', question.rootWordInfo);
+  optionDetails.forEach((od, idx) => {
+    if (!od) return;
+    checkFieldPlaceholder(`Option ${String.fromCharCode(65 + idx)} English`, od.englishMeaning);
+    checkFieldPlaceholder(`Option ${String.fromCharCode(65 + idx)} Hindi`, od.hindiMeaning);
+    checkFieldPlaceholder(`Option ${String.fromCharCode(65 + idx)} Explanation`, od.explanation || od.shortExplanation);
+  });
+
+  if (placeholderHits.length > 0) {
+    issues.push({
+      code: 'PLACEHOLDER_DEFINITION',
+      severity: 'critical',
+      title: 'Placeholder / Fabricated Definition',
+      description: `Synthetic placeholder copy detected instead of real vocabulary definitions (${placeholderHits.length} field(s)).`,
+      offendingValues: placeholderHits,
+    });
+  }
+
+  // Check M: TARGET_MEANING_MISSING (skip OWS where the prompt phrase itself is the English definition)
+  if (category !== 'ows' && (!effectiveTargetEn || isPlaceholderDefinitionText(effectiveTargetEn))) {
+    issues.push({
+      code: 'TARGET_MEANING_MISSING',
+      severity: 'missing_enrichment',
+      title: 'Missing Target English Meaning',
+      description: `No English meaning is stored for target word/phrase "${wordOrPhrase}".`,
+      offendingValues: [wordOrPhrase],
+    });
+  }
+
+  // Check N: HINDI_MEANING_MISSING
+  if (!effectiveTargetHi || isPlaceholderDefinitionText(effectiveTargetHi)) {
+    issues.push({
+      code: 'HINDI_MEANING_MISSING',
+      severity: 'missing_enrichment',
+      title: 'Missing Target Hindi Meaning',
+      description: `No Hindi meaning is stored for target word/phrase "${wordOrPhrase}".`,
+      offendingValues: [wordOrPhrase],
+    });
+  }
+
+  // Check O: OPTION_MEANING_MISSING
+  const missingOptLabels: string[] = [];
+  if (options.length === 4) {
+    options.forEach((opt, idx) => {
+      const cleanOpt = (opt || '').trim();
+      if (!cleanOpt) return;
+      const normOpt = normalizeText(cleanOpt);
+      const detail = optionDetails.find(od => od && normalizeText(od.option) === normOpt) || optionDetails[idx];
+      const hasValidEn = Boolean(detail?.englishMeaning && detail.englishMeaning.trim() && !isPlaceholderDefinitionText(detail.englishMeaning));
+      const hasValidHi = Boolean(detail?.hindiMeaning && detail.hindiMeaning.trim() && !isPlaceholderDefinitionText(detail.hindiMeaning));
+      if (!hasValidEn && !hasValidHi) {
+        missingOptLabels.push(`[${String.fromCharCode(65 + idx)}] ${cleanOpt}`);
+      }
+    });
+  }
+  if (missingOptLabels.length > 0) {
+    issues.push({
+      code: 'OPTION_MEANING_MISSING',
+      severity: 'missing_enrichment',
+      title: 'Missing Option Definitions',
+      description: `${missingOptLabels.length} of 4 options are missing English/Hindi breakdown meanings: ${missingOptLabels.join(', ')}.`,
+      offendingValues: missingOptLabels,
+    });
+  }
+
+  // Check P: MNEMONIC_WORD_MISMATCH
+  const mnemonic = (question.mnemonic || '').trim();
+  if (
+    category === 'antonyms' &&
+    mnemonic &&
+    !isPlaceholderDefinitionText(mnemonic) &&
+    normTarget.length >= 4 &&
+    normCorrectOption.length >= 4 &&
+    containsWholeWord(mnemonic, correctOption) &&
+    !containsWholeWord(mnemonic, wordOrPhrase)
+  ) {
+    issues.push({
+      code: 'MNEMONIC_WORD_MISMATCH',
+      severity: 'suspicious',
+      title: 'Mnemonic References Antonym Instead of Target',
+      description: `Mnemonic mentions "${correctOption}" without referencing target word "${wordOrPhrase}".`,
+      offendingValues: [mnemonic.slice(0, 100)],
+    });
+  }
+
+  // Check Q: EXAMPLE_WORD_MISMATCH
+  const exampleSentence = (question.exampleSentence || '').trim();
+  if (
+    (category === 'antonyms' || category === 'synonyms') &&
+    exampleSentence &&
+    !isPlaceholderDefinitionText(exampleSentence) &&
+    normTarget.length >= 4 &&
+    normCorrectOption.length >= 4 &&
+    containsWholeWord(exampleSentence, correctOption) &&
+    !containsWholeWord(exampleSentence, wordOrPhrase)
+  ) {
+    issues.push({
+      code: 'EXAMPLE_WORD_MISMATCH',
+      severity: 'suspicious',
+      title: 'Example Sentence Uses Answer Instead of Target',
+      description: `Example sentence uses "${correctOption}" without demonstrating target word "${wordOrPhrase}".`,
+      offendingValues: [exampleSentence.slice(0, 100)],
+    });
+  }
+
+  // Check R: ETYMOLOGY_WORD_MISMATCH
+  const rootWordInfo = (question.rootWordInfo || '').trim();
+  if (
+    category === 'antonyms' &&
+    rootWordInfo &&
+    !isPlaceholderDefinitionText(rootWordInfo) &&
+    normTarget.length >= 4 &&
+    normCorrectOption.length >= 4
+  ) {
+    const targetDict = lookupMasterEntry(wordOrPhrase);
+    const answerDict = lookupMasterEntry(correctOption);
+    const normRoot = normalizeText(rootWordInfo);
+    const normAnswerRoot = answerDict?.root ? normalizeText(answerDict.root) : '';
+    const normTargetRoot = targetDict?.root ? normalizeText(targetDict.root) : '';
+
+    const matchesAnswerRoot = Boolean(normAnswerRoot && normRoot === normAnswerRoot && normRoot !== normTargetRoot);
+    const mentionsAnswerOnly = containsWholeWord(rootWordInfo, correctOption) && !containsWholeWord(rootWordInfo, wordOrPhrase);
+
+    if (matchesAnswerRoot || mentionsAnswerOnly) {
+      issues.push({
+        code: 'ETYMOLOGY_WORD_MISMATCH',
+        severity: 'suspicious',
+        title: 'Etymology Belongs to Antonym, Not Target',
+        description: `Root/etymology note appears to describe "${correctOption}" instead of target word "${wordOrPhrase}".`,
+        offendingValues: [rootWordInfo.slice(0, 100)],
+      });
+    }
+  }
+
+  // Check S: POTENTIALLY_AMBIGUOUS_ANSWER (Human Review Only — NEVER auto-rewrites answer key!)
+  if ((category === 'antonyms' || category === 'synonyms') && hasValidCorrectIdx && options.length === 4) {
+    const clusters = getSynonymClusterMap();
+    const correctSynonyms = clusters.get(normCorrectOption);
+    if (correctSynonyms && correctSynonyms.size > 0) {
+      const competingOptions: string[] = [];
+      options.forEach((opt, idx) => {
+        if (idx === correctIndex) return;
+        const nOpt = normalizeText(opt);
+        if (nOpt && nOpt !== normCorrectOption && correctSynonyms.has(nOpt)) {
+          competingOptions.push(`[${String.fromCharCode(65 + idx)}] "${opt}"`);
+        }
+      });
+
+      if (competingOptions.length > 0) {
+        issues.push({
+          code: 'POTENTIALLY_AMBIGUOUS_ANSWER',
+          severity: 'suspicious',
+          title: 'Potentially Ambiguous Answer Options (Human Review)',
+          description: `Option(s) ${competingOptions.join(', ')} are known synonyms of the marked key "${correctOption}" and may also be valid ${category === 'antonyms' ? 'antonyms' : 'synonyms'} of "${wordOrPhrase}". Official PYQ keys are never auto-modified; review manually.`,
+          offendingValues: [`Key: "${correctOption}"`, ...competingOptions],
+          needsHumanReview: true,
+        });
+      }
+    }
+  }
+
+  // ==========================================
   // Determine Overall Quality Status
   // ==========================================
   const hasCritical = issues.some(i => i.severity === 'critical');
   const hasSuspicious = issues.some(i => i.severity === 'suspicious');
+  const hasMissing = issues.some(i => i.severity === 'missing_enrichment');
 
-  const status: QualityStatus = hasCritical ? 'critical' : (hasSuspicious ? 'suspicious' : 'valid');
+  const status: QualityStatus = hasCritical
+    ? 'critical'
+    : hasSuspicious
+    ? 'suspicious'
+    : hasMissing
+    ? 'missing_enrichment'
+    : 'valid';
 
   return {
     questionId: qId,
     status,
     issues,
     scannedAt: Date.now(),
+    manuallyVerified: Boolean(question.manuallyVerified),
+    isHidden: Boolean(question.isHidden),
   };
 }
 
@@ -308,7 +664,6 @@ export function validateQuestionBatchQuality(
   questions: Question[],
   reportedCountMap?: Map<string, number>
 ): QuestionQualityResult[] {
-  // Identify exact duplicate question content
   const contentMap = new Map<string, string[]>();
   questions.forEach(q => {
     const normTarget = normalizeText(q.wordOrPhrase);
@@ -331,4 +686,229 @@ export function validateQuestionBatchQuality(
   });
 
   return questions.map(q => validateQuestionQuality(q, duplicateIdSet, reportedCountMap));
+}
+
+export interface DeterministicRepairPreview {
+  hasChanges: boolean;
+  changes: Array<{ field: string; before: string; after: string }>;
+  repaired: Question;
+}
+
+/**
+ * Computes a SAFE, REVIEWABLE deterministic repair preview for a single question.
+ * - NEVER auto-writes to Firestore
+ * - NEVER modifies questions marked manuallyVerified or manualOverride
+ * - NEVER alters options or correctIndex (official PYQ answer keys stay intact)
+ * - Only splits legacy combined Target|Answer strings, strips synthetic placeholders,
+ *   fixes verified antonym target/answer swaps, and fills verified dictionary definitions.
+ */
+export function buildSafeDeterministicRepairPreview(q: Question): DeterministicRepairPreview | null {
+  if (!q || q.manuallyVerified || q.manualOverride) return null;
+
+  const category = (q.category || '').toLowerCase();
+  const target = (q.wordOrPhrase || '').trim();
+  const options = Array.isArray(q.options) ? q.options : [];
+  const correctOpt = typeof q.correctIndex === 'number' && options[q.correctIndex] ? options[q.correctIndex].trim() : '';
+
+  const targetDict = lookupMasterEntry(target);
+  const answerDict = correctOpt ? lookupMasterEntry(correctOpt) : null;
+
+  const next: Question = {
+    ...q,
+    optionDetails: Array.isArray(q.optionDetails) ? q.optionDetails.map(od => ({ ...od })) : undefined,
+  };
+  const changes: Array<{ field: string; before: string; after: string }> = [];
+
+  const recordChange = (field: string, before: string | undefined, after: string | undefined) => {
+    const b = (before || '').trim();
+    const a = (after || '').trim();
+    if (b !== a) {
+      changes.push({ field, before: b || '(empty)', after: a || '(cleared)' });
+    }
+  };
+
+  // 1. Split combined meaning ("Target – ... | Answer – ...") and remove placeholders
+  const rawMeaning = (q.meaning || '').trim();
+  const [mPartA, mPartB] = splitCombinedMeaningParts(rawMeaning);
+  let cleanTargetEn = stripLeadingWordLabel(mPartA, target);
+  let extractedAnswerEn = stripLeadingWordLabel(mPartB, correctOpt);
+
+  if (isPlaceholderDefinitionText(cleanTargetEn)) cleanTargetEn = '';
+  if (isPlaceholderDefinitionText(extractedAnswerEn)) extractedAnswerEn = '';
+
+  // Fix antonym swap if target meaning matches answer's verified dictionary definition
+  if (category === 'antonyms' && targetDict && answerDict) {
+    const normCur = normalizeText(cleanTargetEn);
+    if (
+      !normCur ||
+      normCur === normalizeText(answerDict.english) ||
+      (correctOpt.length >= 4 && new RegExp(`^${escapeRegExp(correctOpt)}\\s*[-–:]`, 'i').test(rawMeaning))
+    ) {
+      cleanTargetEn = targetDict.english;
+    }
+  } else if (!cleanTargetEn && targetDict && category !== 'ows') {
+    cleanTargetEn = targetDict.english;
+  }
+
+  if (cleanTargetEn !== rawMeaning && (mPartB || isPlaceholderDefinitionText(rawMeaning) || (cleanTargetEn && cleanTargetEn !== rawMeaning))) {
+    recordChange('Target English Meaning', rawMeaning, cleanTargetEn);
+    next.meaning = cleanTargetEn;
+  }
+
+  // 2. Split combined Hindi ("Target: ... / Answer: ...") and remove placeholders
+  const rawHindi = (q.hindiMeaning || '').trim();
+  const [hPartA, hPartB] = splitCombinedMeaningParts(rawHindi);
+  let cleanTargetHi = stripLeadingWordLabel(hPartA, target);
+  let extractedAnswerHi = stripLeadingWordLabel(hPartB, correctOpt);
+
+  if (isPlaceholderDefinitionText(cleanTargetHi)) cleanTargetHi = '';
+  if (isPlaceholderDefinitionText(extractedAnswerHi)) extractedAnswerHi = '';
+
+  if (category === 'antonyms' && targetDict && answerDict) {
+    const normCurHi = normalizeText(cleanTargetHi);
+    if (
+      !normCurHi ||
+      normCurHi === normalizeText(answerDict.hindi) ||
+      (correctOpt.length >= 4 && new RegExp(`^${escapeRegExp(correctOpt)}\\s*[-–:]`, 'i').test(rawHindi))
+    ) {
+      cleanTargetHi = targetDict.hindi;
+    }
+  } else if (!cleanTargetHi && targetDict) {
+    cleanTargetHi = targetDict.hindi;
+  }
+
+  if (cleanTargetHi !== rawHindi && (hPartB || isPlaceholderDefinitionText(rawHindi) || (cleanTargetHi && cleanTargetHi !== rawHindi))) {
+    recordChange('Target Hindi Meaning', rawHindi, cleanTargetHi);
+    next.hindiMeaning = cleanTargetHi;
+  }
+
+  // 3. Separate correctAnswerMeaning / correctAnswerHindi
+  let cleanAnswerEn = (q.correctAnswerMeaning || '').trim();
+  if (isPlaceholderDefinitionText(cleanAnswerEn)) cleanAnswerEn = '';
+  if (!cleanAnswerEn && extractedAnswerEn) cleanAnswerEn = extractedAnswerEn;
+  if (!cleanAnswerEn && answerDict) cleanAnswerEn = answerDict.english;
+  if (category === 'antonyms' && normalizeText(cleanAnswerEn) === normalizeText(next.meaning)) {
+    cleanAnswerEn = answerDict?.english || '';
+  }
+  if (cleanAnswerEn && cleanAnswerEn !== (q.correctAnswerMeaning || '').trim()) {
+    recordChange('Correct Answer English', q.correctAnswerMeaning, cleanAnswerEn);
+    next.correctAnswerMeaning = cleanAnswerEn;
+  }
+
+  let cleanAnswerHi = (q.correctAnswerHindi || '').trim();
+  if (isPlaceholderDefinitionText(cleanAnswerHi)) cleanAnswerHi = '';
+  if (!cleanAnswerHi && extractedAnswerHi) cleanAnswerHi = extractedAnswerHi;
+  if (!cleanAnswerHi && answerDict) cleanAnswerHi = answerDict.hindi;
+  if (category === 'antonyms' && normalizeText(cleanAnswerHi) === normalizeText(next.hindiMeaning)) {
+    cleanAnswerHi = answerDict?.hindi || '';
+  }
+  if (cleanAnswerHi && cleanAnswerHi !== (q.correctAnswerHindi || '').trim()) {
+    recordChange('Correct Answer Hindi', q.correctAnswerHindi, cleanAnswerHi);
+    next.correctAnswerHindi = cleanAnswerHi;
+  }
+
+  // 4. Clean placeholder or antonym-mismatched mnemonic / example / root
+  if (q.mnemonic && isPlaceholderDefinitionText(q.mnemonic)) {
+    const replacement = targetDict?.mnemonic || '';
+    recordChange('Mnemonic', q.mnemonic, replacement);
+    next.mnemonic = replacement;
+  } else if (
+    category === 'antonyms' &&
+    q.mnemonic &&
+    correctOpt.length >= 4 &&
+    containsWholeWord(q.mnemonic, correctOpt) &&
+    !containsWholeWord(q.mnemonic, target)
+  ) {
+    const replacement = targetDict?.mnemonic || '';
+    recordChange('Mnemonic (antonym mismatch)', q.mnemonic, replacement);
+    next.mnemonic = replacement;
+  }
+
+  if (q.exampleSentence && isPlaceholderDefinitionText(q.exampleSentence)) {
+    const replacement = targetDict?.example || '';
+    recordChange('Example Sentence', q.exampleSentence, replacement);
+    next.exampleSentence = replacement;
+  } else if (
+    category === 'antonyms' &&
+    q.exampleSentence &&
+    correctOpt.length >= 4 &&
+    containsWholeWord(q.exampleSentence, correctOpt) &&
+    !containsWholeWord(q.exampleSentence, target)
+  ) {
+    const replacement = targetDict?.example || '';
+    recordChange('Example Sentence (antonym mismatch)', q.exampleSentence, replacement);
+    next.exampleSentence = replacement;
+  }
+
+  if (q.rootWordInfo && isPlaceholderDefinitionText(q.rootWordInfo)) {
+    const replacement = targetDict?.root || '';
+    recordChange('Root / Etymology', q.rootWordInfo, replacement);
+    next.rootWordInfo = replacement;
+  }
+
+  // 5. Repair optionDetails (match by option text, strip placeholders, fix antonym target-copying, enrich from verified dictionary)
+  if (options.length === 4) {
+    const existingDetails = Array.isArray(q.optionDetails) ? q.optionDetails : [];
+    const repairedDetails: QuestionOptionDetail[] = options.map((opt, idx) => {
+      const cleanOpt = (opt || '').trim();
+      const normOpt = normalizeText(cleanOpt);
+      const isCorrectOpt = idx === q.correctIndex;
+      const existing = existingDetails.find(od => od && normalizeText(od.option) === normOpt) || existingDetails[idx];
+      const dict = lookupMasterEntry(cleanOpt);
+
+      let en = (existing?.englishMeaning || '').trim();
+      let hi = (existing?.hindiMeaning || '').trim();
+      let expl = (existing?.explanation || existing?.shortExplanation || '').trim();
+
+      if (isPlaceholderDefinitionText(en)) en = '';
+      if (isPlaceholderDefinitionText(hi)) hi = '';
+      if (isPlaceholderDefinitionText(expl)) expl = '';
+
+      if (category === 'antonyms' && isCorrectOpt) {
+        if (en && normalizeText(en) === normalizeText(next.meaning)) en = '';
+        if (hi && normalizeText(hi) === normalizeText(next.hindiMeaning)) hi = '';
+      }
+
+      if (!en && isCorrectOpt && next.correctAnswerMeaning) en = next.correctAnswerMeaning;
+      if (!hi && isCorrectOpt && next.correctAnswerHindi) hi = next.correctAnswerHindi;
+      if (!en && dict?.english) en = dict.english;
+      if (!hi && dict?.hindi) hi = dict.hindi;
+
+      return {
+        option: cleanOpt,
+        englishMeaning: en,
+        hindiMeaning: hi,
+        shortExplanation: expl || existing?.shortExplanation || '',
+        explanation: expl || existing?.explanation || '',
+        mnemonicHook: existing?.mnemonicHook && !isPlaceholderDefinitionText(existing.mnemonicHook) ? existing.mnemonicHook : (dict?.mnemonic || ''),
+        isCorrect: isCorrectOpt,
+      };
+    });
+
+    const beforeSig = JSON.stringify(existingDetails.map(d => [d?.option || '', d?.englishMeaning || '', d?.hindiMeaning || '']));
+    const afterSig = JSON.stringify(repairedDetails.map(d => [d.option, d.englishMeaning, d.hindiMeaning]));
+    if (beforeSig !== afterSig) {
+      const changedOpts = repairedDetails
+        .map((d, idx) => {
+          const prev = existingDetails.find(od => od && normalizeText(od.option) === normalizeText(d.option)) || existingDetails[idx];
+          if ((prev?.englishMeaning || '') !== d.englishMeaning || (prev?.hindiMeaning || '') !== d.hindiMeaning) {
+            return `${String.fromCharCode(65 + idx)} (${d.option})`;
+          }
+          return null;
+        })
+        .filter(Boolean);
+      changes.push({
+        field: `Option Breakdowns (${changedOpts.join(', ')})`,
+        before: existingDetails.length ? `${existingDetails.length} option entries (had missing/placeholder/mixed data)` : '(missing option details)',
+        after: `Cleaned & aligned all 4 option entries`,
+      });
+      next.optionDetails = repairedDetails;
+    }
+  }
+
+  return {
+    hasChanges: changes.length > 0,
+    changes,
+    repaired: next,
+  };
 }

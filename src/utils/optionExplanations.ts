@@ -1,12 +1,15 @@
 // Dictionary & lookup engine providing precise Hindi & English meanings and mnemonic context
 // for ALL options across Synonyms, Antonyms, One Word Substitutions, and Idioms.
 
-import { lookupMasterEntry } from './questionEducationResolver';
+import { Question } from '../types';
+import { lookupMasterEntry, isPlaceholderDefinitionText, splitCombinedMeaningParts } from './questionEducationResolver';
 
 export interface OptionDetail {
   option: string;
   hindiMeaning: string;
   englishMeaning: string;
+  explanation?: string;
+  shortExplanation?: string;
   mnemonicHook?: string;
   isCorrect: boolean;
 }
@@ -970,35 +973,50 @@ const IDIOM_PHRASE_LOOKUP: Record<string, { hindi: string; english: string }> = 
   }
 };
 
+function normalizeOptKey(str: string): string {
+  return (str || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+function cleanOptionMeaning(val?: string | null): string {
+  if (!val) return '';
+  const trimmed = String(val).trim();
+  if (!trimmed || isPlaceholderDefinitionText(trimmed)) return '';
+  return trimmed;
+}
+
 export function getOptionBreakdown(
   options: string[],
   correctIndex: number,
   category: string,
   rootWord: string = '',
   questionMeaning?: string,
-  questionHindiMeaning?: string
+  questionHindiMeaning?: string,
+  correctAnswerMeaning?: string,
+  correctAnswerHindi?: string
 ): OptionDetail[] {
+  const isAntonym = (category || '').toLowerCase().includes('antonym');
+
   return options.map((opt, idx) => {
     const isCorrect = idx === correctIndex;
-    const cleanOpt = opt.trim();
-    const normalizedKey = cleanOpt.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const cleanOpt = (opt || '').trim();
+    const normalizedKey = normalizeOptKey(cleanOpt);
     const plainLower = cleanOpt.toLowerCase();
 
-    // 1. Direct vocabulary lookup
+    // 1. Direct exact vocabulary lookup in VOCAB_LOOKUP
     for (const [key, val] of Object.entries(VOCAB_LOOKUP)) {
-      const cleanKey = key.toLowerCase().replace(/[^a-z0-9]/g, '');
-      if (normalizedKey === cleanKey || (normalizedKey.length > 3 && cleanKey === normalizedKey)) {
+      const cleanKey = normalizeOptKey(key);
+      if (normalizedKey && normalizedKey === cleanKey) {
         return {
           option: opt,
-          hindiMeaning: isCorrect && questionHindiMeaning ? `${val.hindi}` : val.hindi,
-          englishMeaning: isCorrect && questionMeaning ? `${val.english}` : val.english,
+          hindiMeaning: val.hindi,
+          englishMeaning: val.english,
           mnemonicHook: val.mnemonic,
           isCorrect,
         };
       }
     }
 
-    // 1.5 Master exam vocab table lookup (contains high-yield words like puritanical, prudish, etc.)
+    // 2. Curated master exam vocab table lookup (exact match only)
     const masterLookup = lookupMasterEntry(cleanOpt);
     if (masterLookup) {
       return {
@@ -1010,9 +1028,10 @@ export function getOptionBreakdown(
       };
     }
 
-    // 2. Phrase / idiom lookup (exact and partial)
+    // 3. Phrase / idiom lookup (exact normalized or close phrase match)
     for (const [phrase, meaning] of Object.entries(IDIOM_PHRASE_LOOKUP)) {
-      if (plainLower.includes(phrase) || phrase.includes(plainLower) || normalizedKey === phrase.replace(/[^a-z0-9]/g, '')) {
+      const cleanPhrase = normalizeOptKey(phrase);
+      if (normalizedKey === cleanPhrase || (plainLower.length >= 10 && (plainLower.includes(phrase) || phrase.includes(plainLower)))) {
         return {
           option: opt,
           hindiMeaning: meaning.hindi,
@@ -1022,108 +1041,111 @@ export function getOptionBreakdown(
       }
     }
 
-    // 3. Partial match in vocabulary table for words with prefixes/suffixes/variations
-    for (const [key, val] of Object.entries(VOCAB_LOOKUP)) {
-      if (normalizedKey.length >= 4 && (normalizedKey.startsWith(key) || key.startsWith(normalizedKey))) {
-        return {
-          option: opt,
-          hindiMeaning: val.hindi,
-          englishMeaning: val.english,
-          mnemonicHook: val.mnemonic,
-          isCorrect,
-        };
-      }
-    }
-
-    // 4. If this is the correct option and question meaning is provided, use the question's explicit meaning
+    // 4. For the correct option ONLY: check explicit separated answer meaning or labeled second part of combined string
+    // NEVER blindly copy an antonym question's target meaning onto the correct option!
     if (isCorrect) {
-      let optMeaning = questionMeaning;
-      let optHindi = questionHindiMeaning;
+      let optMeaning = cleanOptionMeaning(correctAnswerMeaning);
+      let optHindi = cleanOptionMeaning(correctAnswerHindi);
 
-      // If questionMeaning contains a dedicated line for this option (e.g. "prudish (Synonym) – ...")
-      if (questionMeaning && questionMeaning.toLowerCase().includes(cleanOpt.toLowerCase())) {
-        const lines = questionMeaning.split('\n');
-        const matchLine = lines.find(l => l.toLowerCase().includes(cleanOpt.toLowerCase()));
-        if (matchLine) {
-          optMeaning = matchLine.replace(/^[•\-\s]+/, '').trim();
+      if (!optMeaning && questionMeaning) {
+        const [p1, p2] = splitCombinedMeaningParts(questionMeaning);
+        if (p2) {
+          optMeaning = cleanOptionMeaning(p2.replace(new RegExp(`^${cleanOpt.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:\\s*\\([^)]*\\))?\\s*[-–:]\\s*`, 'i'), ''));
+        } else if (!isAntonym && category !== 'antonyms') {
+          // For OWS / Idioms / exact labeled match in synonyms only
+          if (category === 'ows' || category === 'idioms') {
+            optMeaning = cleanOptionMeaning(p1);
+          }
         }
       }
 
-      if (questionHindiMeaning && questionHindiMeaning.toLowerCase().includes(cleanOpt.toLowerCase())) {
-        const hLines = questionHindiMeaning.split('\n');
-        const matchHLine = hLines.find(l => l.toLowerCase().includes(cleanOpt.toLowerCase()));
-        if (matchHLine) {
-          optHindi = matchHLine.replace(/^[•\-\s]+/, '').trim();
+      if (!optHindi && questionHindiMeaning) {
+        const [h1, h2] = splitCombinedMeaningParts(questionHindiMeaning);
+        if (h2) {
+          optHindi = cleanOptionMeaning(h2.replace(new RegExp(`^${cleanOpt.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:\\s*\\([^)]*\\))?\\s*[-–:]\\s*`, 'i'), ''));
+        } else if (!isAntonym && (category === 'ows' || category === 'idioms')) {
+          optHindi = cleanOptionMeaning(h1);
         }
       }
 
-      if (optHindi && optMeaning) {
-        return {
-          option: opt,
-          hindiMeaning: optHindi,
-          englishMeaning: optMeaning,
-          isCorrect: true,
-        };
-      }
-      if (category === 'idioms') {
-        return {
-          option: opt,
-          hindiMeaning: `मुहावरे का सही भावार्थ: "${cleanOpt}"`,
-          englishMeaning: `Accurate figurative definition: "${cleanOpt}"`,
-          isCorrect: true,
-        };
-      }
       return {
         option: opt,
-        hindiMeaning: optHindi || `"${cleanOpt}" का यथार्थ शब्दार्थ`,
-        englishMeaning: optMeaning || `Accurate definition corresponding to "${cleanOpt}"`,
+        hindiMeaning: optHindi,
+        englishMeaning: optMeaning,
         isCorrect: true,
       };
     }
 
-    // 5. Clean natural meaning for distractors/options
-    if (category === 'idioms') {
-      return {
-        option: opt,
-        hindiMeaning: `शाब्दिक वाक्यांश: "${cleanOpt}"`,
-        englishMeaning: `Literal context: "${cleanOpt}" (differs from the figurative sense)`,
-        isCorrect: false,
-      };
-    }
+    // 5. Never invent fake placeholder meanings or prefix guesses for unknown options
+    return {
+      option: opt,
+      hindiMeaning: '',
+      englishMeaning: '',
+      isCorrect: false,
+    };
+  });
+}
 
-    // Morphological & prefix derivation for distractors
-    const optLower = cleanOpt.toLowerCase();
-    let derivedEnglish = `Distinct vocabulary concept denoting "${cleanOpt}", serving as an exam distractor.`;
-    let derivedHindi = `"${cleanOpt}" का स्वतंत्र अर्थ`;
+/**
+ * Stably resolves all 4 option breakdowns for a Question object.
+ * Matches stored optionDetails by normalized option text FIRST (so option shuffling never breaks mapping),
+ * filters out legacy placeholder strings and antonym target-duplication bugs, and falls back cleanly to
+ * verified master dictionary entries.
+ */
+export function resolveQuestionOptionDetails(question: Question): OptionDetail[] {
+  if (!question || !Array.isArray(question.options)) return [];
 
-    if (optLower.startsWith('pan')) {
-      derivedEnglish = `Relates to all-encompassing, public, or universal scope (Greek pan-).`;
-      derivedHindi = `सार्वजनिक / समग्र या सर्वव्यापी भाव`;
-    } else if (optLower.startsWith('castig') || optLower.startsWith('chast')) {
-      derivedEnglish = `To criticize, discipline, or reprimand severely (Latin castigare).`;
-      derivedHindi = `कठोर आलोचना / फटकार या दंड`;
-    } else if (optLower.startsWith('tribut')) {
-      derivedEnglish = `An act, statement, or gift that is intended to show gratitude or respect.`;
-      derivedHindi = `श्रद्धांजलि / भेंट / सम्मान`;
-    } else if (optLower.startsWith('praise') || optLower.startsWith('laud') || optLower.startsWith('appl')) {
-      derivedEnglish = `Expression of high approval, commendation, or admiration.`;
-      derivedHindi = `प्रशंसा / स्तुति / गुणगान`;
-    } else if (optLower.startsWith('critic') || optLower.startsWith('censor') || optLower.startsWith('condemn')) {
-      derivedEnglish = `Expression of strong disapproval, fault-finding, or censure.`;
-      derivedHindi = `निंदा / आलोचना / दोषारोपण`;
-    } else if (optLower.startsWith('bene')) {
-      derivedEnglish = `Denotes favorable, kind, or well-intentioned nature (Latin bene-).`;
-      derivedHindi = `कल्याणकारी / हितकारी भाव`;
-    } else if (optLower.startsWith('mal')) {
-      derivedEnglish = `Denotes harmful, defective, or unfavorable nature (Latin mal-).`;
-      derivedHindi = `हानिकारक / दुर्भावनापूर्ण भाव`;
+  const isAntonym = question.category === 'antonyms';
+  const [targetPartEn] = splitCombinedMeaningParts(question.meaning || '');
+  const [targetPartHi] = splitCombinedMeaningParts(question.hindiMeaning || '');
+  const normTargetEn = normalizeOptKey(targetPartEn.replace(new RegExp(`^${(question.wordOrPhrase || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*[-–:]\\s*`, 'i'), ''));
+  const cleanTargetHi = targetPartHi.replace(new RegExp(`^${(question.wordOrPhrase || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*[-–:]\\s*`, 'i'), '').trim();
+
+  const fallbackDetails = getOptionBreakdown(
+    question.options,
+    question.correctIndex,
+    question.category,
+    question.wordOrPhrase,
+    question.meaning,
+    question.hindiMeaning,
+    question.correctAnswerMeaning,
+    question.correctAnswerHindi
+  );
+
+  const storedList = Array.isArray(question.optionDetails) ? question.optionDetails : [];
+
+  return question.options.map((opt, idx) => {
+    const isCorrect = idx === question.correctIndex;
+    const normOpt = normalizeOptKey(opt);
+
+    // Stable match by option text first (protects against shuffled options), fallback to index only if text missing
+    const matchedStored =
+      storedList.find((od) => od && normalizeOptKey(od.option || '') === normOpt) ||
+      (storedList[idx] && !storedList[idx].option ? storedList[idx] : undefined);
+
+    const fb = fallbackDetails[idx] || { option: opt, englishMeaning: '', hindiMeaning: '', isCorrect };
+
+    let eng = cleanOptionMeaning(matchedStored?.englishMeaning);
+    let hin = cleanOptionMeaning(matchedStored?.hindiMeaning);
+
+    // Guard against corrupted DB antonym where correct option copied target word's meaning verbatim
+    if (isAntonym && isCorrect && !question.manuallyVerified) {
+      if (eng && normTargetEn && normalizeOptKey(eng) === normTargetEn) {
+        eng = '';
+      }
+      if (hin && cleanTargetHi && hin.trim() === cleanTargetHi) {
+        hin = '';
+      }
     }
 
     return {
       option: opt,
-      hindiMeaning: derivedHindi,
-      englishMeaning: derivedEnglish,
-      isCorrect: false,
+      englishMeaning: eng || fb.englishMeaning || '',
+      hindiMeaning: hin || fb.hindiMeaning || '',
+      explanation: matchedStored?.explanation || matchedStored?.shortExplanation,
+      shortExplanation: matchedStored?.shortExplanation || matchedStored?.explanation,
+      mnemonicHook: cleanOptionMeaning(matchedStored?.mnemonicHook) || fb.mnemonicHook,
+      isCorrect,
     };
   });
 }

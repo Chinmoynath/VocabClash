@@ -12,8 +12,8 @@ import {
 import { db, auth, handleFirestoreError, OperationType, isFirestoreQuotaExhausted } from './firebaseService';
 import { Question } from '../types';
 import { QuestionQualityResult, QualityAuditStats, UserQuestionReport } from '../types/pyqQuality';
-import { validateQuestionBatchQuality } from './pyqQualityValidator';
-import { fetchPublishedQuestionBank, sanitizeForFirestore, deleteQuestionFromFirestore } from './pyqFirestoreService';
+import { validateQuestionBatchQuality, validateQuestionQuality } from './pyqQualityValidator';
+import { fetchPublishedQuestionBank, sanitizeForFirestore, deleteQuestionFromFirestore, saveAdminQuestionEdit } from './pyqFirestoreService';
 import { questionBankEngine } from './questionBankEngine';
 import { generateCanonicalQuestionId } from '../utils/questionFingerprint';
 
@@ -414,15 +414,51 @@ class PyqQualityAuditService {
       this.lastScannedAt = Date.now();
       this.saveCachedAudit();
 
-      // 5. Compute stats
+      // 5. Compute grouped stats (category & issue code)
       let validCount = 0;
+      let missingEnrichmentCount = 0;
       let suspiciousCount = 0;
       let criticalCount = 0;
+      let manuallyVerifiedCount = 0;
+      let hiddenCount = 0;
+      const byCategory: QualityAuditStats['byCategory'] = {};
+      const byIssueCode: Record<string, number> = {};
+
+      const qById = new Map<string, Question>();
+      questions.forEach(q => {
+        if (q.id) qById.set(q.id, q);
+        if (q.canonicalQuestionId) qById.set(q.canonicalQuestionId, q);
+      });
 
       results.forEach(r => {
+        const q = qById.get(r.questionId);
+        const cat = (q?.category || 'unknown').toLowerCase();
+        if (!byCategory[cat]) {
+          byCategory[cat] = { total: 0, critical: 0, suspicious: 0, missingEnrichment: 0, verified: 0 };
+        }
+        byCategory[cat].total++;
+
+        if (r.manuallyVerified) {
+          manuallyVerifiedCount++;
+          byCategory[cat].verified++;
+        }
+        if (r.isHidden) hiddenCount++;
+
         if (r.status === 'valid') validCount++;
-        else if (r.status === 'suspicious') suspiciousCount++;
-        else if (r.status === 'critical') criticalCount++;
+        else if (r.status === 'missing_enrichment') {
+          missingEnrichmentCount++;
+          byCategory[cat].missingEnrichment++;
+        } else if (r.status === 'suspicious') {
+          suspiciousCount++;
+          byCategory[cat].suspicious++;
+        } else if (r.status === 'critical') {
+          criticalCount++;
+          byCategory[cat].critical++;
+        }
+
+        r.issues.forEach(issue => {
+          byIssueCode[issue.code] = (byIssueCode[issue.code] || 0) + 1;
+        });
       });
 
       onProgress?.({ current: 100, total: 100, stage: 'Quality scan completed!' });
@@ -430,9 +466,14 @@ class PyqQualityAuditService {
       const stats: QualityAuditStats = {
         totalScanned: results.length,
         validCount,
+        missingEnrichmentCount,
         suspiciousCount,
         criticalCount,
         reportedCount: reportedCountMap.size,
+        manuallyVerifiedCount,
+        hiddenCount,
+        byCategory,
+        byIssueCode,
         lastScannedAt: this.lastScannedAt,
       };
 
@@ -440,6 +481,26 @@ class PyqQualityAuditService {
     } finally {
       this.isScanning = false;
     }
+  }
+
+  /**
+   * Re-validates a single question deterministically and updates auditResults in place.
+   */
+  public revalidateSingleQuestion(question: Question): QuestionQualityResult {
+    const qId = question.id || question.canonicalQuestionId || 'unknown_id';
+    const openReportsCount = this.userReports.filter(
+      r => r.status === 'open' && (r.questionId === qId || r.questionId === question.canonicalQuestionId)
+    ).length;
+    const reportMap = new Map<string, number>();
+    if (openReportsCount > 0) reportMap.set(qId, openReportsCount);
+
+    const res = validateQuestionQuality(question, undefined, reportMap);
+    this.auditResults.set(qId, res);
+    if (question.canonicalQuestionId && question.canonicalQuestionId !== qId) {
+      this.auditResults.set(question.canonicalQuestionId, res);
+    }
+    this.saveCachedAudit();
+    return res;
   }
 
   /**
@@ -547,52 +608,36 @@ class PyqQualityAuditService {
       }
 
       const cleanId = questionId.trim();
-      const mergedPayload = sanitizeForFirestore({
+      const mergedQuestion: Question = {
         ...originalQuestion,
         ...updatedFields,
         id: cleanId,
         canonicalQuestionId: originalQuestion.canonicalQuestionId || cleanId,
-        appearances: originalQuestion.appearances,
-        examHistory: originalQuestion.examHistory,
-        repeatCount: originalQuestion.repeatCount,
-        importanceLevel: originalQuestion.importanceLevel,
+        appearances: updatedFields.appearances ?? originalQuestion.appearances,
+        examHistory: updatedFields.examHistory ?? originalQuestion.examHistory,
+        repeatCount: updatedFields.repeatCount ?? originalQuestion.repeatCount,
+        importanceLevel: updatedFields.importanceLevel ?? originalQuestion.importanceLevel,
         difficulty: updatedFields.difficulty || originalQuestion.difficulty || 'medium',
-        updatedAt: Date.now(),
-      });
-
-      // Use REST pipeline with admin ID token
-      const currentUser = auth.currentUser;
-      if (!currentUser) {
-        throw new Error('Admin authentication required to save question edits to Firestore.');
-      }
-
-      const idToken = await currentUser.getIdToken(true);
-      const response = await fetch('/api/admin/publish-questions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${idToken}`,
-        },
-        body: JSON.stringify({
-          questions: [mergedPayload],
-        }),
-      });
-
-      if (!response.ok) {
-        const errJson = await response.json().catch(() => ({}));
-        throw new Error(errJson?.error || `Failed to update question with HTTP ${response.status}`);
-      }
-
-      // Re-validate single question
-      const revalidatedQuestion: Question = {
-        ...originalQuestion,
-        ...updatedFields,
       };
-      const newAudit = validateQuestionBatchQuality([revalidatedQuestion]);
-      if (newAudit.length > 0) {
-        this.auditResults.set(cleanId, newAudit[0]);
-        this.saveCachedAudit();
+
+      const saveRes = await saveAdminQuestionEdit({
+        question: mergedQuestion,
+        previousQuestion: originalQuestion,
+        action: 'edit',
+        note: 'Edited via Admin Quality Review',
+        expectedUpdatedAt: originalQuestion.updatedAt,
+        expectedEditVersion: originalQuestion.editVersion,
+        markManuallyVerified: updatedFields.manuallyVerified !== undefined
+          ? Boolean(updatedFields.manuallyVerified)
+          : undefined,
+      });
+
+      if (!saveRes.success || !saveRes.savedQuestion) {
+        return { success: false, error: saveRes.error || 'Failed to save question edits to Firestore.' };
       }
+
+      questionBankEngine.upsertCanonicalQuestion(saveRes.savedQuestion);
+      this.revalidateSingleQuestion(saveRes.savedQuestion);
 
       return { success: true };
     } catch (err: any) {

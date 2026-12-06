@@ -9,7 +9,7 @@ import {
   writeBatch,
   Unsubscribe 
 } from 'firebase/firestore';
-import { db, sanitizeForFirestore, ensureAuthenticatedUser } from './firebaseService';
+import { db, auth, sanitizeForFirestore, ensureAuthenticatedUser, withTimeout } from './firebaseService';
 import { PlayerProfile, QuestionCategory, ExamType, Question, FriendLobby } from '../types';
 import { getFilteredQuestions, getFirstMatchQuestions } from './matchmakingService';
 import { LiveDuelRoom } from './realtimeMatchmaking';
@@ -38,10 +38,14 @@ export async function createFriendLobby(
 ): Promise<{ success: boolean; code?: string; roomId?: string; lobby?: FriendLobby; error?: string }> {
   try {
     const c0 = t0;
-    console.log(`[FriendLobbyTiming] AC0: Android Create button tapped at ${c0} (isAndroid: ${isAndroidCapacitor()})`);
+    console.log(`[FriendLobbyTiming] ANDROID_CREATE_4: createFriendLobby actually entered at +${Date.now() - c0}ms (isAndroid: ${isAndroidCapacitor()})`);
 
-    console.log(`[FriendLobbyTiming] AC1: ensureAuthenticatedUser started at +${Date.now() - c0}ms`);
-    const authUser = await ensureAuthenticatedUser();
+    console.log(`[FriendLobbyTiming] AC1: ensureAuthenticatedUser START at +${Date.now() - c0}ms`);
+    const authUser = await withTimeout(
+      ensureAuthenticatedUser(),
+      3000,
+      auth.currentUser || ({ uid: host.id, isAnonymous: false } as any)
+    );
     if (!authUser || !authUser.uid) {
       throw new Error('Authentication required before creating lobby');
     }
@@ -51,7 +55,7 @@ export async function createFriendLobby(
       id: authUser.uid,
     };
 
-    console.log(`[FriendLobbyTiming] AC2: ensureAuthenticatedUser resolved in +${ac2Time - c0}ms`, {
+    console.log(`[FriendLobbyTiming] AC2: ensureAuthenticatedUser RESOLVED in +${ac2Time - c0}ms`, {
       authUid: authUser.uid,
       isAnonymous: authUser.isAnonymous,
       verifiedHostId: verifiedHost.id,
@@ -61,36 +65,42 @@ export async function createFriendLobby(
 
     let code = generate6DigitLobbyCode();
     const ac3Time = Date.now();
-    console.log(`[FriendLobbyTiming] AC3: code generated in +${ac3Time - c0}ms (Code: ${code})`);
+    console.log(`[FriendLobbyTiming] AC3: 6-digit code GENERATED in +${ac3Time - c0}ms (Code: ${code})`);
 
     let lobbyRef = doc(db, 'friend_lobbies', code);
 
-    // AC4 & AC5: Ensure no room-code collision in Firestore
+    // AC4 & AC5: Ensure no room-code collision in Firestore (with fast timeout guard so non-existent reads never hang)
     const ac4Time = Date.now();
-    console.log(`[FriendLobbyTiming] AC4: collision getDoc started for code ${code} at +${ac4Time - c0}ms`);
+    console.log(`[FriendLobbyTiming] AC4: collision getDoc START for code ${code} at +${ac4Time - c0}ms`);
 
     let collisionExists = false;
     let collisionFromCache: boolean | undefined = undefined;
     let collisionError: string | null = null;
 
     try {
-      let existingSnap = await getDoc(lobbyRef);
-      collisionExists = existingSnap.exists();
-      collisionFromCache = existingSnap.metadata?.fromCache;
+      const collisionTimeoutMs = isAndroidCapacitor() ? 600 : 1500;
+      let existingSnap = await withTimeout(getDoc(lobbyRef), collisionTimeoutMs, null as any);
+      if (existingSnap) {
+        collisionExists = existingSnap.exists();
+        collisionFromCache = existingSnap.metadata?.fromCache;
 
-      let attempts = 0;
-      while (existingSnap.exists() && attempts < 5) {
-        const data = existingSnap.data() as FriendLobby;
-        if (data.status === 'waiting' && data.expiresAt > Date.now()) {
-          code = generate6DigitLobbyCode();
-          lobbyRef = doc(db, 'friend_lobbies', code);
-          existingSnap = await getDoc(lobbyRef);
-          collisionExists = existingSnap.exists();
-          collisionFromCache = existingSnap.metadata?.fromCache;
-          attempts++;
-        } else {
-          break;
+        let attempts = 0;
+        while (existingSnap.exists() && attempts < 5) {
+          const data = existingSnap.data() as FriendLobby;
+          if (data.status === 'waiting' && data.expiresAt > Date.now()) {
+            code = generate6DigitLobbyCode();
+            lobbyRef = doc(db, 'friend_lobbies', code);
+            existingSnap = await withTimeout(getDoc(lobbyRef), collisionTimeoutMs, null as any);
+            if (!existingSnap) break;
+            collisionExists = existingSnap.exists();
+            collisionFromCache = existingSnap.metadata?.fromCache;
+            attempts++;
+          } else {
+            break;
+          }
         }
+      } else {
+        console.log(`[FriendLobbyTiming] AC4 notice: collision check non-blocking fallthrough, proceeding with code: ${code}`);
       }
     } catch (checkErr: any) {
       collisionError = checkErr?.code || checkErr?.message || String(checkErr);
@@ -98,7 +108,7 @@ export async function createFriendLobby(
     }
 
     const ac5Time = Date.now();
-    console.log(`[FriendLobbyTiming] AC5: collision getDoc resolved/rejected in +${ac5Time - c0}ms (${ac5Time - ac4Time}ms getDoc latency)`, {
+    console.log(`[FriendLobbyTiming] AC5: collision getDoc RESOLVED / REJECTED in +${ac5Time - c0}ms (${ac5Time - ac4Time}ms getDoc latency)`, {
       exists: collisionExists,
       fromCache: collisionFromCache,
       error: collisionError,
@@ -136,22 +146,34 @@ export async function createFriendLobby(
     const sanitizedLightweightData = sanitizeForFirestore(lightweightLobbyDoc);
 
     const ac6Time = Date.now();
-    console.log(`[FriendLobbyTiming] AC6: lightweight lobby object prepared in +${ac6Time - c0}ms`, {
-      code,
-      roomId,
-      hostUid: verifiedHost.id,
-      hostName: verifiedHost.name,
+    console.log(`[FriendLobbyTiming] AC6: lightweight lobby payload prepared in +${ac6Time - c0}ms`, {
+      code: sanitizedLightweightData.code,
+      roomId: sanitizedLightweightData.roomId,
+      hostId: sanitizedLightweightData.host.id,
+      hostName: sanitizedLightweightData.host.name,
       guest: sanitizedLightweightData.guest,
       status: sanitizedLightweightData.status,
       roundCount: sanitizedLightweightData.roundCount,
       questionsLength: sanitizedLightweightData.questions?.length,
       createdAt: sanitizedLightweightData.createdAt,
       expiresAt: sanitizedLightweightData.expiresAt,
+      category: sanitizedLightweightData.category,
+      exam: sanitizedLightweightData.exam,
+      hostReady: sanitizedLightweightData.hostReady,
+      guestReady: sanitizedLightweightData.guestReady,
+    });
+
+    // Section 8: Check auth UID against host payload
+    console.log(`[FriendLobbyTiming] Auth vs Host check:`, {
+      authUid: authUser.uid,
+      originalPlayerId: host.id,
+      verifiedHostId: verifiedHost.id,
+      isExactMatch: authUser.uid === verifiedHost.id,
     });
 
     // AC7 & AC8: Write to authoritative canonical Firestore collection (friend_lobbies)
     const ac7Time = Date.now();
-    console.log(`[FriendLobbyTiming] AC7: canonical setDoc(friend_lobbies/${code}) started at +${ac7Time - c0}ms`);
+    console.log(`[FriendLobbyTiming] AC7: friend_lobbies/${code} setDoc START at +${ac7Time - c0}ms`);
 
     // Pending setDoc warning timers
     const timer3s = setTimeout(() => {
@@ -160,25 +182,36 @@ export async function createFriendLobby(
     const timer5s = setTimeout(() => {
       console.warn(`[FriendLobbyTiming:Warning] AC7 canonical setDoc pending after 5000ms (+${Date.now() - c0}ms total)`);
     }, 5000);
-    const timer10s = setTimeout(() => {
-      console.warn(`[FriendLobbyTiming:Warning] AC7 canonical setDoc pending after 10000ms (+${Date.now() - c0}ms total)`);
-    }, 10000);
+
+    // Safe 20-second timeout threshold for canonical server setDoc acknowledgement
+    const SETDOC_TIMEOUT_MS = 20000;
+
+    const setDocPromise = setDoc(lobbyRef, sanitizedLightweightData);
+
+    // Attach background catch handler so late server rejections after timeout do not cause unhandled promise rejections
+    setDocPromise.catch((lateErr) => {
+      console.warn(`[FriendLobbyTiming] Background setDoc settled after timeout (code: ${code}):`, lateErr?.message || lateErr);
+    });
+
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      setTimeout(() => {
+        reject(new Error('Connection timed out setting up room. Please tap to try again.'));
+      }, SETDOC_TIMEOUT_MS);
+    });
 
     try {
-      await setDoc(lobbyRef, sanitizedLightweightData);
+      await Promise.race([setDocPromise, timeoutPromise]);
       clearTimeout(timer3s);
       clearTimeout(timer5s);
-      clearTimeout(timer10s);
 
       const ac8Time = Date.now();
-      console.log(`[FriendLobbyTiming] AC8: canonical setDoc resolved in +${ac8Time - c0}ms (${ac8Time - ac7Time}ms setDoc latency)`);
+      console.log(`[FriendLobbyTiming] AC8: setDoc RESOLVED on server in +${ac8Time - c0}ms (${ac8Time - ac7Time}ms setDoc latency)`);
     } catch (setErr: any) {
       clearTimeout(timer3s);
       clearTimeout(timer5s);
-      clearTimeout(timer10s);
 
       const ac8Time = Date.now();
-      console.error(`[FriendLobbyTiming] AC8: canonical setDoc rejected in +${ac8Time - c0}ms (${ac8Time - ac7Time}ms setDoc latency)`, {
+      console.error(`[FriendLobbyTiming] AC8: setDoc REJECTED / TIMED OUT in +${ac8Time - c0}ms (${ac8Time - ac7Time}ms latency)`, {
         code: setErr?.code,
         message: setErr?.message,
       });

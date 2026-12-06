@@ -1804,6 +1804,79 @@ app.post('/api/admin/delete-question', async (req, res) => {
   }
 });
 
+// Admin Immutable Question Edit History Audit Endpoint
+app.post('/api/admin/question-history', async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization || '';
+    const isBearer = authHeader.startsWith('Bearer ');
+    const token = isBearer ? authHeader.slice(7).trim() : '';
+
+    if (!isBearer || !token) {
+      return res.status(401).json({ success: false, error: 'Unauthorized: Missing admin authorization token' });
+    }
+
+    const { entry } = req.body;
+    if (!entry || typeof entry !== 'object' || !entry.id || !entry.questionId) {
+      return res.status(400).json({ success: false, error: 'Invalid audit history entry payload' });
+    }
+
+    const projectId = 'tactile-world-jq6d2';
+    const databaseId = 'ai-studio-vocabclashgovtex-f49a3d8d-a36c-4264-be13-35bd86c794c3';
+    const baseUrl = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/${databaseId}/documents`;
+    const commitUrl = `${baseUrl}:commit`;
+
+    const toFsValue = (val: any): any => {
+      if (val === null || val === undefined) return { nullValue: null };
+      if (typeof val === 'boolean') return { booleanValue: val };
+      if (typeof val === 'number') {
+        if (Number.isInteger(val)) return { integerValue: String(val) };
+        return { doubleValue: val };
+      }
+      if (typeof val === 'string') return { stringValue: val };
+      if (Array.isArray(val)) return { arrayValue: { values: val.map(toFsValue) } };
+      if (typeof val === 'object') {
+        const fields: Record<string, any> = {};
+        for (const [k, v] of Object.entries(val)) {
+          if (v !== undefined) fields[k] = toFsValue(v);
+        }
+        return { mapValue: { fields } };
+      }
+      return { stringValue: String(val) };
+    };
+
+    const fields: Record<string, any> = {};
+    for (const [k, v] of Object.entries(entry)) {
+      if (v !== undefined) fields[k] = toFsValue(v);
+    }
+
+    const commitRes = await fetch(commitUrl, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        writes: [{
+          update: {
+            name: `projects/${projectId}/databases/${databaseId}/documents/question_edit_history/${entry.id}`,
+            fields,
+          },
+          currentDocument: { exists: false },
+        }],
+      }),
+    });
+
+    if (!commitRes.ok) {
+      const errorText = await commitRes.text();
+      return res.status(commitRes.status).json({ success: false, error: `Firestore audit write error: ${errorText}` });
+    }
+
+    return res.json({ success: true, id: entry.id });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || 'Server error recording question history' });
+  }
+});
+
 // Admin Resolve / Dismiss Reports Endpoint (Preserves report history by updating status)
 app.post('/api/admin/resolve-reports', async (req, res) => {
   console.log('[Resolve Reports API] request_received');

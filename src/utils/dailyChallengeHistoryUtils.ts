@@ -19,7 +19,8 @@ export interface DailyChallengeAttempt {
 
 export interface DailyChallengeReportStats {
   avgAccuracy: number | null; // e.g. 36.8 or null if 0 attempts
-  avgSpeed: number; // Average total challenge completion duration in seconds
+  avgSpeed: number; // Average total challenge completion duration in seconds (legacy alias)
+  avgTimeSeconds: number; // Average total challenge completion duration in seconds
   bestScore: number; // Maximum marks scored out of 20
   completedDays: number; // Unique calendar days with a completed challenge in window
   totalAttempts: number;
@@ -59,7 +60,7 @@ export function getTodayDateString(date: Date = new Date()): string {
 }
 
 /**
- * Formats a date string for display (e.g. "15 Sep" or "Sep 15")
+ * Formats a date string for display (e.g. "Dec 5")
  */
 export function formatDisplayDate(dateStr: string): string {
   try {
@@ -86,6 +87,57 @@ export function formatDuration(seconds: number): string {
 }
 
 /**
+ * Parses numeric, ISO string, or Firestore Timestamp values into epoch milliseconds.
+ */
+function parseTimestampMs(rawTs: any): number | null {
+  if (typeof rawTs === 'number' && isFinite(rawTs) && rawTs > 0) {
+    // Handle epoch seconds if accidentally stored as 10-digit seconds
+    return rawTs < 1e11 ? rawTs * 1000 : rawTs;
+  }
+  if (rawTs && typeof rawTs === 'object') {
+    if (typeof rawTs.toMillis === 'function') {
+      try {
+        const ms = rawTs.toMillis();
+        if (typeof ms === 'number' && isFinite(ms) && ms > 0) return ms;
+      } catch {}
+    }
+    if (typeof rawTs.seconds === 'number' && isFinite(rawTs.seconds) && rawTs.seconds > 0) {
+      return rawTs.seconds * 1000 + Math.floor((rawTs.nanoseconds || 0) / 1e6);
+    }
+    if (typeof rawTs._seconds === 'number' && isFinite(rawTs._seconds) && rawTs._seconds > 0) {
+      return rawTs._seconds * 1000 + Math.floor((rawTs._nanoseconds || 0) / 1e6);
+    }
+  }
+  if (typeof rawTs === 'string' && rawTs.trim()) {
+    const parsed = Date.parse(rawTs.trim());
+    if (isFinite(parsed) && parsed > 0) return parsed;
+  }
+  return null;
+}
+
+/**
+ * Extracts a canonical YYYY-MM-DD calendar date in IST from string or timestamp inputs.
+ */
+function parseCalendarDateString(rawDate: any): string {
+  if (typeof rawDate === 'string') {
+    const trimmed = rawDate.trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+      return trimmed;
+    }
+    // Full ISO datetime string (e.g. "2026-12-04T19:15:00.000Z") -> convert in Asia/Kolkata IST
+    const parsedMs = Date.parse(trimmed);
+    if (isFinite(parsedMs) && parsedMs > 0) {
+      return getTodayDateString(new Date(parsedMs));
+    }
+  }
+  const ms = parseTimestampMs(rawDate);
+  if (ms !== null) {
+    return getTodayDateString(new Date(ms));
+  }
+  return '';
+}
+
+/**
  * Normalizes any historical, cloud, or client Daily Challenge attempt into
  * a canonical, strictly typed DailyChallengeAttempt object.
  * Guarantees finite numbers for all metrics, eliminating NaN, undefined, or malformed values.
@@ -93,14 +145,22 @@ export function formatDuration(seconds: number): string {
 export function normalizeDailyChallengeAttempt(raw: any): DailyChallengeAttempt | null {
   if (!raw || typeof raw !== 'object') return null;
 
-  // 1. Date string validation (YYYY-MM-DD)
-  let date = typeof raw.date === 'string' ? raw.date.trim() : '';
-  if (!date && typeof raw.dateKey === 'string') {
-    date = raw.dateKey.trim();
-  }
-  if (!date && raw.timestamp && typeof raw.timestamp === 'number' && isFinite(raw.timestamp)) {
+  // 1. Timestamp (parsed early so it can also act as fallback for date derivation)
+  const parsedTimestamp =
+    parseTimestampMs(raw.timestamp) ??
+    parseTimestampMs(raw.completedAt) ??
+    parseTimestampMs(raw.updatedAt);
+
+  // 2. Date string validation (YYYY-MM-DD in IST)
+  let date =
+    parseCalendarDateString(raw.date) ||
+    parseCalendarDateString(raw.dateKey) ||
+    parseCalendarDateString(raw.day) ||
+    parseCalendarDateString(raw.challengeDate);
+
+  if (!date && parsedTimestamp !== null) {
     try {
-      date = getTodayDateString(new Date(raw.timestamp));
+      date = getTodayDateString(new Date(parsedTimestamp));
     } catch {}
   }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
@@ -108,7 +168,7 @@ export function normalizeDailyChallengeAttempt(raw: any): DailyChallengeAttempt 
     return null;
   }
 
-  // 2. Total Questions & Max Marks
+  // 3. Total Questions & Max Marks
   const totalQuestions =
     typeof raw.totalQuestions === 'number' && isFinite(raw.totalQuestions) && raw.totalQuestions > 0
       ? raw.totalQuestions
@@ -118,8 +178,8 @@ export function normalizeDailyChallengeAttempt(raw: any): DailyChallengeAttempt 
       ? raw.maxMarks
       : 20;
 
-  // 3. Score (Marks)
-  const scoreRaw = raw.score ?? raw.correctCount ?? raw.correct;
+  // 4. Score (Marks)
+  const scoreRaw = raw.score ?? raw.marks ?? raw.correctCount ?? raw.correctAnswers ?? raw.correct;
   let score = 0;
   if (typeof scoreRaw === 'number' && isFinite(scoreRaw)) {
     score = Math.max(0, Math.min(totalQuestions, Math.round(scoreRaw)));
@@ -131,6 +191,8 @@ export function normalizeDailyChallengeAttempt(raw: any): DailyChallengeAttempt 
   const correctCount =
     typeof raw.correctCount === 'number' && isFinite(raw.correctCount)
       ? Math.max(0, Math.min(totalQuestions, raw.correctCount))
+      : typeof raw.correctAnswers === 'number' && isFinite(raw.correctAnswers)
+      ? Math.max(0, Math.min(totalQuestions, raw.correctAnswers))
       : typeof raw.correct === 'number' && isFinite(raw.correct)
       ? Math.max(0, Math.min(totalQuestions, raw.correct))
       : score;
@@ -142,9 +204,12 @@ export function normalizeDailyChallengeAttempt(raw: any): DailyChallengeAttempt 
       ? Math.max(correctCount, Math.min(totalQuestions, raw.answered))
       : totalQuestions;
 
-  const wrongCount = Math.max(0, answeredCount - correctCount);
+  const wrongCount =
+    typeof raw.wrongCount === 'number' && isFinite(raw.wrongCount) && raw.wrongCount >= 0
+      ? Math.min(totalQuestions - correctCount, Math.round(raw.wrongCount))
+      : Math.max(0, answeredCount - correctCount);
 
-  // 4. Accuracy Percentage (0 - 100)
+  // 5. Accuracy Percentage (0 - 100)
   // Accommodates raw.percentage, raw.accuracy, string forms like "40%", or safely derives from score/totalQuestions
   let percentage: number;
   const rawPercentage = raw.percentage ?? raw.accuracy;
@@ -169,10 +234,11 @@ export function normalizeDailyChallengeAttempt(raw: any): DailyChallengeAttempt 
     percentage = totalQuestions > 0 ? Math.round((score / totalQuestions) * 100 * 10) / 10 : 0;
   }
 
-  // 5. Duration (Seconds)
-  // Accommodates raw.timeTakenSeconds, raw.speed, raw.timeTaken, raw.duration, raw.elapsedTime, raw.time
+  // 6. Duration (Seconds)
+  // Accommodates raw.timeTakenSeconds, raw.speed, raw.timeTaken, raw.duration, raw.elapsedSeconds, raw.elapsedTime, raw.time
   const rawDuration =
     raw.timeTakenSeconds ??
+    raw.elapsedSeconds ??
     raw.speed ??
     raw.timeTaken ??
     raw.duration ??
@@ -208,19 +274,23 @@ export function normalizeDailyChallengeAttempt(raw: any): DailyChallengeAttempt 
     }
   }
 
-  // 6. Timestamp
-  const timestampRaw = raw.timestamp ?? raw.completedAt ?? raw.updatedAt;
-  let timestamp = Date.now();
-  if (typeof timestampRaw === 'number' && isFinite(timestampRaw) && timestampRaw > 0) {
-    timestamp = timestampRaw;
+  // 7. Timestamp fallback
+  let timestamp = parsedTimestamp ?? 0;
+  if (!timestamp) {
+    // Deterministic fallback derived from the attempt's calendar date rather than Date.now(),
+    // so older records without a timestamp never accidentally outrank newer records on merge.
+    const fallbackMs = Date.parse(`${date}T12:00:00+05:30`);
+    timestamp = isFinite(fallbackMs) ? fallbackMs : Date.now();
   }
 
-  // 7. Rank points awarded
+  // 8. Rank points awarded
   const rankPointsAwarded =
-    typeof raw.rankPointsAwarded === 'number' && isFinite(raw.rankPointsAwarded)
+    typeof raw.rankPointsAwarded === 'number' && isFinite(raw.rankPointsAwarded) && raw.rankPointsAwarded >= 0
       ? raw.rankPointsAwarded
-      : typeof raw.lpEarned === 'number' && isFinite(raw.lpEarned)
+      : typeof raw.lpEarned === 'number' && isFinite(raw.lpEarned) && raw.lpEarned >= 0
       ? raw.lpEarned
+      : typeof raw.lp === 'number' && isFinite(raw.lp) && raw.lp >= 0
+      ? raw.lp
       : 0;
 
   return {
@@ -242,6 +312,47 @@ export function normalizeDailyChallengeAttempt(raw: any): DailyChallengeAttempt 
 }
 
 /**
+ * Extracts all Daily Challenge attempts stored on a Firestore root user document,
+ * supporting:
+ * 1. `dailyChallengeHistory` array
+ * 2. Nested `dailyChallenges` map (`{ "YYYY-MM-DD": attempt }`)
+ * 3. Legacy literal top-level dotted fields (`"dailyChallenges.YYYY-MM-DD"`)
+ *    written by earlier `setDoc(..., { merge: true })` calls.
+ */
+export function extractDailyChallengesFromRootDoc(
+  data: Record<string, any> | null | undefined
+): DailyChallengeAttempt[] {
+  if (!data || typeof data !== 'object') return [];
+  const collected: any[] = [];
+
+  if (Array.isArray(data.dailyChallengeHistory)) {
+    for (const item of data.dailyChallengeHistory) {
+      if (item && typeof item === 'object') {
+        collected.push(item);
+      }
+    }
+  }
+
+  if (data.dailyChallenges && typeof data.dailyChallenges === 'object' && !Array.isArray(data.dailyChallenges)) {
+    for (const [dateKey, item] of Object.entries(data.dailyChallenges)) {
+      if (item && typeof item === 'object') {
+        collected.push({ ...(item as Record<string, any>), date: (item as any).date || dateKey });
+      }
+    }
+  }
+
+  // Recover records trapped under literal top-level "dailyChallenges.YYYY-MM-DD" keys
+  for (const [key, value] of Object.entries(data)) {
+    const match = /^dailyChallenges\.(\d{4}-\d{2}-\d{2})$/.exec(key);
+    if (match && value && typeof value === 'object') {
+      collected.push({ ...(value as Record<string, any>), date: (value as any).date || match[1] });
+    }
+  }
+
+  return deduplicateDailyChallengeHistory(collected);
+}
+
+/**
  * Deduplicates and sorts challenge attempts by date ascending, ensuring
  * exactly one canonical attempt per calendar date.
  * Strictly preserves the existing product semantics of saveDailyChallengeAttempt & server.ts
@@ -260,9 +371,28 @@ export function deduplicateDailyChallengeHistory(attempts: any[]): DailyChalleng
     if (!existing) {
       map.set(normalized.date, normalized);
     } else {
-      // The latest completed attempt represents the official daily challenge result
-      if (normalized.timestamp >= existing.timestamp) {
-        map.set(normalized.date, normalized);
+      // The latest completed attempt represents the official daily challenge result;
+      // preserve awarded LP if a duplicate copy omitted it.
+      if (normalized.timestamp > existing.timestamp) {
+        map.set(normalized.date, {
+          ...normalized,
+          rankPointsAwarded: normalized.rankPointsAwarded || existing.rankPointsAwarded || 0,
+        });
+      } else if (normalized.timestamp === existing.timestamp) {
+        const mergedLp = Math.max(normalized.rankPointsAwarded || 0, existing.rankPointsAwarded || 0);
+        const preferred =
+          normalized.timeTakenSeconds > 0 && existing.timeTakenSeconds === 0
+            ? normalized
+            : existing;
+        map.set(normalized.date, {
+          ...preferred,
+          rankPointsAwarded: mergedLp,
+        });
+      } else if (!existing.rankPointsAwarded && normalized.rankPointsAwarded) {
+        map.set(normalized.date, {
+          ...existing,
+          rankPointsAwarded: normalized.rankPointsAwarded,
+        });
       }
     }
   }
@@ -327,6 +457,7 @@ export function calculateDailyChallengeReportStats(attempts: DailyChallengeAttem
     return {
       avgAccuracy: null,
       avgSpeed: 0,
+      avgTimeSeconds: 0,
       bestScore: 0,
       completedDays: 0,
       totalAttempts: 0,
@@ -347,12 +478,216 @@ export function calculateDailyChallengeReportStats(attempts: DailyChallengeAttem
     }
   }
 
+  const avgTimeSeconds = Math.round(sumTime / total);
+
   return {
     avgAccuracy: Math.round((sumAcc / total) * 10) / 10,
-    avgSpeed: Math.round(sumTime / total),
+    avgSpeed: avgTimeSeconds,
+    avgTimeSeconds,
     bestScore: maxScore,
     completedDays: total,
     totalAttempts: total,
     latestAttempt: attempts[attempts.length - 1],
+  };
+}
+
+export interface DailyChallengeChartPoint {
+  index: number;
+  x: number;
+  y: number;
+  value: number;
+  label: string;
+  showXLabel: boolean;
+  isToday: boolean;
+  isLatest: boolean;
+  attempt: DailyChallengeAttempt;
+}
+
+export interface DailyChallengeChartLayout {
+  width: number;
+  height: number;
+  padLeft: number;
+  padRight: number;
+  padTop: number;
+  padBottom: number;
+  plotWidth: number;
+  plotHeight: number;
+  yTicks: number[];
+  maxY: number;
+  points: DailyChallengeChartPoint[];
+  linePath: string;
+  areaPath: string;
+  hasDateGaps: boolean;
+}
+
+/**
+ * Computes responsive, collision-free SVG coordinates for the Daily Challenge performance chart.
+ * Uses an attempt-based categorical X-axis over completed attempts within the last 30 days
+ * so sparse histories (1–3 attempts) are balanced cleanly across the width while dense histories
+ * (8–30 attempts) automatically thin X-axis date labels without losing any interactive data points.
+ */
+export function computeDailyChallengeChartLayout(
+  attempts: DailyChallengeAttempt[],
+  metric: 'accuracy' | 'score',
+  containerWidth: number,
+  todayStr: string = getTodayDateString()
+): DailyChallengeChartLayout {
+  const safeWidth = Math.max(260, Math.min(720, Math.round(containerWidth || 360)));
+  const height = safeWidth < 400 ? 188 : 204;
+  const isAccuracy = metric === 'accuracy';
+  const padLeft = isAccuracy ? 38 : 28;
+  const padRight = 18;
+  const padTop = 14;
+  const padBottom = 30;
+  const plotWidth = Math.max(160, safeWidth - padLeft - padRight);
+  const plotHeight = Math.max(96, height - padTop - padBottom);
+  const maxY = isAccuracy ? 100 : 20;
+  const yTicks = isAccuracy ? [0, 25, 50, 75, 100] : [0, 5, 10, 15, 20];
+
+  const sorted = Array.isArray(attempts)
+    ? [...attempts].sort((a, b) => a.date.localeCompare(b.date))
+    : [];
+  const n = sorted.length;
+
+  // Detect whether there are skipped calendar days between consecutive recorded attempts
+  let hasDateGaps = false;
+  for (let i = 1; i < n; i++) {
+    const [y0, m0, d0] = sorted[i - 1].date.split('-').map(Number);
+    const [y1, m1, d1] = sorted[i].date.split('-').map(Number);
+    const diffDays = Math.round(
+      (Date.UTC(y1, m1 - 1, d1) - Date.UTC(y0, m0 - 1, d0)) / (1000 * 60 * 60 * 24)
+    );
+    if (diffDays > 1) {
+      hasDateGaps = true;
+      break;
+    }
+  }
+
+  // Compute adaptive X positions based on attempt count
+  const getXForIndex = (idx: number): number => {
+    if (n <= 1) {
+      return padLeft + plotWidth / 2;
+    }
+    if (n === 2) {
+      const inset = plotWidth * 0.26;
+      return idx === 0 ? padLeft + inset : padLeft + plotWidth - inset;
+    }
+    if (n === 3) {
+      const inset = plotWidth * 0.14;
+      const usable = plotWidth - inset * 2;
+      return padLeft + inset + (idx / 2) * usable;
+    }
+    if (n <= 7) {
+      const inset = Math.min(28, plotWidth * 0.08);
+      const usable = plotWidth - inset * 2;
+      return padLeft + inset + (idx / (n - 1)) * usable;
+    }
+    const inset = Math.min(18, plotWidth * 0.04);
+    const usable = plotWidth - inset * 2;
+    return padLeft + inset + (idx / (n - 1)) * usable;
+  };
+
+  const rawPoints = sorted.map((attempt, idx) => {
+    const rawVal = isAccuracy ? attempt.percentage : attempt.score;
+    const value = typeof rawVal === 'number' && isFinite(rawVal) ? rawVal : 0;
+    const ratio = Math.max(0, Math.min(1, value / maxY));
+    const x = Math.round(getXForIndex(idx) * 10) / 10;
+    const y = Math.round((padTop + plotHeight - ratio * plotHeight) * 10) / 10;
+    return {
+      index: idx,
+      x,
+      y,
+      value,
+      label: formatDisplayDate(attempt.date),
+      showXLabel: false,
+      isToday: attempt.date === todayStr,
+      isLatest: idx === n - 1,
+      attempt,
+    };
+  });
+
+  // Collision-free X-axis date label selection
+  const minLabelGap = safeWidth < 380 ? 52 : 58;
+  if (n === 1) {
+    rawPoints[0].showXLabel = true;
+  } else if (n > 1) {
+    const span = rawPoints[n - 1].x - rawPoints[0].x;
+    const maxLabels = Math.max(2, Math.floor(span / minLabelGap) + 1);
+    const selectedIndices: number[] = [];
+
+    if (n <= maxLabels) {
+      // Check adjacent spacing just in case
+      let lastX = -Infinity;
+      for (let i = 0; i < n; i++) {
+        if (i === 0 || rawPoints[i].x - lastX >= minLabelGap) {
+          selectedIndices.push(i);
+          lastX = rawPoints[i].x;
+        }
+      }
+      // Guarantee last label is visible without colliding with the previous selected label
+      if (selectedIndices[selectedIndices.length - 1] !== n - 1) {
+        const lastSelectedIdx = selectedIndices[selectedIndices.length - 1];
+        if (
+          selectedIndices.length > 1 &&
+          rawPoints[n - 1].x - rawPoints[lastSelectedIdx].x < minLabelGap
+        ) {
+          selectedIndices[selectedIndices.length - 1] = n - 1;
+        } else {
+          selectedIndices.push(n - 1);
+        }
+      }
+    } else {
+      const step = Math.ceil((n - 1) / (maxLabels - 1));
+      let lastX = -Infinity;
+      for (let i = 0; i < n - 1; i += step) {
+        if (rawPoints[i].x - lastX >= minLabelGap) {
+          selectedIndices.push(i);
+          lastX = rawPoints[i].x;
+        }
+      }
+      // Ensure latest date is always shown cleanly without collision
+      const prevIdx = selectedIndices[selectedIndices.length - 1];
+      if (
+        prevIdx !== undefined &&
+        selectedIndices.length > 1 &&
+        rawPoints[n - 1].x - rawPoints[prevIdx].x < minLabelGap
+      ) {
+        selectedIndices[selectedIndices.length - 1] = n - 1;
+      } else {
+        selectedIndices.push(n - 1);
+      }
+    }
+
+    for (const idx of selectedIndices) {
+      rawPoints[idx].showXLabel = true;
+    }
+  }
+
+  // Straight-segment SVG path (no Bezier overshoot)
+  let linePath = '';
+  let areaPath = '';
+  if (rawPoints.length >= 2) {
+    linePath = rawPoints
+      .map((pt, i) => `${i === 0 ? 'M' : 'L'} ${pt.x} ${pt.y}`)
+      .join(' ');
+    const baselineY = padTop + plotHeight;
+    areaPath = `${linePath} L ${rawPoints[rawPoints.length - 1].x} ${baselineY} L ${rawPoints[0].x} ${baselineY} Z`;
+  }
+
+  return {
+    width: safeWidth,
+    height,
+    padLeft,
+    padRight,
+    padTop,
+    padBottom,
+    plotWidth,
+    plotHeight,
+    yTicks,
+    maxY,
+    points: rawPoints,
+    linePath,
+    areaPath,
+    hasDateGaps,
   };
 }

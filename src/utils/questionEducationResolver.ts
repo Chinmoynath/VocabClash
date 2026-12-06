@@ -626,13 +626,6 @@ export const HIGH_YIELD_EXAM_VOCAB: Record<string, VocabMasterRecord> = {
     mnemonic: 'Lucid dream = Crystal clear perception.',
     example: 'The author provided a lucid explanation of complex monetary policy.',
   },
-  'magnanimous': {
-    hindi: 'उदार / बड़े दिल वाला',
-    english: 'Generous or forgiving, especially toward a rival or less powerful person.',
-    mnemonic: 'Maha-animus (Great soul) = Generous and forgiving.',
-    example: 'The victorious general was magnanimous in granting amnesty to surrendered troops.',
-    root: 'Latin magnus ("great") + animus ("soul, mind").',
-  },
   'meticulous': {
     hindi: 'अति-सावधान / बारीक काम करने वाला',
     english: 'Showing great attention to detail; very careful and precise.',
@@ -644,12 +637,6 @@ export const HIGH_YIELD_EXAM_VOCAB: Record<string, VocabMasterRecord> = {
     english: 'Make less severe, serious, or painful; alleviate.',
     mnemonic: 'Mitti daal kar aag mitigate (kam) karna.',
     example: 'The afforestation project aimed to mitigate soil erosion across the riverbank.',
-  },
-  'nefarious': {
-    hindi: 'कुटिल / अधर्मी / दुष्ट',
-    english: 'Wicked, villainous, or criminal in nature.',
-    mnemonic: 'Narak me bhejne jaisa nefarious crime.',
-    example: 'The police busted a nefarious syndicate involved in counterfeit medication.',
   },
   'obsequious': {
     hindi: 'चापलूस / खुशामदी',
@@ -863,7 +850,300 @@ export const HIGH_YIELD_EXAM_VOCAB: Record<string, VocabMasterRecord> = {
     mnemonic: 'Zenith opposite of Nadir = Highest summit of success.',
     example: 'The Mughal Empire reached its territorial zenith during the 17th century.',
   },
+  // VERIFIED HIGH-FREQUENCY EXAM VOCABULARY (STRICT TARGET/ANSWER ACCURACY)
+  'ethical': {
+    hindi: 'नैतिक / सदाचारी',
+    english: 'Morally right; relating to or following moral principles.',
+    mnemonic: 'Ethos (character/morals) → Ethical means guided by strong moral principles.',
+    example: 'Civil servants are expected to uphold the highest ethical standards in public office.',
+    root: 'Greek ethikos from ethos ("character, moral nature").',
+  },
+  'nefarious': {
+    hindi: 'दुष्ट / अधर्मी / कुटिल',
+    english: 'Extremely wicked, villainous, or criminal in nature.',
+    mnemonic: 'Ne (Not) + Fair = Not fair at all, deeply wicked and criminal (Nefarious).',
+    example: 'The investigative agency dismantled a nefarious smuggling syndicate operating across the border.',
+    root: 'Latin nefarius from nefas ("wrong, crime, impiety").',
+  },
+  'enrage': {
+    hindi: 'क्रोधित करना / भड़काना',
+    english: 'Make someone extremely angry or furious.',
+    mnemonic: 'En (put into) + Rage (intense anger) = To fill someone with fury.',
+    example: 'The unfair penalty decision served to enrage the stadium crowd.',
+    root: 'Old French enrager from en- ("into") + rage ("madness, fury").',
+  },
+  'placate': {
+    hindi: 'शांत करना / मनाना',
+    english: 'Make someone less angry or hostile; calm down.',
+    mnemonic: 'Play + Cake: Offer cake and kind words to placate (calm down) an angry guest.',
+    example: 'The management offered a formal apology to placate the protesting employees.',
+    root: 'Latin placare ("to soothe, appease, quiet").',
+  },
+  'pacify': {
+    hindi: 'शांत करना / क्रोध शांत करना',
+    english: 'Quell the anger, agitation, or excitement of; restore peace.',
+    mnemonic: 'Root Pax (Peace) → Pacify means to bring peace and calm anger.',
+    example: 'The mediator worked patiently to pacify the two rival factions.',
+    root: 'Latin pacificare from pax ("peace") + facere ("to make").',
+  },
+  'appease': {
+    hindi: 'संतुष्ट करना / शांत करना',
+    english: 'Pacify or calm someone by acceding to their demands or offering concessions.',
+    mnemonic: 'At Peace (Ap-pease) → Giving in slightly to bring peace and calm.',
+    example: 'The committee revised the timetable to appease the anxious candidates.',
+    root: 'Old French apaisier from a- ("to") + pais ("peace").',
+  },
+  'mollify': {
+    hindi: 'नरम करना / शांत करना',
+    english: 'Appease the anger or anxiety of someone; soften in temper or intensity.',
+    mnemonic: 'Molly (soft/mild) → Mollify means to soften someone’s harsh anger.',
+    example: 'His sincere explanation helped mollify the disappointed client.',
+    root: 'Latin mollificare from mollis ("soft") + facere ("to make").',
+  },
+  'bulging': {
+    hindi: 'उभरा हुआ / फूला हुआ',
+    english: 'Swelling outward or protruding beyond the usual surface.',
+    mnemonic: 'Bulge = an outward lump or swelling; bulging bags are stuffed and sticking out.',
+    example: 'The courier struggled to lift a suitcase bulging with thick exam manuals.',
+    root: 'Middle English bulge ("leather pouch, swelling") from Latin bulga.',
+  },
+  'contracting': {
+    hindi: 'सिकुड़ना / संकुचित होना',
+    english: 'Becoming smaller, tighter, or narrower; shrinking inward.',
+    mnemonic: 'Con (together) + Tract (pull) = Pulling inward and shrinking.',
+    example: 'Metal rails expand in summer heat and begin contracting in winter cold.',
+    root: 'Latin contrahere from com- ("together") + trahere ("to draw, pull").',
+  },
+  'swelling': {
+    hindi: 'सूजना / फूलना / बढ़ना',
+    english: 'Becoming larger, fuller, or rounder in size or volume.',
+    mnemonic: 'Swell = grow bigger outward, like water swelling a sponge.',
+    example: 'Cold water helped reduce the swelling around the athlete’s sprained ankle.',
+  },
+  'weeping': {
+    hindi: 'रोना / आँसू बहाना',
+    english: 'Shedding tears out of grief or emotion; oozing liquid slowly.',
+    mnemonic: 'Weep = cry softly with tears.',
+    example: 'The weeping willow branches hung gracefully over the tranquil pond.',
+  },
+  'hanging': {
+    hindi: 'लटकना / लटका हुआ',
+    english: 'Suspended or attached from above with no support from below.',
+    mnemonic: 'Hang = dangle or stay suspended from above.',
+    example: 'A framed map of India was hanging neatly behind the officer’s desk.',
+  },
+  'cruel': {
+    hindi: 'क्रूर / निर्दयी',
+    english: 'Willfully causing pain or suffering to others, or feeling no concern about it.',
+    mnemonic: 'Cruel sounds like crude and cold-hearted — inflicting pain without mercy.',
+    example: 'The court condemned the cruel treatment of stray animals.',
+    root: 'Latin crudelis ("rude, unfeeling, harsh").',
+  },
+  'mean': {
+    hindi: 'तुच्छ / कंजूस / नीच',
+    english: 'Unkind, spiteful, or unwilling to share; petty and ungenerous.',
+    mnemonic: 'Mean-spirited = petty, stingy, and unkind (opposite of magnanimous).',
+    example: 'Refusing to credit his junior’s effort was a mean and petty gesture.',
+    root: 'Old English gemaene ("common, base, inferior").',
+  },
+  'magnanimous': {
+    hindi: 'उदार / महान हृदय वाला',
+    english: 'Very generous or forgiving, especially toward a rival or someone less powerful.',
+    mnemonic: 'Magna (Great/Big) + Animus (Heart/Spirit) = Big-hearted and generous.',
+    example: 'The victorious captain was magnanimous in praise of the opposing team.',
+    root: 'Latin magnus ("great") + animus ("mind, spirit").',
+  },
+  'unenthusiastic': {
+    hindi: 'निरुत्साही / उदासीन',
+    english: 'Not having or showing enthusiasm, excitement, or eagerness.',
+    mnemonic: 'Un (Not) + Enthusiastic = Lacking energy, zeal, or excitement.',
+    example: 'The audience gave an unenthusiastic response to the repetitive speech.',
+    root: 'Prefix un- ("not") + Greek enthousiasmos ("divine inspiration, ardor").',
+  },
+  'panegyric': {
+    hindi: 'प्रशंसा-भाषण / स्तुति-गान',
+    english: 'A public speech or published text in high praise of someone or something.',
+    mnemonic: 'Pan (All) + Egyric (Assembly) → A grand speech praising someone before the whole assembly.',
+    example: 'The historian wrote a glowing panegyric celebrating the reformer’s legacy.',
+    root: 'Greek panegyrikos from pan- ("all") + agyris ("public assembly").',
+  },
+  'harangue': {
+    hindi: 'लम्बा और उग्र भाषण',
+    english: 'A lengthy, loud, and aggressive or critical speech.',
+    mnemonic: 'Har + Ang: Speaking fiercely and aggressively at great length.',
+    example: 'The commuters grew weary of the speaker’s angry roadside harangue.',
+    root: 'Old French arengue ("public address to a ring of listeners").',
+  },
+  'tirade': {
+    hindi: 'कटु आलोचना / लंबा उग्र भाषण',
+    english: 'A long, angry speech of criticism, condemnation, or accusation.',
+    mnemonic: 'Tired of hearing an endless angry rant = Tirade.',
+    example: 'The coach launched into a furious tirade after the team’s careless errors.',
+    root: 'Italian tirata ("a volley, long speech") from tirare ("to draw out").',
+  },
+  'lecture': {
+    hindi: 'व्याख्यान / लंबा उपदेश या फटकार',
+    english: 'An educational talk to an audience, or a lengthy reprimanding speech.',
+    mnemonic: 'Lecture = either a formal class talk or a long scolding talk.',
+    example: 'The professor delivered a lucid lecture on constitutional amendments.',
+    root: 'Latin lectura ("a reading") from legere ("to read").',
+  },
+  'praise': {
+    hindi: 'प्रशंसा / सराहना',
+    english: 'Express warm approval, admiration, or commendation for someone or something.',
+    mnemonic: 'Praise = applauding good work with admiration.',
+    example: 'The volunteers earned widespread praise for their rapid relief operations.',
+    root: 'Latin pretium ("price, worth, value").',
+  },
+  'tribute': {
+    hindi: 'श्रद्धांजलि / सम्मान / भेंट',
+    english: 'An act, statement, or gift intended to show gratitude, respect, or admiration.',
+    mnemonic: 'Tribute = paying deep honor and respect to someone admirable.',
+    example: 'The memorial concert was a heartfelt tribute to the late classical maestro.',
+    root: 'Latin tributum ("offering, stated payment").',
+  },
+  'castigation': {
+    hindi: 'कठोर आलोचना / कड़ी फटकार',
+    english: 'Severe reprimand, criticism, or punishment.',
+    mnemonic: 'Castigate → Castigation (harsh scolding or disciplinary criticism).',
+    example: 'The audit report resulted in public castigation of the negligent contractors.',
+    root: 'Latin castigatio from castigare ("to reprove, correct").',
+  },
+  'malevolent': {
+    hindi: 'दुर्भावनापूर्ण / द्वेषी / अहितकारी',
+    english: 'Having or showing a wish to do evil or harm to others.',
+    mnemonic: 'Mal (Bad) + Vol (Wish) = Wishing evil upon others (opposite of Benevolent).',
+    example: 'The rumor was spread with a clearly malevolent intent to ruin his reputation.',
+    root: 'Latin malevolens from male ("ill, badly") + velle ("to wish").',
+  },
+  'kind': {
+    hindi: 'दयालु / नेक / सहृदय',
+    english: 'Having or showing a friendly, generous, and considerate nature.',
+    mnemonic: 'Kindness = gentle, caring, and considerate behavior.',
+    example: 'A kind stranger guided the lost traveler safely to the railway station.',
+  },
+  'generous': {
+    hindi: 'उदार / दानी / विशालहृदय',
+    english: 'Showing a readiness to give more of something, such as money or time, than is strictly necessary.',
+    mnemonic: 'Generous = open-handed and willing to share freely.',
+    example: 'Her generous scholarship fund supported dozens of deserving students.',
+    root: 'Latin generosus ("noble, magnanimous").',
+  },
+  'enthusiastic': {
+    hindi: 'उत्साही / जोशीला',
+    english: 'Having or showing intense and eager enjoyment, interest, or approval.',
+    mnemonic: 'Full of enthusiasm and eager energy (synonym of Zealous).',
+    example: 'The cadets showed enthusiastic participation during the morning drill.',
+  },
+  'apathetic': {
+    hindi: 'उदासीन / भावशून्य / निरुत्साही',
+    english: 'Showing or feeling no interest, enthusiasm, or concern.',
+    mnemonic: 'A (Without) + Pathos (Feeling) = Completely lacking feeling or interest.',
+    example: 'Low voter turnout reflected an apathetic public mood.',
+    root: 'Greek apatheia from a- ("without") + pathos ("emotion, feeling").',
+  },
+  'indifferent': {
+    hindi: 'उदासीन / तटस्थ / बेपरवाह',
+    english: 'Having no particular interest or sympathy; unconcerned.',
+    mnemonic: 'Makes no difference to them = Indifferent.',
+    example: 'He remained indifferent to both flattery and harsh criticism.',
+  },
+  'spiteful': {
+    hindi: 'द्वेषपूर्ण / ईर्ष्यालु',
+    english: 'Showing or caused by malice; deliberately hurtful.',
+    mnemonic: 'Full of spite (malice) = wanting to hurt others out of petty resentment.',
+    example: 'Her spiteful remarks soured the celebratory dinner.',
+  },
+  'vindictive': {
+    hindi: 'प्रतिशोधी / बदला लेने वाला',
+    english: 'Having or showing a strong or unreasoning desire for revenge.',
+    mnemonic: 'Vin (revenge/vendetta) + Dictive = seeking revenge relentlessly.',
+    example: 'A fair administrator must never make vindictive transfers.',
+    root: 'Latin vindicta ("vengeance, revenge").',
+  },
+  'virtuous': {
+    hindi: 'सदाचारी / गुणी / नैतिक',
+    english: 'Having or showing high moral standards; righteous.',
+    mnemonic: 'Full of Virtue (good moral character).',
+    example: 'A virtuous judge decides solely on evidence and constitutional law.',
+    root: 'Latin virtus ("moral strength, goodness").',
+  },
+  'respectable': {
+    hindi: 'सम्माननीय / प्रतिष्ठित',
+    english: 'Regarded by society to be good, proper, or correct; decent and honorable.',
+    mnemonic: 'Respect + Able = worthy of respect and honor.',
+    example: 'He earned a respectable position in the state civil services.',
+  },
+  'admirable': {
+    hindi: 'प्रशंसनीय / सराहनीय',
+    english: 'Arousing or deserving respect, approval, and admiration.',
+    mnemonic: 'Admire + Able = worthy of warm admiration.',
+    example: 'Her calm discipline under exam pressure was truly admirable.',
+  },
+  'provoke': {
+    hindi: 'उकसाना / भड़काना',
+    english: 'Stimulate or give rise to a strong reaction, especially anger or annoyance.',
+    mnemonic: 'Pro (forth) + Voke (call) = Calling forth anger or a reaction.',
+    example: 'His reckless statement threatened to provoke a diplomatic row.',
+    root: 'Latin provocare ("to call forth, challenge").',
+  },
+  'soothe': {
+    hindi: 'शांत करना / राहत देना',
+    english: 'Gently calm a person or their feelings; relieve pain or discomfort.',
+    mnemonic: 'Smooth and gentle words soothe an anxious mind.',
+    example: 'Soft classical music helped soothe the nervous candidates before the interview.',
+  },
+  'aggravate': {
+    hindi: 'बिगाड़ना / और भड़काना',
+    english: 'Make a problem, injury, or offense worse or more serious; annoy.',
+    mnemonic: 'Make grave (serious) → Aggravate makes an existing problem worse.',
+    example: 'Ignoring the warning signs will only aggravate the structural damage.',
+    root: 'Latin aggravare ("to make heavier, worsen").',
+  },
 };
+
+const PLACEHOLDER_DEFINITION_PATTERNS: RegExp[] = [
+  /distinct vocabulary concept denoting/i,
+  /serving as an exam distractor/i,
+  /concept denoting\s*["']/i,
+  /का स्वतंत्र अर्थ/i,
+  /का यथार्थ शब्दार्थ/i,
+  /का विलोमार्थी भाव/i,
+  /का सटीक समानार्थी अर्थ/i,
+  /का सटीक यथार्थ अर्थ\s*\/\s*प्रतिस्थापन/i,
+  /दिए गए प्रश्न का सटीक उत्तर/i,
+  /^["'][^"']+["']\s*का अर्थ$/i,
+  /denotes qualities closely aligned with/i,
+  /expresses a state or quality in direct opposition to/i,
+  /accurately corresponds to\s*["']/i,
+  /expresses the contrasting or polar opposite state of/i,
+  /accurate definition corresponding to/i,
+  /high-yield examination vocabulary term/i,
+  /high-frequency one-word substitution examination concept/i,
+  /authentic competitive exam idiom and phrase requirement/i,
+  /high-yield competitive examination concept/i,
+  /standard examination vocabulary/i,
+  /प्रतियोगी परीक्षा हेतु महत्वपूर्ण शब्दार्थ/i,
+  /accurately satisfies the question requirement/i,
+  /^meaning unavailable$/i,
+  /^memory hook:\s*(connect|visualize|break down|picture|associate|review this term)/i,
+  /^in standard english usage,?\s*["'][^"']+["']\s*is accurately substituted by/i,
+  /^while one situation was\s*["'][^"']+["'],\s*the contrasting outcome proved/i,
+  /^the term\s*["'][^"']+["']\s*precisely describes one who/i,
+  /^he used the idiom\s*["'][^"']+["']\s*to describe the challenging situation/i,
+  /^the word\s*["'][^"']+["']\s*frequently appears in standard examination/i,
+  /important vocabulary word tested in\s+(?:ssc|govt|competitive|exam)/i,
+];
+
+/**
+ * Returns true if the supplied text is empty or matches any legacy synthetic/placeholder definition string.
+ */
+export function isPlaceholderDefinitionText(text?: string | null): boolean {
+  if (!text) return true;
+  const trimmed = String(text).trim();
+  if (!trimmed) return true;
+  return PLACEHOLDER_DEFINITION_PATTERNS.some((re) => re.test(trimmed));
+}
 
 /**
  * Normalizes input words by stripping punctuation, extra spaces, and converting to lowercase.
@@ -880,12 +1160,13 @@ export function lookupMasterEntry(word: string): VocabMasterRecord | null {
   if (!word) return null;
   const rawLower = word.trim().toLowerCase();
   const clean = normalizeKey(rawLower);
+  if (!clean) return null;
 
-  // 1. Direct match
+  // 1. Exact match in curated HIGH_YIELD_EXAM_VOCAB
   if (HIGH_YIELD_EXAM_VOCAB[rawLower]) return HIGH_YIELD_EXAM_VOCAB[rawLower];
   if (HIGH_YIELD_EXAM_VOCAB[clean]) return HIGH_YIELD_EXAM_VOCAB[clean];
 
-  // 2. Lookup in ALL_VOCAB_MASTER from questionBankEngine
+  // 2. Exact match in ALL_VOCAB_MASTER from questionBankEngine
   const foundInEngine = ALL_VOCAB_MASTER.find(
     entry => entry.word.toLowerCase() === rawLower || normalizeKey(entry.word) === clean
   );
@@ -899,10 +1180,19 @@ export function lookupMasterEntry(word: string): VocabMasterRecord | null {
     };
   }
 
-  // 3. Substring / Stem match in HIGH_YIELD_EXAM_VOCAB
-  for (const [k, v] of Object.entries(HIGH_YIELD_EXAM_VOCAB)) {
-    if (k.length >= 4 && (clean.startsWith(k) || k.startsWith(clean))) {
-      return v;
+  // 3. Safe simple singular fallback only (e.g. "harangues" -> "harangue"), NEVER arbitrary prefix matching!
+  if (clean.length >= 6 && clean.endsWith('s') && !clean.endsWith('ss') && !clean.endsWith('us') && !clean.endsWith('is')) {
+    const singular = clean.slice(0, -1);
+    if (HIGH_YIELD_EXAM_VOCAB[singular]) return HIGH_YIELD_EXAM_VOCAB[singular];
+    const engineSingular = ALL_VOCAB_MASTER.find(entry => normalizeKey(entry.word) === singular);
+    if (engineSingular) {
+      return {
+        hindi: engineSingular.hindi,
+        english: engineSingular.meaning,
+        mnemonic: engineSingular.mnemonic,
+        example: engineSingular.example,
+        root: engineSingular.root,
+      };
     }
   }
 
@@ -910,8 +1200,52 @@ export function lookupMasterEntry(word: string): VocabMasterRecord | null {
 }
 
 /**
- * Resolves disambiguated educational meanings for both the target word (e.g. puritanical)
- * and the correct option (e.g. prudish) to prevent student confusion in synonyms/antonyms.
+ * Helper to clean placeholder text to empty string so UI never shows fabricated definitions.
+ */
+function sanitizeMeaningText(text?: string | null): string {
+  if (!text) return '';
+  const trimmed = String(text).trim();
+  if (!trimmed || isPlaceholderDefinitionText(trimmed)) return '';
+  return trimmed;
+}
+
+/**
+ * Splits legacy combined meaning/Hindi strings like:
+ *   "bulging – swelling out. | contracting (antonym) – becoming smaller."
+ *   "bulging: उभरा हुआ, फूला हुआ। / contracting: सिकुड़ना, संकुचित होना।"
+ */
+export function splitCombinedMeaningParts(text: string): [string, string] {
+  if (!text) return ['', ''];
+  // 1. Standard explicit delimiters: newline+bullet, bullet, pipe, double-slash
+  const primaryRegex = /(?:\r?\n\s*[•·\-\*]\s*|\s+[•·]\s+|\s*\|\s*|\s*\/\/\s*)/;
+  const primaryParts = text.split(primaryRegex);
+  if (primaryParts.length >= 2) {
+    return [primaryParts[0].trim(), primaryParts.slice(1).join(' ').trim()];
+  }
+  // 2. Slash separating two labeled entries: "WordA: ... / WordB: ..." or "WordA – ... / WordB – ..."
+  const labeledSlashRegex = /\s+\/\s+(?=[A-Za-z][A-Za-z\s'-]{1,35}(?:\s*\([^)]*\))?\s*[:–-])/;
+  const slashParts = text.split(labeledSlashRegex);
+  if (slashParts.length >= 2) {
+    return [slashParts[0].trim(), slashParts.slice(1).join(' ').trim()];
+  }
+  return [text.trim(), ''];
+}
+
+function stripWordPrefix(text: string, word?: string): string {
+  let cleaned = (text || '').trim();
+  if (!cleaned) return '';
+  if (word) {
+    const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    cleaned = cleaned.replace(new RegExp(`^${escaped}(?:\\s*\\([^)]*\\))?\\s*[-–:]\\s*`, 'i'), '').trim();
+  }
+  cleaned = cleaned.replace(/^(?:target\s*word|given\s*word|question\s*term|word|meaning|correct\s*answer|answer|option|हिन्दी|भावार्थ|अर्थ)\s*[-–:]\s*/i, '').trim();
+  cleaned = cleaned.replace(/\s*।\s*$/, '').trim();
+  return cleaned;
+}
+
+/**
+ * Resolves disambiguated educational meanings for both the target word (e.g. ETHICAL)
+ * and the correct option (e.g. NEFARIOUS). Never mixes antonym definitions or invents placeholders.
  */
 export function resolveQuestionMeaningsBreakdown(question: {
   question?: string;
@@ -922,15 +1256,18 @@ export function resolveQuestionMeaningsBreakdown(question: {
   meaning?: string;
   englishMeaning?: string;
   hindiMeaning?: string;
+  correctAnswerMeaning?: string;
+  correctAnswerHindi?: string;
   optionDetails?: any[];
+  manuallyVerified?: boolean;
 }): QuestionMeaningsBreakdown {
   if (!question) {
     return {
       targetWord: 'Vocabulary',
-      targetMeaning: 'Standard examination vocabulary term.',
-      targetHindi: 'प्रतियोगी परीक्षा हेतु महत्वपूर्ण शब्दार्थ',
-      combinedEnglishText: 'Vocabulary – Standard examination vocabulary term.',
-      combinedHindiText: 'Vocabulary: प्रतियोगी परीक्षा हेतु महत्वपूर्ण शब्दार्थ',
+      targetMeaning: '',
+      targetHindi: '',
+      combinedEnglishText: '',
+      combinedHindiText: '',
     };
   }
 
@@ -941,7 +1278,6 @@ export function resolveQuestionMeaningsBreakdown(question: {
   const isAntonym = rawCat.includes('antonym') || rawQText.includes('antonym');
   const isOWS = rawCat.includes('ows') || rawCat.includes('one word') || rawQText.includes('one word') || rawQText.includes('substitut');
   const isIdiom = rawCat.includes('idiom') || rawCat.includes('phrase') || rawQText.includes('idiom') || rawQText.includes('phrase');
-  const isDuoCategory = isSynonym || isAntonym;
 
   // 1. Extract clean target word
   let targetWord = (question.wordOrPhrase || '').trim();
@@ -953,7 +1289,6 @@ export function resolveQuestionMeaningsBreakdown(question: {
       targetWord = question.question.trim();
     }
   }
-  // Strip outer quotes
   targetWord = targetWord.replace(/^["']+|["']+$/g, '').trim();
 
   // 2. Identify correct option
@@ -968,236 +1303,183 @@ export function resolveQuestionMeaningsBreakdown(question: {
     normalizeKey(correctOption) !== normalizeKey(targetWord)
   );
 
-  // Helper to split text joined by bullet points, newlines, or pipes
-  const splitCombined = (text: string): [string, string] => {
-    if (!text) return ['', ''];
-    const delimiterRegex = /(?:\r?\n\s*[•·\-\*]\s*|\s+[•·]\s+|\s*\|\s*|\s*\/\/\s*)/;
-    const parts = text.split(delimiterRegex);
-    if (parts.length >= 2) {
-      return [parts[0].trim(), parts.slice(1).join(' ').trim()];
-    }
-    return [text.trim(), ''];
-  };
+  const targetLookup = lookupMasterEntry(targetWord);
+  const correctLookup = correctOption ? lookupMasterEntry(correctOption) : null;
 
-  // 3. Resolve Target Meaning
+  // 3. Resolve Target Meaning (strictly describes targetWord ONLY)
   const rawMeaning = (question.meaning || question.englishMeaning || '').trim();
-  let targetMeaning = '';
-  let extractedCorrectMeaningFromRaw = '';
+  const [part1English, part2English] = splitCombinedMeaningParts(rawMeaning);
+  let targetMeaning = sanitizeMeaningText(stripWordPrefix(part1English, targetWord));
+  let extractedCorrectMeaningFromRaw = part2English ? sanitizeMeaningText(stripWordPrefix(part2English, correctOption)) : '';
 
-  const [part1English, part2English] = splitCombined(rawMeaning);
-  targetMeaning = part1English;
-  if (part2English) extractedCorrectMeaningFromRaw = part2English;
-
-  // Clean target meaning from pre-existing word prefix if already there
-  if (targetWord && targetMeaning) {
-    const prefixRegex = new RegExp(`^${targetWord.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*[-–:]\\s*`, 'i');
-    targetMeaning = targetMeaning.replace(prefixRegex, '').trim();
+  // Detect if raw part1 actually started with correctOption instead of targetWord (swapped)
+  if (correctOption && part1English && !question.manuallyVerified) {
+    const startsWithAnswer = new RegExp(`^${correctOption.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:\\s*\\([^)]*\\))?\\s*[-–:]`, 'i').test(part1English.trim());
+    if (startsWithAnswer) {
+      if (!extractedCorrectMeaningFromRaw) {
+        extractedCorrectMeaningFromRaw = sanitizeMeaningText(stripWordPrefix(part1English, correctOption));
+      }
+      targetMeaning = '';
+    }
   }
-  // Clean generic prefix
-  targetMeaning = targetMeaning.replace(/^(?:target\s*word|given\s*word|question\s*term|word|meaning)\s*[-–:]\s*/i, '').trim();
 
-  // OWS lookup for target word
-  if (isOWS) {
+  // On antonyms, guard against corrupted DB records where targetMeaning actually equals correctOption's definition
+  if (isAntonym && !question.manuallyVerified && targetMeaning && correctLookup?.english) {
+    if (normalizeKey(targetMeaning) === normalizeKey(correctLookup.english) && targetLookup?.english) {
+      targetMeaning = targetLookup.english;
+    }
+  }
+
+  if (isOWS && !targetMeaning) {
     const owsMatch = OWS_MASTER_EXTENDED.find(
       o => o.answer.toLowerCase() === targetWord.toLowerCase() ||
            normalizeKey(o.answer) === normalizeKey(targetWord) ||
-           o.phrase.toLowerCase().includes(targetWord.toLowerCase().slice(0, 25)) ||
-           targetWord.toLowerCase().includes(o.phrase.toLowerCase().slice(0, 25))
+           (targetWord.length >= 12 && o.phrase.toLowerCase().includes(targetWord.toLowerCase().slice(0, 25)))
     );
     if (owsMatch) {
-      if (!targetMeaning) targetMeaning = owsMatch.meaning || owsMatch.phrase;
+      targetMeaning = sanitizeMeaningText(owsMatch.meaning || owsMatch.phrase);
     }
   }
 
-  // Idiom lookup for target word
-  if (isIdiom) {
+  if (isIdiom && !targetMeaning) {
     const idiomMatch = IDIOM_MASTER_EXTENDED.find(
-      idm => normalizeKey(idm.idiom) === normalizeKey(targetWord) ||
-             idm.idiom.toLowerCase().includes(targetWord.toLowerCase()) ||
-             targetWord.toLowerCase().includes(idm.idiom.toLowerCase())
+      idm => normalizeKey(idm.idiom) === normalizeKey(targetWord)
     );
-    if (idiomMatch && !targetMeaning) {
-      targetMeaning = idiomMatch.meaning;
+    if (idiomMatch) {
+      targetMeaning = sanitizeMeaningText(idiomMatch.meaning);
     }
   }
 
-  const targetLookup = lookupMasterEntry(targetWord);
-  if (targetLookup?.english) {
-    // If targetWord has authoritative dictionary entry and targetMeaning was empty, repetitive, or describing correctOption
-    const describesAnswer = correctOption && targetMeaning.toLowerCase().startsWith(correctOption.toLowerCase());
-    const isRepetitive = targetMeaning.includes('(Synonym') || targetMeaning.includes('(Antonym') || targetMeaning.length < 5;
-    if (!targetMeaning || describesAnswer || isRepetitive) {
-      targetMeaning = targetLookup.english;
-    }
+  if (!targetMeaning && targetLookup?.english) {
+    targetMeaning = targetLookup.english;
   }
 
-  if (!targetMeaning) {
-    if (targetLookup?.english) {
-      targetMeaning = targetLookup.english;
-    } else if (isSynonym) {
-      targetMeaning = correctOption
-        ? `Denotes qualities closely aligned with "${correctOption}".`
-        : 'High-yield examination vocabulary term.';
-    } else if (isAntonym) {
-      targetMeaning = correctOption
-        ? `Expresses a state or quality in direct opposition to "${correctOption}".`
-        : 'High-yield examination vocabulary term.';
-    } else if (isOWS) {
-      targetMeaning = 'High-frequency one-word substitution examination concept.';
-    } else if (isIdiom) {
-      targetMeaning = 'Authentic competitive exam idiom and phrase requirement.';
-    } else {
-      targetMeaning = 'High-yield competitive examination concept.';
-    }
-  }
-
-  // 4. Resolve Target Hindi
+  // 4. Resolve Target Hindi (strictly describes targetWord ONLY)
   const rawHindi = (question.hindiMeaning || '').trim();
-  let targetHindi = '';
-  let extractedCorrectHindiFromRaw = '';
+  const [part1Hindi, part2Hindi] = splitCombinedMeaningParts(rawHindi);
+  let targetHindi = sanitizeMeaningText(stripWordPrefix(part1Hindi, targetWord));
+  let extractedCorrectHindiFromRaw = part2Hindi ? sanitizeMeaningText(stripWordPrefix(part2Hindi, correctOption)) : '';
 
-  const [part1Hindi, part2Hindi] = splitCombined(rawHindi);
-  targetHindi = part1Hindi;
-  if (part2Hindi) extractedCorrectHindiFromRaw = part2Hindi;
-
-  if (targetWord && targetHindi) {
-    const prefixHindiRegex = new RegExp(`^${targetWord.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*[-–:]\\s*`, 'i');
-    targetHindi = targetHindi.replace(prefixHindiRegex, '').trim();
+  if (correctOption && part1Hindi && !question.manuallyVerified) {
+    const startsWithAnswerHindi = new RegExp(`^${correctOption.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:\\s*\\([^)]*\\))?\\s*[-–:]`, 'i').test(part1Hindi.trim());
+    if (startsWithAnswerHindi) {
+      if (!extractedCorrectHindiFromRaw) {
+        extractedCorrectHindiFromRaw = sanitizeMeaningText(stripWordPrefix(part1Hindi, correctOption));
+      }
+      targetHindi = '';
+    }
   }
-  targetHindi = targetHindi.replace(/^(?:target\s*word|word|हिन्दी|भावार्थ|अर्थ)\s*[-–:]\s*/i, '').trim();
-  targetHindi = targetHindi.replace(/\s*।\s*$/, '').trim();
 
-  // OWS / Idioms Hindi lookup
+  if (isAntonym && !question.manuallyVerified && targetHindi && correctLookup?.hindi) {
+    if (targetHindi.trim() === correctLookup.hindi.trim() && targetLookup?.hindi) {
+      targetHindi = targetLookup.hindi;
+    }
+  }
+
   if (isOWS && !targetHindi) {
     const owsMatch = OWS_MASTER_EXTENDED.find(
       o => o.answer.toLowerCase() === targetWord.toLowerCase() ||
            normalizeKey(o.answer) === normalizeKey(targetWord)
     );
-    if (owsMatch?.hindi) targetHindi = owsMatch.hindi;
+    if (owsMatch?.hindi) targetHindi = sanitizeMeaningText(owsMatch.hindi);
   }
   if (isIdiom && !targetHindi) {
     const idiomMatch = IDIOM_MASTER_EXTENDED.find(
       idm => normalizeKey(idm.idiom) === normalizeKey(targetWord)
     );
-    if (idiomMatch?.hindi) targetHindi = idiomMatch.hindi;
+    if (idiomMatch?.hindi) targetHindi = sanitizeMeaningText(idiomMatch.hindi);
   }
 
-  if (targetLookup?.hindi) {
-    const describesAnswerHindi = correctOption && targetHindi.toLowerCase().startsWith(correctOption.toLowerCase());
-    const isRepetitiveHindi = targetHindi.includes('(Synonym') || targetHindi.includes('(Antonym') || targetHindi.length < 3;
-    if (!targetHindi || describesAnswerHindi || isRepetitiveHindi) {
-      targetHindi = targetLookup.hindi;
-    }
+  if (!targetHindi && targetLookup?.hindi) {
+    targetHindi = targetLookup.hindi;
   }
 
-  if (!targetHindi) {
-    if (targetLookup?.hindi) {
-      targetHindi = targetLookup.hindi;
-    } else {
-      targetHindi = `"${targetWord}" का यथार्थ शब्दार्थ`;
-    }
-  }
-
-  // 5. Resolve Correct Option Meaning & Hindi
+  // 5. Resolve Correct Option Meaning & Hindi (strictly describes correctOption ONLY)
   let correctMeaning: string | undefined;
   let correctHindi: string | undefined;
 
   if (isDistinctCorrect && correctOption) {
-    // Check if extracted from raw combined
-    if (extractedCorrectMeaningFromRaw) {
-      let cleaned = extractedCorrectMeaningFromRaw;
-      const cleanPrefixRegex = new RegExp(`^${correctOption.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:\\s*\\([^)]*\\))?\\s*[-–:]\\s*`, 'i');
-      cleaned = cleaned.replace(cleanPrefixRegex, '').trim();
-      cleaned = cleaned.replace(/^(?:\([^)]*\)|correct\s*answer|answer|meaning|option)\s*[-–:]\s*/i, '').trim();
-      if (cleaned) correctMeaning = cleaned;
+    // Priority 1: Explicit separated fields stored on question
+    if (question.correctAnswerMeaning) {
+      const explicitEng = sanitizeMeaningText(stripWordPrefix(question.correctAnswerMeaning, correctOption));
+      if (explicitEng) correctMeaning = explicitEng;
+    }
+    if (question.correctAnswerHindi) {
+      const explicitHin = sanitizeMeaningText(stripWordPrefix(question.correctAnswerHindi, correctOption));
+      if (explicitHin) correctHindi = explicitHin;
     }
 
-    if (extractedCorrectHindiFromRaw) {
-      let cleanedHindi = extractedCorrectHindiFromRaw;
-      const cleanOptionPrefixRegex = new RegExp(`^${correctOption.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:\\s*\\([^)]*\\))?\\s*[-–:]\\s*`, 'i');
-      cleanedHindi = cleanedHindi.replace(cleanOptionPrefixRegex, '').trim();
-      cleanedHindi = cleanedHindi.replace(/^(?:\([^)]*\)|correct\s*answer|answer|हिन्दी|भावार्थ|अर्थ)\s*[-–:]\s*/i, '').trim();
-      cleanedHindi = cleanedHindi.replace(/\s*।\s*$/, '').trim();
-      if (cleanedHindi) correctHindi = cleanedHindi;
+    // Priority 2: Extracted second segment from legacy combined string
+    if (!correctMeaning && extractedCorrectMeaningFromRaw) {
+      correctMeaning = extractedCorrectMeaningFromRaw;
+    }
+    if (!correctHindi && extractedCorrectHindiFromRaw) {
+      correctHindi = extractedCorrectHindiFromRaw;
     }
 
-    // Check optionDetails on question
-    if (!correctMeaning && correctIdx !== null && Array.isArray(question.optionDetails) && question.optionDetails[correctIdx]) {
-      const od = question.optionDetails[correctIdx];
-      const odEnglish = (od.englishMeaning || od.meaning || '').trim();
-      if (odEnglish && odEnglish.toLowerCase() !== targetMeaning.toLowerCase()) {
-        correctMeaning = odEnglish;
+    // Priority 3: Matching optionDetails entry (keyed by option text first, then index)
+    if ((!correctMeaning || !correctHindi) && Array.isArray(question.optionDetails) && question.optionDetails.length > 0) {
+      const normCorrect = normalizeKey(correctOption);
+      const matchedDetail =
+        question.optionDetails.find((od) => od && normalizeKey(od.option || '') === normCorrect) ||
+        (correctIdx !== null ? question.optionDetails[correctIdx] : undefined);
+
+      if (matchedDetail) {
+        const odEnglish = sanitizeMeaningText(matchedDetail.englishMeaning || matchedDetail.meaning);
+        const odHindi = sanitizeMeaningText(matchedDetail.hindiMeaning);
+        // Never allow antonym correct option to copy identical target meaning unless manually verified
+        const isAntonymDupEn = isAntonym && !question.manuallyVerified && odEnglish && targetMeaning && normalizeKey(odEnglish) === normalizeKey(targetMeaning);
+        const isAntonymDupHi = isAntonym && !question.manuallyVerified && odHindi && targetHindi && odHindi.trim() === targetHindi.trim();
+
+        if (!correctMeaning && odEnglish && !isAntonymDupEn) {
+          correctMeaning = odEnglish;
+        }
+        if (!correctHindi && odHindi && !isAntonymDupHi) {
+          correctHindi = odHindi;
+        }
       }
-      const odHindi = (od.hindiMeaning || '').trim();
-      if (odHindi && odHindi.toLowerCase() !== targetHindi.toLowerCase()) {
-        correctHindi = odHindi;
-      }
     }
 
-    // Lookup OWS master data for correctOption
+    // Priority 4: OWS / Idiom / Master Dictionary lookup for correctOption
     if (isOWS && (!correctMeaning || !correctHindi)) {
       const owsOptMatch = OWS_MASTER_EXTENDED.find(
         o => o.answer.toLowerCase() === correctOption.toLowerCase() ||
-             normalizeKey(o.answer) === normalizeKey(correctOption) ||
-             o.phrase.toLowerCase().includes(correctOption.toLowerCase().slice(0, 25))
+             normalizeKey(o.answer) === normalizeKey(correctOption)
       );
       if (owsOptMatch) {
-        if (!correctMeaning) correctMeaning = owsOptMatch.meaning || owsOptMatch.phrase;
-        if (!correctHindi) correctHindi = owsOptMatch.hindi;
+        if (!correctMeaning) correctMeaning = sanitizeMeaningText(owsOptMatch.meaning || owsOptMatch.phrase);
+        if (!correctHindi) correctHindi = sanitizeMeaningText(owsOptMatch.hindi);
       }
     }
 
-    // Lookup Idioms master data for correctOption
     if (isIdiom && (!correctMeaning || !correctHindi)) {
       const idiomOptMatch = IDIOM_MASTER_EXTENDED.find(
-        idm => normalizeKey(idm.idiom) === normalizeKey(correctOption) ||
-               idm.meaning.toLowerCase().includes(correctOption.toLowerCase())
+        idm => normalizeKey(idm.idiom) === normalizeKey(correctOption)
       );
       if (idiomOptMatch) {
-        if (!correctMeaning) correctMeaning = idiomOptMatch.meaning;
-        if (!correctHindi) correctHindi = idiomOptMatch.hindi;
+        if (!correctMeaning) correctMeaning = sanitizeMeaningText(idiomOptMatch.meaning);
+        if (!correctHindi) correctHindi = sanitizeMeaningText(idiomOptMatch.hindi);
       }
     }
 
-    // Lookup master dictionary entry for correctOption
-    if (!correctMeaning || !correctHindi) {
-      const correctLookup = lookupMasterEntry(correctOption);
-      if (!correctMeaning && correctLookup?.english) {
-        correctMeaning = correctLookup.english;
-      }
-      if (!correctHindi && correctLookup?.hindi) {
-        correctHindi = correctLookup.hindi;
-      }
+    if (!correctMeaning && correctLookup?.english) {
+      correctMeaning = correctLookup.english;
+    }
+    if (!correctHindi && correctLookup?.hindi) {
+      correctHindi = correctLookup.hindi;
     }
 
-    // Fallbacks for specific categories
-    if (!correctMeaning) {
-      if (isSynonym) {
-        correctMeaning = `Accurately corresponds to "${targetWord}", conveying the equivalent contextual meaning.`;
-      } else if (isAntonym) {
-        correctMeaning = `Expresses the contrasting or polar opposite state of "${targetWord}".`;
-      } else if (isOWS) {
-        correctMeaning = correctOption.split(' ').length > 2
-          ? `Detailed definition and contextual meaning corresponding to "${targetWord}".`
-          : `Precise one-word substitution for the given description.`;
-      } else if (isIdiom) {
-        correctMeaning = `Conveys the authentic figurative meaning of "${targetWord}".`;
-      } else {
-        correctMeaning = `Accurately satisfies the question requirement.`;
+    // Final safety guard on antonyms: if correctMeaning/correctHindi still accidentally equals targetMeaning/targetHindi
+    if (isAntonym && !question.manuallyVerified) {
+      if (correctMeaning && targetMeaning && normalizeKey(correctMeaning) === normalizeKey(targetMeaning)) {
+        correctMeaning = correctLookup?.english && normalizeKey(correctLookup.english) !== normalizeKey(targetMeaning)
+          ? correctLookup.english
+          : undefined;
       }
-    }
-
-    if (!correctHindi) {
-      if (isSynonym) {
-        correctHindi = `"${targetWord}" का सटीक समानार्थी अर्थ`;
-      } else if (isAntonym) {
-        correctHindi = `"${targetWord}" का विलोमार्थी भाव`;
-      } else if (isOWS) {
-        correctHindi = `"${targetWord}" का सटीक यथार्थ अर्थ / प्रतिस्थापन`;
-      } else if (isIdiom) {
-        correctHindi = `मुहावरे "${targetWord}" का वास्तविक भावार्थ`;
-      } else {
-        correctHindi = `दिए गए प्रश्न का सटीक उत्तर`;
+      if (correctHindi && targetHindi && correctHindi.trim() === targetHindi.trim()) {
+        correctHindi = correctLookup?.hindi && correctLookup.hindi.trim() !== targetHindi.trim()
+          ? correctLookup.hindi
+          : undefined;
       }
     }
   }
@@ -1225,54 +1507,58 @@ export function resolveQuestionMeaningsBreakdown(question: {
     categoryLabelHindi = 'विलोमार्थी';
   }
 
-  // 7. Format combined strings cleanly without nested parentheses or repetitive prefixes
+  // 7. Format clean combined strings (only including non-empty verified parts)
   const cleanTargetDisplay = targetWord || 'Word';
+  const cleanTargetMeaning = stripWordPrefix(targetMeaning, cleanTargetDisplay);
+  const cleanTargetHindi = stripWordPrefix(targetHindi, cleanTargetDisplay);
 
-  // Strip redundant self-prefixes if targetWord is already present
-  let cleanTargetMeaning = targetMeaning.replace(new RegExp(`^${cleanTargetDisplay.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*[-–:]\\s*`, 'i'), '').trim();
-  let cleanTargetHindi = targetHindi.replace(new RegExp(`^${cleanTargetDisplay.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*[-–:]\\s*`, 'i'), '').trim();
-  cleanTargetHindi = cleanTargetHindi.replace(/^(?:target\s*word|word|हिन्दी|भावार्थ|अर्थ)\s*[-–:]\s*/i, '').trim();
-
-  let targetLineEnglish = `${cleanTargetDisplay} – ${cleanTargetMeaning}`;
-  let targetLineHindi = `${cleanTargetDisplay}: ${cleanTargetHindi}`;
-
-  if (isOWS) {
-    targetLineEnglish = cleanTargetMeaning ? `Phrase: ${cleanTargetMeaning}` : cleanTargetDisplay;
-    targetLineHindi = cleanTargetHindi;
-  }
+  const targetLineEnglish = cleanTargetMeaning
+    ? (isOWS ? `Phrase: ${cleanTargetMeaning}` : `${cleanTargetDisplay} – ${cleanTargetMeaning}`)
+    : '';
+  const targetLineHindi = cleanTargetHindi
+    ? (isOWS ? cleanTargetHindi : `${cleanTargetDisplay}: ${cleanTargetHindi}`)
+    : '';
 
   let combinedEnglishText = targetLineEnglish;
   if (isDistinctCorrect && correctOption && correctMeaning) {
-    let cleanCorrectEng = correctMeaning.replace(/\((?:Synonym|Antonym|समानार्थी|विलोमार्थी|एक शब्द|One Word)[^)]*\)/gi, '').trim();
-    cleanCorrectEng = cleanCorrectEng.replace(new RegExp(`^${correctOption.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*[-–:]\\s*`, 'i'), '').trim();
-    if (isOWS) {
-      combinedEnglishText = `${correctOption} (${categoryLabel}) – ${cleanCorrectEng || cleanTargetDisplay}`;
-    } else {
-      const correctLineEnglish = `${correctOption} (${categoryLabel}) – ${cleanCorrectEng}`;
-      combinedEnglishText = `${targetLineEnglish}\n• ${correctLineEnglish}`;
+    const cleanCorrectEng = stripWordPrefix(
+      correctMeaning.replace(/\((?:Synonym|Antonym|समानार्थी|विलोमार्थी|एक शब्द|One Word)[^)]*\)/gi, '').trim(),
+      correctOption
+    );
+    if (cleanCorrectEng) {
+      if (isOWS) {
+        combinedEnglishText = `${correctOption} (${categoryLabel}) – ${cleanCorrectEng}`;
+      } else {
+        const correctLineEnglish = `${correctOption} (${categoryLabel}) – ${cleanCorrectEng}`;
+        combinedEnglishText = targetLineEnglish ? `${targetLineEnglish}\n• ${correctLineEnglish}` : correctLineEnglish;
+      }
     }
   }
 
   let combinedHindiText = targetLineHindi;
   if (isDistinctCorrect && correctOption && correctHindi) {
-    let cleanCorrectHin = correctHindi.replace(/\((?:Synonym|Antonym|समानार्थी|विलोमार्थी|एक शब्द|One Word)[^)]*\)/gi, '').trim();
-    cleanCorrectHin = cleanCorrectHin.replace(new RegExp(`^${correctOption.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*[-–:]\\s*`, 'i'), '').trim();
-    if (isOWS) {
-      combinedHindiText = `${correctOption} (${categoryLabelHindi}): ${cleanCorrectHin || cleanTargetHindi}`;
-    } else {
-      const correctLineHindi = `${correctOption} (${categoryLabelHindi}): ${cleanCorrectHin}`;
-      combinedHindiText = `${targetLineHindi}\n• ${correctLineHindi}`;
+    const cleanCorrectHin = stripWordPrefix(
+      correctHindi.replace(/\((?:Synonym|Antonym|समानार्थी|विलोमार्थी|एक शब्द|One Word)[^)]*\)/gi, '').trim(),
+      correctOption
+    );
+    if (cleanCorrectHin) {
+      if (isOWS) {
+        combinedHindiText = `${correctOption} (${categoryLabelHindi}): ${cleanCorrectHin}`;
+      } else {
+        const correctLineHindi = `${correctOption} (${categoryLabelHindi}): ${cleanCorrectHin}`;
+        combinedHindiText = targetLineHindi ? `${targetLineHindi}\n• ${correctLineHindi}` : correctLineHindi;
+      }
     }
   }
 
   return {
     targetWord: cleanTargetDisplay,
-    targetMeaning,
-    targetHindi,
+    targetMeaning: cleanTargetMeaning,
+    targetHindi: cleanTargetHindi,
     targetLabel,
     correctOption: isDistinctCorrect ? correctOption : undefined,
-    correctMeaning: isDistinctCorrect ? correctMeaning : undefined,
-    correctHindi: isDistinctCorrect ? correctHindi : undefined,
+    correctMeaning: isDistinctCorrect && correctMeaning ? correctMeaning : undefined,
+    correctHindi: isDistinctCorrect && correctHindi ? correctHindi : undefined,
     categoryLabel: isDistinctCorrect ? categoryLabel : undefined,
     combinedEnglishText,
     combinedHindiText,
@@ -1280,22 +1566,39 @@ export function resolveQuestionMeaningsBreakdown(question: {
 }
 
 /**
- * Resolves or synthesizes complete educational fields (meaning, hindiMeaning, mnemonic, exampleSentence)
- * for ANY question in the application. Guarantees non-empty, high-yield content.
+ * Checks whether a stored mnemonic/example/etymology belongs to the antonym/correct answer
+ * instead of the target word (e.g., PANEGYRIC storing HARANGUE's mnemonic/example/etymology).
+ */
+function textBelongsToOtherWordOnly(text: string, targetWord: string, otherWord?: string): boolean {
+  if (!text || !targetWord || !otherWord) return false;
+  const normTarget = normalizeKey(targetWord);
+  const normOther = normalizeKey(otherWord);
+  if (!normTarget || !normOther || normTarget === normOther || normOther.length < 4) return false;
+  const lower = text.toLowerCase();
+  const targetEsc = targetWord.trim().toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const otherEsc = otherWord.trim().toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const mentionsTarget = new RegExp(`\\b${targetEsc}`, 'i').test(lower);
+  const mentionsOther = new RegExp(`\\b${otherEsc}`, 'i').test(lower);
+  return mentionsOther && !mentionsTarget;
+}
+
+/**
+ * Resolves verified educational fields (meaning, hindiMeaning, mnemonic, exampleSentence, rootWordInfo)
+ * for ANY question without fabricating placeholder content or borrowing an antonym's definition/mnemonic/example.
  */
 export function resolveCardEducation(question: Question): CardEducation {
   if (!question) {
     return {
-      meaning: 'Standard examination vocabulary requirement.',
-      hindiMeaning: 'प्रतियोगी परीक्षा हेतु महत्वपूर्ण शब्दार्थ',
-      mnemonic: 'Memory Hook: Review this term regularly to secure full marks in the exam.',
-      exampleSentence: 'This question represents high-frequency exam vocabulary.',
+      meaning: '',
+      hindiMeaning: '',
+      mnemonic: '',
+      exampleSentence: '',
       meaningsBreakdown: {
         targetWord: 'Vocabulary',
-        targetMeaning: 'Standard examination vocabulary requirement.',
-        targetHindi: 'प्रतियोगी परीक्षा हेतु महत्वपूर्ण शब्दार्थ',
-        combinedEnglishText: 'Vocabulary – Standard examination vocabulary requirement.',
-        combinedHindiText: 'Vocabulary: प्रतियोगी परीक्षा हेतु महत्वपूर्ण शब्दार्थ',
+        targetMeaning: '',
+        targetHindi: '',
+        combinedEnglishText: '',
+        combinedHindiText: '',
       },
     };
   }
@@ -1307,97 +1610,92 @@ export function resolveCardEducation(question: Question): CardEducation {
   const correctOption = breakdown.correctOption || (
     Array.isArray(question.options) && question.options[correctIdx]
       ? String(question.options[correctIdx]).trim()
-      : targetWord
+      : ''
   );
 
-  const existingMnemonic = question.mnemonic?.trim();
-  const existingExample = question.exampleSentence?.trim();
-  const existingRoot = question.rootWordInfo?.trim();
+  const rawMnemonic = sanitizeMeaningText(question.mnemonic);
+  const rawExample = sanitizeMeaningText(question.exampleSentence === '""' ? '' : question.exampleSentence);
+  const rawRoot = sanitizeMeaningText(question.rootWordInfo);
 
-  const isMnemonicValid = existingMnemonic && existingMnemonic.length > 3;
-  const isExampleValid = existingExample && existingExample.length > 5 && existingExample !== '""';
-
-  // Check dictionary lookups
   const promptLookup = lookupMasterEntry(targetWord);
-  const correctLookup = lookupMasterEntry(correctOption);
+  const correctLookup = correctOption ? lookupMasterEntry(correctOption) : null;
 
-  // Check OWS master data if category is one-word substitution
   let owsLookup: any = null;
   if (category === 'ows') {
     owsLookup = OWS_MASTER_EXTENDED.find(
-      o => o.answer.toLowerCase() === correctOption.toLowerCase() ||
-           normalizeKey(o.answer) === normalizeKey(correctOption) ||
-           o.phrase.toLowerCase().includes(targetWord.toLowerCase().slice(0, 20))
+      o => (correctOption && (o.answer.toLowerCase() === correctOption.toLowerCase() || normalizeKey(o.answer) === normalizeKey(correctOption))) ||
+           (targetWord.length >= 12 && o.phrase.toLowerCase().includes(targetWord.toLowerCase().slice(0, 20)))
     );
   }
 
-  // Check Idioms master data if category is idioms
   let idiomLookup: any = null;
   if (category === 'idioms') {
     idiomLookup = IDIOM_MASTER_EXTENDED.find(
-      idm => normalizeKey(idm.idiom) === normalizeKey(targetWord) ||
-             idm.idiom.toLowerCase().includes(targetWord.toLowerCase()) ||
-             targetWord.toLowerCase().includes(idm.idiom.toLowerCase())
+      idm => normalizeKey(idm.idiom) === normalizeKey(targetWord)
     );
   }
 
-  // Check optionDetails if available on question
-  const correctOptionDetail = Array.isArray(question.optionDetails) && question.optionDetails[correctIdx]
-    ? question.optionDetails[correctIdx]
-    : null;
-
-  // 1. RESOLVE MEMORY HACK / MNEMONIC
-  let finalMnemonic = isMnemonicValid ? existingMnemonic! : '';
+  // 1. RESOLVE MNEMONIC (Strictly for targetWord in syn/ant; never copy antonym's mnemonic)
+  let finalMnemonic = rawMnemonic;
+  if (
+    finalMnemonic &&
+    !question.manuallyVerified &&
+    (category === 'antonyms' || category === 'synonyms') &&
+    textBelongsToOtherWordOnly(finalMnemonic, targetWord, correctOption)
+  ) {
+    finalMnemonic = promptLookup?.mnemonic || '';
+  }
   if (!finalMnemonic) {
-    if (owsLookup?.mnemonic) {
+    if (category === 'ows' && owsLookup?.mnemonic) {
       finalMnemonic = owsLookup.mnemonic;
-    } else if (idiomLookup?.origin) {
+    } else if (category === 'idioms' && idiomLookup?.origin) {
       finalMnemonic = `Origin Hook: ${idiomLookup.origin}`;
     } else if (promptLookup?.mnemonic) {
       finalMnemonic = promptLookup.mnemonic;
-    } else if (correctLookup?.mnemonic) {
+    } else if (category === 'ows' && correctLookup?.mnemonic) {
       finalMnemonic = correctLookup.mnemonic;
-    } else if (correctOptionDetail?.mnemonicHook) {
-      finalMnemonic = correctOptionDetail.mnemonicHook;
-    } else {
-      const cleanPrompt = targetWord.charAt(0).toUpperCase() + targetWord.slice(1);
-      const cleanAnswer = correctOption.charAt(0).toUpperCase() + correctOption.slice(1);
-
-      if (category === 'synonyms') {
-        finalMnemonic = `Memory Hook: Connect "${cleanPrompt}" directly with "${cleanAnswer}" for instant recall in the exam hall.`;
-      } else if (category === 'antonyms') {
-        finalMnemonic = `Memory Hook: Visualize "${cleanPrompt}" and "${cleanAnswer}" as two opposite poles on a spectrum.`;
-      } else if (category === 'ows') {
-        finalMnemonic = `Memory Hook: Break down "${cleanAnswer}" to link it immediately with this description.`;
-      } else if (category === 'idioms') {
-        finalMnemonic = `Memory Hook: Picture the literal phrase "${cleanPrompt}" to remember its figurative meaning "${cleanAnswer}".`;
-      } else {
-        finalMnemonic = `Memory Hook: Associate "${cleanPrompt}" with "${cleanAnswer}".`;
-      }
     }
   }
 
-  // 2. RESOLVE EXAMPLE SENTENCE
-  let finalExample = isExampleValid ? existingExample! : '';
+  // 2. RESOLVE EXAMPLE SENTENCE (Strictly for targetWord in syn/ant; never copy antonym's example)
+  let finalExample = rawExample;
+  if (
+    finalExample &&
+    !question.manuallyVerified &&
+    (category === 'antonyms' || category === 'synonyms') &&
+    textBelongsToOtherWordOnly(finalExample, targetWord, correctOption)
+  ) {
+    finalExample = promptLookup?.example || '';
+  }
   if (!finalExample) {
-    if (owsLookup?.example) {
+    if (category === 'ows' && owsLookup?.example) {
       finalExample = owsLookup.example;
-    } else if (idiomLookup?.example) {
+    } else if (category === 'idioms' && idiomLookup?.example) {
       finalExample = idiomLookup.example;
     } else if (promptLookup?.example) {
       finalExample = promptLookup.example;
-    } else if (correctLookup?.example) {
+    } else if (category === 'ows' && correctLookup?.example) {
       finalExample = correctLookup.example;
-    } else if (category === 'synonyms') {
-      finalExample = `In standard English usage, "${targetWord}" is accurately substituted by "${correctOption}".`;
-    } else if (category === 'antonyms') {
-      finalExample = `While one situation was "${targetWord}", the contrasting outcome proved completely "${correctOption}".`;
-    } else if (category === 'ows') {
-      finalExample = `The term "${correctOption}" precisely describes one who or that which fits this role.`;
-    } else if (category === 'idioms') {
-      finalExample = `He used the idiom "${targetWord}" to describe the challenging situation.`;
-    } else {
-      finalExample = `The word "${correctOption}" frequently appears in standard examination vocabulary papers.`;
+    }
+  }
+
+  // 3. RESOLVE ROOT / ETYMOLOGY (Strictly for targetWord in syn/ant; never copy antonym's root)
+  let finalRoot = rawRoot;
+  if (
+    finalRoot &&
+    !question.manuallyVerified &&
+    (category === 'antonyms' || category === 'synonyms') &&
+    correctLookup?.root &&
+    normalizeKey(finalRoot) === normalizeKey(correctLookup.root) &&
+    normalizeKey(targetWord) !== normalizeKey(correctOption)
+  ) {
+    finalRoot = promptLookup?.root || '';
+  }
+  if (!finalRoot) {
+    if (promptLookup?.root) {
+      finalRoot = promptLookup.root;
+    } else if (category === 'ows' && correctLookup?.root) {
+      finalRoot = correctLookup.root;
     }
   }
 
@@ -1406,26 +1704,29 @@ export function resolveCardEducation(question: Question): CardEducation {
     hindiMeaning: breakdown.combinedHindiText,
     mnemonic: finalMnemonic,
     exampleSentence: finalExample,
-    rootWordInfo: existingRoot || promptLookup?.root || correctLookup?.root,
+    rootWordInfo: finalRoot || undefined,
     meaningsBreakdown: breakdown,
   };
 }
 
 /**
- * Backfills a Question object in-place so that meaning, hindiMeaning, mnemonic, and exampleSentence
- * are guaranteed non-empty. Useful for data sanitization and local storage migrations.
+ * Safely normalizes missing fields on a Question object without overwriting manually verified edits
+ * and without mixing target and correct-answer meanings into a single combined string.
  */
 export function enrichQuestionWithEducation<T extends Question>(question: T): T {
   if (!question) return question;
+  if (question.manuallyVerified || question.manualOverride) return question;
 
   const edu = resolveCardEducation(question);
 
   return {
     ...question,
-    meaning: edu.meaning,
-    hindiMeaning: edu.hindiMeaning,
-    mnemonic: edu.mnemonic,
-    exampleSentence: edu.exampleSentence,
+    meaning: edu.meaningsBreakdown.targetMeaning || question.meaning || '',
+    hindiMeaning: edu.meaningsBreakdown.targetHindi || question.hindiMeaning || '',
+    correctAnswerMeaning: question.correctAnswerMeaning || edu.meaningsBreakdown.correctMeaning,
+    correctAnswerHindi: question.correctAnswerHindi || edu.meaningsBreakdown.correctHindi,
+    mnemonic: question.mnemonic || edu.mnemonic,
+    exampleSentence: question.exampleSentence || edu.exampleSentence,
     rootWordInfo: question.rootWordInfo || edu.rootWordInfo,
   };
 }

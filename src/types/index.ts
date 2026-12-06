@@ -66,6 +66,8 @@ export interface Question {
   correctIndex: number;
   meaning: string;
   hindiMeaning: string;
+  correctAnswerMeaning?: string; // Explicit English meaning of the correct answer option (kept strictly separate from target meaning)
+  correctAnswerHindi?: string; // Explicit Hindi meaning of the correct answer option
   exampleSentence: string;
   mnemonic: string; // Memory trick / Hinglish hook
   rootWordInfo?: string; // Etymology / Prefix / Suffix breakdown
@@ -87,6 +89,21 @@ export interface Question {
   difficulty: Difficulty;
   isPYQ?: boolean;
   verified?: boolean;
+  manuallyVerified?: boolean; // Explicitly verified by an admin; protected from automated enrichment overwrites
+  manuallyVerifiedAt?: number;
+  manuallyVerifiedBy?: string;
+  manualOverride?: boolean; // Marks manual admin edits so auto-enrichment/imports never overwrite them
+  manualOverrides?: string[]; // List of field names manually edited by an admin
+  isHidden?: boolean; // Soft-hide / disable question from user-facing pools without destroying user history
+  hiddenAt?: number;
+  hiddenBy?: string;
+  hiddenReason?: string;
+  isBundledOverride?: boolean; // True when stored in Firestore question_bank to override a bundled/generated question ID
+  lastEditedAt?: number;
+  lastEditedBy?: string;
+  editVersion?: number;
+  createdAt?: number;
+  updatedAt?: number;
   conceptKey?: string;
   memoryKey?: string;
   fingerprint?: string; // Deterministic question fingerprint (includes correct answer)
@@ -102,6 +119,21 @@ export interface Question {
   shift?: string | null;
   examDate?: string | null; // e.g. "19 Sept", "18 Oct"
   questionNumber?: number | string;
+}
+
+export interface QuestionEditHistoryEntry {
+  id: string;
+  questionId: string;
+  editedByUid: string;
+  editedByEmail: string;
+  editedAt: number;
+  action: 'edit' | 'verify' | 'unverify' | 'hide' | 'restore' | 'delete' | 'rollback';
+  changedFields: string[];
+  previousValues: Record<string, any>;
+  updatedValues: Record<string, any>;
+  previousVersion?: number;
+  newVersion?: number;
+  note?: string;
 }
 
 export type RankTier = 

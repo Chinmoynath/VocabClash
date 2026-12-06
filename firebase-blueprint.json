@@ -99,22 +99,57 @@
         "instruction": { "type": "string", "description": "Question instruction" },
         "options": { "type": "array", "description": "Array of 4 options" },
         "correctIndex": { "type": "number", "description": "0-indexed correct option" },
-        "meaning": { "type": "string", "description": "English meaning" },
-        "hindiMeaning": { "type": "string", "description": "Hindi translation/meaning" },
+        "meaning": { "type": "string", "description": "English meaning of target word/phrase" },
+        "hindiMeaning": { "type": "string", "description": "Hindi meaning of target word/phrase" },
+        "correctAnswerMeaning": { "type": "string", "description": "Separated English meaning of the correct option" },
+        "correctAnswerHindi": { "type": "string", "description": "Separated Hindi meaning of the correct option" },
         "exampleSentence": { "type": "string", "description": "Contextual usage sentence" },
         "mnemonic": { "type": "string", "description": "Memory trick / Hinglish hook" },
         "rootWordInfo": { "type": "string", "description": "Etymology or origin" },
+        "explanation": { "type": "string", "description": "Solution rationale / exam note" },
+        "optionDetails": { "type": "array", "description": "Per-option English/Hindi meanings and explanations" },
         "examHistory": { "type": "array", "description": "Array of exam appearances" },
         "repeatCount": { "type": "number", "description": "Historical repeat count" },
         "importanceLevel": { "type": "string", "description": "ultra-high, very-high, or high" },
         "difficulty": { "type": "string", "description": "easy, medium, or hard" },
         "isPYQ": { "type": "boolean", "description": "True for authentic PYQ" },
         "verified": { "type": "boolean", "description": "True if admin-approved" },
+        "manualOverride": { "type": "boolean", "description": "True if manually edited by admin" },
+        "manuallyVerified": { "type": "boolean", "description": "True if explicitly verified by admin; protected from auto-overwrite" },
+        "manuallyVerifiedAt": { "type": "number", "description": "Epoch timestamp of manual verification" },
+        "manuallyVerifiedBy": { "type": "string", "description": "Email of verifying admin" },
+        "isHidden": { "type": "boolean", "description": "True if soft-hidden from active student drills" },
+        "hiddenAt": { "type": "number", "description": "Epoch timestamp when hidden" },
+        "hiddenBy": { "type": "string", "description": "Email of admin who hid the question" },
+        "hiddenReason": { "type": "string", "description": "Reason the question was hidden" },
+        "lastEditedAt": { "type": "number", "description": "Epoch timestamp of last admin edit" },
+        "lastEditedBy": { "type": "string", "description": "Email of last editing admin" },
+        "editVersion": { "type": "number", "description": "Monotonic optimistic concurrency edit version" },
         "sourceBatchId": { "type": "string", "description": "ID of import batch" },
         "createdAt": { "type": "number", "description": "Timestamp created in ms" },
         "updatedAt": { "type": "number", "description": "Timestamp updated in ms" }
       },
       "required": ["id", "category", "wordOrPhrase", "options", "correctIndex"]
+    },
+    "QuestionEditHistory": {
+      "title": "QuestionEditHistory",
+      "description": "Immutable admin edit audit log entry for a PYQ question in question_bank",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique history record ID" },
+        "questionId": { "type": "string", "description": "Canonical ID of edited question" },
+        "editedByUid": { "type": "string", "description": "Firebase Auth UID of admin" },
+        "editedByEmail": { "type": "string", "description": "Verified email of admin" },
+        "editedAt": { "type": "number", "description": "Epoch timestamp of edit in ms" },
+        "action": { "type": "string", "description": "edit, hide, restore, delete, rollback, verify, or unverify" },
+        "changedFields": { "type": "array", "description": "List of field names modified in this revision" },
+        "previousValues": { "type": "object", "description": "Snapshot of previous field values before edit" },
+        "updatedValues": { "type": "object", "description": "Snapshot of updated field values after edit" },
+        "previousVersion": { "type": "number", "description": "Previous editVersion before edit" },
+        "newVersion": { "type": "number", "description": "New editVersion after edit" },
+        "note": { "type": "string", "description": "Optional admin note or reason" }
+      },
+      "required": ["id", "questionId", "editedByUid", "editedByEmail", "editedAt", "action", "changedFields"]
     },
     "PyqImportBatch": {
       "title": "PyqImportBatch",
@@ -340,6 +375,10 @@
     "/question_bank/{questionId}": {
       "schema": "QuestionBankItem",
       "description": "Published and verified authentic PYQ question bank items for VocabClash"
+    },
+    "/question_edit_history/{historyId}": {
+      "schema": "QuestionEditHistory",
+      "description": "Immutable admin-only audit trail for question_bank edits, hides, restores, rollbacks, and deletes"
     },
     "/pyq_import_batches/{batchId}": {
       "schema": "PyqImportBatch",

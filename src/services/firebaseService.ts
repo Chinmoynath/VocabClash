@@ -40,14 +40,27 @@ import {
   onSnapshot,
   collection,
   getDocs,
+  query,
+  where,
+  orderBy,
+  limit,
+  documentId,
   DocumentSnapshot
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { isAndroidCapacitor, isAndroidTWA } from '../utils/platform';
 import { 
-  normalizeDailyChallengeAttempt, 
-  deduplicateDailyChallengeHistory 
+  DailyChallengeAttempt,
+  deduplicateDailyChallengeHistory,
+  extractDailyChallengesFromRootDoc
 } from '../utils/dailyChallengeHistoryUtils';
+import {
+  createDailyChallengeCoordinator,
+  DailyChallengeBackfillResult,
+  DailyChallengeCommitResult,
+  DailyChallengeFetchResult,
+  DailyChallengeTransactionContext,
+} from './dailyChallengePersistenceCore';
 import { PlayerProfile, UserSubscription, DailyStreakState, SavedWord, QuestionCategory, ExamType } from '../types';
 import { DailyTargetState } from '../utils/dailyTargetManager';
 import { validateProperEmail } from '../utils/emailValidator';
@@ -800,6 +813,7 @@ export async function logOut(): Promise<void> {
       }
     }
     await withTimeout(fbSignOut(auth), 1200, undefined);
+    clearDailyChallengeFirestoreState();
   } catch (e) {
     console.warn('Notice during sign out:', e);
   }
@@ -848,8 +862,10 @@ let isWritingUserData = false;
 export const latestCloudLPMap = new Map<string, { rankPoints: number; matchesPlayed: number; matchesWon: number }>();
 export const latestCloudStreakMap = new Map<string, { currentStreak: number; longestStreak: number; lastActiveDate: string; lastActiveTimestamp: number }>();
 export const latestCloudSubscriptionMap = new Map<string, UserSubscription>();
+export const latestCloudDailyChallengeMap = new Map<string, DailyChallengeAttempt[]>();
 
-// Save complete user state to Firestore
+// Save complete user state to Firestore (decoupled from Daily Challenge history so unrelated
+// profile, streak, PYQ practice, and auto-saves never overwrite or bloat Daily Challenge fields)
 export async function saveUserDataToFirestore(
   uid: string,
   data: {
@@ -883,7 +899,6 @@ export async function saveUserDataToFirestore(
       },
       streak: data.streak || null,
       savedWords: data.savedWords || [],
-      ...(data.dailyChallengeHistory ? { dailyChallengeHistory: data.dailyChallengeHistory } : {}),
       practiceFilters: data.practiceFilters || data.player.practiceFilters || null,
       dailyTarget: data.dailyTarget || null,
       updatedAt: Date.now(),
@@ -1106,10 +1121,198 @@ export async function atomicIncrementLPInFirestore(
   }
 }
 
+const LEGACY_RECOVERY_FLAG_PREFIX = 'vocabclash_dc_legacy_recovered_v1_';
+
 /**
- * Saves a daily challenge attempt to Firestore for authoritative cross-device sync.
- * Writes to both `users/{uid}/dailyChallenges/{date}` and `users/{uid}/daily_challenges/{date}`
- * as well as the root document's `dailyChallenges` map and `dailyChallengeHistory` array.
+ * Helper that rejects (rather than resolving undefined) if a Firestore write/transaction exceeds timeoutMs.
+ * Ensures timed-out writes are never mistakenly treated as "cloud saved".
+ */
+function withStrictTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error(`${label} timed out after ${timeoutMs}ms`));
+    }, timeoutMs);
+    promise.then(
+      (val) => {
+        clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
+const dailyChallengeCoordinator = createDailyChallengeCoordinator(
+  {
+    async queryCanonicalRange(uid, startDate, endDate, maxDocs) {
+      const colRef = collection(db, 'users', uid, 'dailyChallenges');
+      const q = query(
+        colRef,
+        where(documentId(), '>=', startDate),
+        where(documentId(), '<=', endDate),
+        orderBy(documentId(), 'asc'),
+        limit(maxDocs)
+      );
+      const snap = await withTimeout(getDocs(q), 8000, null);
+      if (!snap || snap.empty) return [];
+      const rows: Array<{ id: string; data: Record<string, any> }> = [];
+      snap.forEach((d) => {
+        rows.push({ id: d.id, data: d.data() || {} });
+      });
+      return rows;
+    },
+
+    async getCanonicalDayDoc(uid, date) {
+      const ref = doc(db, 'users', uid, 'dailyChallenges', date);
+      const snap = await withTimeout(getDoc(ref), 8000, null);
+      return snap && snap.exists() ? (snap.data() || null) : null;
+    },
+
+    async queryLegacySubcollection(uid, maxDocs) {
+      const colRef = collection(db, 'users', uid, 'daily_challenges');
+      const q = query(colRef, limit(maxDocs));
+      const snap = await withTimeout(getDocs(q), 8000, null);
+      if (!snap || snap.empty) return [];
+      const rows: Array<{ id: string; data: Record<string, any> }> = [];
+      snap.forEach((d) => {
+        rows.push({ id: d.id, data: d.data() || {} });
+      });
+      return rows;
+    },
+
+    async getUserRootDoc(uid) {
+      const ref = doc(db, 'users', uid);
+      const snap = await withTimeout(getDoc(ref), 8000, null);
+      return snap && snap.exists() ? (snap.data() || null) : null;
+    },
+
+    async runTransaction<T>(fn: (tx: DailyChallengeTransactionContext) => Promise<T>): Promise<T> {
+      return withStrictTimeout(
+        runTransaction(db, async (firestoreTx) => {
+          const ctx: DailyChallengeTransactionContext = {
+            async getCanonicalDay(uid, date) {
+              const ref = doc(db, 'users', uid, 'dailyChallenges', date);
+              const snap = await firestoreTx.get(ref);
+              return snap.exists() ? (snap.data() || null) : null;
+            },
+            async getUserRoot(uid) {
+              const ref = doc(db, 'users', uid);
+              const snap = await firestoreTx.get(ref);
+              return snap.exists() ? (snap.data() || null) : null;
+            },
+            setCanonicalDay(uid, date, payload) {
+              const ref = doc(db, 'users', uid, 'dailyChallenges', date);
+              firestoreTx.set(ref, payload, { merge: true });
+            },
+            mergeUserRoot(uid, payload) {
+              const ref = doc(db, 'users', uid);
+              firestoreTx.set(ref, payload, { merge: true });
+            },
+          };
+          return fn(ctx);
+        }),
+        12000,
+        'DailyChallengeTransaction'
+      );
+    },
+
+    isQuotaExhausted: () => isFirestoreQuotaExhausted(),
+    sanitizePayload: (val) => sanitizeForFirestore(val),
+    getCurrentEmail: () => auth.currentUser?.email || null,
+  },
+  {
+    isLegacyRecoveryDone(uid) {
+      if (typeof window === 'undefined') return false;
+      try {
+        return localStorage.getItem(`${LEGACY_RECOVERY_FLAG_PREFIX}${uid}`) === 'done';
+      } catch {
+        return false;
+      }
+    },
+    markLegacyRecoveryDone(uid) {
+      if (typeof window === 'undefined') return;
+      try {
+        localStorage.setItem(`${LEGACY_RECOVERY_FLAG_PREFIX}${uid}`, 'done');
+      } catch {}
+    },
+  }
+);
+
+export type {
+  DailyChallengeBackfillResult,
+  DailyChallengeCommitResult,
+  DailyChallengeFetchResult,
+};
+
+export function invalidateDailyChallengeReadCache(uid?: string): void {
+  dailyChallengeCoordinator.invalidateCache(uid);
+}
+
+export function clearDailyChallengeFirestoreState(uid?: string): void {
+  dailyChallengeCoordinator.clearUserState(uid);
+  if (uid) {
+    latestCloudDailyChallengeMap.delete(uid);
+  } else {
+    latestCloudDailyChallengeMap.clear();
+  }
+}
+
+/**
+ * Atomically commits a completed Daily Challenge attempt to canonical `users/{uid}/dailyChallenges/{YYYY-MM-DD}`,
+ * increments `player.rankPoints` idempotently (once per calendar day across concurrent devices & retries),
+ * and updates the bounded compatibility `users/{uid}.dailyChallengeHistory` array for published Android builds.
+ */
+export async function commitDailyChallengeToFirestore(
+  uid: string,
+  attempt: DailyChallengeAttempt
+): Promise<DailyChallengeCommitResult> {
+  const result = await dailyChallengeCoordinator.commitDailyChallengeAttempt(uid, attempt);
+
+  if (result.status === 'synced' || result.status === 'already_completed') {
+    const known = dailyChallengeCoordinator.getKnownHistory(uid);
+    if (known.length > 0) {
+      latestCloudDailyChallengeMap.set(uid, known);
+    }
+    if (typeof result.authoritativeTotalLP === 'number' && isFinite(result.authoritativeTotalLP)) {
+      const existingLP = latestCloudLPMap.get(uid);
+      latestCloudLPMap.set(uid, {
+        rankPoints: Math.max(existingLP?.rankPoints || 0, result.authoritativeTotalLP),
+        matchesPlayed: existingLP?.matchesPlayed || 0,
+        matchesWon: existingLP?.matchesWon || 0,
+      });
+    }
+  }
+
+  return result;
+}
+
+/**
+ * Surgical, idempotent, resumable backfill that writes ONLY dates missing from canonical
+ * `users/{uid}/dailyChallenges/{YYYY-MM-DD}` without rewriting unchanged historical records.
+ */
+export async function backfillDailyChallengesToCanonicalFirestore(
+  uid: string,
+  candidates: DailyChallengeAttempt[],
+  opts?: {
+    knownCanonicalDates?: Set<string>;
+    maxBatch?: number;
+    markLegacyRecoveryWhenComplete?: boolean;
+  }
+): Promise<DailyChallengeBackfillResult> {
+  const result = await dailyChallengeCoordinator.backfillMissingCanonicalRecords(uid, candidates, opts);
+  const known = dailyChallengeCoordinator.getKnownHistory(uid);
+  if (known.length > 0) {
+    latestCloudDailyChallengeMap.set(uid, known);
+  }
+  return result;
+}
+
+/**
+ * Backward-compatible wrapper routing single-attempt saves to the atomic canonical transaction
+ * and history-sync calls to surgical missing-only canonical backfill (never rewriting unchanged history).
  */
 export async function saveDailyChallengeToFirestore(
   uid: string,
@@ -1117,66 +1320,12 @@ export async function saveDailyChallengeToFirestore(
   fullHistory: any[]
 ): Promise<void> {
   if (!uid || uid === 'default_user' || uid.startsWith('guest_')) return;
-  try {
-    const userDocRef = doc(db, 'users', uid);
-    const cleanHistory = sanitizeForFirestore(fullHistory || []);
-    const cleanAttempt = attempt ? sanitizeForFirestore(attempt) : null;
-
-    const normalizedAttempt = cleanAttempt ? {
-      completed: true,
-      date: cleanAttempt.date,
-      timestamp: cleanAttempt.timestamp ?? Date.now(),
-      totalQuestions: cleanAttempt.totalQuestions ?? 20,
-      answeredCount: cleanAttempt.answeredCount ?? cleanAttempt.totalQuestions ?? 20,
-      correctCount: cleanAttempt.correctCount ?? cleanAttempt.score ?? 0,
-      wrongCount: cleanAttempt.wrongCount ?? 0,
-      score: cleanAttempt.score ?? 0,
-      maxMarks: cleanAttempt.maxMarks ?? cleanAttempt.totalQuestions ?? 20,
-      percentage: cleanAttempt.percentage ?? 0,
-      timeTakenSeconds: cleanAttempt.timeTakenSeconds ?? 0,
-      rankPointsAwarded: cleanAttempt.rankPointsAwarded ?? 0,
-      uid,
-      userEmail: cleanAttempt.userEmail || auth.currentUser?.email || null,
-      updatedAt: Date.now(),
-      ...(cleanAttempt.categoryBreakdown ? { categoryBreakdown: cleanAttempt.categoryBreakdown } : {}),
-    } : null;
-
-    // 1. Update root document dailyChallenges map and history array
-    const rootUpdate: Record<string, any> = {
-      dailyChallengeHistory: cleanHistory,
-      updatedAt: Date.now(),
-    };
-    if (normalizedAttempt && normalizedAttempt.date) {
-      rootUpdate[`dailyChallenges.${normalizedAttempt.date}`] = normalizedAttempt;
-    }
-
-    await withTimeout(
-      setDoc(userDocRef, rootUpdate, { merge: true }),
-      3500,
-      undefined
-    );
-
-    // 2. Write specific day record in users/{uid}/dailyChallenges/{date} (canonical path)
-    if (normalizedAttempt && normalizedAttempt.date) {
-      const dayDocRef1 = doc(db, 'users', uid, 'dailyChallenges', normalizedAttempt.date);
-      await withTimeout(
-        setDoc(dayDocRef1, normalizedAttempt, { merge: true }),
-        3000,
-        undefined
-      ).catch(() => {});
-
-      // 3. Write specific day record in users/{uid}/daily_challenges/{date} (legacy compatibility path)
-      const dayDocRef2 = doc(db, 'users', uid, 'daily_challenges', normalizedAttempt.date);
-      await withTimeout(
-        setDoc(dayDocRef2, normalizedAttempt, { merge: true }),
-        3000,
-        undefined
-      ).catch(() => {});
-    }
-
-    console.log(`[Daily Challenge] Saved to Firestore for ${uid}: date=${normalizedAttempt?.date}, score=${normalizedAttempt?.score}`);
-  } catch (err) {
-    console.warn('[DAILY CHALLENGE FIRESTORE] Notice saving attempt:', err);
+  if (attempt && attempt.date) {
+    await commitDailyChallengeToFirestore(uid, attempt);
+    return;
+  }
+  if (Array.isArray(fullHistory) && fullHistory.length > 0) {
+    await backfillDailyChallengesToCanonicalFirestore(uid, fullHistory);
   }
 }
 
@@ -1189,97 +1338,47 @@ export async function deleteDailyChallengeDayFromFirestore(uid: string, date: st
     const dayDocRef1 = doc(db, 'users', uid, 'dailyChallenges', date);
     const dayDocRef2 = doc(db, 'users', uid, 'daily_challenges', date);
     await Promise.allSettled([
-      withTimeout(deleteDoc(dayDocRef1), 2000, undefined),
-      withTimeout(deleteDoc(dayDocRef2), 2000, undefined)
+      withTimeout(deleteDoc(dayDocRef1), 4000, undefined),
+      withTimeout(deleteDoc(dayDocRef2), 4000, undefined)
     ]);
+    invalidateDailyChallengeReadCache(uid);
   } catch (err) {
     console.warn('[DAILY CHALLENGE FIRESTORE] Notice deleting day attempt:', err);
   }
 }
 
 /**
- * Fetches daily challenge history from Firestore for cross-device sync.
- * Reads both the root document, the `dailyChallenges` subcollection, and `daily_challenges` subcollection,
- * merging and deduplicating by date so no historical attempts are ever lost.
+ * Shared, deduplicated, 30-day date-bounded retrieval for startup and dashboard views.
+ * Eliminates duplicate startup scans, reuses TTL cache, and performs controlled one-time legacy recovery.
  */
-export async function fetchDailyChallengeHistoryFromFirestore(uid: string): Promise<any[]> {
-  if (!uid || uid === 'default_user' || uid.startsWith('guest_')) return [];
-  const map = new Map<string, any>();
-
-  try {
-    // 1. Fetch from users/{uid} root document
-    const userDocRef = doc(db, 'users', uid);
-    const snap = await withTimeout(getDoc(userDocRef), 3000, null);
-    if (snap && snap.exists()) {
-      const data = snap.data();
-      if (Array.isArray(data?.dailyChallengeHistory)) {
-        data.dailyChallengeHistory.forEach((item: any) => {
-          if (item) {
-            const normalized = normalizeDailyChallengeAttempt(item);
-            if (normalized && normalized.date) {
-              const existing = map.get(normalized.date);
-              if (!existing || normalized.score >= existing.score) {
-                map.set(normalized.date, normalized);
-              }
-            }
-          }
-        });
-      }
-      if (data?.dailyChallenges && typeof data.dailyChallenges === 'object') {
-        Object.entries(data.dailyChallenges).forEach(([d, item]: [string, any]) => {
-          if (item && typeof item === 'object') {
-            const normalized = normalizeDailyChallengeAttempt({ ...item, date: item.date || d });
-            if (normalized && normalized.date) {
-              const existing = map.get(normalized.date);
-              if (!existing || normalized.score >= existing.score) {
-                map.set(normalized.date, normalized);
-              }
-            }
-          }
-        });
-      }
-    }
-
-    // 2. Fetch all day documents from users/{uid}/dailyChallenges subcollection
-    const subColRef1 = collection(db, 'users', uid, 'dailyChallenges');
-    const subSnap1 = await withTimeout(getDocs(subColRef1), 3000, null).catch(() => null);
-    if (subSnap1 && !subSnap1.empty) {
-      subSnap1.forEach((docItem) => {
-        const item = docItem.data();
-        if (item) {
-          const normalized = normalizeDailyChallengeAttempt({ ...item, date: item.date || docItem.id });
-          if (normalized && normalized.date) {
-            const existing = map.get(normalized.date);
-            if (!existing || normalized.score >= existing.score) {
-              map.set(normalized.date, normalized);
-            }
-          }
-        }
-      });
-    }
-
-    // 3. Fetch from legacy users/{uid}/daily_challenges subcollection
-    const subColRef2 = collection(db, 'users', uid, 'daily_challenges');
-    const subSnap2 = await withTimeout(getDocs(subColRef2), 3000, null).catch(() => null);
-    if (subSnap2 && !subSnap2.empty) {
-      subSnap2.forEach((docItem) => {
-        const item = docItem.data();
-        if (item) {
-          const normalized = normalizeDailyChallengeAttempt({ ...item, date: item.date || docItem.id });
-          if (normalized && normalized.date) {
-            const existing = map.get(normalized.date);
-            if (!existing || normalized.score >= existing.score) {
-              map.set(normalized.date, normalized);
-            }
-          }
-        }
-      });
-    }
-  } catch (err) {
-    console.warn('[DAILY CHALLENGE FIRESTORE] Notice fetching history:', err);
+export async function fetchDailyChallengeWindowFromFirestore(
+  uid: string,
+  opts?: {
+    existingRootData?: Record<string, any> | null;
+    forceRefresh?: boolean;
+    includeLegacyRecovery?: boolean;
   }
+): Promise<DailyChallengeFetchResult> {
+  const result = await dailyChallengeCoordinator.fetchWindowHistory(uid, opts);
+  const known = dailyChallengeCoordinator.getKnownHistory(uid);
+  if (known.length > 0) {
+    latestCloudDailyChallengeMap.set(uid, known);
+  }
+  return result;
+}
 
-  return deduplicateDailyChallengeHistory(Array.from(map.values()));
+/**
+ * Returns the user's deduplicated Daily Challenge attempts for the rolling last 30 IST calendar days.
+ */
+export async function fetchDailyChallengeHistoryFromFirestore(
+  uid: string,
+  opts?: {
+    existingRootData?: Record<string, any> | null;
+    forceRefresh?: boolean;
+  }
+): Promise<DailyChallengeAttempt[]> {
+  const res = await fetchDailyChallengeWindowFromFirestore(uid, opts);
+  return res.attempts;
 }
 
 /**
@@ -1394,9 +1493,19 @@ export async function fetchUserDataWithStatus(
       const data = docSnap.data() as UserCloudData;
 
       try {
-        const challengeHistory = await fetchDailyChallengeHistoryFromFirestore(uid).catch(() => []);
-        if (Array.isArray(challengeHistory) && challengeHistory.length > 0) {
-          data.dailyChallengeHistory = challengeHistory;
+        // Reuse the already-fetched root doc data (0 redundant root reads) and shared 30-day cache
+        const windowRes = await fetchDailyChallengeWindowFromFirestore(uid, {
+          existingRootData: data as Record<string, any>,
+        });
+        if (windowRes.attempts.length > 0) {
+          data.dailyChallengeHistory = windowRes.attempts;
+        }
+        // Surgically backfill only legacy dates missing from canonical `users/{uid}/dailyChallenges`
+        if (windowRes.missingFromCanonical.length > 0) {
+          backfillDailyChallengesToCanonicalFirestore(uid, windowRes.missingFromCanonical, {
+            knownCanonicalDates: windowRes.canonicalDates,
+            markLegacyRecoveryWhenComplete: windowRes.legacyScanExecuted,
+          }).catch(() => {});
         }
       } catch {}
 
@@ -1496,6 +1605,19 @@ export function subscribeToUserCloudData(
           }
           if (data.subscription) {
             latestCloudSubscriptionMap.set(uid, data.subscription);
+          }
+          const extractedDaily = extractDailyChallengesFromRootDoc(data as Record<string, any>);
+          const knownDaily = dailyChallengeCoordinator.getKnownHistory(uid);
+          const knownCanonical = dailyChallengeCoordinator.getKnownCanonicalDates(uid);
+          const hasUnseenDate = extractedDaily.some((att) => !knownCanonical.has(att.date));
+          if (hasUnseenDate) {
+            dailyChallengeCoordinator.invalidateCache(uid);
+          }
+          const mergedDaily = deduplicateDailyChallengeHistory([...knownDaily, ...extractedDaily]);
+          if (mergedDaily.length > 0) {
+            dailyChallengeCoordinator.recordKnownHistory(uid, mergedDaily);
+            latestCloudDailyChallengeMap.set(uid, mergedDaily);
+            data.dailyChallengeHistory = mergedDaily;
           }
           onUpdate(data);
         }

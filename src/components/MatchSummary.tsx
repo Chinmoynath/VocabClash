@@ -38,9 +38,10 @@ import { ADSENSE_BANNER_SLOT, ADS_ENABLED } from '../services/adSenseService';
 import { ReportQuestionModal } from './ReportQuestionModal';
 import { ShareBattleResultModal } from './ShareBattleResultModal';
 import { BattleShareData } from '../utils/shareCardGenerator';
-import { getOptionBreakdown, OptionDetail } from '../utils/optionExplanations';
+import { resolveQuestionOptionDetails, OptionDetail } from '../utils/optionExplanations';
 import { UserAvatar } from './UserAvatar';
 import { resolveCardEducation } from '../utils/questionEducationResolver';
+import { questionBankEngine } from '../services/questionBankEngine';
 import { QuestionSolutionBreakdown } from './QuestionSolutionBreakdown';
 import { ExamAppearancesBadge } from './ExamAppearancesBadge';
 import { formatExamTag } from '../services/jsonPyqParser';
@@ -88,7 +89,7 @@ interface MatchQuestionReviewCardProps {
 }
 
 const MatchQuestionReviewCard: React.FC<MatchQuestionReviewCardProps> = ({
-  question: q,
+  question: rawQ,
   originalIndex: idx,
   isCorrect,
   selectedOptionIndex,
@@ -99,25 +100,15 @@ const MatchQuestionReviewCard: React.FC<MatchQuestionReviewCardProps> = ({
 }) => {
   const [showMoreDetails, setShowMoreDetails] = useState<boolean>(false);
 
-  // Compute detailed breakdowns for all 4 options
+  // Resolve latest canonical question if edited after match ended (never mutates active match mid-duel)
+  const q = useMemo(() => {
+    const live = rawQ?.id ? questionBankEngine.getCanonicalQuestionById(rawQ.id) : null;
+    return live ? { ...rawQ, ...live } : rawQ;
+  }, [rawQ]);
+
+  // Compute detailed breakdowns for all 4 options using option-keyed canonical resolver
   const optionDetails: OptionDetail[] = useMemo(() => {
-    if (Array.isArray(q.optionDetails) && q.optionDetails.length === 4) {
-      return q.optionDetails.map((od, optIdx) => ({
-        option: od.option || q.options[optIdx] || `Option ${String.fromCharCode(65 + optIdx)}`,
-        englishMeaning: od.englishMeaning || '',
-        hindiMeaning: od.hindiMeaning || '',
-        isCorrect: optIdx === q.correctIndex,
-        mnemonicHook: od.mnemonicHook,
-      }));
-    }
-    return getOptionBreakdown(
-      q.options,
-      q.correctIndex,
-      q.category,
-      q.wordOrPhrase,
-      q.meaning,
-      q.hindiMeaning
-    );
+    return resolveQuestionOptionDetails(q);
   }, [q]);
 
   // Guaranteed educational fields resolution with disambiguated word & option meanings
@@ -417,74 +408,92 @@ const MatchQuestionReviewCard: React.FC<MatchQuestionReviewCardProps> = ({
       {/* Expandable: ONLY the Meaning of the 4 Options */}
       {showMoreDetails && (
         <div className="pt-1 animate-fadeIn">
-          {/* All 4 Options Meaning & Explanation */}
-          <div className="bg-slate-950/90 border border-slate-800 rounded-xl p-3 sm:p-3.5 space-y-2.5 text-xs">
-            <div className="flex items-center gap-1.5 border-b border-slate-800 pb-1.5">
-              <Layers className="w-3.5 h-3.5 text-amber-400" />
-              <span className="text-xs font-black uppercase tracking-wider text-slate-200">
-                Meaning of 4 Options:
-              </span>
+          {/* Option explanations */}
+          <div className="bg-slate-950/90 border border-slate-800 rounded-xl p-2.5 sm:p-3 space-y-2">
+            <div className="flex items-center gap-1.5 border-b border-slate-800/90 pb-1.5 min-w-0">
+              <Layers className="w-4 h-4 text-amber-400 shrink-0" aria-hidden="true" />
+              <h4 className="text-[13px] sm:text-sm font-bold text-slate-100 tracking-tight truncate">
+                Option explanations
+              </h4>
             </div>
 
-            <div className="space-y-2">
+            <div className="space-y-1.5 sm:space-y-2">
               {optionDetails.map((detail, optIdx) => {
                 const letter = String.fromCharCode(65 + optIdx);
                 const isCorrect = detail.isCorrect;
                 const isUserChoice = selectedOptionIndex === optIdx;
+                const isSelectedIncorrect = isUserChoice && !isCorrect;
 
                 return (
                   <div
                     key={optIdx}
-                    className={`p-2.5 rounded-xl border text-xs space-y-1 transition-all ${
+                    className={`px-2.5 py-2 sm:p-2.5 rounded-xl border transition-all ${
                       isCorrect
                         ? 'bg-emerald-950/70 border-emerald-500/80 text-emerald-100 shadow-sm ring-1 ring-emerald-500/30'
-                        : isUserChoice
+                        : isSelectedIncorrect
                         ? 'bg-rose-950/60 border-rose-600/70 text-slate-200'
                         : 'bg-slate-900/80 border-slate-800 text-slate-300'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
+                      <div className="flex items-start gap-2 min-w-0 flex-1">
                         <span
-                          className={`w-5 h-5 rounded-md font-mono text-[10px] font-black flex items-center justify-center border shrink-0 ${
+                          className={`mt-0.5 w-5 h-5 rounded-md font-mono text-[11px] font-black flex items-center justify-center border shrink-0 ${
                             isCorrect
                               ? 'bg-emerald-800 border-emerald-400 text-emerald-100'
-                              : isUserChoice
+                              : isSelectedIncorrect
                               ? 'bg-rose-800 border-rose-400 text-rose-100'
                               : 'bg-slate-800 border-slate-700 text-slate-300'
                           }`}
                         >
                           {letter}
                         </span>
-                        <span className="font-extrabold text-slate-100 text-xs sm:text-[13px] break-words">
+                        <span className="font-bold text-slate-100 text-[13px] sm:text-sm leading-snug break-words min-w-0">
                           {detail.option}
                         </span>
                       </div>
 
-                      <span
-                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${
-                          isCorrect
-                            ? 'bg-emerald-900/90 text-emerald-300 border-emerald-600'
-                            : 'bg-slate-800 text-slate-400 border-slate-700'
-                        }`}
-                      >
-                        {isCorrect ? '✓ Correct Option' : 'Option Meaning'}
-                      </span>
+                      {isCorrect ? (
+                        <span
+                          className="shrink-0 mt-0.5 text-emerald-400"
+                          role="img"
+                          aria-label="Correct option"
+                          title="Correct option"
+                        >
+                          <Check className="w-4 h-4 stroke-[2.75]" aria-hidden="true" />
+                        </span>
+                      ) : isSelectedIncorrect ? (
+                        <span
+                          className="shrink-0 mt-0.5 text-rose-400"
+                          role="img"
+                          aria-label="Selected incorrect option"
+                          title="Selected incorrect option"
+                        >
+                          <X className="w-4 h-4 stroke-[2.75]" aria-hidden="true" />
+                        </span>
+                      ) : null}
                     </div>
 
-                    <div className="pl-7 space-y-0.5">
-                      {detail.englishMeaning && (
-                        <div className="text-slate-300 text-[11px] leading-relaxed">
-                          {detail.englishMeaning}
-                        </div>
-                      )}
-                      {detail.mnemonicHook && (
-                        <div className="text-[10px] text-sky-400 flex items-center gap-1 pt-0.5">
-                          <Lightbulb className="w-3 h-3 text-sky-400 shrink-0" />
-                          <span><b>Hook:</b> {detail.mnemonicHook}</span>
-                        </div>
-                      )}
-                    </div>
+                    {(detail.hindiMeaning || detail.englishMeaning || detail.mnemonicHook) && (
+                      <div className="pl-7 mt-1 space-y-0.5">
+                        {detail.hindiMeaning && (
+                          <div className="text-amber-300 font-semibold text-xs leading-snug break-words">
+                            {detail.hindiMeaning}
+                          </div>
+                        )}
+                        {detail.englishMeaning && (
+                          <div className="text-slate-300 text-xs leading-snug break-words">
+                            {detail.englishMeaning}
+                          </div>
+                        )}
+                        {detail.mnemonicHook && (
+                          <div className="text-[11px] text-sky-400 flex items-start gap-1 pt-0.5 leading-snug">
+                            <Lightbulb className="w-3 h-3 text-sky-400 shrink-0 mt-0.5" aria-hidden="true" />
+                            <span className="break-words"><b>Hook:</b> {detail.mnemonicHook}</span>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 );
               })}

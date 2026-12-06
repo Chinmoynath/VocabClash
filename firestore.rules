@@ -16,12 +16,53 @@ service cloud.firestore {
     }
 
     function isPyqAdmin() {
-      return isAuthenticated() && (
-        request.auth.token.email == 'nathchinmoy777@gmail.com' ||
-        request.auth.token.email == 'Nathchinmoy777@gmail.com' ||
-        (request.auth.token.email != null && request.auth.token.email.lower() == 'nathchinmoy777@gmail.com') ||
-        (request.auth.token.email != null && request.auth.token.email.matches('(?i)^nathchinmoy777@gmail[.]com$'))
-      );
+      return isAuthenticated()
+        && request.auth.token.email_verified == true
+        && (
+          request.auth.token.email == 'nathchinmoy777@gmail.com' ||
+          request.auth.token.email == 'Nathchinmoy777@gmail.com' ||
+          (request.auth.token.email != null && request.auth.token.email.lower() == 'nathchinmoy777@gmail.com') ||
+          (request.auth.token.email != null && request.auth.token.email.matches('(?i)^nathchinmoy777@gmail[.]com$'))
+        );
+    }
+
+    function isValidQuestionBankDoc(data) {
+      return data.category is string
+        && data.category.size() > 0
+        && data.category.size() <= 40
+        && data.wordOrPhrase is string
+        && data.wordOrPhrase.size() > 0
+        && data.wordOrPhrase.size() <= 1000
+        && data.options is list
+        && data.options.size() == 4
+        && data.correctIndex is int
+        && data.correctIndex >= 0
+        && data.correctIndex < 4
+        && (!('isHidden' in data) || data.isHidden is bool)
+        && (!('manuallyVerified' in data) || data.manuallyVerified is bool)
+        && (!('manualOverride' in data) || data.manualOverride is bool)
+        && (!('editVersion' in data) || data.editVersion is int)
+        && (!('meaning' in data) || data.meaning == null || data.meaning is string)
+        && (!('hindiMeaning' in data) || data.hindiMeaning == null || data.hindiMeaning is string)
+        && (!('correctAnswerMeaning' in data) || data.correctAnswerMeaning == null || data.correctAnswerMeaning is string)
+        && (!('correctAnswerHindi' in data) || data.correctAnswerHindi == null || data.correctAnswerHindi is string);
+    }
+
+    function isValidQuestionEditHistory(data) {
+      return data.id is string
+        && data.id.size() > 0
+        && data.id.size() <= 200
+        && data.questionId is string
+        && data.questionId.size() > 0
+        && data.questionId.size() <= 200
+        && data.editedByUid is string
+        && data.editedByUid == request.auth.uid
+        && data.editedByEmail is string
+        && data.editedByEmail.size() > 0
+        && data.editedByEmail.size() <= 200
+        && data.editedAt is number
+        && data.action in ['edit', 'hide', 'restore', 'delete', 'rollback', 'verify', 'unverify']
+        && data.changedFields is list;
     }
 
     // 1. Private User Profile Documents (Owner access only, or Admin management)
@@ -278,11 +319,18 @@ service cloud.firestore {
       allow update, delete: if isPyqAdmin();
     }
 
-    // 8. Question Bank: Public read for client arena/drills, Admin-only write
+    // 8. Question Bank: Public read for client arena/drills, Admin-only validated write
     match /question_bank/{questionId} {
       allow read: if true;
-      allow write: if isPyqAdmin();
-      allow update: if true;
+      allow create, update: if isPyqAdmin() && isValidQuestionBankDoc(request.resource.data);
+      allow delete: if isPyqAdmin();
+    }
+
+    // 8a. Immutable Admin Question Edit History (Admin-only read & append-only create)
+    match /question_edit_history/{historyId} {
+      allow read: if isPyqAdmin();
+      allow create: if isPyqAdmin() && isValidQuestionEditHistory(request.resource.data);
+      allow update, delete: if false;
     }
 
     // 8b. Question Reports (Audit / Discrepancies): Authenticated/Public create, Admin manage

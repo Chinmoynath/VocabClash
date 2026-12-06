@@ -65,6 +65,7 @@ import {
   getPendingRegistrationDisplayName,
   setPendingRegistrationDisplayName,
   saveDailyChallengeToFirestore,
+  backfillDailyChallengesToCanonicalFirestore,
   deleteDailyChallengeDayFromFirestore
 } from './services/firebaseService';
 import { 
@@ -1574,7 +1575,6 @@ export default function App() {
                   streak: mergedStreak, 
                   savedWords: (cloudData.savedWords && cloudData.savedWords.length > 0) ? cloudData.savedWords : savedWords,
                   dailyTarget: cloudData.dailyTarget || getDailyTargetState(user.uid),
-                  dailyChallengeHistory: getDailyChallengeHistory(user.uid),
                 },
                 user
               ).catch((err) => console.warn('Background sync notice:', err));
@@ -1689,10 +1689,12 @@ export default function App() {
                   streak: freshUserStreak, 
                   savedWords, 
                   dailyTarget: getDailyTargetState(user.uid),
-                  dailyChallengeHistory: userHistory,
                 },
                 user
               ).catch((err) => console.warn('Initial save notice:', err));
+              if (userHistory.length > 0) {
+                backfillDailyChallengesToCanonicalFirestore(user.uid, userHistory).catch(() => {});
+              }
               syncUserToLeaderboard(newPlayer, user.uid).catch((err) => console.warn('Leaderboard sync notice:', err));
             }
           } else {
@@ -1859,7 +1861,6 @@ export default function App() {
             streak, 
             savedWords, 
             dailyTarget: getDailyTargetState(currentUser.uid),
-            dailyChallengeHistory: getDailyChallengeHistory(currentUser.uid),
           },
           currentUser
         ).catch(() => {});
@@ -2187,55 +2188,74 @@ export default function App() {
       });
   }, [currentUser?.uid, sessionLoaded]);
 
-  // Daily challenge completion LP awarding and synchronization
+  // Daily challenge completion LP awarding and authoritative server reconciliation
   useEffect(() => {
+    const applyLocalLpUpdate = (targetLP: number, syncLeaderboard: boolean) => {
+      const currentPlayer = playerRef.current;
+      const newTier = getTierFromLP(targetLP);
+      const newTierTitle = getTierTitle(newTier);
+      const updated: PlayerProfile = {
+        ...currentPlayer,
+        rankPoints: targetLP,
+        tier: newTier,
+        tierTitle: newTierTitle,
+      };
+      if (currentUser?.uid) {
+        try {
+          localStorage.setItem(getPlayerStorageKey(currentUser.uid), JSON.stringify(updated));
+        } catch {}
+        setHeaderCache(currentUser.uid, {
+          displayName: extractCleanUserName(updated.name, updated.email),
+          avatar: updated.avatar || '👨‍💼',
+          photoURL: updated.photoURL || null,
+          level: updated.level,
+          rankPoints: updated.rankPoints,
+          tierTitle: updated.tierTitle,
+          email: updated.email,
+        });
+        if (syncLeaderboard) {
+          syncUserToLeaderboard(updated, currentUser.uid).catch(() => {});
+        }
+      }
+      setPlayer(updated);
+      rankStore.updatePlayer(updated);
+    };
+
     const handleDailyChallengeCompleted = (e: any) => {
       const { rankPointsGained } = e.detail || {};
       if (typeof rankPointsGained === 'number' && rankPointsGained > 0) {
-        const currentPlayer = playerRef.current;
-        const newLP = (currentPlayer.rankPoints || 0) + rankPointsGained;
-        const newTier = getTierFromLP(newLP);
-        const newTierTitle = getTierTitle(newTier);
-        const updated: PlayerProfile = {
-          ...currentPlayer,
-          rankPoints: newLP,
-          tier: newTier,
-          tierTitle: newTierTitle,
-        };
-        if (currentUser?.uid) {
-          try {
-            localStorage.setItem(getPlayerStorageKey(currentUser.uid), JSON.stringify(updated));
-          } catch {}
-          setHeaderCache(currentUser.uid, {
-            displayName: extractCleanUserName(updated.name, updated.email),
-            avatar: updated.avatar || '👨‍💼',
-            photoURL: updated.photoURL || null,
-            level: updated.level,
-            rankPoints: updated.rankPoints,
-            tierTitle: updated.tierTitle,
-            email: updated.email,
-          });
-          saveUserDataToFirestore(currentUser.uid, {
-            player: updated,
-            subscription,
-            streak,
-            savedWords,
-            dailyTarget: getDailyTargetState(currentUser.uid),
-            dailyChallengeHistory: getDailyChallengeHistory(currentUser.uid),
-          }, currentUser).catch(() => {});
-          syncUserToLeaderboard(updated, currentUser.uid).catch(() => {});
-        }
-        setPlayer(updated);
-        rankStore.updatePlayer(updated);
-        console.log(`[Sync] Daily Challenge LP awarded locally: +${rankPointsGained} LP -> new LP ${newLP}`);
+        // Optimistic local UI update; authoritative Firestore LP increment is committed atomically
+        // inside commitDailyChallengeToFirestore (no competing saveUserDataToFirestore overwrite).
+        const newLP = (playerRef.current.rankPoints || 0) + rankPointsGained;
+        applyLocalLpUpdate(newLP, false);
+        console.log(`[Sync] Daily Challenge LP applied locally (awaiting canonical commit): +${rankPointsGained} LP -> ${newLP}`);
+      }
+    };
+
+    const handleDailyChallengeSynced = (e: any) => {
+      const { authoritativeTotalLP } = e.detail || {};
+      if (typeof authoritativeTotalLP === 'number' && isFinite(authoritativeTotalLP)) {
+        applyLocalLpUpdate(authoritativeTotalLP, true);
+      }
+    };
+
+    const handleDailyChallengeReconciled = (e: any) => {
+      const { authoritativeTotalLP } = e.detail || {};
+      if (typeof authoritativeTotalLP === 'number' && isFinite(authoritativeTotalLP)) {
+        // Concurrent device already earned today's LP: snap local state back to authoritative LP
+        applyLocalLpUpdate(authoritativeTotalLP, false);
       }
     };
 
     window.addEventListener('daily-challenge-completed', handleDailyChallengeCompleted);
+    window.addEventListener('daily-challenge-synced', handleDailyChallengeSynced);
+    window.addEventListener('daily-challenge-reconciled', handleDailyChallengeReconciled);
     return () => {
       window.removeEventListener('daily-challenge-completed', handleDailyChallengeCompleted);
+      window.removeEventListener('daily-challenge-synced', handleDailyChallengeSynced);
+      window.removeEventListener('daily-challenge-reconciled', handleDailyChallengeReconciled);
     };
-  }, [currentUser, subscription, streak, savedWords]);
+  }, [currentUser]);
 
   const handleToggleSound = () => {
     const nextVal = !soundEnabled;
@@ -2661,7 +2681,6 @@ export default function App() {
             streak: updatedStreak, 
             savedWords,
             dailyTarget: getDailyTargetState(currentUser.uid),
-            dailyChallengeHistory: getDailyChallengeHistory(currentUser.uid),
           },
           currentUser
         ).catch((err) => console.warn('[Streak Firestore Sync Notice]:', err));
@@ -3747,6 +3766,7 @@ export default function App() {
                 onRecordMistake={handleRecordMistake}
                 bookmarkedIds={bookmarkedIds}
                 isPremium={subscription.isPremium}
+                isAdmin={isUserAdmin(currentUser?.email)}
                 currentUser={currentUser}
                 onUserChange={handleUserAuthChange}
                 customTargetQueue={practiceCustomQueue}

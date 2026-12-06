@@ -1,5 +1,7 @@
 import { Question, SavedWord, QuestionCategory, QuestionOptionDetail } from '../types';
-import { lookupMasterEntry } from './questionEducationResolver';
+import { lookupMasterEntry, isPlaceholderDefinitionText, splitCombinedMeaningParts } from './questionEducationResolver';
+import { resolveQuestionOptionDetails } from './optionExplanations';
+import { questionBankEngine } from '../services/questionBankEngine';
 import { OWS_MASTER_EXTENDED } from '../data/owsMasterData';
 import { IDIOM_MASTER_EXTENDED } from '../data/idiomMasterData';
 import { isItemSaved, isItemMistake } from './vaultManager';
@@ -379,7 +381,12 @@ export function isSituationBasedIdiom(question: Question, targetText: string): b
  * Normalizes and builds a single authoritative Mistake Vault Revision object.
  * Strictly separates TARGET and ANSWER information.
  */
-export function buildMistakeVaultRevisionItem(question: Question, item?: SavedWord): NormalizedMistakeVaultItem {
+export function buildMistakeVaultRevisionItem(rawQuestion: Question, item?: SavedWord): NormalizedMistakeVaultItem {
+  // Always resolve the latest canonical question from questionBankEngine so admin edits reflect immediately
+  // while preserving the user's saved/mistake history metadata on `item`.
+  const canonicalLive = rawQuestion?.id ? questionBankEngine.getCanonicalQuestionById(rawQuestion.id) : null;
+  const question: Question = canonicalLive ? { ...rawQuestion, ...canonicalLive } : rawQuestion;
+
   const category = question.category || 'synonyms';
   const isSynonym = category === 'synonyms';
   const isAntonym = category === 'antonyms';
@@ -502,60 +509,65 @@ export function buildMistakeVaultRevisionItem(question: Question, item?: SavedWo
     );
   }
 
+  const isManual = Boolean(question.manuallyVerified || question.manualOverride);
+  const [rawTargetEnPart, rawAnswerEnPart] = splitCombinedMeaningParts(question.meaning || '');
+  const [rawTargetHiPart, rawAnswerHiPart] = splitCombinedMeaningParts(question.hindiMeaning || '');
+  const splitEn = { targetPart: rawTargetEnPart, answerPart: rawAnswerEnPart };
+  const splitHi = { targetPart: rawTargetHiPart, answerPart: rawAnswerHiPart };
+
   if (isSynonym || isAntonym) {
-    // Separate TARGET meaning: strictly describe TARGET
-    if (targetMaster?.english) {
+    if (isManual && splitEn.targetPart && !isPlaceholderDefinitionText(splitEn.targetPart)) {
+      targetMeaning = splitEn.targetPart;
+    } else if (targetMaster?.english) {
       targetMeaning = targetMaster.english;
-    }
-    if (targetMaster?.hindi) {
-      targetHindiMeaning = targetMaster.hindi;
-    }
-
-    // If master entry missing, inspect question.meaning (checking for multi-line or clean target line)
-    if (!targetMeaning && question.meaning) {
-      const splitLines = question.meaning.split(/(?:\r?\n\s*[•·\-\*]\s*|\s+[•·]\s+|\s*\|\s*)/);
-      const firstLine = splitLines[0]?.trim() || '';
-
-      // Validate that firstLine describes target and does NOT describe rawCorrect
-      const describesAnswer = rawCorrect && firstLine.toLowerCase().startsWith(rawCorrect.toLowerCase());
-      if (!describesAnswer && firstLine.length > 3) {
-        targetMeaning = firstLine;
+    } else if (splitEn.targetPart && !isPlaceholderDefinitionText(splitEn.targetPart)) {
+      const describesAnswer = rawCorrect && splitEn.targetPart.toLowerCase().startsWith(rawCorrect.toLowerCase());
+      if (!describesAnswer && splitEn.targetPart.length > 3) {
+        targetMeaning = splitEn.targetPart;
       }
     }
 
-    if (!targetHindiMeaning && question.hindiMeaning) {
-      const splitHindi = question.hindiMeaning.split(/(?:\r?\n\s*[•·\-\*]\s*|\s+[•·]\s+|\s*\|\s*)/);
-      const firstHindi = splitHindi[0]?.trim() || '';
-      const describesAnswerHindi = rawCorrect && firstHindi.toLowerCase().startsWith(rawCorrect.toLowerCase());
-      if (!describesAnswerHindi && firstHindi.length > 1) {
-        targetHindiMeaning = firstHindi;
+    if (isManual && splitHi.targetPart && !isPlaceholderDefinitionText(splitHi.targetPart)) {
+      targetHindiMeaning = splitHi.targetPart;
+    } else if (targetMaster?.hindi) {
+      targetHindiMeaning = targetMaster.hindi;
+    } else if (splitHi.targetPart && !isPlaceholderDefinitionText(splitHi.targetPart)) {
+      const describesAnswerHindi = rawCorrect && splitHi.targetPart.toLowerCase().startsWith(rawCorrect.toLowerCase());
+      if (!describesAnswerHindi && splitHi.targetPart.length > 1) {
+        targetHindiMeaning = splitHi.targetPart;
       }
     }
   } else if (isOWS) {
-    // For OWS, target IS the phrase/definition, so do NOT duplicate in targetMeaning!
     targetMeaning = '';
-    targetHindiMeaning = owsMasterMatch?.hindi || '';
+    targetHindiMeaning = (isManual && question.hindiMeaning && !isPlaceholderDefinitionText(question.hindiMeaning))
+      ? question.hindiMeaning
+      : (owsMasterMatch?.hindi || '');
   }
 
-  // 5. ANSWER MEANING RESOLUTION (Problem 3: Strict Separation)
-  // Preference 1: Option Details matching correct answer
+  // 5. ANSWER MEANING RESOLUTION (Strict Separation — never copy target meaning onto antonym answer)
   let answerMeaning = '';
   let answerHindiMeaning = '';
 
-  const optionDetailsList = Array.isArray(question.optionDetails) ? question.optionDetails : [];
-  const correctOptDetail = optionDetailsList[correctIdx] ||
-    optionDetailsList.find(od => od && od.option && od.option.trim().toLowerCase() === rawCorrect.toLowerCase());
+  const resolvedOpts = resolveQuestionOptionDetails(question);
+  const correctOptDetail = resolvedOpts[correctIdx] ||
+    resolvedOpts.find(od => od && od.option && od.option.trim().toLowerCase() === rawCorrect.toLowerCase());
+
+  if (question.correctAnswerMeaning && !isPlaceholderDefinitionText(question.correctAnswerMeaning)) {
+    answerMeaning = question.correctAnswerMeaning.trim();
+  }
+  if (question.correctAnswerHindi && !isPlaceholderDefinitionText(question.correctAnswerHindi)) {
+    answerHindiMeaning = question.correctAnswerHindi.trim();
+  }
 
   if (correctOptDetail) {
-    const odEng = (correctOptDetail.englishMeaning || (correctOptDetail as any).meaning || '').trim();
-    // Verify odEng does not erroneously describe the target word instead of the answer
+    const odEng = (correctOptDetail.englishMeaning || '').trim();
     const repeatsTarget = target && odEng.toLowerCase().startsWith(target.toLowerCase()) && odEng.length > target.length + 5;
-    if (odEng && !repeatsTarget) {
+    if (!answerMeaning && odEng && !repeatsTarget && !isPlaceholderDefinitionText(odEng)) {
       answerMeaning = odEng;
     }
 
     const odHin = (correctOptDetail.hindiMeaning || '').trim();
-    if (odHin) {
+    if (!answerHindiMeaning && odHin && !isPlaceholderDefinitionText(odHin)) {
       answerHindiMeaning = odHin;
     }
   }
@@ -573,8 +585,6 @@ export function buildMistakeVaultRevisionItem(question: Question, item?: SavedWo
       if (!answerMeaning) answerMeaning = idiomMasterMatch.meaning;
       if (!answerHindiMeaning) answerHindiMeaning = idiomMasterMatch.hindi;
     } else if (!isSituation) {
-      // For standard idiom, answer is the definition itself
-      // We don't need a redundant duplicate answerMeaning
       answerMeaning = '';
     }
   }
@@ -586,26 +596,20 @@ export function buildMistakeVaultRevisionItem(question: Question, item?: SavedWo
     answerHindiMeaning = correctMaster.hindi;
   }
 
-  // Preference 3: Multi-line question.meaning line 2 (which describes the correct answer)
-  if (!answerMeaning && question.meaning) {
-    const splitLines = question.meaning.split(/(?:\r?\n\s*[•·\-\*]\s*|\s+[•·]\s+|\s*\|\s*)/);
-    if (splitLines.length > 1) {
-      const secondLine = splitLines[1].trim();
-      answerMeaning = secondLine;
-    }
+  // Preference 3: Split second segment of combined meaning/hindiMeaning
+  if (!answerMeaning && splitEn.answerPart && !isPlaceholderDefinitionText(splitEn.answerPart)) {
+    answerMeaning = splitEn.answerPart;
+  }
+  if (!answerHindiMeaning && splitHi.answerPart && !isPlaceholderDefinitionText(splitHi.answerPart)) {
+    answerHindiMeaning = splitHi.answerPart;
   }
 
-  if (!answerHindiMeaning && question.hindiMeaning) {
-    const splitHindi = question.hindiMeaning.split(/(?:\r?\n\s*[•·\-\*]\s*|\s+[•·]\s+|\s*\|\s*)/);
-    if (splitHindi.length > 1) {
-      answerHindiMeaning = splitHindi[1].trim();
-    }
-  }
-
-  // CRITICAL ANTI-COLLISION CHECK (Problem 3)
-  // Never reuse target meaning inside the answer box!
+  // CRITICAL ANTI-COLLISION CHECK: Never reuse target meaning inside the answer box!
   if (answerMeaning && targetMeaning && answerMeaning.toLowerCase() === targetMeaning.toLowerCase()) {
     answerMeaning = '';
+  }
+  if (isAntonym && answerHindiMeaning && targetHindiMeaning && answerHindiMeaning.toLowerCase() === targetHindiMeaning.toLowerCase()) {
+    answerHindiMeaning = '';
   }
   if (answerMeaning && target && answerMeaning.toLowerCase().startsWith(`${target.toLowerCase()} means`)) {
     answerMeaning = '';
@@ -618,34 +622,26 @@ export function buildMistakeVaultRevisionItem(question: Question, item?: SavedWo
   answerMeaning = cleanEnrichmentText(answerMeaning, [rawCorrect, target]);
   answerHindiMeaning = cleanHindiText(answerHindiMeaning, [rawCorrect, target]);
 
-  // 6. MEMORY HOOK RESOLUTION
+  // 6. MEMORY HOOK RESOLUTION (no fabricated placeholder hooks)
   let mnemonic = '';
-  if (question.mnemonic && question.mnemonic.length > 3) {
-    mnemonic = cleanMnemonic(question.mnemonic);
-  } else if (owsMasterMatch?.mnemonic) {
-    mnemonic = cleanMnemonic(owsMasterMatch.mnemonic);
-  } else if (idiomMasterMatch?.origin) {
-    mnemonic = cleanMnemonic(idiomMasterMatch.origin);
-  } else if (targetMaster?.mnemonic) {
-    mnemonic = cleanMnemonic(targetMaster.mnemonic);
-  } else if (correctMaster?.mnemonic) {
-    mnemonic = cleanMnemonic(correctMaster.mnemonic);
-  } else if (correctOptDetail?.mnemonicHook) {
-    mnemonic = cleanMnemonic(correctOptDetail.mnemonicHook);
-  }
-
-  if (!mnemonic) {
-    if (isSynonym) {
-      mnemonic = `${target} → link with ${rawCorrect} for instant recall in the exam.`;
-    } else if (isAntonym) {
-      mnemonic = `${target} = contrasting pole to ${rawCorrect}.`;
-    } else if (isOWS) {
-      mnemonic = `Break down "${rawCorrect}" to cement its connection with this definition.`;
-    } else if (isIdiom) {
-      mnemonic = `Visualize the literal action in "${rawCorrect || target}" to remember the meaning.`;
-    } else {
-      mnemonic = `Associate "${target}" with "${rawCorrect}".`;
+  if (question.mnemonic && question.mnemonic.length > 3 && !isPlaceholderDefinitionText(question.mnemonic)) {
+    const mLower = question.mnemonic.toLowerCase();
+    const mentionsWrongAntonym = isAntonym && !isManual && rawCorrect.length >= 4 &&
+      mLower.includes(rawCorrect.toLowerCase()) && !mLower.includes(target.toLowerCase());
+    if (!mentionsWrongAntonym) {
+      mnemonic = cleanMnemonic(question.mnemonic);
     }
+  }
+  if (!mnemonic && owsMasterMatch?.mnemonic) {
+    mnemonic = cleanMnemonic(owsMasterMatch.mnemonic);
+  } else if (!mnemonic && idiomMasterMatch?.origin) {
+    mnemonic = cleanMnemonic(idiomMasterMatch.origin);
+  } else if (!mnemonic && targetMaster?.mnemonic) {
+    mnemonic = cleanMnemonic(targetMaster.mnemonic);
+  } else if (!mnemonic && !isAntonym && correctMaster?.mnemonic) {
+    mnemonic = cleanMnemonic(correctMaster.mnemonic);
+  } else if (!mnemonic && !isAntonym && correctOptDetail?.mnemonicHook) {
+    mnemonic = cleanMnemonic(correctOptDetail.mnemonicHook);
   }
 
   // 7. SOURCE EXAM & STATS
@@ -665,8 +661,10 @@ export function buildMistakeVaultRevisionItem(question: Question, item?: SavedWo
   const rawOptions = Array.isArray(question.options) ? question.options : [];
   const options: RevisionPyqOption[] = rawOptions.slice(0, 4).map((opt, idx) => {
     const isThisCorrect = idx === correctIdx;
-    const optDetail = Array.isArray(question.optionDetails) && question.optionDetails[idx];
-    const optMeaning = optDetail ? (optDetail.englishMeaning || (optDetail as any).meaning || undefined) : undefined;
+    const optDetail = resolvedOpts[idx];
+    const optMeaning = optDetail?.englishMeaning && !isPlaceholderDefinitionText(optDetail.englishMeaning)
+      ? optDetail.englishMeaning
+      : undefined;
     return {
       label: alphabet[idx] || 'A',
       text: String(opt || '').trim(),

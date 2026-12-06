@@ -17,11 +17,17 @@ import {
   ChevronDown,
   ChevronUp,
   X,
-  UploadCloud
+  UploadCloud,
+  Wrench,
+  EyeOff,
+  CheckCircle2,
+  Layers
 } from 'lucide-react';
 import { Question, QuestionCategory } from '../types';
 import { QuestionQualityResult, QualityAuditStats, QualityStatus, QualityIssueCode, UserQuestionReport } from '../types/pyqQuality';
 import { pyqQualityAuditService, fetchUserQuestionReports } from '../services/pyqQualityAuditService';
+import { buildSafeDeterministicRepairPreview, DeterministicRepairPreview } from '../services/pyqQualityValidator';
+import { saveAdminQuestionEdit } from '../services/pyqFirestoreService';
 import { enrichSingleQuestion } from '../services/pyqEnrichmentService';
 import { questionBankEngine } from '../services/questionBankEngine';
 import { AdminQuestionEditModal } from './AdminQuestionEditModal';
@@ -43,19 +49,21 @@ export const AdminPyqQualityReview: React.FC<AdminPyqQualityReviewProps> = ({
   const [userReports, setUserReports] = useState<UserQuestionReport[]>([]);
 
   // Filtering & Search
-  const [statusFilter, setStatusFilter] = useState<'all' | 'critical' | 'suspicious' | 'valid' | 'reported'>('reported');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'critical' | 'suspicious' | 'missing_enrichment' | 'verified' | 'hidden' | 'valid' | 'reported'>('reported');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [issueCodeFilter, setIssueCodeFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [visibleCount, setVisibleCount] = useState<number>(60);
 
-  // Editing & Deleting & In-Place Enriching/Pushing
+  // Editing & Deleting & Reviewable Repair Preview
   const [editingQuestion, setEditingQuestion] = useState<Question | null>(null);
-  const [isSavingEdit, setIsSavingEdit] = useState<boolean>(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [resolvingKeepId, setResolvingKeepId] = useState<string | null>(null);
   const [enrichingId, setEnrichingId] = useState<string | null>(null);
   const [pushingId, setPushingId] = useState<string | null>(null);
   const [questionToDelete, setQuestionToDelete] = useState<Question | null>(null);
+  const [repairPreviewState, setRepairPreviewState] = useState<{ question: Question; preview: DeterministicRepairPreview } | null>(null);
+  const [isApplyingRepair, setIsApplyingRepair] = useState<boolean>(false);
   const [deletedIds, setDeletedIds] = useState<Set<string>>(new Set());
   const [localQuestionOverrides, setLocalQuestionOverrides] = useState<Map<string, Question>>(new Map());
   const [actionFeedback, setActionFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
@@ -74,7 +82,37 @@ export const AdminPyqQualityReview: React.FC<AdminPyqQualityReviewProps> = ({
         setUserReports(reports);
       }
     }).catch(e => console.warn('Could not fetch initial reports:', e));
+
+    // Stay live-synced with edits made from PYQ Drill or Admin Explorer
+    return questionBankEngine.subscribeToQuestionUpdates((event) => {
+      if (event.type === 'delete') {
+        setDeletedIds(prev => {
+          const next = new Set(prev);
+          next.add(event.questionId);
+          return next;
+        });
+        setAuditMap(prev => {
+          const next = new Map(prev);
+          next.delete(event.questionId);
+          return next;
+        });
+      } else if (event.question) {
+        const updatedQ = event.question;
+        setLocalQuestionOverrides(prev => {
+          const next = new Map(prev);
+          next.set(updatedQ.id, updatedQ);
+          if (updatedQ.canonicalQuestionId) next.set(updatedQ.canonicalQuestionId, updatedQ);
+          return next;
+        });
+        pyqQualityAuditService.revalidateSingleQuestion(updatedQ);
+        setAuditMap(new Map(pyqQualityAuditService.getAuditResults()));
+      }
+    });
   }, []);
+
+  useEffect(() => {
+    setVisibleCount(60);
+  }, [statusFilter, categoryFilter, issueCodeFilter, searchQuery]);
 
   const handleRunScan = async (useFirestoreDirect: boolean = true) => {
     setIsScanning(true);
@@ -262,72 +300,74 @@ export const AdminPyqQualityReview: React.FC<AdminPyqQualityReviewProps> = ({
     }
   };
 
-  // 3. EDIT QUESTION
-  const handleSaveEdit = async (updatedFields: Partial<Question>, pushDirectly: boolean = false) => {
-    if (!editingQuestion) return;
-    setIsSavingEdit(true);
-    try {
-      const merged: Question = {
-        ...editingQuestion,
-        ...updatedFields,
-      };
-
-      if (pushDirectly) {
-        const reports = getReportsForQuestion(editingQuestion);
-        const reportIds = reports.map(r => r.reportId);
-
-        const res = await pyqQualityAuditService.pushQuestionToFirestore(merged, reportIds);
-        if (!res.success) {
-          throw new Error(res.error || 'Failed to push to Firestore');
-        }
-
-        setUserReports(prev => prev.filter(r => !reportIds.includes(r.reportId)));
-        setLocalQuestionOverrides(prev => {
-          const next = new Map(prev);
-          next.set(merged.id, merged);
-          return next;
-        });
-
-        setEditingQuestion(null);
-        setActionFeedback({
-          type: 'success',
-          message: `Question "${merged.wordOrPhrase}" saved & pushed to Firestore! Discrepancy report(s) resolved.`,
-        });
-        await onRefreshCloud();
-      } else {
-        const res = await pyqQualityAuditService.updateQuestionSafely(
-          editingQuestion.id,
-          updatedFields,
-          editingQuestion
-        );
-        if (res.success) {
-          setAuditMap(new Map(pyqQualityAuditService.getAuditResults()));
-          setLocalQuestionOverrides(prev => {
-            const next = new Map(prev);
-            next.set(merged.id, merged);
-            return next;
-          });
-          await onRefreshCloud();
-          setEditingQuestion(null);
-          setActionFeedback({
-            type: 'success',
-            message: `Question "${updatedFields.wordOrPhrase || editingQuestion.wordOrPhrase}" safely updated in Firestore!`,
-          });
-        } else {
-          setActionFeedback({
-            type: 'error',
-            message: res.error || 'Failed to save question edits.',
-          });
-        }
-      }
-    } catch (err: any) {
-      console.error('[PYQ Admin Save/Push]', err);
+  // 3. REVIEWABLE SAFE DETERMINISTIC REPAIR (Admin explicitly reviews diff before saving)
+  const handleOpenRepairPreview = (q: Question) => {
+    if (q.manuallyVerified || q.manualOverride) {
       setActionFeedback({
         type: 'error',
-        message: err?.message || 'Failed to save question edits.',
+        message: `"${q.wordOrPhrase}" is marked Manually Verified and is protected from automated repairs. Use Edit instead.`,
+      });
+      return;
+    }
+    const preview = buildSafeDeterministicRepairPreview(q);
+    if (!preview || !preview.hasChanges) {
+      setActionFeedback({
+        type: 'error',
+        message: `No automatic deterministic repair available for "${q.wordOrPhrase}". Use Edit to update manually.`,
+      });
+      return;
+    }
+    setRepairPreviewState({ question: q, preview });
+  };
+
+  const handleConfirmApplyRepair = async () => {
+    if (!repairPreviewState) return;
+    setIsApplyingRepair(true);
+    setActionFeedback(null);
+    try {
+      const { question, preview } = repairPreviewState;
+      const reports = getReportsForQuestion(question);
+      const reportIds = reports.map(r => r.reportId);
+
+      const res = await saveAdminQuestionEdit({
+        question: preview.repaired,
+        previousQuestion: question,
+        action: 'edit',
+        note: `Admin-approved deterministic repair (${preview.changes.map(c => c.field).join(', ')})`,
+        expectedUpdatedAt: question.updatedAt,
+        expectedEditVersion: question.editVersion,
+        markManuallyVerified: false,
+      });
+
+      if (!res.success || !res.savedQuestion) {
+        throw new Error(res.error || 'Failed to save repair to Firestore.');
+      }
+
+      questionBankEngine.upsertCanonicalQuestion(res.savedQuestion);
+      pyqQualityAuditService.revalidateSingleQuestion(res.savedQuestion);
+      setAuditMap(new Map(pyqQualityAuditService.getAuditResults()));
+      setLocalQuestionOverrides(prev => {
+        const next = new Map(prev);
+        next.set(res.savedQuestion!.id, res.savedQuestion!);
+        return next;
+      });
+      if (reportIds.length > 0) {
+        setUserReports(prev => prev.filter(r => !reportIds.includes(r.reportId)));
+      }
+      setRepairPreviewState(null);
+      setActionFeedback({
+        type: 'success',
+        message: `Approved deterministic repair saved to Firestore for "${res.savedQuestion.wordOrPhrase}" with audit history.`,
+      });
+      onRefreshCloud().catch(console.warn);
+    } catch (err: any) {
+      console.error('[PYQ Admin Repair]', err);
+      setActionFeedback({
+        type: 'error',
+        message: err?.message || 'Failed to apply repair.',
       });
     } finally {
-      setIsSavingEdit(false);
+      setIsApplyingRepair(false);
     }
   };
 
@@ -483,23 +523,50 @@ export const AdminPyqQualityReview: React.FC<AdminPyqQualityReviewProps> = ({
     return Array.from(baseMap.values());
   }, [cloudQuestions, deletedIds, userReports, localQuestionOverrides]);
 
-  // Aggregate Stats
+  // Aggregate Stats (grouped by status, category, and top issue types)
   const stats = useMemo(() => {
     let totalScanned = 0;
     let criticalCount = 0;
     let suspiciousCount = 0;
+    let missingEnrichmentCount = 0;
     let validCount = 0;
+    let verifiedCount = 0;
+    let hiddenCount = 0;
+    const byCategory: Record<string, { total: number; critical: number; suspicious: number; missingEnrichment: number }> = {};
+    const byIssueCode: Record<string, number> = {};
 
     activeQuestions.forEach(q => {
       totalScanned++;
+      const cat = (q.category || 'unknown').toLowerCase();
+      if (!byCategory[cat]) {
+        byCategory[cat] = { total: 0, critical: 0, suspicious: 0, missingEnrichment: 0 };
+      }
+      byCategory[cat].total++;
+
+      if (q.manuallyVerified) verifiedCount++;
+      if (q.isHidden) hiddenCount++;
+
       const audit = auditMap.get(q.id) || (q.canonicalQuestionId ? auditMap.get(q.canonicalQuestionId) : undefined);
       const isReported = getReportsForQuestion(q).length > 0;
       if (audit) {
-        if (audit.status === 'critical') criticalCount++;
-        else if (audit.status === 'suspicious') suspiciousCount++;
-        else validCount++;
+        if (audit.status === 'critical') {
+          criticalCount++;
+          byCategory[cat].critical++;
+        } else if (audit.status === 'suspicious') {
+          suspiciousCount++;
+          byCategory[cat].suspicious++;
+        } else if (audit.status === 'missing_enrichment') {
+          missingEnrichmentCount++;
+          byCategory[cat].missingEnrichment++;
+        } else {
+          validCount++;
+        }
+        audit.issues.forEach(i => {
+          byIssueCode[i.code] = (byIssueCode[i.code] || 0) + 1;
+        });
       } else if (isReported) {
         suspiciousCount++;
+        byCategory[cat].suspicious++;
       } else {
         validCount++;
       }
@@ -511,8 +578,13 @@ export const AdminPyqQualityReview: React.FC<AdminPyqQualityReviewProps> = ({
       totalScanned,
       criticalCount,
       suspiciousCount,
+      missingEnrichmentCount,
       validCount,
+      verifiedCount,
+      hiddenCount,
       reportedCount: openReportsCount,
+      byCategory,
+      byIssueCode,
     };
   }, [activeQuestions, auditMap, userReports]);
 
@@ -530,12 +602,20 @@ export const AdminPyqQualityReview: React.FC<AdminPyqQualityReviewProps> = ({
       // Status filter
       if (statusFilter === 'critical' && effectiveStatus !== 'critical') return false;
       if (statusFilter === 'suspicious' && effectiveStatus !== 'suspicious') return false;
+      if (statusFilter === 'missing_enrichment' && effectiveStatus !== 'missing_enrichment') return false;
       if (statusFilter === 'valid' && effectiveStatus !== 'valid') return false;
+      if (statusFilter === 'verified' && !q.manuallyVerified) return false;
+      if (statusFilter === 'hidden' && !q.isHidden) return false;
       if (statusFilter === 'reported' && !hasReports) return false;
 
       // Category filter
-      if (categoryFilter !== 'all' && q.category?.toLowerCase() !== categoryFilter.toLowerCase()) {
-        return false;
+      if (categoryFilter !== 'all') {
+        const qCat = (q.category || '').toLowerCase();
+        if (categoryFilter === 'ows') {
+          if (qCat !== 'ows' && qCat !== 'one-word-substitution') return false;
+        } else if (qCat !== categoryFilter.toLowerCase()) {
+          return false;
+        }
       }
 
       // Issue Code filter
@@ -558,6 +638,12 @@ export const AdminPyqQualityReview: React.FC<AdminPyqQualityReviewProps> = ({
       return true;
     });
   }, [activeQuestions, auditMap, userReports, statusFilter, categoryFilter, issueCodeFilter, searchQuery]);
+
+  const visibleQuestions = useMemo(() => filteredQuestions.slice(0, visibleCount), [filteredQuestions, visibleCount]);
+  const topIssueEntries = useMemo(
+    () => Object.entries(stats.byIssueCode).sort((a, b) => b[1] - a[1]).slice(0, 8),
+    [stats.byIssueCode]
+  );
 
   return (
     <div className="space-y-5 animate-fadeIn">
@@ -632,80 +718,182 @@ export const AdminPyqQualityReview: React.FC<AdminPyqQualityReviewProps> = ({
           </div>
         )}
 
-        {/* Summary Metric Cards */}
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 pt-1">
-          <button
-            onClick={() => setStatusFilter('all')}
-            className={`p-3 rounded-xl border text-left transition-all ${
-              statusFilter === 'all'
-                ? 'bg-slate-800 border-slate-600 shadow-md ring-1 ring-slate-500'
-                : 'bg-slate-950/60 border-slate-800 hover:bg-slate-850'
-            }`}
-          >
-            <div className="text-[11px] text-slate-400 font-medium">Total Questions</div>
-            <div className="text-lg font-black text-slate-100 mt-0.5">{stats.totalScanned}</div>
-          </button>
-
+        {/* Summary Metric Cards (Separated Severity & Lifecycle Buckets) */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 pt-1">
           <button
             onClick={() => setStatusFilter('critical')}
-            className={`p-3 rounded-xl border text-left transition-all ${
+            className={`p-2.5 rounded-xl border text-left transition-all ${
               statusFilter === 'critical'
                 ? 'bg-rose-950/80 border-rose-500 shadow-md ring-1 ring-rose-500'
                 : 'bg-slate-950/60 border-slate-800 hover:bg-slate-850'
             }`}
           >
-            <div className="text-[11px] text-rose-400 font-bold flex items-center gap-1">
-              <ShieldAlert className="w-3.5 h-3.5" />
-              Critical Issues
+            <div className="text-[10px] text-rose-400 font-bold flex items-center gap-1">
+              <ShieldAlert className="w-3 h-3" />
+              Critical
             </div>
-            <div className="text-lg font-black text-rose-400 mt-0.5">{stats.criticalCount}</div>
+            <div className="text-base font-black text-rose-400 mt-0.5">{stats.criticalCount}</div>
           </button>
 
           <button
             onClick={() => setStatusFilter('suspicious')}
-            className={`p-3 rounded-xl border text-left transition-all ${
+            className={`p-2.5 rounded-xl border text-left transition-all ${
               statusFilter === 'suspicious'
                 ? 'bg-amber-950/80 border-amber-500 shadow-md ring-1 ring-amber-500'
                 : 'bg-slate-950/60 border-slate-800 hover:bg-slate-850'
             }`}
           >
-            <div className="text-[11px] text-amber-400 font-bold flex items-center gap-1">
-              <AlertTriangle className="w-3.5 h-3.5" />
+            <div className="text-[10px] text-amber-400 font-bold flex items-center gap-1">
+              <AlertTriangle className="w-3 h-3" />
               Suspicious
             </div>
-            <div className="text-lg font-black text-amber-400 mt-0.5">{stats.suspiciousCount}</div>
+            <div className="text-base font-black text-amber-400 mt-0.5">{stats.suspiciousCount}</div>
+          </button>
+
+          <button
+            onClick={() => setStatusFilter('missing_enrichment')}
+            className={`p-2.5 rounded-xl border text-left transition-all ${
+              statusFilter === 'missing_enrichment'
+                ? 'bg-sky-950/80 border-sky-500 shadow-md ring-1 ring-sky-500'
+                : 'bg-slate-950/60 border-slate-800 hover:bg-slate-850'
+            }`}
+          >
+            <div className="text-[10px] text-sky-400 font-bold flex items-center gap-1">
+              <BookOpen className="w-3 h-3" />
+              Missing Info
+            </div>
+            <div className="text-base font-black text-sky-300 mt-0.5">{stats.missingEnrichmentCount}</div>
           </button>
 
           <button
             onClick={() => setStatusFilter('reported')}
-            className={`p-3 rounded-xl border text-left transition-all ${
+            className={`p-2.5 rounded-xl border text-left transition-all ${
               statusFilter === 'reported'
                 ? 'bg-purple-950/80 border-purple-500 shadow-md ring-1 ring-purple-500'
                 : 'bg-slate-950/60 border-slate-800 hover:bg-slate-850'
             }`}
           >
-            <div className="text-[11px] text-purple-400 font-bold flex items-center gap-1">
-              <Flag className="w-3.5 h-3.5" />
-              User Reports
+            <div className="text-[10px] text-purple-400 font-bold flex items-center gap-1">
+              <Flag className="w-3 h-3" />
+              Reports
             </div>
-            <div className="text-lg font-black text-purple-300 mt-0.5">{stats.reportedCount}</div>
+            <div className="text-base font-black text-purple-300 mt-0.5">{stats.reportedCount}</div>
+          </button>
+
+          <button
+            onClick={() => setStatusFilter('verified')}
+            className={`p-2.5 rounded-xl border text-left transition-all ${
+              statusFilter === 'verified'
+                ? 'bg-teal-950/80 border-teal-500 shadow-md ring-1 ring-teal-500'
+                : 'bg-slate-950/60 border-slate-800 hover:bg-slate-850'
+            }`}
+          >
+            <div className="text-[10px] text-teal-400 font-bold flex items-center gap-1">
+              <CheckCircle2 className="w-3 h-3" />
+              Verified
+            </div>
+            <div className="text-base font-black text-teal-300 mt-0.5">{stats.verifiedCount}</div>
+          </button>
+
+          <button
+            onClick={() => setStatusFilter('hidden')}
+            className={`p-2.5 rounded-xl border text-left transition-all ${
+              statusFilter === 'hidden'
+                ? 'bg-slate-800 border-slate-500 shadow-md ring-1 ring-slate-400'
+                : 'bg-slate-950/60 border-slate-800 hover:bg-slate-850'
+            }`}
+          >
+            <div className="text-[10px] text-slate-400 font-bold flex items-center gap-1">
+              <EyeOff className="w-3 h-3" />
+              Hidden
+            </div>
+            <div className="text-base font-black text-slate-300 mt-0.5">{stats.hiddenCount}</div>
           </button>
 
           <button
             onClick={() => setStatusFilter('valid')}
-            className={`p-3 rounded-xl border text-left transition-all ${
+            className={`p-2.5 rounded-xl border text-left transition-all ${
               statusFilter === 'valid'
                 ? 'bg-emerald-950/80 border-emerald-500 shadow-md ring-1 ring-emerald-500'
                 : 'bg-slate-950/60 border-slate-800 hover:bg-slate-850'
             }`}
           >
-            <div className="text-[11px] text-emerald-400 font-bold flex items-center gap-1">
-              <ShieldCheck className="w-3.5 h-3.5" />
-              Valid Clean
+            <div className="text-[10px] text-emerald-400 font-bold flex items-center gap-1">
+              <ShieldCheck className="w-3 h-3" />
+              Clean
             </div>
-            <div className="text-lg font-black text-emerald-400 mt-0.5">{stats.validCount}</div>
+            <div className="text-base font-black text-emerald-400 mt-0.5">{stats.validCount}</div>
+          </button>
+
+          <button
+            onClick={() => setStatusFilter('all')}
+            className={`p-2.5 rounded-xl border text-left transition-all ${
+              statusFilter === 'all'
+                ? 'bg-slate-800 border-slate-600 shadow-md ring-1 ring-slate-500'
+                : 'bg-slate-950/60 border-slate-800 hover:bg-slate-850'
+            }`}
+          >
+            <div className="text-[10px] text-slate-400 font-medium">All</div>
+            <div className="text-base font-black text-slate-100 mt-0.5">{stats.totalScanned}</div>
           </button>
         </div>
+
+        {/* Grouped Breakdown by Category & Top Issue Types */}
+        {(Object.keys(stats.byCategory).length > 0 || topIssueEntries.length > 0) && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 pt-2 border-t border-slate-800/80">
+            <div className="bg-slate-950/60 border border-slate-800/80 rounded-xl p-3 space-y-2">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                <Layers className="w-3.5 h-3.5 text-amber-400" />
+                By Category
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {Object.entries(stats.byCategory).map(([cat, c]) => (
+                  <button
+                    key={cat}
+                    onClick={() => setCategoryFilter(categoryFilter === cat ? 'all' : cat)}
+                    className={`px-2 py-1 rounded-lg border text-[11px] transition flex items-center gap-1.5 ${
+                      categoryFilter === cat
+                        ? 'bg-amber-950/70 border-amber-500 text-amber-200'
+                        : 'bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-700'
+                    }`}
+                  >
+                    <span className="uppercase font-bold">{cat}</span>
+                    <span className="text-slate-400">{c.total}</span>
+                    {c.critical > 0 && <span className="text-rose-400 font-bold">• {c.critical} crit</span>}
+                    {c.suspicious > 0 && <span className="text-amber-400 font-bold">• {c.suspicious} susp</span>}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {topIssueEntries.length > 0 && (
+              <div className="bg-slate-950/60 border border-slate-800/80 rounded-xl p-3 space-y-2">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                  <Filter className="w-3.5 h-3.5 text-sky-400" />
+                  Detected Issue Types (Click to Filter)
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {topIssueEntries.map(([code, count]) => (
+                    <button
+                      key={code}
+                      onClick={() => {
+                        setIssueCodeFilter(issueCodeFilter === code ? 'all' : code);
+                        setStatusFilter('all');
+                      }}
+                      className={`px-2 py-1 rounded-lg border text-[10px] font-mono transition ${
+                        issueCodeFilter === code
+                          ? 'bg-sky-950/80 border-sky-500 text-sky-200'
+                          : 'bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-700'
+                      }`}
+                    >
+                      {code} <span className="text-amber-300 font-bold">({count})</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Filter Controls Bar */}
         <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-slate-800">
@@ -730,7 +918,7 @@ export const AdminPyqQualityReview: React.FC<AdminPyqQualityReviewProps> = ({
             <option value="synonyms">Synonyms</option>
             <option value="antonyms">Antonyms</option>
             <option value="idioms">Idioms</option>
-            <option value="one-word-substitution">One-Word Substitution</option>
+            <option value="ows">One-Word Substitution (OWS)</option>
             <option value="spelling">Spelling</option>
           </select>
 
@@ -741,6 +929,17 @@ export const AdminPyqQualityReview: React.FC<AdminPyqQualityReviewProps> = ({
             className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-slate-300 outline-none focus:border-amber-500"
           >
             <option value="all">All Issue Types</option>
+            <option value="ANTONYM_MEANING_DUPLICATED">Antonym Meaning Duplicated</option>
+            <option value="TARGET_ANSWER_MEANING_MISMATCH">Target / Answer Meaning Swapped</option>
+            <option value="PLACEHOLDER_DEFINITION">Placeholder Definition</option>
+            <option value="MIXED_TARGET_ANSWER_DEFINITION">Mixed Target & Answer Definition</option>
+            <option value="POTENTIALLY_AMBIGUOUS_ANSWER">Potentially Ambiguous Answer (Human Review)</option>
+            <option value="TARGET_MEANING_MISSING">Target Meaning Missing</option>
+            <option value="HINDI_MEANING_MISSING">Hindi Meaning Missing</option>
+            <option value="OPTION_MEANING_MISSING">Option Meaning Missing</option>
+            <option value="MNEMONIC_WORD_MISMATCH">Mnemonic Word Mismatch</option>
+            <option value="EXAMPLE_WORD_MISMATCH">Example Word Mismatch</option>
+            <option value="ETYMOLOGY_WORD_MISMATCH">Etymology Word Mismatch</option>
             <option value="TARGET_EQUALS_OPTION">Target equals Option</option>
             <option value="DUPLICATE_OPTIONS">Duplicate Options</option>
             <option value="INVALID_CORRECT_ANSWER">Invalid Key</option>
@@ -777,7 +976,8 @@ export const AdminPyqQualityReview: React.FC<AdminPyqQualityReviewProps> = ({
             </p>
           </div>
         ) : (
-          filteredQuestions.map(q => {
+          <>
+          {visibleQuestions.map(q => {
             const audit = auditMap.get(q.id) || (q.canonicalQuestionId ? auditMap.get(q.canonicalQuestionId) : undefined);
             const reports = getReportsForQuestion(q);
             const issues = audit?.issues || [];
@@ -790,12 +990,14 @@ export const AdminPyqQualityReview: React.FC<AdminPyqQualityReviewProps> = ({
                     ? 'border-purple-800/80 ring-1 ring-purple-600/40 bg-purple-950/10'
                     : issues.some(i => i.severity === 'critical')
                     ? 'border-rose-800/80 ring-1 ring-rose-500/20'
-                    : issues.length > 0
+                    : issues.some(i => i.severity === 'suspicious')
                     ? 'border-amber-800/80'
+                    : issues.length > 0
+                    ? 'border-sky-800/70'
                     : 'border-slate-800'
                 }`}
               >
-                {/* Header Row: Category Badge, IDs, and Actions */}
+                {/* Header Row: Category Badge, IDs, Lifecycle Badges, and Actions */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800/80 pb-3">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-xs uppercase font-extrabold px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
@@ -805,6 +1007,20 @@ export const AdminPyqQualityReview: React.FC<AdminPyqQualityReviewProps> = ({
                     <span className="text-[11px] font-mono text-slate-400 bg-slate-950 px-2 py-0.5 rounded border border-slate-800 truncate max-w-[200px]" title={q.id}>
                       ID: <code className="text-slate-300">{q.id}</code>
                     </span>
+
+                    {q.manuallyVerified && (
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-950/80 text-teal-300 border border-teal-700/80 flex items-center gap-1">
+                        <CheckCircle2 className="w-3 h-3" />
+                        Manually Verified
+                      </span>
+                    )}
+
+                    {q.isHidden && (
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-600 flex items-center gap-1">
+                        <EyeOff className="w-3 h-3" />
+                        Hidden
+                      </span>
+                    )}
 
                     {/* Exam Appearance */}
                     {q.appearances && q.appearances.length > 0 && (
@@ -819,8 +1035,28 @@ export const AdminPyqQualityReview: React.FC<AdminPyqQualityReviewProps> = ({
                     )}
                   </div>
 
-                  {/* Admin Action Buttons: Enrich AI, Push to Firestore, Keep, Edit, Delete */}
+                  {/* Admin Action Buttons: Repair Preview, Enrich AI, Push, Keep, Edit, Delete */}
                   <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    {!q.manuallyVerified && issues.some(i =>
+                      i.code === 'MIXED_TARGET_ANSWER_DEFINITION' ||
+                      i.code === 'ANTONYM_MEANING_DUPLICATED' ||
+                      i.code === 'TARGET_ANSWER_MEANING_MISMATCH' ||
+                      i.code === 'PLACEHOLDER_DEFINITION' ||
+                      i.code === 'TARGET_MEANING_MISSING' ||
+                      i.code === 'HINDI_MEANING_MISSING' ||
+                      i.code === 'OPTION_MEANING_MISSING'
+                    ) && (
+                      <button
+                        onClick={() => handleOpenRepairPreview(q)}
+                        disabled={enrichingId === q.id || pushingId === q.id || deletingId === q.id}
+                        className="px-2.5 py-1.5 bg-amber-950/90 hover:bg-amber-900 border border-amber-700/80 text-amber-200 font-bold text-xs rounded-xl flex items-center gap-1.5 transition disabled:opacity-50"
+                        title="Preview a safe, reviewable deterministic repair before saving"
+                      >
+                        <Wrench className="w-3.5 h-3.5 text-amber-300" />
+                        <span>Repair Preview</span>
+                      </button>
+                    )}
+
                     {/* 1. ENRICH IT FROM HERE */}
                     <button
                       onClick={() => handleEnrichQuestion(q)}
@@ -836,7 +1072,7 @@ export const AdminPyqQualityReview: React.FC<AdminPyqQualityReviewProps> = ({
                       <span>{enrichingId === q.id ? 'Enriching...' : 'Enrich AI'}</span>
                     </button>
 
-                    {/* 2. PUSH IT IN FIRESTORM (PUSH TO FIRESTORE) */}
+                    {/* 2. PUSH TO FIRESTORE */}
                     <button
                       onClick={() => handlePushToFirestore(q)}
                       disabled={pushingId === q.id || enrichingId === q.id || deletingId === q.id}
@@ -871,7 +1107,7 @@ export const AdminPyqQualityReview: React.FC<AdminPyqQualityReviewProps> = ({
                       onClick={() => setEditingQuestion(q)}
                       disabled={resolvingKeepId === q.id || deletingId === q.id}
                       className="px-2.5 py-1.5 bg-sky-950 hover:bg-sky-900 border border-sky-700 text-sky-300 font-bold text-xs rounded-xl flex items-center gap-1.5 transition disabled:opacity-50"
-                      title="Edit question safely (preserves IDs & metadata)"
+                      title="Edit question safely in unified Firestore editor"
                     >
                       <Edit3 className="w-3.5 h-3.5" />
                       <span>Edit</span>
@@ -1008,29 +1244,183 @@ export const AdminPyqQualityReview: React.FC<AdminPyqQualityReviewProps> = ({
                 </div>
 
                 {/* Meaning & Explanation Snapshot */}
-                {(q.meaning || q.hindiMeaning || q.explanation || q.mnemonic || q.exampleSentence) && (
+                {(q.meaning || q.hindiMeaning || q.correctAnswerMeaning || q.correctAnswerHindi || q.explanation || q.mnemonic || q.exampleSentence) && (
                   <div className="bg-slate-950/50 p-2.5 rounded-xl border border-slate-800/80 text-[11px] text-slate-400 space-y-1.5">
-                    {q.meaning && <div><b className="text-slate-300">Meaning:</b> {q.meaning}</div>}
-                    {q.hindiMeaning && <div><b className="text-slate-300">Hindi:</b> {q.hindiMeaning}</div>}
+                    {q.meaning && <div><b className="text-sky-300">Target Meaning:</b> {q.meaning}</div>}
+                    {q.hindiMeaning && <div><b className="text-amber-300">Target Hindi:</b> {q.hindiMeaning}</div>}
+                    {q.correctAnswerMeaning && <div><b className="text-emerald-300">Correct Answer Meaning:</b> {q.correctAnswerMeaning}</div>}
+                    {q.correctAnswerHindi && <div><b className="text-teal-300">Correct Answer Hindi:</b> {q.correctAnswerHindi}</div>}
                     {q.explanation && <div><b className="text-slate-300">Explanation:</b> {q.explanation}</div>}
-                    {q.mnemonic && <div><b className="text-purple-300">💡 Mnemonic:</b> {q.mnemonic}</div>}
-                    {q.exampleSentence && <div><b className="text-sky-300">💬 Example:</b> {q.exampleSentence}</div>}
+                    {q.mnemonic && <div><b className="text-purple-300">Mnemonic:</b> {q.mnemonic}</div>}
+                    {q.exampleSentence && <div><b className="text-sky-300">Example:</b> {q.exampleSentence}</div>}
                   </div>
                 )}
               </div>
             );
-          })
+          })}
+          {visibleCount < filteredQuestions.length && (
+            <div className="flex justify-center pt-2">
+              <button
+                onClick={() => setVisibleCount(prev => prev + 60)}
+                className="px-5 py-2.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold rounded-xl transition"
+              >
+                Show More ({filteredQuestions.length - visibleCount} remaining)
+              </button>
+            </div>
+          )}
+          </>
         )}
       </div>
 
-      {/* Safe Edit Modal */}
+      {/* Unified Canonical Edit Modal */}
       {editingQuestion && (
         <AdminQuestionEditModal
           question={editingQuestion}
-          onSave={handleSaveEdit}
+          contextLabel="Admin Quality Review"
+          linkedReportIds={getReportsForQuestion(editingQuestion).map(r => r.reportId)}
           onClose={() => setEditingQuestion(null)}
-          isSaving={isSavingEdit}
+          onSaved={(savedQ) => {
+            const reportIds = getReportsForQuestion(editingQuestion).map(r => r.reportId);
+            if (reportIds.length > 0) {
+              setUserReports(prev => prev.filter(r => !reportIds.includes(r.reportId)));
+            }
+            setLocalQuestionOverrides(prev => {
+              const next = new Map(prev);
+              next.set(savedQ.id, savedQ);
+              return next;
+            });
+            pyqQualityAuditService.revalidateSingleQuestion(savedQ);
+            setAuditMap(new Map(pyqQualityAuditService.getAuditResults()));
+            setEditingQuestion(null);
+            setActionFeedback({
+              type: 'success',
+              message: `Question "${savedQ.wordOrPhrase}" updated in Firestore question_bank with edit history!`,
+            });
+            onRefreshCloud().catch(console.warn);
+          }}
+          onHidden={(hiddenQ) => {
+            setLocalQuestionOverrides(prev => {
+              const next = new Map(prev);
+              next.set(hiddenQ.id, hiddenQ);
+              return next;
+            });
+            pyqQualityAuditService.revalidateSingleQuestion(hiddenQ);
+            setAuditMap(new Map(pyqQualityAuditService.getAuditResults()));
+            setEditingQuestion(null);
+            setActionFeedback({
+              type: 'success',
+              message: `Question "${hiddenQ.wordOrPhrase}" hidden from active drills.`,
+            });
+            onRefreshCloud().catch(console.warn);
+          }}
+          onRestored={(restoredQ) => {
+            setLocalQuestionOverrides(prev => {
+              const next = new Map(prev);
+              next.set(restoredQ.id, restoredQ);
+              return next;
+            });
+            pyqQualityAuditService.revalidateSingleQuestion(restoredQ);
+            setAuditMap(new Map(pyqQualityAuditService.getAuditResults()));
+            setEditingQuestion(null);
+            setActionFeedback({
+              type: 'success',
+              message: `Question "${restoredQ.wordOrPhrase}" restored to active drills.`,
+            });
+            onRefreshCloud().catch(console.warn);
+          }}
+          onDeleted={(deletedId) => {
+            setDeletedIds(prev => {
+              const next = new Set(prev);
+              next.add(deletedId);
+              return next;
+            });
+            setUserReports(prev => prev.filter(r => r.questionId !== deletedId));
+            setAuditMap(prev => {
+              const next = new Map(prev);
+              next.delete(deletedId);
+              return next;
+            });
+            setEditingQuestion(null);
+            setActionFeedback({
+              type: 'success',
+              message: `Question ${deletedId} permanently deleted from Firestore.`,
+            });
+            onRefreshCloud().catch(console.warn);
+          }}
         />
+      )}
+
+      {/* Reviewable Deterministic Repair Preview Modal */}
+      {repairPreviewState && (
+        <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4 animate-fadeIn">
+          <div className="w-full max-w-2xl bg-slate-900 border border-amber-700/80 rounded-2xl p-5 shadow-2xl space-y-4 max-h-[85vh] flex flex-col">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-amber-950/70 border border-amber-700/80 flex items-center justify-center text-amber-400">
+                  <Wrench className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-black text-slate-100">Review Safe Deterministic Repair</h3>
+                  <p className="text-[11px] text-slate-400">
+                    Target: <span className="text-amber-300 font-bold">"{repairPreviewState.question.wordOrPhrase}"</span> — Official options and answer key are NOT modified.
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setRepairPreviewState(null)}
+                disabled={isApplyingRepair}
+                className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2.5 overflow-y-auto pr-1 flex-1">
+              {repairPreviewState.preview.changes.map((c, idx) => (
+                <div key={idx} className="bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs space-y-1.5">
+                  <div className="font-bold text-amber-300">{c.field}</div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div className="bg-rose-950/30 border border-rose-900/60 rounded-lg p-2">
+                      <div className="text-[10px] uppercase font-bold text-rose-400 mb-0.5">Before</div>
+                      <div className="text-slate-300 break-words">{c.before}</div>
+                    </div>
+                    <div className="bg-emerald-950/30 border border-emerald-900/60 rounded-lg p-2">
+                      <div className="text-[10px] uppercase font-bold text-emerald-400 mb-0.5">After</div>
+                      <div className="text-emerald-200 break-words">{c.after}</div>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-800">
+              <button
+                onClick={() => setRepairPreviewState(null)}
+                disabled={isApplyingRepair}
+                className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleConfirmApplyRepair}
+                disabled={isApplyingRepair}
+                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold text-xs rounded-xl flex items-center gap-2 shadow-lg transition"
+              >
+                {isApplyingRepair ? (
+                  <>
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                    <span>Saving Repair...</span>
+                  </>
+                ) : (
+                  <>
+                    <Check className="w-3.5 h-3.5" />
+                    <span>Approve &amp; Save to Firestore</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Delete Confirmation Modal */}

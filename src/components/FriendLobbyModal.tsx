@@ -117,6 +117,7 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
   const activeLobbyRef = useRef<FriendLobby | null>(null);
   const [isCreating, setIsCreating] = useState<boolean>(false);
   const [createElapsedSec, setCreateElapsedSec] = useState<number>(0);
+  const [createError, setCreateError] = useState<string | null>(null);
   const [isStartingDuel, setIsStartingDuel] = useState<boolean>(false);
   
   // Guest match launch & failure retry state
@@ -142,6 +143,7 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
   const unsubscribeRef = useRef<(() => void) | null>(null);
   const isMatchLaunchedRef = useRef<boolean>(false);
+  const createAttemptRef = useRef<number>(0);
 
   // Categories config
   const categoriesList: { id: QuestionCategory | 'mixed'; label: string; icon: string }[] = [
@@ -340,31 +342,61 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
 
   // 1. Create a 6-Digit Lobby
   const handleCreateLobby = async () => {
+    console.log(`[FriendLobbyTiming] ANDROID_CREATE_1: handleCreateLobby entered (isAndroid: ${isAndroidCapacitor()})`);
+    console.log(`[FriendLobbyTiming] ANDROID_CREATE_2: isCreating value before changing it: ${isCreating}`);
+
     if (!network.isOnline) {
       soundManager.playWrong();
+      setCreateError('You are offline. Please connect to the internet to create a friend room.');
       return;
     }
-    const c0 = Date.now();
-    console.log(`[FriendLobbyTiming] AC0: Android Create button tapped at ${c0} (isAndroid: ${isAndroidCapacitor()})`);
+
+    const attemptId = Date.now();
+    createAttemptRef.current = attemptId;
+    const c0 = attemptId;
+
     setIsCreating(true);
+    setCreateError(null);
     soundManager.playTap();
 
+    console.log(`[FriendLobbyTiming] ANDROID_CREATE_3: createFriendLobby called at +${Date.now() - c0}ms (Attempt ID: ${attemptId})`);
     try {
       const res = await createFriendLobby(player, category, exam, roundCount, c0);
+
+      // Verify that this attempt is still the active attempt
+      if (createAttemptRef.current !== attemptId) {
+        console.warn(`[FriendLobbyTiming] Stale create attempt ${attemptId} ignored (active attempt is ${createAttemptRef.current})`);
+        return;
+      }
+
+      const ac10Time = Date.now();
+      console.log(`[FriendLobbyTiming] AC10: FriendLobbyModal received response in +${ac10Time - c0}ms:`, {
+        success: res.success,
+        code: res.code,
+        hasLobby: !!res.lobby,
+        error: res.error,
+      });
+
       if (res.success && res.code && res.lobby) {
+        console.log(`[FriendLobbyTiming] AC11: setActiveLobby called for code: ${res.code}`);
         activeLobbyRef.current = res.lobby;
         setActiveLobby(res.lobby);
-        const ac10Time = Date.now();
-        console.log(`[FriendLobbyTiming] AC10: FriendLobbyModal setActiveLobby called / Room Ready rendered in +${ac10Time - c0}ms from tap (Code: ${res.code})`);
 
         // Subscribe to real-time updates for this code
         if (unsubscribeRef.current) unsubscribeRef.current();
         unsubscribeRef.current = subscribeToFriendLobby(res.code, handleLobbyUpdate);
+      } else {
+        setCreateError(res.error || 'Failed to create room. Please try again.');
       }
-    } catch (err) {
-      console.error('Error generating room:', err);
+    } catch (err: any) {
+      if (createAttemptRef.current === attemptId) {
+        console.error('Error generating room:', err);
+        setCreateError(err?.message || 'Failed to create room. Please try again.');
+      }
     } finally {
-      setIsCreating(false);
+      if (createAttemptRef.current === attemptId) {
+        setIsCreating(false);
+      }
     }
   };
 
@@ -1133,6 +1165,22 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
             {activeTab === 'create' ? (
               <div className="space-y-3.5">
                 
+                {/* Create Room Error Banner */}
+                {createError && (
+                  <div className="p-3 rounded-2xl bg-rose-950/80 border border-rose-500/40 text-rose-200 text-xs flex items-center justify-between gap-2 shadow-md animate-in fade-in duration-200">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                      <span className="font-semibold">{createError}</span>
+                    </div>
+                    <button 
+                      onClick={() => setCreateError(null)}
+                      className="text-rose-400 hover:text-white p-1 shrink-0"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
+                
                 {/* Exam Selection */}
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
@@ -1264,7 +1312,10 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
                 {/* Create Room Button */}
                 <button
                   disabled={isCreating}
-                  onClick={handleCreateLobby}
+                  onClick={() => {
+                    console.log(`[FriendLobbyTiming] ANDROID_CREATE_0: button onClick fired (isAndroid: ${isAndroidCapacitor()})`);
+                    handleCreateLobby();
+                  }}
                   className="w-full mt-2 bg-gradient-to-r from-amber-500 via-orange-500 to-amber-500 hover:from-amber-400 hover:to-orange-400 active:scale-[0.98] text-slate-950 font-black py-3.5 px-4 rounded-2xl shadow-xl shadow-orange-950/60 flex items-center justify-center gap-2 transition-all cursor-pointer"
                 >
                   {isCreating ? (
