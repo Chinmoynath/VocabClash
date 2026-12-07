@@ -13,7 +13,7 @@ import { db, auth, handleFirestoreError, OperationType, isFirestoreQuotaExhauste
 import { Question } from '../types';
 import { QuestionQualityResult, QualityAuditStats, UserQuestionReport } from '../types/pyqQuality';
 import { validateQuestionBatchQuality, validateQuestionQuality } from './pyqQualityValidator';
-import { fetchPublishedQuestionBank, sanitizeForFirestore, deleteQuestionFromFirestore, saveAdminQuestionEdit } from './pyqFirestoreService';
+import { fetchPublishedQuestionBank, sanitizeForFirestore, permanentlyDeleteAdminQuestion, saveAdminQuestionEdit } from './pyqFirestoreService';
 import { questionBankEngine } from './questionBankEngine';
 import { generateCanonicalQuestionId } from '../utils/questionFingerprint';
 
@@ -664,49 +664,50 @@ class PyqQualityAuditService {
     const cleanDocId = exactDocId.trim();
 
     try {
-      // 1. Delete ONLY the exact production document from Firestore question_bank
-      const ok = await deleteQuestionFromFirestore(cleanDocId);
-      if (!ok) {
-        return { success: false, error: `Could not delete document ${cleanDocId} from Firestore.` };
-      }
-
-      // 2. Resolve linked user discrepancy reports in Firestore (preserving history)
+      // 1. Collect linked user discrepancy reports so permanentlyDeleteAdminQuestion resolves them cleanly
       const linkedReports = this.userReports.filter(r => 
         r.questionId === cleanDocId || 
         (originalQuestion && (r.questionId === originalQuestion.id || r.questionId === originalQuestion.canonicalQuestionId))
       );
       const linkedReportIds = linkedReports.map(r => r.reportId);
 
-      if (linkedReportIds.length > 0) {
-        const currentUser = auth.currentUser;
-        if (currentUser) {
-          try {
-            const idToken = await currentUser.getIdToken();
-            await fetch('/api/admin/resolve-reports', {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${idToken}`,
-              },
-              body: JSON.stringify({
-                reportIds: linkedReportIds,
-                status: 'resolved',
-                resolutionNotes: 'Question permanently deleted from question bank by admin',
-              }),
-            });
-          } catch (repErr) {
-            console.warn('[Quality Delete] Report status update notice:', repErr);
-          }
-        }
+      // 2. Delegate to the canonical admin delete service (preserves bundled-hide protection, audit log, & authorized fallback)
+      const targetQuestion: Question = originalQuestion
+        ? { ...originalQuestion, id: originalQuestion.id || cleanDocId, canonicalQuestionId: cleanDocId }
+        : (questionBankEngine.getCanonicalQuestionById(cleanDocId) || {
+            id: cleanDocId,
+            canonicalQuestionId: cleanDocId,
+            category: 'synonyms',
+            wordOrPhrase: cleanDocId,
+            instruction: '',
+            options: ['', '', '', ''],
+            correctIndex: 0,
+            meaning: '',
+            hindiMeaning: '',
+            exampleSentence: '',
+            mnemonic: '',
+            examHistory: [],
+            repeatCount: 1,
+            importanceLevel: 'high',
+            difficulty: 'medium',
+          });
+
+      const res = await permanentlyDeleteAdminQuestion(targetQuestion, linkedReportIds);
+      if (!res.success) {
+        return { success: false, error: res.error || `Could not delete document ${cleanDocId} from Firestore.` };
       }
 
       // 3. Clean up runtime engine and quality audit memory
-      questionBankEngine.deleteQuestionById(cleanDocId);
-      if (originalQuestion?.id && originalQuestion.id !== cleanDocId) {
-        questionBankEngine.deleteQuestionById(originalQuestion.id);
-      }
-      if (originalQuestion?.canonicalQuestionId) {
-        questionBankEngine.deleteQuestionById(originalQuestion.canonicalQuestionId);
+      if (res.action === 'hidden') {
+        questionBankEngine.hideQuestionById(cleanDocId, res.savedQuestion);
+      } else {
+        questionBankEngine.deleteQuestionById(cleanDocId);
+        if (originalQuestion?.id && originalQuestion.id !== cleanDocId) {
+          questionBankEngine.deleteQuestionById(originalQuestion.id);
+        }
+        if (originalQuestion?.canonicalQuestionId && originalQuestion.canonicalQuestionId !== cleanDocId) {
+          questionBankEngine.deleteQuestionById(originalQuestion.canonicalQuestionId);
+        }
       }
 
       this.auditResults.delete(cleanDocId);

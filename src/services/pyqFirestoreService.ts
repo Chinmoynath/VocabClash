@@ -933,55 +933,65 @@ export async function deleteQuestionFromFirestore(exactDocId: string): Promise<b
   }
 
   const cleanDocId = exactDocId.trim();
+  const currentUser = auth.currentUser;
+  if (!currentUser || !isUserAdmin(currentUser.email)) {
+    console.error('[Quality Delete] failed: Unauthorized admin delete attempt');
+    return false;
+  }
+
   console.log('[Quality Delete] confirmed');
   console.log(`[Quality Delete] question_id_resolved target_doc_id=${cleanDocId}`);
   console.log(`[Quality Delete] request_started`);
 
   try {
-    const currentUser = auth.currentUser;
-    if (currentUser) {
-      const idToken = await currentUser.getIdToken();
-      const abortController = new AbortController();
-      const timeoutId = setTimeout(() => abortController.abort(), 10000);
+    const idToken = await currentUser.getIdToken();
+    const abortController = new AbortController();
+    const timeoutId = setTimeout(() => abortController.abort(), 10000);
 
-      try {
-        const response = await fetch('/api/admin/delete-question', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${idToken}`,
-          },
-          body: JSON.stringify({ 
-            questionIds: [cleanDocId],
-          }),
-          signal: abortController.signal,
-        });
-        clearTimeout(timeoutId);
+    try {
+      const response = await fetch('/api/admin/delete-question', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({
+          questionIds: [cleanDocId],
+        }),
+        signal: abortController.signal,
+      });
+      clearTimeout(timeoutId);
 
-        console.log(`[Quality Delete] response_status status=${response.status}`);
-        if (response.ok) {
-          console.log(`[Quality Delete] document_verified_absent id=${cleanDocId}`);
-          return true;
-        } else {
-          const errJson = await response.json().catch(() => ({}));
-          console.error('[Quality Delete] REST delete failed:', errJson?.error || response.statusText);
-          return false;
-        }
-      } catch (restErr: any) {
-        clearTimeout(timeoutId);
-        console.error('[Quality Delete] REST request error:', restErr);
+      const contentType = (response.headers.get('content-type') || '').toLowerCase();
+      const isJson = contentType.includes('application/json');
+      const data = isJson ? await response.json().catch(() => null) : null;
+
+      console.log(`[Quality Delete] response_status status=${response.status} isJson=${isJson}`);
+
+      // Treat API response as successful ONLY when HTTP is OK AND valid JSON explicitly confirms success
+      if (response.ok && isJson && data && data.success === true) {
+        console.log(`[Quality Delete] document_verified_absent id=${cleanDocId}`);
+        return true;
+      }
+
+      // Preserve genuine authorization/permission denials from backend/Firestore rules
+      if (response.status === 401 || response.status === 403) {
+        console.error('[Quality Delete] REST delete unauthorized:', data?.error || response.statusText);
         return false;
       }
+
+      // Otherwise (e.g., 404 on Vercel, HTTP 200 HTML SPA fallback, 5xx), fall through to authorized Web SDK
+      console.warn(
+        `[Quality Delete] REST endpoint unavailable or invalid response (status=${response.status}, contentType=${contentType || 'none'}); falling back to authorized Firestore SDK.`
+      );
+    } catch (restErr: any) {
+      clearTimeout(timeoutId);
+      console.warn('[Quality Delete] REST request error; falling back to authorized Firestore SDK:', restErr?.message || restErr);
     }
 
-    // Direct Web SDK with timeout if not authenticated through REST
+    // Authorized Firestore Web SDK fallback (enforces Firestore security rules)
     const docRef = doc(db, 'question_bank', cleanDocId);
-    const webSdkPromise = deleteDoc(docRef);
-    const timeoutPromise = new Promise<{ timeout: boolean }>((_, reject) => 
-      setTimeout(() => reject(new Error('Web SDK delete operation timed out after 6s')), 6000)
-    );
-
-    await Promise.race([webSdkPromise, timeoutPromise]);
+    await withFirestoreTimeout(deleteDoc(docRef), 10000, 'Deleting question from Firestore');
     console.log(`[Quality Delete] document_verified_absent via Web SDK id=${cleanDocId}`);
     return true;
   } catch (err: any) {
@@ -1430,7 +1440,7 @@ export async function saveAdminQuestionEdit(
   const now = Date.now();
   const nextVersion = Math.max(baseline?.editVersion || 0, question.editVersion || 0) + 1;
   const isBundledOverride = Boolean(
-    question.isBundledOverride || /^(?:syn|ant|ows|idm|first)-/i.test(targetId)
+    question.isBundledOverride || /^(?:syn|ant|ows|idm|first|ssc-top)-/i.test(targetId)
   );
 
   // Determine manual verification state (NEVER auto-verify unless explicitly requested)
@@ -1447,7 +1457,7 @@ export async function saveAdminQuestionEdit(
     nextManuallyVerifiedBy = undefined;
   }
 
-  // Recompute examHistory & appearances cleanly
+  // Recompute examHistory & appearances cleanly while preserving secondary appearances & provenance
   const appearances: ExamAppearance[] = Array.isArray(question.appearances) && question.appearances.length > 0
     ? sortAppearances(question.appearances)
     : [{
@@ -1460,9 +1470,33 @@ export async function saveAdminQuestionEdit(
         questionNumber: question.questionNumber ?? null,
       }];
 
-  const examHistory = Array.isArray(question.examHistory) && question.examHistory.length > 0
-    ? question.examHistory
-    : appearances.map(a => formatExamTag(a.exam, a.year, a.tier));
+  const appearanceTags = appearances.map(a => formatExamTag(a.exam, a.year, a.tier)).filter(Boolean);
+  const oldPrimaryTag = baseline
+    ? formatExamTag(baseline.exam || 'SSC CGL', baseline.year || 2024, baseline.tier || '')
+    : '';
+  const newPrimaryTag = formatExamTag(question.exam || 'SSC CGL', question.year || 2024, question.tier || '');
+  const primaryExamChanged = Boolean(
+    baseline && (
+      (baseline.exam || '') !== (question.exam || '') ||
+      (baseline.year || 0) !== (question.year || 0) ||
+      (baseline.tier || '') !== (question.tier || '')
+    )
+  );
+
+  let examHistory: string[];
+  if (Array.isArray(question.examHistory) && question.examHistory.length > 0) {
+    if (primaryExamChanged) {
+      // Replace stale primary tag while preserving all other secondary/historical provenance tags
+      const preservedSecondary = question.examHistory.filter(
+        tag => tag && tag !== oldPrimaryTag && tag !== newPrimaryTag
+      );
+      examHistory = Array.from(new Set([newPrimaryTag, ...appearanceTags, ...preservedSecondary].filter(Boolean)));
+    } else {
+      examHistory = Array.from(new Set([...question.examHistory, ...appearanceTags].filter(Boolean)));
+    }
+  } else {
+    examHistory = Array.from(new Set([newPrimaryTag, ...appearanceTags].filter(Boolean)));
+  }
 
   const repeatCount = typeof question.repeatCount === 'number' && question.repeatCount >= 1
     ? question.repeatCount
@@ -1679,7 +1713,7 @@ export async function restoreAdminQuestion(
 export async function permanentlyDeleteAdminQuestion(
   question: Question,
   linkedReportIds: string[] = []
-): Promise<{ success: boolean; error?: string }> {
+): Promise<{ success: boolean; error?: string; action?: 'hidden' | 'deleted'; savedQuestion?: Question }> {
   const currentUser = auth.currentUser;
   if (!currentUser || !isUserAdmin(currentUser.email)) {
     return { success: false, error: `Unauthorized: Only ${ADMIN_EMAIL} can delete questions.` };
@@ -1693,6 +1727,28 @@ export async function permanentlyDeleteAdminQuestion(
     idToken = await currentUser.getIdToken(true);
   } catch (err: any) {
     return { success: false, error: err?.message || 'Auth token failed.' };
+  }
+
+  // If bundled question (generated pool or static SSC Top 100), persistently hide instead of deleting
+  // so deleting the Firestore override never resurrects the unedited bundled copy.
+  const isBundled = Boolean(question.isBundledOverride || /^(?:syn|ant|ows|idm|first|ssc-top)-/i.test(targetId));
+  if (isBundled) {
+    const hideRes = await hideAdminQuestion(question, 'Permanently removed bundled question by admin');
+    if (hideRes.success && linkedReportIds.length > 0) {
+      try {
+        await fetch('/api/admin/resolve-reports', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${idToken}` },
+          body: JSON.stringify({ reportIds: linkedReportIds, status: 'resolved', resolutionNotes: 'Bundled question permanently hidden by admin' }),
+        });
+      } catch {}
+    }
+    return {
+      success: hideRes.success,
+      error: hideRes.error,
+      action: hideRes.success ? 'hidden' : undefined,
+      savedQuestion: hideRes.savedQuestion,
+    };
   }
 
   // Record audit history entry before permanent delete
@@ -1720,21 +1776,9 @@ export async function permanentlyDeleteAdminQuestion(
   };
   await persistAuditHistoryEntry(deleteEntry, idToken);
 
-  // If bundled question, write a permanently hidden override OR delete Firestore doc if it's a Firestore PYQ
-  const isBundled = /^(?:syn|ant|ows|idm|first)-/i.test(targetId);
-  if (isBundled) {
-    const hideRes = await hideAdminQuestion(question, 'Permanently removed bundled question by admin');
-    return { success: hideRes.success, error: hideRes.error };
-  }
-
   const deleted = await deleteQuestionFromFirestore(targetId);
   if (!deleted) {
-    try {
-      await withFirestoreTimeout(deleteDoc(doc(db, 'question_bank', targetId)), 12000, 'Deleting question');
-      return { success: true };
-    } catch (sdkErr: any) {
-      return { success: false, error: sdkErr?.message || 'Failed to delete question from Firestore.' };
-    }
+    return { success: false, error: 'Failed to delete question from Firestore. Verify admin authorization and network connection.' };
   }
 
   // Resolve any linked reports if provided
@@ -1748,7 +1792,7 @@ export async function permanentlyDeleteAdminQuestion(
     } catch {}
   }
 
-  return { success: true };
+  return { success: true, action: 'deleted' };
 }
 
 /**

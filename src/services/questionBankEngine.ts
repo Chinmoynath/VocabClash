@@ -324,7 +324,7 @@ export function buildMemoryKey(
 }
 
 export interface QuestionBankUpdateEvent {
-  type: 'upsert' | 'hide' | 'restore' | 'delete';
+  type: 'upsert' | 'hide' | 'restore' | 'delete' | 'sync';
   questionId: string;
   question?: Question;
   timestamp: number;
@@ -356,7 +356,54 @@ export class QuestionBankEngine {
 
   public isBundledQuestionId(id: string): boolean {
     if (!id) return false;
-    return /^(?:syn|ant|ows|idm|first)-/i.test(id);
+    return /^(?:syn|ant|ows|idm|first|ssc-top)-/i.test(id);
+  }
+
+  /**
+   * Validates wordOrPhrase against genuinely corrupted instruction text without
+   * discarding legitimate long OWS definitions, sentence-based PYQs, or manual overrides/hides.
+   */
+  private isMalformedWordOrPhrase(q: Partial<Question>): boolean {
+    // Never discard manually edited, manually verified, hidden, or bundled override records
+    if (q.manualOverride || q.manuallyVerified || q.isHidden || q.isBundledOverride) {
+      return false;
+    }
+
+    const cleanWord = String(q.wordOrPhrase || '').trim();
+    if (!cleanWord) return true;
+
+    const lower = cleanWord.toLowerCase();
+    if (
+      lower.includes('select the most appropriate') ||
+      lower.includes('select the option that can be used') ||
+      lower.includes('in the following question') ||
+      lower.includes('underlined word') ||
+      lower.includes('given word')
+    ) {
+      return true;
+    }
+
+    // Legitimate OWS phrases and sentence-context PYQs frequently exceed 8 words;
+    // only reject clearly corrupted multi-sentence blobs.
+    const wordCount = cleanWord.split(/\s+/).length;
+    if (q.category === 'ows') {
+      return wordCount > 45;
+    }
+    if (q.category === 'idioms') {
+      return wordCount > 25;
+    }
+    return wordCount > 35;
+  }
+
+  private normalizeQuestionContext(text?: string | null): string {
+    if (!text) return '';
+    return String(text)
+      .toLowerCase()
+      .replace(/[\u2018\u2019\u201A\u201B\u2032\u2035]/g, "'")
+      .replace(/[\u201C\u201D\u201E\u201F\u2033\u2036]/g, '"')
+      .replace(/[^a-z0-9]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
   }
 
   private getMasterByWordMap(): Map<string, WordEntry> {
@@ -495,14 +542,8 @@ export class QuestionBankEngine {
         continue;
       }
 
-      // Safety guard against corrupted instruction questions
-      const lower = String(q.wordOrPhrase || '').toLowerCase();
-      if (
-        lower.includes('select the most appropriate') ||
-        lower.includes('underlined word') ||
-        lower.includes('given word') ||
-        String(q.wordOrPhrase || '').split(/\s+/).length > 8
-      ) {
+      // Safety guard against genuinely corrupted instruction text (preserves long OWS & sentence PYQs)
+      if (this.isMalformedWordOrPhrase(q)) {
         continue;
       }
 
@@ -598,10 +639,20 @@ export class QuestionBankEngine {
         }
         this.registerApprovedQuestions(cloudQuestions, true);
         this.lastCloudFetchTime = now;
+        this.emitQuestionUpdate({
+          type: 'sync',
+          questionId: '*',
+          timestamp: Date.now(),
+        });
       } else if (cloudQuestions && cloudQuestions.length === 0 && force) {
         this.importedPool = [];
         this.rebuildConceptMap();
         this.lastCloudFetchTime = now;
+        this.emitQuestionUpdate({
+          type: 'sync',
+          questionId: '*',
+          timestamp: Date.now(),
+        });
       }
     } catch (e) {
       console.warn('Could not sync questions from Firestore:', e);
@@ -628,15 +679,9 @@ export class QuestionBankEngine {
         continue;
       }
 
-      // Guard: Reject questions with malformed instruction text inside wordOrPhrase or prompt sentences
-      const cleanWord = String(raw.wordOrPhrase || '').trim();
-      const lowerWord = cleanWord.toLowerCase();
-      if (
-        lowerWord.includes('select the most appropriate') ||
-        lowerWord.includes('underlined word') ||
-        lowerWord.includes('given word') ||
-        cleanWord.split(/\s+/).length > 8
-      ) {
+      // Guard: Reject genuinely corrupted instruction text while preserving valid long OWS,
+      // sentence-based PYQs, manual overrides, and hidden markers.
+      if (this.isMalformedWordOrPhrase(raw)) {
         continue;
       }
 
@@ -688,17 +733,45 @@ export class QuestionBankEngine {
         continue;
       }
 
-      const existingIdx = this.importedPool.findIndex(
-        item => item.id === q.id ||
-                item.canonicalQuestionId === q.canonicalQuestionId ||
-                (item.fingerprint && item.fingerprint === q.fingerprint) ||
-                (item.category === q.category && item.wordOrPhrase.toLowerCase() === q.wordOrPhrase.toLowerCase())
-      );
+      const incomingContext = this.normalizeQuestionContext(q.question);
+      const existingIdx = this.importedPool.findIndex(item => {
+        if (item.id === q.id) return true;
+        if (item.canonicalQuestionId && q.canonicalQuestionId && item.canonicalQuestionId === q.canonicalQuestionId) {
+          return true;
+        }
+        // Only merge distinct IDs when their exact fingerprint (category + word + options + correct answer)
+        // AND normalized question context genuinely represent the same repeated question.
+        if (item.fingerprint && q.fingerprint && item.fingerprint === q.fingerprint) {
+          const existingContext = this.normalizeQuestionContext(item.question);
+          return existingContext === incomingContext;
+        }
+        return false;
+      });
 
       if (existingIdx >= 0) {
         const existing = this.importedPool[existingIdx];
 
-        // Merge appearances
+        const existingIsManual = Boolean(existing.manualOverride || existing.manuallyVerified);
+        const incomingIsManual = Boolean(q.manualOverride || q.manuallyVerified);
+        const existingTs = Math.max(existing.lastEditedAt || 0, existing.updatedAt || 0);
+        const incomingTs = Math.max(q.lastEditedAt || 0, q.updatedAt || 0);
+        const existingVer = existing.editVersion || 0;
+        const incomingVer = q.editVersion || 0;
+
+        // Protect manualOverride AND manuallyVerified records:
+        // 1. An unedited record must NEVER overwrite a manual correction.
+        // 2. An older manual record must NEVER overwrite a newer manual correction.
+        // 3. When neither is manual, an older record must not overwrite a newer record.
+        const protectExistingContent = Boolean(
+          (existingIsManual && !incomingIsManual) ||
+          (existingIsManual && incomingIsManual && (
+            incomingTs < existingTs ||
+            (incomingTs === existingTs && incomingVer <= existingVer)
+          )) ||
+          (!existingIsManual && !incomingIsManual && existingTs > 0 && incomingTs > 0 && incomingTs < existingTs)
+        );
+
+        // Merge appearances for genuine repeated questions
         const incomingApps = Array.isArray(q.appearances) && q.appearances.length > 0
           ? q.appearances
           : [{
@@ -721,24 +794,17 @@ export class QuestionBankEngine {
         existing.repeatCount = computeRepeatCount(mergedApps, Math.max(existing.repeatCount || 1, q.repeatCount || 1));
         existing.importanceLevel = computeImportanceLevel(existing.repeatCount);
 
-        const primaryApp = mergedApps[0];
-        if (primaryApp) {
-          existing.examFamily = primaryApp.examFamily || existing.examFamily;
-          existing.exam = primaryApp.exam || existing.exam;
-          existing.year = primaryApp.year || existing.year;
-          existing.tier = primaryApp.tier || existing.tier;
-          existing.shift = primaryApp.shift || existing.shift;
-          existing.examDate = primaryApp.examDate || existing.examDate;
-        }
+        if (!protectExistingContent) {
+          const primaryApp = mergedApps[0];
+          if (primaryApp) {
+            existing.examFamily = primaryApp.examFamily || existing.examFamily;
+            existing.exam = primaryApp.exam || existing.exam;
+            existing.year = primaryApp.year || existing.year;
+            existing.tier = primaryApp.tier || existing.tier;
+            existing.shift = primaryApp.shift ?? existing.shift;
+            existing.examDate = primaryApp.examDate ?? existing.examDate;
+          }
 
-        const protectExistingManual = Boolean(
-          existing.manuallyVerified &&
-          !q.manuallyVerified &&
-          !q.manualOverride &&
-          (q.updatedAt || 0) <= (existing.updatedAt || 0)
-        );
-
-        if (!protectExistingManual) {
           existing.question = q.question ?? existing.question;
           existing.instruction = q.instruction ?? existing.instruction;
           existing.wordOrPhrase = q.wordOrPhrase || existing.wordOrPhrase;

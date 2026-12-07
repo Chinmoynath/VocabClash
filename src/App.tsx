@@ -104,7 +104,12 @@ import { ProfileModal } from './components/ProfileModal';
 import { EditProfileModal } from './components/EditProfileModal';
 import { SscTop100CompletionModal } from './components/SscTop100CompletionModal';
 import { SscTop100Category, getTop100Questions, SSC_TOP_100_META } from './data/sscTop100';
-import { recordSscTop100Answer, markSscTop100CategoryCompleted, sscTop100Service } from './services/sscTop100Service';
+import {
+  recordSscTop100Answer,
+  markSscTop100CategoryCompleted,
+  sscTop100Service,
+  applyCanonicalOverridesToSscQuestions,
+} from './services/sscTop100Service';
 import { PremiumModal } from './components/PremiumModal';
 import { InterstitialAdModal } from './components/InterstitialAdModal';
 import { HouseInterstitialModal } from './components/HouseInterstitialModal';
@@ -2983,9 +2988,10 @@ export default function App() {
       category: normalizeAnalyticsCategory(cat),
       exam_family: 'ssc',
     });
-    const questions = getTop100Questions(cat);
+    const questions = applyCanonicalOverridesToSscQuestions(getTop100Questions(cat));
+    const safeResumeIndex = Math.min(Math.max(0, resumeIndex), Math.max(0, questions.length - 1));
     setActiveSscTop100Category(cat);
-    setSscTop100InitialIndex(resumeIndex);
+    setSscTop100InitialIndex(safeResumeIndex);
     setSscTop100InitialCorrect(initialCorrect);
     setPracticeCustomBadge('SSC TOP 100');
     saveStoredActiveDrill(null);

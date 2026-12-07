@@ -62,6 +62,22 @@ export function isFromToday(lastAttemptAt?: number, lastUpdatedDate?: string): b
   return false;
 }
 
+export function applyCanonicalOverridesToSscQuestions(questions: Question[]): Question[] {
+  const resolved: Question[] = [];
+  for (const q of questions) {
+    if (!q?.id) continue;
+    const canonical = questionBankEngine.getCanonicalQuestionById(q.id);
+    if (canonical) {
+      if (canonical.isHidden) continue;
+      resolved.push({ ...q, ...canonical });
+    } else {
+      if (q.isHidden) continue;
+      resolved.push(q);
+    }
+  }
+  return resolved;
+}
+
 class SscTop100Service {
   // In-memory cache of the 100 questions per category
   private questionsMemoryCache = new Map<SscTop100Category, Question[]>();
@@ -72,13 +88,14 @@ class SscTop100Service {
   /**
    * Fetch the Top 100 questions for a category.
    * Priority: Memory cache -> Firestore -> Curated Authoritative SSC Dataset
+   * Always overlays canonical questionBankEngine overrides and excludes hidden questions.
    */
   public async fetchTop100Questions(category: SscTop100Category): Promise<Question[]> {
     // 1. Check memory cache first (instant response, 0 ms)
     if (this.questionsMemoryCache.has(category)) {
       const cached = this.questionsMemoryCache.get(category)!;
-      if (cached && cached.length >= 100) {
-        return cached;
+      if (cached && cached.length > 0) {
+        return applyCanonicalOverridesToSscQuestions(cached);
       }
     }
 
@@ -92,7 +109,7 @@ class SscTop100Service {
           if (Array.isArray(data.questions) && data.questions.length > 0) {
             const balanced = balanceAndRandomizeQuestions(data.questions);
             this.questionsMemoryCache.set(category, balanced);
-            return balanced;
+            return applyCanonicalOverridesToSscQuestions(balanced);
           }
         }
       }
@@ -103,7 +120,7 @@ class SscTop100Service {
     // 3. Fallback to authoritative ranked SSC pool
     const authoritativeQuestions = getAuthoritativeSscTop100Questions(category);
     this.questionsMemoryCache.set(category, authoritativeQuestions);
-    return authoritativeQuestions;
+    return applyCanonicalOverridesToSscQuestions(authoritativeQuestions);
   }
 
   /**

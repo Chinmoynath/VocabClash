@@ -304,17 +304,32 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
 
   const [currentQ, setCurrentQ] = useState<Question>(() => {
     if (customTargetQueue && customTargetQueue.length > 0) {
-      const idx = Math.min(Math.max(0, customInitialIndex || 0), customTargetQueue.length - 1);
-      if (
+      const resolveCustomItem = (raw: Question): Question | null => {
+        const canonical = raw?.id ? questionBankEngine.getCanonicalQuestionById(raw.id) : null;
+        if (canonical) {
+          return canonical.isHidden ? null : { ...raw, ...canonical };
+        }
+        return raw.isHidden ? null : raw;
+      };
+      const startIdx = (
         initialStoredDrill &&
         initialStoredDrill.customSessionTitle === customSessionTitle &&
         typeof initialStoredDrill.customQueueIndex === 'number' &&
         initialStoredDrill.customQueueIndex >= 0 &&
         initialStoredDrill.customQueueIndex < customTargetQueue.length
-      ) {
-        return customTargetQueue[initialStoredDrill.customQueueIndex];
+      )
+        ? initialStoredDrill.customQueueIndex
+        : Math.min(Math.max(0, customInitialIndex || 0), customTargetQueue.length - 1);
+
+      for (let i = startIdx; i < customTargetQueue.length; i++) {
+        const resolved = resolveCustomItem(customTargetQueue[i]);
+        if (resolved) return resolved;
       }
-      return customTargetQueue[idx];
+      for (let i = 0; i < startIdx; i++) {
+        const resolved = resolveCustomItem(customTargetQueue[i]);
+        if (resolved) return resolved;
+      }
+      return customTargetQueue[startIdx];
     }
 
     const initialCat = categoryProp || getStoredPyqFilterPreferences().category;
@@ -510,10 +525,106 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
     return false;
   });
 
-  // Subscribe to live canonical question edits so PracticeMode stays synchronized with Admin Studio / inline edits
+  // Subscribe to live canonical question edits and initial Firestore sync completion
   useEffect(() => {
     return questionBankEngine.subscribeToQuestionUpdates((evt) => {
-      if (!currentQ || evt.questionId !== currentQ.id) return;
+      if (!currentQ) return;
+
+      // Handle initial/forced cloud sync completion safely for UNANSWERED questions only
+      if (evt.type === 'sync') {
+        if (isAnswered) return;
+
+        const canonical = questionBankEngine.getCanonicalQuestionById(currentQ.id);
+        const isCustomSession = Boolean(customTargetQueue && customTargetQueue.length > 0);
+
+        if (isCustomSession && customTargetQueue) {
+          if (canonical?.isHidden) {
+            for (let i = customQueueIndex + 1; i < customTargetQueue.length; i++) {
+              const cand = customTargetQueue[i];
+              const liveCand = cand?.id ? questionBankEngine.getCanonicalQuestionById(cand.id) : null;
+              const merged = liveCand ? { ...cand, ...liveCand } : cand;
+              if (!merged.isHidden) {
+                setCustomQueueIndex(i);
+                setCurrentQ(merged);
+                saveStoredActiveDrill({
+                  question: merged,
+                  selectedOption: null,
+                  isAnswered: false,
+                  category,
+                  exam,
+                  customSessionTitle,
+                  customQueueIndex: i,
+                });
+                return;
+              }
+            }
+            return;
+          }
+          if (canonical) {
+            const merged = { ...currentQ, ...canonical };
+            const hasCanonicalDiff =
+              (merged.updatedAt || 0) > (currentQ.updatedAt || 0) ||
+              (merged.editVersion || 0) > (currentQ.editVersion || 0) ||
+              merged.manualOverride !== currentQ.manualOverride ||
+              merged.meaning !== currentQ.meaning ||
+              merged.hindiMeaning !== currentQ.hindiMeaning ||
+              merged.correctIndex !== currentQ.correctIndex;
+            if (hasCanonicalDiff) {
+              setCurrentQ(merged);
+              saveStoredActiveDrill({
+                question: merged,
+                selectedOption,
+                isAnswered: false,
+                category,
+                exam,
+                customSessionTitle,
+                customQueueIndex,
+              });
+            }
+          }
+          return;
+        }
+
+        // Standard PYQ Drill: if current unanswered question is now hidden or deleted, swap to another eligible question
+        if (!canonical || canonical.isHidden) {
+          const replacement = getNextDrillQuestion(category, exam, recentWordsHistory);
+          const safeReplacement = (exam !== 'ALL' && !matchesExamFamilyFilter(replacement, exam))
+            ? questionBankEngine.getNextDrillQuestion(category, exam, recentWordsHistory)
+            : replacement;
+          setCurrentQ(safeReplacement);
+          setSelectedOption(null);
+          saveStoredActiveDrill({
+            question: safeReplacement,
+            selectedOption: null,
+            isAnswered: false,
+            category,
+            exam,
+          });
+          return;
+        }
+
+        // If authoritative cloud version has newer or corrected fields, update unanswered card in place
+        const hasCanonicalDiff =
+          (canonical.updatedAt || 0) > (currentQ.updatedAt || 0) ||
+          (canonical.editVersion || 0) > (currentQ.editVersion || 0) ||
+          canonical.manualOverride !== currentQ.manualOverride ||
+          canonical.meaning !== currentQ.meaning ||
+          canonical.hindiMeaning !== currentQ.hindiMeaning ||
+          canonical.correctIndex !== currentQ.correctIndex;
+        if (hasCanonicalDiff) {
+          setCurrentQ(canonical);
+          saveStoredActiveDrill({
+            question: canonical,
+            selectedOption,
+            isAnswered: false,
+            category,
+            exam,
+          });
+        }
+        return;
+      }
+
+      if (evt.questionId !== currentQ.id) return;
       if (evt.type === 'upsert' || evt.type === 'restore') {
         if (evt.question) {
           setCurrentQ(evt.question);
@@ -529,7 +640,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
         }
       }
     });
-  }, [currentQ, selectedOption, isAnswered, category, exam, customSessionTitle, customQueueIndex]);
+  }, [currentQ, selectedOption, isAnswered, category, exam, customTargetQueue, customSessionTitle, customQueueIndex, recentWordsHistory]);
   const [flyItems, setFlyItems] = useState<VaultFlyItem[]>([]);
   const [showAllOptionBreakdown, setShowAllOptionBreakdown] = useState<boolean>(true);
   const [showReportModal, setShowReportModal] = useState<boolean>(false);
@@ -860,8 +971,23 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
 
     // Handle Custom Targeted Coaching Queue if active and matches current exam filter
     if (customTargetQueue && customTargetQueue.length > 0 && customTargetQueue.every(q => matchesExamFamilyFilter(q, exam))) {
-      const nextIdx = customQueueIndex + 1;
-      if (nextIdx >= customTargetQueue.length) {
+      // Find next non-hidden question in customTargetQueue while overlaying saved canonical corrections
+      let nextIdx = customQueueIndex + 1;
+      let resolvedNextQ: Question | null = null;
+      while (nextIdx < customTargetQueue.length) {
+        const rawCandidate = customTargetQueue[nextIdx];
+        const canonicalCandidate = rawCandidate?.id
+          ? questionBankEngine.getCanonicalQuestionById(rawCandidate.id)
+          : null;
+        const mergedCandidate = canonicalCandidate ? { ...rawCandidate, ...canonicalCandidate } : rawCandidate;
+        if (!mergedCandidate.isHidden) {
+          resolvedNextQ = mergedCandidate;
+          break;
+        }
+        nextIdx++;
+      }
+
+      if (nextIdx >= customTargetQueue.length || !resolvedNextQ) {
         setCustomDrillCompleted(true);
         const isTop100 = Boolean(
           attemptSource === 'ssc_top100' ||
@@ -893,14 +1019,13 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
         return;
       }
       setCustomQueueIndex(nextIdx);
-      const nextQ = customTargetQueue[nextIdx];
-      setCurrentQ(nextQ);
+      setCurrentQ(resolvedNextQ);
       setSelectedOption(null);
       setIsAnswered(false);
       setCountdown(0);
       setIsCountdownPaused(false);
       saveStoredActiveDrill({
-        question: nextQ,
+        question: resolvedNextQ,
         selectedOption: null,
         isAnswered: false,
         category,

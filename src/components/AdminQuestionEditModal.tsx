@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   X,
   Save,
@@ -175,7 +175,12 @@ export const AdminQuestionEditModal: React.FC<AdminQuestionEditModalProps> = ({
   const [validationError, setValidationError] = useState<string | null>(null);
   const [successBanner, setSuccessBanner] = useState<string | null>(null);
   const [remoteUpdateNotice, setRemoteUpdateNotice] = useState<Question | null>(null);
-  const [hasUnsavedEdits, setHasUnsavedEdits] = useState<boolean>(false);
+  const [hasUnsavedEdits, setHasUnsavedEditsState] = useState<boolean>(false);
+  const hasUnsavedEditsRef = useRef<boolean>(false);
+  const setHasUnsavedEdits = (dirty: boolean) => {
+    hasUnsavedEditsRef.current = dirty;
+    setHasUnsavedEditsState(dirty);
+  };
   const [copiedId, setCopiedId] = useState<boolean>(false);
 
   // Confirmations for Hide / Delete
@@ -189,7 +194,7 @@ export const AdminQuestionEditModal: React.FC<AdminQuestionEditModalProps> = ({
   const [confirmRollbackId, setConfirmRollbackId] = useState<string | null>(null);
 
   const isSavingNow = isBusy || externalIsSaving;
-  const isBundledId = /^(?:syn|ant|ows|idm|first)-/i.test(baseQuestion.id || '');
+  const isBundledId = /^(?:syn|ant|ows|idm|first|ssc-top)-/i.test(baseQuestion.id || '');
   const correctOptionText = optionRows[correctIndex]?.option || '';
 
   const hydrateFromQuestion = (q: Question) => {
@@ -236,7 +241,7 @@ export const AdminQuestionEditModal: React.FC<AdminQuestionEditModalProps> = ({
         (latest.editVersion || 0) > (question.editVersion || 0) ||
         (latest.updatedAt || 0) > (question.updatedAt || 0);
       if (isNewer) {
-        if (!hasUnsavedEdits) {
+        if (!hasUnsavedEditsRef.current) {
           hydrateFromQuestion(latest);
         } else {
           setRemoteUpdateNotice(latest);
@@ -614,7 +619,11 @@ export const AdminQuestionEditModal: React.FC<AdminQuestionEditModalProps> = ({
         setValidationError(res.error || 'Permanent delete failed.');
         return;
       }
-      questionBankEngine.deleteQuestionById(baseQuestion.id);
+      if (res.action === 'hidden') {
+        questionBankEngine.hideQuestionById(baseQuestion.id, res.savedQuestion);
+      } else {
+        questionBankEngine.deleteQuestionById(baseQuestion.id);
+      }
       setShowDeleteConfirm(false);
       if (onDeleted) await onDeleted(baseQuestion.id);
       onClose();
@@ -933,7 +942,7 @@ export const AdminQuestionEditModal: React.FC<AdminQuestionEditModalProps> = ({
                 </div>
 
                 {/* Exam Metadata Grid */}
-                <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 pt-1">
+                <div className="grid grid-cols-2 sm:grid-cols-7 gap-2 pt-1">
                   <div>
                     <label className="block text-[10px] font-semibold text-slate-400 mb-0.5">Family</label>
                     <input
@@ -971,7 +980,7 @@ export const AdminQuestionEditModal: React.FC<AdminQuestionEditModalProps> = ({
                     />
                   </div>
                   <div>
-                    <label className="block text-[10px] font-semibold text-slate-400 mb-0.5">Tier / Shift</label>
+                    <label className="block text-[10px] font-semibold text-slate-400 mb-0.5">Tier</label>
                     <input
                       type="text"
                       value={examTier}
@@ -980,6 +989,19 @@ export const AdminQuestionEditModal: React.FC<AdminQuestionEditModalProps> = ({
                         setExamTier(e.target.value);
                       }}
                       placeholder="Tier-I"
+                      className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-slate-200 outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-semibold text-slate-400 mb-0.5">Shift</label>
+                    <input
+                      type="text"
+                      value={examShift}
+                      onChange={e => {
+                        setHasUnsavedEdits(true);
+                        setExamShift(e.target.value);
+                      }}
+                      placeholder="Shift-1"
                       className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-slate-200 outline-none"
                     />
                   </div>

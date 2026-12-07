@@ -51,7 +51,7 @@ import {
   ADMIN_EMAIL,
   purgeQuestionsByExam,
   purgeAllSscCpoQuestions,
-  deleteQuestionFromFirestore,
+  permanentlyDeleteAdminQuestion,
   PurgeExamResult,
 } from '../services/pyqFirestoreService';
 import { 
@@ -779,19 +779,51 @@ export const AdminPyqImporter: React.FC<AdminPyqImporterProps> = ({ userEmail, o
   };
 
   const handleDeleteSingleQuestion = async (qId: string, word: string) => {
-    if (!confirm(`Are you sure you want to delete "${word}" from Firestore and runtime?`)) return;
+    const isBundled = questionBankEngine.isBundledQuestionId(qId);
+    const confirmMsg = isBundled
+      ? `Are you sure you want to permanently hide bundled question "${word}" from all student sessions?`
+      : `Are you sure you want to permanently delete "${word}" from Firestore and runtime?`;
+    if (!confirm(confirmMsg)) return;
     setDeletingQuestionId(qId);
     try {
-      const ok = await deleteQuestionFromFirestore(qId);
-      if (!ok) {
-        throw new Error('Failed to delete question from Firestore. Please ensure you are logged in as admin (nathchinmoy777@gmail.com).');
+      const targetQuestion: Question =
+        explorerQuestions.find(q => q.id === qId || q.canonicalQuestionId === qId) ||
+        questionBankEngine.getCanonicalQuestionById(qId) || {
+          id: qId,
+          canonicalQuestionId: qId,
+          category: 'synonyms',
+          wordOrPhrase: word,
+          instruction: '',
+          options: ['', '', '', ''],
+          correctIndex: 0,
+          meaning: '',
+          hindiMeaning: '',
+          exampleSentence: '',
+          mnemonic: '',
+          examHistory: [],
+          repeatCount: 1,
+          importanceLevel: 'high',
+          difficulty: 'medium',
+        };
+
+      const res = await permanentlyDeleteAdminQuestion(targetQuestion);
+      if (!res.success) {
+        throw new Error(res.error || 'Failed to delete question from Firestore. Please ensure you are logged in as admin.');
       }
-      questionBankEngine.deleteQuestionById(qId);
+
+      if (res.action === 'hidden') {
+        questionBankEngine.hideQuestionById(qId, res.savedQuestion);
+      } else {
+        questionBankEngine.deleteQuestionById(qId);
+      }
+
       setHealthData(questionBankEngine.getCloudVsRuntimeCounts());
       setExplorerQuestions(questionBankEngine.getImportedQuestions());
       setPurgeToast({
         type: 'success',
-        message: `Deleted "${word}" from database successfully.`,
+        message: res.action === 'hidden'
+          ? `Permanently hidden bundled question "${word}" from student sessions.`
+          : `Deleted "${word}" from database successfully.`,
       });
     } catch (e: any) {
       setPurgeToast({
