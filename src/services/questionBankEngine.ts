@@ -341,6 +341,25 @@ export class QuestionBankEngine {
 
   // Canonical Firestore overrides for bundled/generated questions & runtime hidden/deleted tracking
   private canonicalOverrides: Map<string, Question> = new Map();
+  private bundledBaselineById: Map<string, Question> = new Map();
+  private exactCloneSourceBySignature: Map<string, Question> = new Map();
+  private derivedCloneCache: Map<string, Question> = new Map();
+  private cloneOverrideConflicts: Map<string, {
+    signature: string;
+    category: QuestionCategory;
+    wordOrPhrase: string;
+    correctAnswer: string;
+    conflictingIds: string[];
+    conflictingFields: string[];
+  }> = new Map();
+  private loggedCloneConflictFingerprints: Map<string, string> = new Map();
+  private overrideRemapMismatches: Map<string, {
+    questionId: string;
+    overrideCategory: QuestionCategory;
+    overrideWord: string;
+    slotCategory: QuestionCategory;
+    slotWord: string;
+  }> = new Map();
   private deletedQuestionIds: Set<string> = new Set();
   private updateListeners: Set<QuestionBankUpdateListener> = new Set();
   private masterByWordMap: Map<string, WordEntry> | null = null;
@@ -472,15 +491,347 @@ export class QuestionBankEngine {
     };
   }
 
-  private applyOverrideToPool(pool: Question[], updated: Question): boolean {
-    let replaced = false;
-    for (let i = 0; i < pool.length; i++) {
-      if (pool[i].id === updated.id || pool[i].canonicalQuestionId === updated.id) {
-        pool[i] = { ...pool[i], ...updated };
-        replaced = true;
+  private normalizeCloneToken(text?: string | null): string {
+    return String(text || '')
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, ' ');
+  }
+
+  /**
+   * Computes a strict exact-clone signature for generated bundled questions ONLY:
+   * category + normalized target word + normalized correct answer + complete sorted 4-option set.
+   * Returns null for authentic PYQs or malformed questions so propagation never crosses contexts.
+   */
+  public computeExactCloneSignature(q: Question | null | undefined): string | null {
+    if (!q || !q.id) return null;
+    if (!this.isBundledQuestionId(q.id) && !q.isBundledOverride && q.sourceType !== 'generated_practice') {
+      return null;
+    }
+    if (!Array.isArray(q.options) || q.options.length !== 4) return null;
+    if (typeof q.correctIndex !== 'number' || q.correctIndex < 0 || q.correctIndex > 3) return null;
+
+    const cat = this.normalizeCloneToken(q.category);
+    const word = this.normalizeCloneToken(q.wordOrPhrase);
+    const correctAns = this.normalizeCloneToken(q.options[q.correctIndex]);
+    if (!cat || !word || !correctAns) return null;
+
+    const sortedOptions = q.options.map(opt => this.normalizeCloneToken(opt)).sort();
+    if (sortedOptions.some(o => !o)) return null;
+
+    return `${cat}::${word}::${correctAns}::${sortedOptions.join('||')}`;
+  }
+
+  /**
+   * Monotonic conflict resolution: determines whether an existing in-memory record
+   * must be protected from being overwritten by an incoming record (e.g. stale sync or unedited data).
+   */
+  private shouldProtectExistingRecord(existing: Question, incoming: Question): boolean {
+    const existingIsManual = Boolean(existing.manualOverride || existing.manuallyVerified);
+    const incomingIsManual = Boolean(incoming.manualOverride || incoming.manuallyVerified);
+    const existingVer = typeof existing.editVersion === 'number' ? existing.editVersion : 0;
+    const incomingVer = typeof incoming.editVersion === 'number' ? incoming.editVersion : 0;
+    const existingTs = Math.max(existing.lastEditedAt || 0, existing.updatedAt || 0);
+    const incomingTs = Math.max(incoming.lastEditedAt || 0, incoming.updatedAt || 0);
+
+    // 1. Unedited incoming data must NEVER overwrite a manual correction
+    if (existingIsManual && !incomingIsManual) {
+      return true;
+    }
+
+    // 2. When both are manual, compare editVersion first (immune to clock skew), then timestamp
+    if (existingIsManual && incomingIsManual) {
+      if (incomingVer < existingVer) return true;
+      if (incomingVer > existingVer) return false;
+      if (existingTs > 0 && incomingTs < existingTs) return true;
+      if (existingTs > 0 && incomingTs === existingTs && existingVer > 0) return true;
+      return false;
+    }
+
+    // 3. When neither is manual, an older record must not overwrite a newer record
+    if (existingTs > 0 && incomingTs > 0 && incomingTs < existingTs) {
+      return true;
+    }
+
+    return false;
+  }
+
+  /**
+   * Preserves valid existing string fields when an incoming record has an empty string,
+   * unless allowExplicitClear is true (meaning a newer manual admin edit intentionally cleared it).
+   */
+  private mergeNonEmptyString(
+    existingVal: string | undefined,
+    incomingVal: string | undefined,
+    allowExplicitClear: boolean
+  ): string {
+    if (incomingVal === undefined || incomingVal === null) {
+      return existingVal ?? '';
+    }
+    if (incomingVal.trim() !== '') {
+      return incomingVal;
+    }
+    return allowExplicitClear ? '' : (existingVal || '');
+  }
+
+  private mergeOptionalNonEmptyString(
+    existingVal: string | undefined,
+    incomingVal: string | undefined,
+    allowExplicitClear: boolean
+  ): string | undefined {
+    if (incomingVal === undefined || incomingVal === null) {
+      return existingVal;
+    }
+    if (incomingVal.trim() !== '') {
+      return incomingVal;
+    }
+    return allowExplicitClear ? '' : existingVal;
+  }
+
+  /**
+   * Guard against future vocabulary ordering changes silently remapping a positional bundled
+   * override (e.g. syn-2616) onto a completely different word.
+   */
+  private isOverrideSafeForBundledSlot(slot: Question, override: Question): boolean {
+    if (!this.isBundledQuestionId(slot.id)) return true;
+
+    const sameCategory = this.normalizeCloneToken(slot.category) === this.normalizeCloneToken(override.category);
+    if (!sameCategory) {
+      this.recordOverrideRemapMismatch(slot, override);
+      return false;
+    }
+
+    const sameWord = this.normalizeCloneToken(slot.wordOrPhrase) === this.normalizeCloneToken(override.wordOrPhrase);
+    if (sameWord) return true;
+
+    // Allow if the admin explicitly edited wordOrPhrase on this ID
+    if (Array.isArray(override.manualOverrides) && override.manualOverrides.includes('wordOrPhrase')) {
+      return true;
+    }
+
+    // Allow minor spelling/diacritic edits if at least 2 of the 4 options still match the slot
+    const slotOptSet = new Set((slot.options || []).map(o => this.normalizeCloneToken(o)).filter(Boolean));
+    const overlapCount = (override.options || []).filter(o => slotOptSet.has(this.normalizeCloneToken(o))).length;
+    if (overlapCount >= 2) {
+      return true;
+    }
+
+    this.recordOverrideRemapMismatch(slot, override);
+    return false;
+  }
+
+  private recordOverrideRemapMismatch(slot: Question, override: Question): void {
+    if (!this.overrideRemapMismatches.has(slot.id)) {
+      this.overrideRemapMismatches.set(slot.id, {
+        questionId: slot.id,
+        overrideCategory: override.category,
+        overrideWord: override.wordOrPhrase,
+        slotCategory: slot.category,
+        slotWord: slot.wordOrPhrase,
+      });
+      console.warn(
+        `[QuestionBankEngine] Override remap guard blocked applying "${override.wordOrPhrase}" (${override.category}) onto shifted slot ${slot.id} ("${slot.wordOrPhrase}", ${slot.category}).`
+      );
+    }
+  }
+
+  public getCloneOverrideConflicts() {
+    return Array.from(this.cloneOverrideConflicts.values());
+  }
+
+  public getOverrideRemapMismatches() {
+    return Array.from(this.overrideRemapMismatches.values());
+  }
+
+  /**
+   * Indexes manually edited generated overrides by their strict exact-clone signature.
+   * If 2+ manually edited exact clones disagree on educational meanings, flags the conflict
+   * and refuses to choose blindly.
+   */
+  private rebuildExactCloneInheritanceIndex(): void {
+    this.exactCloneSourceBySignature.clear();
+    this.derivedCloneCache.clear();
+    this.cloneOverrideConflicts.clear();
+
+    const groups = new Map<string, Question[]>();
+    for (const override of this.canonicalOverrides.values()) {
+      if (!(override.manualOverride || override.manuallyVerified)) continue;
+      if (override.isHidden || this.deletedQuestionIds.has(override.id)) continue;
+      if (!this.isBundledQuestionId(override.id) && !override.isBundledOverride) continue;
+
+      const sig = this.computeExactCloneSignature(override);
+      if (!sig) continue;
+      if (!groups.has(sig)) groups.set(sig, []);
+      groups.get(sig)!.push(override);
+    }
+
+    for (const [sig, sources] of groups.entries()) {
+      if (sources.length === 1) {
+        this.exactCloneSourceBySignature.set(sig, sources[0]);
+        continue;
+      }
+
+      // Multiple manually edited exact clones exist: check for conflicting educational values
+      const fieldsToCheck: Array<{ key: keyof Question; label: string }> = [
+        { key: 'meaning', label: 'meaning' },
+        { key: 'hindiMeaning', label: 'hindiMeaning' },
+        { key: 'correctAnswerMeaning', label: 'correctAnswerMeaning' },
+        { key: 'correctAnswerHindi', label: 'correctAnswerHindi' },
+      ];
+      const conflictingFields: string[] = [];
+      for (const { key, label } of fieldsToCheck) {
+        const distinctValues = new Set(
+          sources
+            .map(s => this.normalizeCloneToken(String(s[key] || '')))
+            .filter(Boolean)
+        );
+        if (distinctValues.size > 1) {
+          conflictingFields.push(label);
+        }
+      }
+
+      if (conflictingFields.length > 0) {
+        const first = sources[0];
+        this.cloneOverrideConflicts.set(sig, {
+          signature: sig,
+          category: first.category,
+          wordOrPhrase: first.wordOrPhrase,
+          correctAnswer: first.options[first.correctIndex] || '',
+          conflictingIds: sources.map(s => s.id),
+          conflictingFields,
+        });
+        continue;
+      }
+
+      // All manually edited clones agree: select highest editVersion / newest timestamp as canonical source
+      const sorted = [...sources].sort((a, b) => {
+        const verDiff = (b.editVersion || 0) - (a.editVersion || 0);
+        if (verDiff !== 0) return verDiff;
+        return Math.max(b.lastEditedAt || 0, b.updatedAt || 0) - Math.max(a.lastEditedAt || 0, a.updatedAt || 0);
+      });
+      this.exactCloneSourceBySignature.set(sig, sorted[0]);
+    }
+
+    // Prune signatures whose conflicts are no longer present
+    for (const prevSig of Array.from(this.loggedCloneConflictFingerprints.keys())) {
+      if (!this.cloneOverrideConflicts.has(prevSig)) {
+        this.loggedCloneConflictFingerprints.delete(prevSig);
       }
     }
-    return replaced;
+
+    // Collect only genuinely new or changed conflicts for this session
+    const newlyDetectedConflicts: Array<{
+      wordOrPhrase: string;
+      category: QuestionCategory;
+      conflictingIds: string[];
+      conflictingFields: string[];
+    }> = [];
+
+    for (const [sig, conflict] of this.cloneOverrideConflicts.entries()) {
+      const conflictFingerprint = `${[...conflict.conflictingIds].sort().join(',')}::${[...conflict.conflictingFields].sort().join(',')}`;
+      if (this.loggedCloneConflictFingerprints.get(sig) !== conflictFingerprint) {
+        this.loggedCloneConflictFingerprints.set(sig, conflictFingerprint);
+        newlyDetectedConflicts.push(conflict);
+      }
+    }
+
+    if (newlyDetectedConflicts.length > 0) {
+      const totalConflicts = this.cloneOverrideConflicts.size;
+      const previewWords = newlyDetectedConflicts
+        .slice(0, 6)
+        .map(c => `"${c.wordOrPhrase}" (${c.category})`)
+        .join(', ');
+      const extraCount = newlyDetectedConflicts.length > 6 ? ` +${newlyDetectedConflicts.length - 6} more` : '';
+      const header = newlyDetectedConflicts.length === totalConflicts
+        ? `${totalConflicts} conflicting manual clone group${totalConflicts === 1 ? '' : 's'} detected`
+        : `${newlyDetectedConflicts.length} new conflicting manual clone group${newlyDetectedConflicts.length === 1 ? '' : 's'} detected (${totalConflicts} total active)`;
+      console.warn(
+        `[QuestionBankEngine] ${header}: ${previewWords}${extraCount}. Automatic clone inheritance skipped for conflicted groups; inspect details via questionBankEngine.getCloneOverrideConflicts().`
+      );
+    }
+  }
+
+  /**
+   * Resolves the authoritative runtime Question for any bundled or imported item:
+   * 1. Direct canonical override (verified against remap guard)
+   * 2. Strict exact-clone runtime inheritance for unedited generated clones ONLY
+   *    (matches optionDetails by normalized option text, NEVER by shuffled index,
+   *     never touches authentic PYQs, never overwrites manual edits)
+   */
+  private resolveRuntimeQuestion(rawQ: Question): Question {
+    if (!rawQ || !rawQ.id) return rawQ;
+
+    const directOverride = this.canonicalOverrides.get(rawQ.id);
+    if (directOverride && this.isOverrideSafeForBundledSlot(rawQ, directOverride)) {
+      return directOverride;
+    }
+
+    // Never propagate generated clone overrides to authentic PYQs or manually edited records
+    if (!this.isBundledQuestionId(rawQ.id)) return rawQ;
+    if (rawQ.manualOverride || rawQ.manuallyVerified) return rawQ;
+
+    const sig = this.computeExactCloneSignature(rawQ);
+    if (!sig) return rawQ;
+
+    const source = this.exactCloneSourceBySignature.get(sig);
+    if (!source || source.id === rawQ.id) return rawQ;
+
+    const cached = this.derivedCloneCache.get(rawQ.id);
+    if (cached) return cached;
+
+    // Map optionDetails strictly by normalized option text (NEVER by shuffled option index)
+    const sourceOptDetails = Array.isArray(source.optionDetails) ? source.optionDetails : [];
+    const rawOptDetails = Array.isArray(rawQ.optionDetails) ? rawQ.optionDetails : [];
+    const mappedOptionDetails = sourceOptDetails.length > 0
+      ? rawQ.options.map((cloneOpt, cloneIdx) => {
+          const normOpt = this.normalizeCloneToken(cloneOpt);
+          const matchedSource = sourceOptDetails.find(
+            od => od && this.normalizeCloneToken(od.option) === normOpt
+          );
+          const matchedRaw = rawOptDetails.find(
+            od => od && this.normalizeCloneToken(od.option) === normOpt
+          );
+          return {
+            option: cloneOpt,
+            englishMeaning: (matchedSource?.englishMeaning || '').trim() || (matchedRaw?.englishMeaning || '').trim() || '',
+            hindiMeaning: (matchedSource?.hindiMeaning || '').trim() || (matchedRaw?.hindiMeaning || '').trim() || '',
+            explanation: matchedSource?.explanation || matchedRaw?.explanation,
+            shortExplanation: matchedSource?.shortExplanation || matchedRaw?.shortExplanation,
+            mnemonicHook: matchedSource?.mnemonicHook || matchedRaw?.mnemonicHook,
+            isCorrect: cloneIdx === rawQ.correctIndex,
+          };
+        })
+      : rawQ.optionDetails;
+
+    // Derive runtime educational projection while preserving original clone ID, option order,
+    // exam provenance, and NOT falsely marking unedited clones as manuallyVerified.
+    const derived: Question = {
+      ...rawQ,
+      meaning: source.meaning?.trim() ? source.meaning : rawQ.meaning,
+      hindiMeaning: source.hindiMeaning?.trim() ? source.hindiMeaning : rawQ.hindiMeaning,
+      correctAnswerMeaning: source.correctAnswerMeaning?.trim() ? source.correctAnswerMeaning : rawQ.correctAnswerMeaning,
+      correctAnswerHindi: source.correctAnswerHindi?.trim() ? source.correctAnswerHindi : rawQ.correctAnswerHindi,
+      explanation: source.explanation?.trim() ? source.explanation : rawQ.explanation,
+      mnemonic: source.mnemonic?.trim() ? source.mnemonic : rawQ.mnemonic,
+      exampleSentence: source.exampleSentence?.trim() ? source.exampleSentence : rawQ.exampleSentence,
+      rootWordInfo: source.rootWordInfo?.trim() ? source.rootWordInfo : rawQ.rootWordInfo,
+      optionDetails: mappedOptionDetails,
+      manualOverride: false,
+      manuallyVerified: false,
+    };
+
+    this.derivedCloneCache.set(rawQ.id, derived);
+    return derived;
+  }
+
+  private rebuildBundledBaselineIndex(): void {
+    this.bundledBaselineById.clear();
+    const pools = [this.synonymsPool, this.antonymsPool, this.owsPool, this.idiomsPool];
+    for (const pool of pools) {
+      for (const q of pool) {
+        if (q?.id) this.bundledBaselineById.set(q.id, q);
+      }
+    }
   }
 
   public init() {
@@ -488,11 +839,12 @@ export class QuestionBankEngine {
 
     questionReviewScheduler.init();
 
-    // 1. Generate practice pools
+    // 1. Generate practice pools (kept pristine as immutable baselines for remap safety)
     this.synonymsPool = this.generateSynonymsPool(6500);
     this.antonymsPool = this.generateAntonymsPool(6500);
     this.owsPool = this.generateOWSPool(6500);
     this.idiomsPool = this.generateIdiomsPool(6500);
+    this.rebuildBundledBaselineIndex();
 
     // 2. Load stored imported questions from localStorage cache
     this.loadImportedQuestionsFromLocal();
@@ -518,6 +870,9 @@ export class QuestionBankEngine {
 
   // Rebuild the grouped concept directory across all 4 categories
   public rebuildConceptMap() {
+    // Rebuild strict exact-clone runtime inheritance index first
+    this.rebuildExactCloneInheritanceIndex();
+
     const categories: QuestionCategory[] = ['synonyms', 'antonyms', 'ows', 'idioms'];
     this.playableConcepts.clear();
 
@@ -535,7 +890,7 @@ export class QuestionBankEngine {
     ];
 
     for (const rawQ of allQuestions) {
-      const q = this.canonicalOverrides.get(rawQ.id) || rawQ;
+      const q = this.resolveRuntimeQuestion(rawQ);
 
       // Never serve hidden or permanently deleted questions in live student sessions
       if (q.isHidden || this.deletedQuestionIds.has(q.id)) {
@@ -592,7 +947,7 @@ export class QuestionBankEngine {
       const seen = new Set<string>();
       const out: Question[] = [];
       for (const rawItem of items) {
-        const q = this.canonicalOverrides.get(rawItem.id) || rawItem;
+        const q = this.resolveRuntimeQuestion(rawItem);
         if (this.deletedQuestionIds.has(q.id)) continue;
         if (!includeHidden && q.isHidden) continue;
         if (seen.has(q.id)) continue;
@@ -635,7 +990,13 @@ export class QuestionBankEngine {
       const cloudQuestions = await fetchPublishedQuestionBank();
       if (cloudQuestions && cloudQuestions.length > 0) {
         if (force) {
-          this.importedPool = [];
+          // On forced refresh, remove docs deleted in cloud while preserving any newer
+          // in-memory manual edits whose IDs still exist in cloudQuestions so a stale response
+          // can never downgrade a fresher local manual edit.
+          const cloudIdSet = new Set(cloudQuestions.map(q => q.canonicalQuestionId || q.id));
+          this.importedPool = this.importedPool.filter(
+            existing => (existing.manualOverride || existing.manuallyVerified) && cloudIdSet.has(existing.id)
+          );
         }
         this.registerApprovedQuestions(cloudQuestions, true);
         this.lastCloudFetchTime = now;
@@ -722,13 +1083,35 @@ export class QuestionBankEngine {
       };
 
       // If this Firestore record is an admin override for a bundled/generated question,
-      // apply it in-place to the generated pools instead of creating a duplicate entry.
+      // store it in canonicalOverrides with strict monotonic version/timestamp protection
+      // and non-empty field preservation (never mutating the immutable bundled baselines).
       if (isBundledOverride) {
-        this.canonicalOverrides.set(q.id, q);
-        this.applyOverrideToPool(this.synonymsPool, q);
-        this.applyOverrideToPool(this.antonymsPool, q);
-        this.applyOverrideToPool(this.owsPool, q);
-        this.applyOverrideToPool(this.idiomsPool, q);
+        const existingOverride = this.canonicalOverrides.get(q.id);
+        if (existingOverride) {
+          if (this.shouldProtectExistingRecord(existingOverride, q)) {
+            merged++;
+            continue;
+          }
+          const incomingIsManual = Boolean(q.manualOverride || q.manuallyVerified);
+          const mergedOverride: Question = {
+            ...existingOverride,
+            ...q,
+            meaning: this.mergeNonEmptyString(existingOverride.meaning, q.meaning, incomingIsManual),
+            hindiMeaning: this.mergeNonEmptyString(existingOverride.hindiMeaning, q.hindiMeaning, incomingIsManual),
+            correctAnswerMeaning: this.mergeOptionalNonEmptyString(existingOverride.correctAnswerMeaning, q.correctAnswerMeaning, incomingIsManual),
+            correctAnswerHindi: this.mergeOptionalNonEmptyString(existingOverride.correctAnswerHindi, q.correctAnswerHindi, incomingIsManual),
+            mnemonic: this.mergeNonEmptyString(existingOverride.mnemonic, q.mnemonic, incomingIsManual),
+            exampleSentence: this.mergeNonEmptyString(existingOverride.exampleSentence, q.exampleSentence, incomingIsManual),
+            rootWordInfo: this.mergeNonEmptyString(existingOverride.rootWordInfo, q.rootWordInfo, incomingIsManual),
+            explanation: this.mergeNonEmptyString(existingOverride.explanation, q.explanation, incomingIsManual),
+            optionDetails: (Array.isArray(q.optionDetails) && q.optionDetails.length === 4)
+              ? q.optionDetails
+              : existingOverride.optionDetails,
+          };
+          this.canonicalOverrides.set(q.id, mergedOverride);
+        } else {
+          this.canonicalOverrides.set(q.id, q);
+        }
         merged++;
         continue;
       }
@@ -750,26 +1133,10 @@ export class QuestionBankEngine {
 
       if (existingIdx >= 0) {
         const existing = this.importedPool[existingIdx];
-
-        const existingIsManual = Boolean(existing.manualOverride || existing.manuallyVerified);
         const incomingIsManual = Boolean(q.manualOverride || q.manuallyVerified);
-        const existingTs = Math.max(existing.lastEditedAt || 0, existing.updatedAt || 0);
-        const incomingTs = Math.max(q.lastEditedAt || 0, q.updatedAt || 0);
-        const existingVer = existing.editVersion || 0;
-        const incomingVer = q.editVersion || 0;
 
-        // Protect manualOverride AND manuallyVerified records:
-        // 1. An unedited record must NEVER overwrite a manual correction.
-        // 2. An older manual record must NEVER overwrite a newer manual correction.
-        // 3. When neither is manual, an older record must not overwrite a newer record.
-        const protectExistingContent = Boolean(
-          (existingIsManual && !incomingIsManual) ||
-          (existingIsManual && incomingIsManual && (
-            incomingTs < existingTs ||
-            (incomingTs === existingTs && incomingVer <= existingVer)
-          )) ||
-          (!existingIsManual && !incomingIsManual && existingTs > 0 && incomingTs > 0 && incomingTs < existingTs)
-        );
+        // Protect manualOverride AND manuallyVerified records using monotonic editVersion/updatedAt comparison
+        const protectExistingContent = this.shouldProtectExistingRecord(existing, q);
 
         // Merge appearances for genuine repeated questions
         const incomingApps = Array.isArray(q.appearances) && q.appearances.length > 0
@@ -806,18 +1173,19 @@ export class QuestionBankEngine {
           }
 
           existing.question = q.question ?? existing.question;
-          existing.instruction = q.instruction ?? existing.instruction;
+          existing.instruction = this.mergeNonEmptyString(existing.instruction, q.instruction, incomingIsManual);
           existing.wordOrPhrase = q.wordOrPhrase || existing.wordOrPhrase;
           existing.options = q.options;
           existing.correctIndex = q.correctIndex;
-          existing.meaning = q.meaning ?? existing.meaning;
-          existing.hindiMeaning = q.hindiMeaning ?? existing.hindiMeaning;
-          existing.correctAnswerMeaning = q.correctAnswerMeaning ?? existing.correctAnswerMeaning;
-          existing.correctAnswerHindi = q.correctAnswerHindi ?? existing.correctAnswerHindi;
-          existing.mnemonic = q.mnemonic ?? existing.mnemonic;
-          existing.exampleSentence = q.exampleSentence ?? existing.exampleSentence;
-          existing.rootWordInfo = q.rootWordInfo ?? existing.rootWordInfo;
-          existing.explanation = q.explanation ?? existing.explanation;
+          // Prevent empty incoming strings from overwriting valid existing fields unless explicitly cleared by admin
+          existing.meaning = this.mergeNonEmptyString(existing.meaning, q.meaning, incomingIsManual);
+          existing.hindiMeaning = this.mergeNonEmptyString(existing.hindiMeaning, q.hindiMeaning, incomingIsManual);
+          existing.correctAnswerMeaning = this.mergeOptionalNonEmptyString(existing.correctAnswerMeaning, q.correctAnswerMeaning, incomingIsManual);
+          existing.correctAnswerHindi = this.mergeOptionalNonEmptyString(existing.correctAnswerHindi, q.correctAnswerHindi, incomingIsManual);
+          existing.mnemonic = this.mergeNonEmptyString(existing.mnemonic, q.mnemonic, incomingIsManual);
+          existing.exampleSentence = this.mergeNonEmptyString(existing.exampleSentence, q.exampleSentence, incomingIsManual);
+          existing.rootWordInfo = this.mergeNonEmptyString(existing.rootWordInfo, q.rootWordInfo, incomingIsManual);
+          existing.explanation = this.mergeNonEmptyString(existing.explanation, q.explanation, incomingIsManual);
           if (Array.isArray(q.optionDetails) && q.optionDetails.length === 4) {
             existing.optionDetails = q.optionDetails;
           }
@@ -909,11 +1277,17 @@ export class QuestionBankEngine {
 
   /**
    * Look up the single authoritative latest version of a question by ID across
-   * canonical overrides, Firestore importedPool, and bundled pools.
+   * canonical overrides, exact-clone runtime inheritance, Firestore importedPool, and bundled pools.
    */
   public getCanonicalQuestionById(questionId: string): Question | null {
     this.init();
     if (!questionId || this.deletedQuestionIds.has(questionId)) return null;
+
+    const bundledSlot = this.bundledBaselineById.get(questionId);
+    if (bundledSlot) {
+      return this.resolveRuntimeQuestion(bundledSlot);
+    }
+
     const override = this.canonicalOverrides.get(questionId);
     if (override) return override;
 
@@ -923,7 +1297,7 @@ export class QuestionBankEngine {
     const pools = [this.synonymsPool, this.antonymsPool, this.owsPool, this.idiomsPool];
     for (const pool of pools) {
       const found = pool.find(q => q.id === questionId || q.canonicalQuestionId === questionId);
-      if (found) return found;
+      if (found) return this.resolveRuntimeQuestion(found);
     }
     return null;
   }
@@ -939,15 +1313,18 @@ export class QuestionBankEngine {
 
     const isBundled = Boolean(updated.isBundledOverride || this.isBundledQuestionId(updated.id));
     if (isBundled) {
-      const merged: Question = { ...updated, isBundledOverride: true };
+      const existing = this.canonicalOverrides.get(updated.id);
+      if (existing && this.shouldProtectExistingRecord(existing, updated)) {
+        return;
+      }
+      const merged: Question = { ...(existing || {}), ...updated, isBundledOverride: true };
       this.canonicalOverrides.set(merged.id, merged);
-      this.applyOverrideToPool(this.synonymsPool, merged);
-      this.applyOverrideToPool(this.antonymsPool, merged);
-      this.applyOverrideToPool(this.owsPool, merged);
-      this.applyOverrideToPool(this.idiomsPool, merged);
     } else {
       const idx = this.importedPool.findIndex(q => q.id === updated.id || q.canonicalQuestionId === updated.id);
       if (idx >= 0) {
+        if (this.shouldProtectExistingRecord(this.importedPool[idx], updated)) {
+          return;
+        }
         this.importedPool[idx] = { ...this.importedPool[idx], ...updated };
       } else {
         this.importedPool.unshift(updated);
@@ -958,7 +1335,7 @@ export class QuestionBankEngine {
     this.emitQuestionUpdate({
       type: updated.isHidden ? 'hide' : 'upsert',
       questionId: updated.id,
-      question: updated,
+      question: this.getCanonicalQuestionById(updated.id) || updated,
       timestamp: Date.now(),
     });
   }
@@ -1004,6 +1381,8 @@ export class QuestionBankEngine {
     this.init();
     this.deletedQuestionIds.add(questionId);
     this.canonicalOverrides.delete(questionId);
+    this.bundledBaselineById.delete(questionId);
+    this.derivedCloneCache.delete(questionId);
 
     const prevImported = this.importedPool.length;
     this.importedPool = this.importedPool.filter(q => q.id !== questionId && q.canonicalQuestionId !== questionId);
@@ -1373,7 +1752,7 @@ export class QuestionBankEngine {
 
     const applyFirstMatchOverrides = (arr: Question[]) =>
       arr
-        .map(q => this.canonicalOverrides.get(q.id) || q)
+        .map(q => this.resolveRuntimeQuestion(q))
         .filter(q => !q.isHidden && !this.deletedQuestionIds.has(q.id));
 
     const shuffledEasy = this.shuffle(applyFirstMatchOverrides(easyWordsPool)).slice(0, 7);
@@ -1859,7 +2238,7 @@ export class QuestionBankEngine {
       const pool = unseen.length > 0 ? unseen : catPool;
       const picked = pool.length > 0
         ? pool[Math.floor(Math.random() * pool.length)]
-        : this.synonymsPool[Math.floor(Math.random() * this.synonymsPool.length)];
+        : this.resolveRuntimeQuestion(this.synonymsPool[Math.floor(Math.random() * this.synonymsPool.length)]);
       chosenQuestion = this.adaptQuestionToExam(picked, exam);
     }
 

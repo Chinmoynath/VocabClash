@@ -3,6 +3,7 @@
 
 import { Question } from '../types';
 import { lookupMasterEntry, isPlaceholderDefinitionText, splitCombinedMeaningParts } from './questionEducationResolver';
+import { lookupExtendedIdiomOption } from '../data/richDictionary';
 
 export interface OptionDetail {
   option: string;
@@ -1002,21 +1003,22 @@ export function getOptionBreakdown(
     const normalizedKey = normalizeOptKey(cleanOpt);
     const plainLower = cleanOpt.toLowerCase();
 
-    // 1. Direct exact vocabulary lookup in VOCAB_LOOKUP
+    // 1. Direct exact vocabulary lookup in VOCAB_LOOKUP (enriching missing mnemonic hooks from master/extended dictionary)
     for (const [key, val] of Object.entries(VOCAB_LOOKUP)) {
       const cleanKey = normalizeOptKey(key);
       if (normalizedKey && normalizedKey === cleanKey) {
+        const enrichedHook = val.mnemonic || lookupMasterEntry(cleanOpt)?.mnemonic;
         return {
           option: opt,
           hindiMeaning: val.hindi,
           englishMeaning: val.english,
-          mnemonicHook: val.mnemonic,
+          mnemonicHook: enrichedHook,
           isCorrect,
         };
       }
     }
 
-    // 2. Curated master exam vocab table lookup (exact match only)
+    // 2. Curated master + extended rich exam vocab/OWS dictionary lookup (exact match)
     const masterLookup = lookupMasterEntry(cleanOpt);
     if (masterLookup) {
       return {
@@ -1028,7 +1030,19 @@ export function getOptionBreakdown(
       };
     }
 
-    // 3. Phrase / idiom lookup (exact normalized or close phrase match)
+    // 3a. Extended rich idiom option lookup (exact normalized match with English, Hindi, and Option Hook)
+    const richIdiomOption = lookupExtendedIdiomOption(cleanOpt);
+    if (richIdiomOption) {
+      return {
+        option: opt,
+        hindiMeaning: richIdiomOption.hindi,
+        englishMeaning: richIdiomOption.english,
+        mnemonicHook: richIdiomOption.mnemonic,
+        isCorrect,
+      };
+    }
+
+    // 3b. Phrase / idiom lookup (exact normalized or close phrase match)
     for (const [phrase, meaning] of Object.entries(IDIOM_PHRASE_LOOKUP)) {
       const cleanPhrase = normalizeOptKey(phrase);
       if (normalizedKey === cleanPhrase || (plainLower.length >= 10 && (plainLower.includes(phrase) || phrase.includes(plainLower)))) {
@@ -1129,7 +1143,8 @@ export function resolveQuestionOptionDetails(question: Question): OptionDetail[]
     let hin = cleanOptionMeaning(matchedStored?.hindiMeaning);
 
     // Guard against corrupted DB antonym where correct option copied target word's meaning verbatim
-    if (isAntonym && isCorrect && !question.manuallyVerified) {
+    const isAdminProtected = Boolean(question.manuallyVerified || question.manualOverride);
+    if (isAntonym && isCorrect && !isAdminProtected) {
       if (eng && normTargetEn && normalizeOptKey(eng) === normTargetEn) {
         eng = '';
       }

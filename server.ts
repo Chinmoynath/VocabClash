@@ -1,4 +1,5 @@
 import express from 'express';
+import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import dotenv from 'dotenv';
@@ -6,13 +7,16 @@ import { getVercelOidcToken } from '@vercel/oidc';
 import Razorpay from 'razorpay';
 import nodemailer from 'nodemailer';
 import { GoogleGenAI } from '@google/genai';
-import { createServer as createViteServer } from 'vite';
 import { processPyqEnrichmentBatch, isGeminiInQuotaCooldown, setGeminiQuotaCooldown } from './server/pyqEnrichmentLogic';
 
 dotenv.config();
 
 const app = express();
-const PORT = 3000;
+const isProduction =
+  process.env.NODE_ENV === 'production' ||
+  (typeof __filename === 'string' && __filename.endsWith('.cjs')) ||
+  (typeof process.argv[1] === 'string' && process.argv[1].endsWith('.cjs'));
+const PORT = isProduction ? (Number(process.env.PORT) || 3000) : 3000;
 
 // Lazy initialization for Gemini AI SDK
 let genAIClient: GoogleGenAI | null = null;
@@ -1594,8 +1598,9 @@ app.post('/api/admin/publish-questions', async (req, res) => {
       return res.status(401).json({ success: false, error: 'Unauthorized: Missing admin authorization token' });
     }
 
-    const { questions, batchMetadata } = req.body;
-    console.log(`[Publish API] payload_question_count=${Array.isArray(questions) ? questions.length : 0}`);
+    const { questions, batchMetadata, merge } = req.body;
+    const useMergeMask = merge !== false;
+    console.log(`[Publish API] payload_question_count=${Array.isArray(questions) ? questions.length : 0} merge=${useMergeMask}`);
 
     if (!Array.isArray(questions) || questions.length === 0) {
       return res.status(400).json({ success: false, error: 'No questions provided for publishing' });
@@ -1629,6 +1634,10 @@ app.post('/api/admin/publish-questions', async (req, res) => {
       return { stringValue: String(val) };
     }
 
+    function formatFieldPath(key: string): string {
+      return /^[A-Za-z_][A-Za-z0-9_]*$/.test(key) ? key : `\`${key.replace(/`/g, '\\`')}\``;
+    }
+
     // Chunk writes in batches of 20
     const CHUNK_SIZE = 20;
     let totalCommitted = 0;
@@ -1638,20 +1647,30 @@ app.post('/api/admin/publish-questions', async (req, res) => {
       const writes: any[] = [];
 
       for (const q of chunk) {
-        const docId = q.canonicalQuestionId || q.id || `q_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+        const rawDocId = String(q.canonicalQuestionId || q.id || `q_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`).trim();
+        if (!rawDocId || rawDocId.includes('/') || rawDocId.includes('..') || rawDocId.length > 300) {
+          return res.status(400).json({ success: false, error: 'Invalid question document ID.' });
+        }
+        const docId = rawDocId;
         const fields: Record<string, any> = {};
+        const fieldPaths: string[] = [];
         for (const [k, v] of Object.entries(q)) {
           if (v !== undefined) {
             fields[k] = toFsValue(v);
+            fieldPaths.push(formatFieldPath(k));
           }
         }
 
-        writes.push({
+        const writeOp: any = {
           update: {
             name: `projects/${projectId}/databases/${databaseId}/documents/question_bank/${docId}`,
             fields,
           },
-        });
+        };
+        if (useMergeMask && fieldPaths.length > 0) {
+          writeOp.updateMask = { fieldPaths };
+        }
+        writes.push(writeOp);
       }
 
       console.log(`[Publish API] firestore_url=${commitUrl}`);
@@ -2539,9 +2558,18 @@ const serveAdsTxt = (req: express.Request, res: express.Response) => {
 app.get('/ads.txt', serveAdsTxt);
 app.get('/app-ads.txt', serveAdsTxt);
 
+// Resolve static asset from public/ or built dist/ safely in both dev and Cloud Run containers
+const resolvePublicAsset = (...segments: string[]) => {
+  const inPublic = path.join(process.cwd(), 'public', ...segments);
+  if (fs.existsSync(inPublic)) return inPublic;
+  const inDist = path.join(process.cwd(), 'dist', ...segments);
+  if (fs.existsSync(inDist)) return inDist;
+  return path.join(process.cwd(), 'build', ...segments);
+};
+
 // Service Worker Endpoints (sw.js and service-worker.js) with proper PWA & TWA headers
 const serveServiceWorker = (req: express.Request, res: express.Response) => {
-  const swPath = path.join(process.cwd(), 'public', 'sw.js');
+  const swPath = resolvePublicAsset('sw.js');
   res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
   res.setHeader('Service-Worker-Allowed', '/');
   res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
@@ -2553,7 +2581,7 @@ app.get('/service-worker.js', serveServiceWorker);
 
 // Digital Asset Links Endpoint for Android TWA APK (Removes Chrome URL bar)
 app.get('/.well-known/assetlinks.json', (req, res) => {
-  const assetLinksPath = path.join(process.cwd(), 'public', '.well-known', 'assetlinks.json');
+  const assetLinksPath = resolvePublicAsset('.well-known', 'assetlinks.json');
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Cache-Control', 'public, max-age=86400');
   res.sendFile(assetLinksPath);
@@ -2561,14 +2589,20 @@ app.get('/.well-known/assetlinks.json', (req, res) => {
 
 // Web App Manifest Endpoint
 app.get('/manifest.json', (req, res) => {
-  const manifestPath = path.join(process.cwd(), 'public', 'manifest.json');
+  const manifestPath = resolvePublicAsset('manifest.json');
   res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
   res.setHeader('Cache-Control', 'public, max-age=3600');
   res.sendFile(manifestPath);
 });
 
+// Lightweight Cloud Run health check endpoint
+app.get('/healthz', (_req, res) => {
+  res.status(200).send('ok');
+});
+
 async function startServer() {
-  if (process.env.NODE_ENV !== 'production') {
+  if (!isProduction) {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
@@ -2578,7 +2612,11 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    const distPath = path.join(process.cwd(), 'dist');
+    const candidateDist = path.join(process.cwd(), 'dist');
+    const candidateBuild = path.join(process.cwd(), 'build');
+    const distPath = fs.existsSync(path.join(candidateDist, 'index.html'))
+      ? candidateDist
+      : candidateBuild;
     app.use(express.static(distPath));
     app.get('*all', (req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
@@ -2586,8 +2624,11 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Server listening on port ${PORT}`);
+    console.log(`Server listening on port ${PORT} (mode=${isProduction ? 'production' : 'development'})`);
   });
 }
 
-startServer();
+startServer().catch((err) => {
+  console.error('Fatal error starting server:', err);
+  process.exit(1);
+});

@@ -215,6 +215,13 @@ export const AdminPyqQualityReview: React.FC<AdminPyqQualityReviewProps> = ({
 
   // 1. ENRICH IT FROM HERE
   const handleEnrichQuestion = async (q: Question) => {
+    if (q.manuallyVerified || q.manualOverride) {
+      setActionFeedback({
+        type: 'error',
+        message: `Protected: "${q.wordOrPhrase}" has manual admin corrections (${q.manuallyVerified ? 'Verified' : 'Manual Override'}). Use the Edit button instead of auto-enrichment so your corrections are never overwritten.`,
+      });
+      return;
+    }
     setEnrichingId(q.id);
     setActionFeedback(null);
     try {
@@ -224,6 +231,8 @@ export const AdminPyqQualityReview: React.FC<AdminPyqQualityReviewProps> = ({
         ...q,
         meaning: enriched.meaning || q.meaning,
         hindiMeaning: enriched.hindiMeaning || q.hindiMeaning,
+        correctAnswerMeaning: (enriched as any).correctAnswerMeaning || q.correctAnswerMeaning,
+        correctAnswerHindi: (enriched as any).correctAnswerHindi || q.correctAnswerHindi,
         mnemonic: enriched.mnemonic || q.mnemonic,
         exampleSentence: enriched.exampleSentence || q.exampleSentence,
         rootWordInfo: enriched.rootWordInfo || q.rootWordInfo,

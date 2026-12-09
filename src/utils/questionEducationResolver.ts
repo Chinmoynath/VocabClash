@@ -2,6 +2,7 @@ import { Question, QuestionCategory } from '../types';
 import { ALL_VOCAB_MASTER } from '../services/questionBankEngine';
 import { OWS_MASTER_EXTENDED } from '../data/owsMasterData';
 import { IDIOM_MASTER_EXTENDED } from '../data/idiomMasterData';
+import { lookupExtendedVocabEntry, lookupExtendedIdiomOption } from '../data/richDictionary';
 
 export interface QuestionMeaningsBreakdown {
   targetWord: string;
@@ -1162,37 +1163,60 @@ export function lookupMasterEntry(word: string): VocabMasterRecord | null {
   const clean = normalizeKey(rawLower);
   if (!clean) return null;
 
+  const extended = lookupExtendedVocabEntry(word);
+  const enrichWithExtended = (base: VocabMasterRecord): VocabMasterRecord => {
+    if (!extended) return base;
+    return {
+      hindi: base.hindi || extended.hindi,
+      english: base.english || extended.english,
+      mnemonic: base.mnemonic || extended.mnemonic,
+      example: base.example || extended.example,
+      root: base.root || extended.root,
+    };
+  };
+
   // 1. Exact match in curated HIGH_YIELD_EXAM_VOCAB
-  if (HIGH_YIELD_EXAM_VOCAB[rawLower]) return HIGH_YIELD_EXAM_VOCAB[rawLower];
-  if (HIGH_YIELD_EXAM_VOCAB[clean]) return HIGH_YIELD_EXAM_VOCAB[clean];
+  if (HIGH_YIELD_EXAM_VOCAB[rawLower]) return enrichWithExtended(HIGH_YIELD_EXAM_VOCAB[rawLower]);
+  if (HIGH_YIELD_EXAM_VOCAB[clean]) return enrichWithExtended(HIGH_YIELD_EXAM_VOCAB[clean]);
 
   // 2. Exact match in ALL_VOCAB_MASTER from questionBankEngine
   const foundInEngine = ALL_VOCAB_MASTER.find(
     entry => entry.word.toLowerCase() === rawLower || normalizeKey(entry.word) === clean
   );
   if (foundInEngine) {
-    return {
+    return enrichWithExtended({
       hindi: foundInEngine.hindi,
       english: foundInEngine.meaning,
       mnemonic: foundInEngine.mnemonic,
       example: foundInEngine.example,
       root: foundInEngine.root,
+    });
+  }
+
+  // 3. O(1) match in extended rich vocabulary & OWS dictionary
+  if (extended) {
+    return {
+      hindi: extended.hindi,
+      english: extended.english,
+      mnemonic: extended.mnemonic,
+      example: extended.example,
+      root: extended.root,
     };
   }
 
-  // 3. Safe simple singular fallback only (e.g. "harangues" -> "harangue"), NEVER arbitrary prefix matching!
+  // 4. Safe simple singular fallback only (e.g. "harangues" -> "harangue"), NEVER arbitrary prefix matching!
   if (clean.length >= 6 && clean.endsWith('s') && !clean.endsWith('ss') && !clean.endsWith('us') && !clean.endsWith('is')) {
     const singular = clean.slice(0, -1);
-    if (HIGH_YIELD_EXAM_VOCAB[singular]) return HIGH_YIELD_EXAM_VOCAB[singular];
+    if (HIGH_YIELD_EXAM_VOCAB[singular]) return enrichWithExtended(HIGH_YIELD_EXAM_VOCAB[singular]);
     const engineSingular = ALL_VOCAB_MASTER.find(entry => normalizeKey(entry.word) === singular);
     if (engineSingular) {
-      return {
+      return enrichWithExtended({
         hindi: engineSingular.hindi,
         english: engineSingular.meaning,
         mnemonic: engineSingular.mnemonic,
         example: engineSingular.example,
         root: engineSingular.root,
-      };
+      });
     }
   }
 
@@ -1260,6 +1284,7 @@ export function resolveQuestionMeaningsBreakdown(question: {
   correctAnswerHindi?: string;
   optionDetails?: any[];
   manuallyVerified?: boolean;
+  manualOverride?: boolean;
 }): QuestionMeaningsBreakdown {
   if (!question) {
     return {
@@ -1312,8 +1337,10 @@ export function resolveQuestionMeaningsBreakdown(question: {
   let targetMeaning = sanitizeMeaningText(stripWordPrefix(part1English, targetWord));
   let extractedCorrectMeaningFromRaw = part2English ? sanitizeMeaningText(stripWordPrefix(part2English, correctOption)) : '';
 
+  const isAdminProtected = Boolean(question.manuallyVerified || question.manualOverride);
+
   // Detect if raw part1 actually started with correctOption instead of targetWord (swapped)
-  if (correctOption && part1English && !question.manuallyVerified) {
+  if (correctOption && part1English && !isAdminProtected) {
     const startsWithAnswer = new RegExp(`^${correctOption.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:\\s*\\([^)]*\\))?\\s*[-–:]`, 'i').test(part1English.trim());
     if (startsWithAnswer) {
       if (!extractedCorrectMeaningFromRaw) {
@@ -1324,7 +1351,7 @@ export function resolveQuestionMeaningsBreakdown(question: {
   }
 
   // On antonyms, guard against corrupted DB records where targetMeaning actually equals correctOption's definition
-  if (isAntonym && !question.manuallyVerified && targetMeaning && correctLookup?.english) {
+  if (isAntonym && !isAdminProtected && targetMeaning && correctLookup?.english) {
     if (normalizeKey(targetMeaning) === normalizeKey(correctLookup.english) && targetLookup?.english) {
       targetMeaning = targetLookup.english;
     }
@@ -1360,7 +1387,7 @@ export function resolveQuestionMeaningsBreakdown(question: {
   let targetHindi = sanitizeMeaningText(stripWordPrefix(part1Hindi, targetWord));
   let extractedCorrectHindiFromRaw = part2Hindi ? sanitizeMeaningText(stripWordPrefix(part2Hindi, correctOption)) : '';
 
-  if (correctOption && part1Hindi && !question.manuallyVerified) {
+  if (correctOption && part1Hindi && !isAdminProtected) {
     const startsWithAnswerHindi = new RegExp(`^${correctOption.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:\\s*\\([^)]*\\))?\\s*[-–:]`, 'i').test(part1Hindi.trim());
     if (startsWithAnswerHindi) {
       if (!extractedCorrectHindiFromRaw) {
@@ -1370,7 +1397,7 @@ export function resolveQuestionMeaningsBreakdown(question: {
     }
   }
 
-  if (isAntonym && !question.manuallyVerified && targetHindi && correctLookup?.hindi) {
+  if (isAntonym && !isAdminProtected && targetHindi && correctLookup?.hindi) {
     if (targetHindi.trim() === correctLookup.hindi.trim() && targetLookup?.hindi) {
       targetHindi = targetLookup.hindi;
     }
@@ -1427,9 +1454,9 @@ export function resolveQuestionMeaningsBreakdown(question: {
       if (matchedDetail) {
         const odEnglish = sanitizeMeaningText(matchedDetail.englishMeaning || matchedDetail.meaning);
         const odHindi = sanitizeMeaningText(matchedDetail.hindiMeaning);
-        // Never allow antonym correct option to copy identical target meaning unless manually verified
-        const isAntonymDupEn = isAntonym && !question.manuallyVerified && odEnglish && targetMeaning && normalizeKey(odEnglish) === normalizeKey(targetMeaning);
-        const isAntonymDupHi = isAntonym && !question.manuallyVerified && odHindi && targetHindi && odHindi.trim() === targetHindi.trim();
+        // Never allow antonym correct option to copy identical target meaning unless admin-protected
+        const isAntonymDupEn = isAntonym && !isAdminProtected && odEnglish && targetMeaning && normalizeKey(odEnglish) === normalizeKey(targetMeaning);
+        const isAntonymDupHi = isAntonym && !isAdminProtected && odHindi && targetHindi && odHindi.trim() === targetHindi.trim();
 
         if (!correctMeaning && odEnglish && !isAntonymDupEn) {
           correctMeaning = odEnglish;
@@ -1460,6 +1487,13 @@ export function resolveQuestionMeaningsBreakdown(question: {
         if (!correctMeaning) correctMeaning = sanitizeMeaningText(idiomOptMatch.meaning);
         if (!correctHindi) correctHindi = sanitizeMeaningText(idiomOptMatch.hindi);
       }
+      if (!correctMeaning || !correctHindi) {
+        const richIdiomOpt = lookupExtendedIdiomOption(correctOption);
+        if (richIdiomOpt) {
+          if (!correctMeaning) correctMeaning = sanitizeMeaningText(richIdiomOpt.english);
+          if (!correctHindi) correctHindi = sanitizeMeaningText(richIdiomOpt.hindi);
+        }
+      }
     }
 
     if (!correctMeaning && correctLookup?.english) {
@@ -1470,7 +1504,7 @@ export function resolveQuestionMeaningsBreakdown(question: {
     }
 
     // Final safety guard on antonyms: if correctMeaning/correctHindi still accidentally equals targetMeaning/targetHindi
-    if (isAntonym && !question.manuallyVerified) {
+    if (isAntonym && !isAdminProtected) {
       if (correctMeaning && targetMeaning && normalizeKey(correctMeaning) === normalizeKey(targetMeaning)) {
         correctMeaning = correctLookup?.english && normalizeKey(correctLookup.english) !== normalizeKey(targetMeaning)
           ? correctLookup.english
@@ -1635,11 +1669,13 @@ export function resolveCardEducation(question: Question): CardEducation {
     );
   }
 
+  const isCardAdminProtected = Boolean(question.manuallyVerified || question.manualOverride);
+
   // 1. RESOLVE MNEMONIC (Strictly for targetWord in syn/ant; never copy antonym's mnemonic)
   let finalMnemonic = rawMnemonic;
   if (
     finalMnemonic &&
-    !question.manuallyVerified &&
+    !isCardAdminProtected &&
     (category === 'antonyms' || category === 'synonyms') &&
     textBelongsToOtherWordOnly(finalMnemonic, targetWord, correctOption)
   ) {
@@ -1661,7 +1697,7 @@ export function resolveCardEducation(question: Question): CardEducation {
   let finalExample = rawExample;
   if (
     finalExample &&
-    !question.manuallyVerified &&
+    !isCardAdminProtected &&
     (category === 'antonyms' || category === 'synonyms') &&
     textBelongsToOtherWordOnly(finalExample, targetWord, correctOption)
   ) {
@@ -1683,7 +1719,7 @@ export function resolveCardEducation(question: Question): CardEducation {
   let finalRoot = rawRoot;
   if (
     finalRoot &&
-    !question.manuallyVerified &&
+    !isCardAdminProtected &&
     (category === 'antonyms' || category === 'synonyms') &&
     correctLookup?.root &&
     normalizeKey(finalRoot) === normalizeKey(correctLookup.root) &&

@@ -13,7 +13,7 @@ import { db, auth, handleFirestoreError, OperationType, isFirestoreQuotaExhauste
 import { Question } from '../types';
 import { QuestionQualityResult, QualityAuditStats, UserQuestionReport } from '../types/pyqQuality';
 import { validateQuestionBatchQuality, validateQuestionQuality } from './pyqQualityValidator';
-import { fetchPublishedQuestionBank, sanitizeForFirestore, permanentlyDeleteAdminQuestion, saveAdminQuestionEdit } from './pyqFirestoreService';
+import { fetchPublishedQuestionBank, fetchCanonicalQuestionFromFirestore, sanitizeForFirestore, permanentlyDeleteAdminQuestion, saveAdminQuestionEdit } from './pyqFirestoreService';
 import { questionBankEngine } from './questionBankEngine';
 import { generateCanonicalQuestionId } from '../utils/questionFingerprint';
 
@@ -288,6 +288,22 @@ class PyqQualityAuditService {
         question.correctIndex
       );
 
+      // Protect existing manual admin edits in Firestore from accidental Quality Review overwrite
+      const existingRemote = await fetchCanonicalQuestionFromFirestore(targetDocId).catch(() => null);
+      if (existingRemote && (existingRemote.manualOverride || existingRemote.manuallyVerified)) {
+        const incomingIsNewerManual = Boolean(
+          (question.manualOverride || question.manuallyVerified) &&
+          (question.editVersion || 0) >= (existingRemote.editVersion || 0) &&
+          Math.max(question.lastEditedAt || 0, question.updatedAt || 0) >= Math.max(existingRemote.lastEditedAt || 0, existingRemote.updatedAt || 0)
+        );
+        if (!incomingIsNewerManual) {
+          return {
+            success: false,
+            error: `Protected: "${existingRemote.wordOrPhrase}" already has manual admin corrections in Firestore (v${existingRemote.editVersion || 1}). Use the Edit modal to modify it safely.`,
+          };
+        }
+      }
+
       const payload: any = sanitizeForFirestore({
         ...question,
         id: targetDocId,
@@ -297,7 +313,7 @@ class PyqQualityAuditService {
         updatedAt: Date.now(),
       });
 
-      // Use authoritative server REST publish endpoint (same pipeline as repaired JSON publisher)
+      // Use authoritative server REST publish endpoint with merge semantics (preserves unedited fields)
       const currentUser = auth.currentUser;
       if (!currentUser) {
         throw new Error('Admin authentication required to push to Firestore question bank.');
@@ -311,6 +327,7 @@ class PyqQualityAuditService {
           'Authorization': `Bearer ${idToken}`,
         },
         body: JSON.stringify({
+          merge: true,
           questions: [payload],
         }),
       });

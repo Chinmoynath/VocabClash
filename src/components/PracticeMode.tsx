@@ -498,7 +498,9 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
       setCustomQueueResults([]);
       customResultsRef.current = [];
       setCustomDrillCompleted(false);
-      setCurrentQ(customTargetQueue[startIdx]);
+      const rawStart = customTargetQueue[startIdx];
+      const canonicalStart = rawStart?.id ? questionBankEngine.getCanonicalQuestionById(rawStart.id) : null;
+      setCurrentQ(canonicalStart ? { ...rawStart, ...canonicalStart } : rawStart);
       if (!initialStoredDrill || initialStoredDrill.question?.id !== customTargetQueue[startIdx].id) {
         setSelectedOption(null);
         setIsAnswered(false);
@@ -530,11 +532,62 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
     return questionBankEngine.subscribeToQuestionUpdates((evt) => {
       if (!currentQ) return;
 
-      // Handle initial/forced cloud sync completion safely for UNANSWERED questions only
+      // Handle initial/forced cloud sync completion safely
       if (evt.type === 'sync') {
-        if (isAnswered) return;
-
         const canonical = questionBankEngine.getCanonicalQuestionById(currentQ.id);
+
+        const hasEducationalDiff = (base: Question, next: Question): boolean => (
+          (next.updatedAt || 0) > (base.updatedAt || 0) ||
+          (next.editVersion || 0) > (base.editVersion || 0) ||
+          Boolean(next.manualOverride) !== Boolean(base.manualOverride) ||
+          Boolean(next.manuallyVerified) !== Boolean(base.manuallyVerified) ||
+          (next.meaning || '') !== (base.meaning || '') ||
+          (next.hindiMeaning || '') !== (base.hindiMeaning || '') ||
+          (next.correctAnswerMeaning || '') !== (base.correctAnswerMeaning || '') ||
+          (next.correctAnswerHindi || '') !== (base.correctAnswerHindi || '') ||
+          (next.explanation || '') !== (base.explanation || '') ||
+          (next.mnemonic || '') !== (base.mnemonic || '') ||
+          (next.exampleSentence || '') !== (base.exampleSentence || '') ||
+          (next.rootWordInfo || '') !== (base.rootWordInfo || '') ||
+          JSON.stringify(next.optionDetails || null) !== JSON.stringify(base.optionDetails || null)
+        );
+
+        // If user already answered before delayed cloud sync finished, refresh ONLY educational
+        // fields so corrected meanings/option breakdowns appear immediately WITHOUT changing
+        // options, correctIndex, selectedOption, score, or grading.
+        if (isAnswered) {
+          if (canonical && hasEducationalDiff(currentQ, canonical)) {
+            const refreshedAnswered: Question = {
+              ...currentQ,
+              meaning: canonical.meaning,
+              hindiMeaning: canonical.hindiMeaning,
+              correctAnswerMeaning: canonical.correctAnswerMeaning,
+              correctAnswerHindi: canonical.correctAnswerHindi,
+              optionDetails: canonical.optionDetails,
+              explanation: canonical.explanation,
+              mnemonic: canonical.mnemonic,
+              exampleSentence: canonical.exampleSentence,
+              rootWordInfo: canonical.rootWordInfo,
+              manualOverride: canonical.manualOverride,
+              manuallyVerified: canonical.manuallyVerified,
+              editVersion: canonical.editVersion,
+              lastEditedAt: canonical.lastEditedAt,
+              updatedAt: canonical.updatedAt,
+            };
+            setCurrentQ(refreshedAnswered);
+            saveStoredActiveDrill({
+              question: refreshedAnswered,
+              selectedOption,
+              isAnswered: true,
+              category,
+              exam,
+              customSessionTitle,
+              customQueueIndex,
+            });
+          }
+          return;
+        }
+
         const isCustomSession = Boolean(customTargetQueue && customTargetQueue.length > 0);
 
         if (isCustomSession && customTargetQueue) {
@@ -563,11 +616,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
           if (canonical) {
             const merged = { ...currentQ, ...canonical };
             const hasCanonicalDiff =
-              (merged.updatedAt || 0) > (currentQ.updatedAt || 0) ||
-              (merged.editVersion || 0) > (currentQ.editVersion || 0) ||
-              merged.manualOverride !== currentQ.manualOverride ||
-              merged.meaning !== currentQ.meaning ||
-              merged.hindiMeaning !== currentQ.hindiMeaning ||
+              hasEducationalDiff(currentQ, merged) ||
               merged.correctIndex !== currentQ.correctIndex;
             if (hasCanonicalDiff) {
               setCurrentQ(merged);
@@ -605,11 +654,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
 
         // If authoritative cloud version has newer or corrected fields, update unanswered card in place
         const hasCanonicalDiff =
-          (canonical.updatedAt || 0) > (currentQ.updatedAt || 0) ||
-          (canonical.editVersion || 0) > (currentQ.editVersion || 0) ||
-          canonical.manualOverride !== currentQ.manualOverride ||
-          canonical.meaning !== currentQ.meaning ||
-          canonical.hindiMeaning !== currentQ.hindiMeaning ||
+          hasEducationalDiff(currentQ, canonical) ||
           canonical.correctIndex !== currentQ.correctIndex;
         if (hasCanonicalDiff) {
           setCurrentQ(canonical);

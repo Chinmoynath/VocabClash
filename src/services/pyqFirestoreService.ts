@@ -513,6 +513,67 @@ export async function publishApprovedQuestionsToFirestore(
         });
       });
 
+      // MANUAL EDIT PROTECTION: Never allow re-imports to overwrite existing manually edited
+      // or manually verified documents in Firestore. If a target doc already has manualOverride
+      // or manuallyVerified, preserve all manually curated content and only merge new appearances.
+      const protectedQuestionsPayload: any[] = [];
+      let protectedSkippedCount = 0;
+
+      for (const incomingItem of sanitizedQuestionsPayload) {
+        let existingManual: Question | null = null;
+        try {
+          const existing = await fetchCanonicalQuestionFromFirestore(incomingItem.id);
+          if (existing && (existing.manualOverride || existing.manuallyVerified)) {
+            existingManual = existing;
+          }
+        } catch {
+          // If read fails transiently, continue safely
+        }
+
+        if (existingManual) {
+          const incomingApps: ExamAppearance[] = Array.isArray(incomingItem.appearances) ? incomingItem.appearances : [];
+          const { merged: mergedApps, addedCount } = mergeAppearances(existingManual.appearances || [], incomingApps);
+          if (addedCount === 0) {
+            protectedSkippedCount++;
+            continue;
+          }
+          const repeatCount = computeRepeatCount(mergedApps, existingManual.repeatCount);
+          const importanceLevel = computeImportanceLevel(repeatCount);
+          const dynamicTags = mergedApps.map(a => formatExamTag(a.exam, a.year, a.tier));
+          const combinedHistory = Array.from(new Set([...(existingManual.examHistory || []), ...dynamicTags]));
+          // Only patch appearance provenance metadata — NEVER touch manually edited content or flags
+          protectedQuestionsPayload.push(sanitizeForFirestore({
+            id: existingManual.id,
+            canonicalQuestionId: existingManual.canonicalQuestionId || existingManual.id,
+            category: existingManual.category,
+            wordOrPhrase: existingManual.wordOrPhrase,
+            options: existingManual.options,
+            correctIndex: existingManual.correctIndex,
+            appearances: mergedApps,
+            examHistory: combinedHistory,
+            repeatCount,
+            importanceLevel,
+            manualOverride: Boolean(existingManual.manualOverride),
+            manuallyVerified: Boolean(existingManual.manuallyVerified),
+          }));
+        } else {
+          protectedQuestionsPayload.push(incomingItem);
+        }
+      }
+
+      if (protectedSkippedCount > 0) {
+        console.log(`[Publisher] Protected ${protectedSkippedCount} manually edited/verified question(s) from re-import overwrite.`);
+      }
+
+      if (protectedQuestionsPayload.length === 0) {
+        onProgress?.({
+          current: questions.length,
+          total: questions.length,
+          stage: 'All matching questions are protected by manual admin edits.',
+        });
+        return { success: true, publishedCount: 0 };
+      }
+
       console.log('[Publisher] rest_fetch_start url=/api/admin/publish-questions');
       const restStart = performance.now();
       const abortController = new AbortController();
@@ -526,13 +587,14 @@ export async function publishApprovedQuestionsToFirestore(
             'Authorization': `Bearer ${idToken}`,
           },
           body: JSON.stringify({
-            questions: sanitizedQuestionsPayload,
+            merge: true,
+            questions: protectedQuestionsPayload,
             batchMetadata: batch ? sanitizeForFirestore({
               ...batch,
               shift: resolvedBatchShift,
               examDate: resolvedBatchExamDate,
               status: 'completed',
-              publishedCount: questions.length,
+              publishedCount: protectedQuestionsPayload.length,
               updatedAt: Date.now(),
             }) : undefined,
           }),
@@ -548,13 +610,13 @@ export async function publishApprovedQuestionsToFirestore(
         console.log(`[Publisher] rest_response_body=`, json);
 
         if (response.ok && json.success) {
-          console.log(`[Publisher] publish_finished via high-speed REST pipeline in ${(performance.now() - restStart).toFixed(2)}ms, publishedCount=${json.publishedCount || questions.length}`);
+          console.log(`[Publisher] publish_finished via high-speed REST pipeline in ${(performance.now() - restStart).toFixed(2)}ms, publishedCount=${json.publishedCount || protectedQuestionsPayload.length}`);
           onProgress?.({
-            current: json.publishedCount || questions.length,
+            current: json.publishedCount || protectedQuestionsPayload.length,
             total: questions.length,
             stage: 'Publish completed successfully!'
           });
-          return { success: true, publishedCount: json.publishedCount || questions.length };
+          return { success: true, publishedCount: json.publishedCount || protectedQuestionsPayload.length };
         } else {
           console.warn(`[Publisher] REST pipeline returned non-success (status ${response.status}${!isJson ? ' non-JSON/SPA HTML' : ''}, error: ${json.error || 'none'}). Engaging direct Firestore SDK fallback.`);
         }
@@ -568,25 +630,25 @@ export async function publishApprovedQuestionsToFirestore(
       try {
         onProgress?.({
           current: 0,
-          total: questions.length,
-          stage: `Publishing ${questions.length} questions directly to Firestore...`,
+          total: protectedQuestionsPayload.length,
+          stage: `Publishing ${protectedQuestionsPayload.length} questions directly to Firestore...`,
         });
 
         const BATCH_LIMIT = 20;
         let sdkCommitted = 0;
-        for (let bStart = 0; bStart < sanitizedQuestionsPayload.length; bStart += BATCH_LIMIT) {
-          const chunk = sanitizedQuestionsPayload.slice(bStart, bStart + BATCH_LIMIT);
+        for (let bStart = 0; bStart < protectedQuestionsPayload.length; bStart += BATCH_LIMIT) {
+          const chunk = protectedQuestionsPayload.slice(bStart, bStart + BATCH_LIMIT);
           const batchInstance = writeBatch(db);
           for (const item of chunk) {
             const docRef = doc(db, 'question_bank', item.id);
-            batchInstance.set(docRef, item);
+            batchInstance.set(docRef, item, { merge: true });
           }
           await batchInstance.commit();
           sdkCommitted += chunk.length;
           onProgress?.({
             current: sdkCommitted,
-            total: questions.length,
-            stage: `Published ${sdkCommitted} / ${questions.length} questions to Firestore...`,
+            total: protectedQuestionsPayload.length,
+            stage: `Published ${sdkCommitted} / ${protectedQuestionsPayload.length} questions to Firestore...`,
           });
         }
 
@@ -712,18 +774,49 @@ export async function deduplicateAndMigrateQuestionBank(
     duplicateGroupsFound++;
     mergedCount += group.length;
 
+    // Prioritize manually verified/overridden documents and highest editVersion/timestamp as primary
+    const prioritizedGroup = [...group].sort((a, b) => {
+      const aManualScore = (a.manuallyVerified ? 2 : 0) + (a.manualOverride ? 2 : 0);
+      const bManualScore = (b.manuallyVerified ? 2 : 0) + (b.manualOverride ? 2 : 0);
+      if (bManualScore !== aManualScore) return bManualScore - aManualScore;
+      const aVer = a.editVersion || 0;
+      const bVer = b.editVersion || 0;
+      if (bVer !== aVer) return bVer - aVer;
+      const aTs = Math.max(a.lastEditedAt || 0, a.updatedAt || 0);
+      const bTs = Math.max(b.lastEditedAt || 0, b.updatedAt || 0);
+      return bTs - aTs;
+    });
+
+    const primaryDoc = prioritizedGroup[0];
+    const primaryIsManual = Boolean(primaryDoc.manualOverride || primaryDoc.manuallyVerified);
+
     // Consolidate appearances across all questions in the group
     let consolidatedAppearances: ExamAppearance[] = [];
-    let bestOptionDetails = group.find(q => Array.isArray(q.optionDetails) && q.optionDetails.length === 4)?.optionDetails;
-    let bestEnrichment = group.find(q => q.enrichment?.status === 'complete')?.enrichment;
-    let bestMeaning = group.find(q => q.meaning && q.meaning.trim() !== '')?.meaning || group[0].meaning;
-    let bestHindi = group.find(q => q.hindiMeaning && q.hindiMeaning.trim() !== '')?.hindiMeaning || group[0].hindiMeaning;
-    let bestMnemonic = group.find(q => q.mnemonic && q.mnemonic.trim() !== '')?.mnemonic || group[0].mnemonic;
-    let bestSentence = group.find(q => q.exampleSentence && q.exampleSentence.trim() !== '')?.exampleSentence || group[0].exampleSentence;
-    let bestRoot = group.find(q => q.rootWordInfo && q.rootWordInfo.trim() !== '')?.rootWordInfo || group[0].rootWordInfo;
-    let bestExpl = group.find(q => q.explanation && q.explanation.trim() !== '')?.explanation || group[0].explanation;
+    const pickProtectedOrBest = (getter: (q: Question) => string | undefined): string => {
+      const primaryVal = (getter(primaryDoc) || '').trim();
+      if (primaryIsManual && primaryVal) return primaryVal;
+      const best = prioritizedGroup.find(q => (getter(q) || '').trim() !== '');
+      return best ? (getter(best) || '').trim() : primaryVal;
+    };
 
-    for (const q of group) {
+    const bestOptionDetails =
+      (primaryIsManual && Array.isArray(primaryDoc.optionDetails) && primaryDoc.optionDetails.length === 4)
+        ? primaryDoc.optionDetails
+        : prioritizedGroup.find(q => Array.isArray(q.optionDetails) && q.optionDetails.length === 4)?.optionDetails;
+    const bestEnrichment =
+      (primaryIsManual && primaryDoc.enrichment)
+        ? primaryDoc.enrichment
+        : prioritizedGroup.find(q => q.enrichment?.status === 'complete')?.enrichment;
+    const bestMeaning = pickProtectedOrBest(q => q.meaning);
+    const bestHindi = pickProtectedOrBest(q => q.hindiMeaning);
+    const bestCorrectMeaning = pickProtectedOrBest(q => q.correctAnswerMeaning);
+    const bestCorrectHindi = pickProtectedOrBest(q => q.correctAnswerHindi);
+    const bestMnemonic = pickProtectedOrBest(q => q.mnemonic);
+    const bestSentence = pickProtectedOrBest(q => q.exampleSentence);
+    const bestRoot = pickProtectedOrBest(q => q.rootWordInfo);
+    const bestExpl = pickProtectedOrBest(q => q.explanation);
+
+    for (const q of prioritizedGroup) {
       if (Array.isArray(q.appearances) && q.appearances.length > 0) {
         const { merged } = mergeAppearances(consolidatedAppearances, q.appearances);
         consolidatedAppearances = merged;
@@ -741,15 +834,17 @@ export async function deduplicateAndMigrateQuestionBank(
       }
     }
 
-    const primaryDoc = group[0];
-    const canonicalId = generateCanonicalQuestionId(
-      primaryDoc.category,
-      primaryDoc.wordOrPhrase,
-      primaryDoc.options,
-      primaryDoc.correctIndex
-    );
+    // Preserve the primary manually edited document's existing ID so bookmarks/vault/edits never break
+    const canonicalId = primaryIsManual
+      ? primaryDoc.id
+      : generateCanonicalQuestionId(
+          primaryDoc.category,
+          primaryDoc.wordOrPhrase,
+          primaryDoc.options,
+          primaryDoc.correctIndex
+        );
 
-    const docIds = group.map(g => g.id);
+    const docIds = prioritizedGroup.map(g => g.id);
     if (sampleMerged.length < 10) {
       sampleMerged.push({
         targetWord: primaryDoc.wordOrPhrase,
@@ -765,7 +860,7 @@ export async function deduplicateAndMigrateQuestionBank(
       const examHistoryTags = consolidatedAppearances.map(a => formatExamTag(a.exam, a.year, a.tier));
       const primaryApp = consolidatedAppearances[0];
 
-      // 1. Write the consolidated canonical document
+      // 1. Write the consolidated canonical document preserving manual flags and separated answer meanings
       const canonicalDocRef = doc(db, 'question_bank', canonicalId);
       const canonicalPayload = sanitizeForFirestore({
         ...primaryDoc,
@@ -773,6 +868,8 @@ export async function deduplicateAndMigrateQuestionBank(
         canonicalQuestionId: canonicalId,
         meaning: bestMeaning,
         hindiMeaning: bestHindi,
+        ...(bestCorrectMeaning ? { correctAnswerMeaning: bestCorrectMeaning } : {}),
+        ...(bestCorrectHindi ? { correctAnswerHindi: bestCorrectHindi } : {}),
         mnemonic: bestMnemonic,
         exampleSentence: bestSentence,
         rootWordInfo: bestRoot,
@@ -794,9 +891,13 @@ export async function deduplicateAndMigrateQuestionBank(
 
       await setDoc(canonicalDocRef, canonicalPayload, { merge: true });
 
-      // 2. Delete redundant duplicate docs if different from canonicalId
-      for (const oldDoc of group) {
+      // 2. Delete redundant UNEDITED duplicate docs only — NEVER delete a manually edited/verified doc
+      for (const oldDoc of prioritizedGroup) {
         if (oldDoc.id !== canonicalId) {
+          if (oldDoc.manualOverride || oldDoc.manuallyVerified) {
+            console.warn(`[Dedup] Skipping deletion of manually protected duplicate doc ${oldDoc.id}`);
+            continue;
+          }
           try {
             await deleteDoc(doc(db, 'question_bank', oldDoc.id));
             deletedDocCount++;
@@ -831,6 +932,8 @@ export async function updateQuestionEnrichment(
   enrichmentFields: {
     meaning?: string;
     hindiMeaning?: string;
+    correctAnswerMeaning?: string;
+    correctAnswerHindi?: string;
     mnemonic?: string;
     exampleSentence?: string;
     rootWordInfo?: string;
@@ -848,8 +951,29 @@ export async function updateQuestionEnrichment(
   try {
     if (isFirestoreQuotaExhausted()) return false;
     const docRef = doc(db, 'question_bank', questionId);
+
+    // Never allow automatic enrichment to overwrite manually edited or manually verified questions
+    const existingSnap = await getDoc(docRef);
+    if (existingSnap.exists()) {
+      const existingData = existingSnap.data();
+      if (existingData?.manualOverride || existingData?.manuallyVerified) {
+        console.warn(`[Enrichment] Blocked overwrite on manually protected document ${questionId}`);
+        return false;
+      }
+    }
+
+    // Never overwrite valid existing text fields with empty strings during auto-enrichment
+    const nonEmptyFields: Record<string, any> = {};
+    for (const [k, v] of Object.entries(enrichmentFields)) {
+      if (v === undefined || v === null) continue;
+      if (typeof v === 'string' && v.trim() === '') continue;
+      nonEmptyFields[k] = v;
+    }
+
+    if (Object.keys(nonEmptyFields).length === 0) return true;
+
     const sanitized = sanitizeForFirestore({
-      ...enrichmentFields,
+      ...nonEmptyFields,
       updatedAt: Date.now(),
     });
     await setDoc(docRef, sanitized, { merge: true });
@@ -861,7 +985,7 @@ export async function updateQuestionEnrichment(
 }
 
 /**
- * Backfill batches of questions in Firestore
+ * Backfill batches of questions in Firestore (strictly skipping manually protected docs & empty strings)
  */
 export async function backfillBatchEnrichments(
   updates: { id: string; fields: Partial<Question> }[]
@@ -873,25 +997,52 @@ export async function backfillBatchEnrichments(
   for (let i = 0; i < updates.length; i += CHUNK_SIZE) {
     const chunk = updates.slice(i, i + CHUNK_SIZE);
     const batchInstance = writeBatch(db);
+    let chunkWriteCount = 0;
 
     for (const item of chunk) {
       const docRef = doc(db, 'question_bank', item.id);
+      try {
+        const snap = await getDoc(docRef);
+        if (snap.exists()) {
+          const data = snap.data();
+          if (data?.manualOverride || data?.manuallyVerified) {
+            console.warn(`[Backfill] Skipping manually protected document ${item.id}`);
+            continue;
+          }
+        }
+      } catch {
+        // If verification read fails, skip rather than risking overwriting manual edits
+        failedCount++;
+        continue;
+      }
+
+      const nonEmptyFields: Record<string, any> = {};
+      for (const [k, v] of Object.entries(item.fields || {})) {
+        if (v === undefined || v === null) continue;
+        if (typeof v === 'string' && v.trim() === '') continue;
+        nonEmptyFields[k] = v;
+      }
+      if (Object.keys(nonEmptyFields).length === 0) continue;
+
       const sanitized = sanitizeForFirestore({
-        ...item.fields,
+        ...nonEmptyFields,
         updatedAt: Date.now(),
       });
       batchInstance.set(docRef, sanitized, { merge: true });
+      chunkWriteCount++;
     }
+
+    if (chunkWriteCount === 0) continue;
 
     try {
       await batchInstance.commit();
-      updatedCount += chunk.length;
+      updatedCount += chunkWriteCount;
       if (i + CHUNK_SIZE < updates.length) {
         await new Promise(r => setTimeout(r, 200));
       }
     } catch (e) {
       console.error('Batch enrichment commit error:', e);
-      failedCount += chunk.length;
+      failedCount += chunkWriteCount;
     }
   }
 
@@ -1562,7 +1713,9 @@ export async function saveAdminQuestionEdit(
     optionDetails: Array.isArray(candidateQuestion.optionDetails) && candidateQuestion.optionDetails.length === 4
       ? candidateQuestion.optionDetails
       : null,
-    enrichment: candidateQuestion.enrichment || null,
+    ...(candidateQuestion.enrichment !== undefined
+      ? { enrichment: candidateQuestion.enrichment }
+      : (baseline?.enrichment !== undefined ? { enrichment: baseline.enrichment } : {})),
     fingerprint: candidateQuestion.fingerprint,
     identityKey: candidateQuestion.identityKey,
     appearances: candidateQuestion.appearances,
@@ -1570,9 +1723,9 @@ export async function saveAdminQuestionEdit(
     exam: candidateQuestion.exam || 'SSC CGL',
     year: candidateQuestion.year || 2024,
     tier: candidateQuestion.tier || '',
-    shift: candidateQuestion.shift || null,
-    examDate: candidateQuestion.examDate || null,
-    questionNumber: candidateQuestion.questionNumber ?? null,
+    shift: candidateQuestion.shift ?? baseline?.shift ?? null,
+    examDate: candidateQuestion.examDate ?? baseline?.examDate ?? null,
+    questionNumber: candidateQuestion.questionNumber ?? baseline?.questionNumber ?? null,
     examHistory: candidateQuestion.examHistory,
     repeatCount: candidateQuestion.repeatCount,
     importanceLevel: candidateQuestion.importanceLevel,
@@ -1597,7 +1750,8 @@ export async function saveAdminQuestionEdit(
     updatedAt: now,
   });
 
-  // 2. Persist to Firestore question_bank/{id} (REST primary + SDK fallback)
+  // 2. Persist to Firestore question_bank/{id} using merge semantics (updateMask on REST, merge:true on SDK)
+  // so every unedited Firestore field (e.g. sourceBatchId, legacy metadata) is strictly preserved.
   let persisted = false;
   let lastError = '';
 
@@ -1610,7 +1764,7 @@ export async function saveAdminQuestionEdit(
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${idToken}`,
       },
-      body: JSON.stringify({ questions: [firestorePayload] }),
+      body: JSON.stringify({ merge: true, questions: [firestorePayload] }),
       signal: abortController.signal,
     });
     clearTimeout(timer);
