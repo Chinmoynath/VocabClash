@@ -1,5 +1,5 @@
 // VocabClash Canonical Service Worker (PWA Offline Caching + FCM Web Push)
-const CACHE_NAME = 'vocabclash-v2.9';
+const CACHE_NAME = 'vocabclash-v2.10';
 const OFFLINE_FALLBACK_URL = '/';
 
 const PRECACHE_ASSETS = [
@@ -89,6 +89,34 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Network-first for HTML document navigations so new deployments immediately serve fresh JS bundles
+  if (
+    event.request.mode === 'navigate' ||
+    url.pathname === '/' ||
+    url.pathname === '/index.html'
+  ) {
+    event.respondWith(
+      fetch(event.request)
+        .then((networkResponse) => {
+          if (
+            networkResponse &&
+            networkResponse.status === 200 &&
+            networkResponse.type === 'basic'
+          ) {
+            const responseToCache = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => {
+              cache.put(event.request, responseToCache);
+            });
+          }
+          return networkResponse;
+        })
+        .catch(() =>
+          caches.match(event.request).then((cached) => cached || caches.match(OFFLINE_FALLBACK_URL))
+        )
+    );
+    return;
+  }
+
   event.respondWith(
     caches.match(event.request).then((cachedResponse) => {
       const fetchPromise = fetch(event.request)
@@ -109,9 +137,7 @@ self.addEventListener('fetch', (event) => {
           if (cachedResponse) {
             return cachedResponse;
           }
-          if (event.request.mode === 'navigate') {
-            return caches.match(OFFLINE_FALLBACK_URL);
-          }
+          return undefined;
         });
 
       return cachedResponse || fetchPromise;

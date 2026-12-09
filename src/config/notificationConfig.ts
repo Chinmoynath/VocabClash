@@ -11,25 +11,41 @@ export interface VapidEnvLike {
   VITE_FCM_VAPID_KEY?: string;
 }
 
+function readBuildTimePrimaryVapidKey(): string | undefined {
+  try {
+    return import.meta.env.VITE_FIREBASE_VAPID_KEY;
+  } catch {
+    return undefined;
+  }
+}
+
+function readBuildTimeFallbackVapidKey(): string | undefined {
+  try {
+    return import.meta.env.VITE_FCM_VAPID_KEY;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Centralized Web Push public VAPID key resolver.
- * - Primary: VITE_FIREBASE_VAPID_KEY
- * - Fallback: VITE_FCM_VAPID_KEY (existing Vercel production variable)
+ * - Primary: import.meta.env.VITE_FIREBASE_VAPID_KEY (explicit static reference for Vite build-time replacement)
+ * - Fallback: import.meta.env.VITE_FCM_VAPID_KEY (existing Vercel Production variable)
  * - Conflict protection: If both are set with different values, refuses to silently switch
  *   and reports a clear configuration warning without generating a new key.
  */
 export function resolveVapidConfig(envOverride?: VapidEnvLike): VapidResolution {
-  const env: VapidEnvLike =
-    envOverride ?? ((import.meta as any)?.env as VapidEnvLike | undefined) ?? {};
+  const rawPrimary =
+    envOverride !== undefined
+      ? envOverride.VITE_FIREBASE_VAPID_KEY
+      : readBuildTimePrimaryVapidKey();
+  const rawFallback =
+    envOverride !== undefined
+      ? envOverride.VITE_FCM_VAPID_KEY
+      : readBuildTimeFallbackVapidKey();
 
-  const primary =
-    typeof env.VITE_FIREBASE_VAPID_KEY === 'string'
-      ? env.VITE_FIREBASE_VAPID_KEY.trim()
-      : '';
-  const fallback =
-    typeof env.VITE_FCM_VAPID_KEY === 'string'
-      ? env.VITE_FCM_VAPID_KEY.trim()
-      : '';
+  const primary = typeof rawPrimary === 'string' ? rawPrimary.trim() : '';
+  const fallback = typeof rawFallback === 'string' ? rawFallback.trim() : '';
 
   if (primary && fallback && primary !== fallback) {
     return {
