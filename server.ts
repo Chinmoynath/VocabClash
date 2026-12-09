@@ -8,6 +8,17 @@ import Razorpay from 'razorpay';
 import nodemailer from 'nodemailer';
 import { GoogleGenAI } from '@google/genai';
 import { processPyqEnrichmentBatch, isGeminiInQuotaCooldown, setGeminiQuotaCooldown } from './server/pyqEnrichmentLogic';
+import {
+  handleRegisterDevice,
+  handleUnregisterDevice,
+  handlePreferences,
+  handleRecordOpenEvent,
+  handleAdminGetStatus,
+  handleAdminTestSend,
+} from './lib/notifications/handlers';
+import { requireVerifiedAdmin as requireNotifAdmin } from './lib/notifications/auth';
+import { getNotificationsGoogleAccessToken } from './lib/notifications/googleAuth';
+import { getGlobalSystemConfig } from './lib/notifications/store';
 
 dotenv.config();
 
@@ -2370,12 +2381,7 @@ STRICT GROUNDING RULES:
   res.json({ insight: fallbackReport, report: fallbackReport });
 });
 
-// Monetag Service Worker Verification & Ad Delivery Endpoint
-app.get(['/sw.js', '/service-worker.js'], (req, res) => {
-  res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
-  res.setHeader('Service-Worker-Allowed', '/');
-  res.send(`self.options = {\n    "domain": "5gvci.com",\n    "zoneId": 11591217\n};\nself.lary = "";\nimportScripts('https://5gvci.com/act/files/service-worker.min.js?r=sw');\n`);
-});
+// Canonical /sw.js and /service-worker.js are served below via serveServiceWorker from public/sw.js
 
 // Google AdSense ads.txt explicit endpoint
 app.get('/ads.txt', (req, res) => {
@@ -2547,6 +2553,58 @@ app.delete('/api/daily-challenge/history', (req, res) => {
   res.json({ success: true });
 });
 
+// ==========================================
+// Phase A Production Notification Foundation (Parity with Vercel /api/*)
+// ==========================================
+
+app.post('/api/notifications/register-device', (req, res) => {
+  handleRegisterDevice(req, res);
+});
+
+app.post('/api/notifications/unregister-device', (req, res) => {
+  handleUnregisterDevice(req, res);
+});
+
+app.get('/api/notifications/preferences', (req, res) => {
+  handlePreferences(req, res);
+});
+
+app.put('/api/notifications/preferences', (req, res) => {
+  handlePreferences(req, res);
+});
+
+app.post('/api/notifications/events/open', (req, res) => {
+  handleRecordOpenEvent(req, res);
+});
+
+app.get('/api/admin/notifications/status', (req, res) => {
+  handleAdminGetStatus(req, res);
+});
+
+app.post('/api/admin/notifications/test-send', (req, res) => {
+  handleAdminTestSend(req, res);
+});
+
+// Legacy broadcast endpoint permanently retired — cannot bypass Phase A/B/C security even if globalOutboundPaused changes
+app.post('/api/admin/push-notification', async (req, res) => {
+  try {
+    await requireNotifAdmin(req);
+  } catch (err: any) {
+    return res.status(err?.statusCode || 403).json({
+      success: false,
+      error: err?.message || 'Forbidden: Verified administrator privileges required',
+    });
+  }
+
+  return res.status(410).json({
+    success: false,
+    deprecated: true,
+    globalOutboundPaused: true,
+    error:
+      'Legacy /api/admin/push-notification endpoint is permanently disabled. Use /api/admin/notifications/test-send during Phase A.',
+  });
+});
+
 // ads.txt & app-ads.txt Endpoints for Google AdSense & Google AdMob verification
 const serveAdsTxt = (req: express.Request, res: express.Response) => {
   const adsContent = 'google.com, pub-6402582146558440, DIRECT, f08c47fec0942fa0\n';
@@ -2570,10 +2628,14 @@ const resolvePublicAsset = (...segments: string[]) => {
 // Service Worker Endpoints (sw.js and service-worker.js) with proper PWA & TWA headers
 const serveServiceWorker = (req: express.Request, res: express.Response) => {
   const swPath = resolvePublicAsset('sw.js');
-  res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
-  res.setHeader('Service-Worker-Allowed', '/');
-  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-  res.sendFile(swPath);
+  res.sendFile(swPath, {
+    cacheControl: false,
+    headers: {
+      'Content-Type': 'application/javascript; charset=utf-8',
+      'Service-Worker-Allowed': '/',
+      'Cache-Control': 'no-cache, no-store, must-revalidate',
+    },
+  });
 };
 
 app.get('/sw.js', serveServiceWorker);

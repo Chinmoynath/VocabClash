@@ -1,0 +1,1400 @@
+import { Capacitor } from '@capacitor/core';
+import {
+  LocalNotifications,
+} from '@capacitor/local-notifications';
+import {
+  PushNotifications,
+  type Token,
+  type PushNotificationSchema,
+  type ActionPerformed as PushActionPerformed,
+} from '@capacitor/push-notifications';
+import {
+  collection,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  type Unsubscribe,
+} from 'firebase/firestore';
+import { auth, db } from './firebaseService';
+import { isAndroidCapacitor, isNativeCapacitor, isWebBrowser } from '../utils/platform';
+import { resolveVapidConfig } from '../config/notificationConfig';
+import type {
+  AdminNotificationStatusResponse,
+  AdminTestSendResponse,
+  AppNotification,
+  ForegroundNotificationBanner,
+  NotificationActionRoute,
+  NotificationPlatform,
+  NotificationPreferences,
+  NotificationReadState,
+  PushCapabilityDiagnostics,
+} from '../types/notifications';
+
+const STORAGE_KEYS = {
+  INSTALLATION_ID: 'vocabclash_notif_installation_id_v1',
+  READ_STATE: 'vocabclash_notif_read_state_v2',
+  PREFS: 'vocabclash_notif_prefs_v2',
+  PROMPT_DISMISSED_AT: 'vocabclash_notif_prompt_dismissed_at_v1',
+  PRACTICE_COMPLETED: 'vocabclash_notif_practice_completed_v1',
+  REGISTERED_FINGERPRINT: 'vocabclash_notif_token_fp_v1',
+  REGISTERED_UID: 'vocabclash_notif_registered_uid_v1',
+  PENDING_UNREGISTERS: 'vocabclash_notif_pending_unregisters_v1',
+};
+
+const PROMPT_DISMISS_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+
+const ANDROID_CHANNELS = [
+  {
+    id: 'daily_practice',
+    name: 'Daily Practice',
+    description: 'Daily Challenge and vocabulary practice reminders',
+    importance: 3 as const,
+  },
+  {
+    id: 'revision_reminders',
+    name: 'Revision Reminders',
+    description: 'Mistake Vault and due vocabulary revision reminders',
+    importance: 3 as const,
+  },
+  {
+    id: 'challenges_rankings',
+    name: 'Challenges and Rankings',
+    description: '1v1 Vocab Duel invites and leaderboard updates',
+    importance: 3 as const,
+  },
+  {
+    id: 'important_updates',
+    name: 'Important Updates',
+    description: 'Important exam alerts, PYQ drops, and account updates',
+    importance: 4 as const,
+  },
+  {
+    id: 'offers_announcements',
+    name: 'Offers and Announcements',
+    description: 'Optional announcements and special offers',
+    importance: 2 as const,
+  },
+];
+
+export interface NotificationSnapshot {
+  notifications: AppNotification[];
+  unreadCount: number;
+  hasUnread: boolean;
+  preferences: NotificationPreferences;
+  foregroundBanner: ForegroundNotificationBanner | null;
+  shouldShowPermissionPrompt: boolean;
+}
+
+type SnapshotListener = (snapshot: NotificationSnapshot) => void;
+type RouteListener = (route: NotificationActionRoute) => void;
+
+const DEFAULT_PREFERENCES: NotificationPreferences = {
+  masterEnabled: true,
+  categories: {
+    dailyPractice: true,
+    streakReminders: true,
+    mistakeVaultRevision: true,
+    newPyqExamAlerts: true,
+    duelsChallenges: true,
+    productUpdates: true,
+    offersPromotions: false,
+  },
+  preferredTimeWindow: 'evening_19',
+  frequency: '3_per_week',
+  quietHoursStart: 22,
+  quietHoursEnd: 7,
+  timezone: 'Asia/Kolkata',
+};
+
+function safeJsonParse<T>(raw: string | null, fallback: T): T {
+  if (!raw) return fallback;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function getOrCreateInstallationId(): string {
+  if (typeof window === 'undefined') return 'ssr_installation';
+  try {
+    const existing = localStorage.getItem(STORAGE_KEYS.INSTALLATION_ID);
+    if (existing && existing.length >= 12) return existing;
+    const randomPart =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID().replace(/-/g, '')
+        : `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 14)}`;
+    const prefix = isAndroidCapacitor() ? 'and' : 'web';
+    const created = `${prefix}_${randomPart}`;
+    localStorage.setItem(STORAGE_KEYS.INSTALLATION_ID, created);
+    return created;
+  } catch {
+    return `ephemeral_${Date.now().toString(36)}`;
+  }
+}
+
+function detectNotificationPlatform(): NotificationPlatform {
+  if (isAndroidCapacitor()) return 'android_native';
+  if (typeof navigator === 'undefined') return 'web_other';
+  const ua = navigator.userAgent.toLowerCase();
+  const isStandalone =
+    typeof window !== 'undefined' &&
+    (window.matchMedia?.('(display-mode: standalone)')?.matches ||
+      (navigator as any).standalone === true);
+  if (/iphone|ipad|ipod/.test(ua) && isStandalone) return 'web_safari_pwa';
+  if (ua.includes('edg/')) return 'web_edge';
+  if (ua.includes('firefox/')) return 'web_firefox';
+  if (ua.includes('chrome/') || ua.includes('crios')) return 'web_chrome';
+  return 'web_other';
+}
+
+function getDeviceLabel(): string {
+  if (isAndroidCapacitor()) return 'Android App (in.vocabclash.twa)';
+  if (typeof navigator === 'undefined') return 'Web Browser';
+  const ua = navigator.userAgent;
+  const isMobile = /Android|iPhone|iPad|Mobile/i.test(ua);
+  const browser = ua.includes('Edg/')
+    ? 'Edge'
+    : ua.includes('Firefox/')
+    ? 'Firefox'
+    : ua.includes('Chrome/')
+    ? 'Chrome'
+    : ua.includes('Safari/')
+    ? 'Safari'
+    : 'Browser';
+  return `${browser} (${isMobile ? 'Mobile Web' : 'Desktop Web'})`;
+}
+
+function createFreshInstallationId(): string {
+  const randomPart =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID().replace(/-/g, '')
+      : `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 14)}`;
+  const prefix = isAndroidCapacitor() ? 'and' : 'web';
+  return `${prefix}_${randomPart}`;
+}
+
+function getUserTimezone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Kolkata';
+  } catch {
+    return 'Asia/Kolkata';
+  }
+}
+
+function normalizeDestinationRoute(raw: unknown): NotificationActionRoute {
+  if (typeof raw !== 'string') return 'arena';
+  const val = raw.trim().toLowerCase();
+  switch (val) {
+    case 'daily_challenge':
+    case 'daily':
+      return 'daily_challenge';
+    case 'pyq_drill':
+    case 'practice':
+      return 'pyq_drill';
+    case 'mistake_vault':
+    case 'mistakes':
+      return 'mistake_vault';
+    case 'due_revision':
+      return 'due_revision';
+    case 'arena':
+    case 'battle':
+    case '1v1':
+      return 'arena';
+    case 'leaderboard':
+      return 'leaderboard';
+    case 'ai_coach':
+      return 'ai_coach';
+    case 'articles':
+      return 'articles';
+    case 'premium':
+      return 'premium';
+    default:
+      return 'arena';
+  }
+}
+
+function getWebPushUnsupportedReason(): string | null {
+  if (isNativeCapacitor()) return null;
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') {
+    return 'Browser environment unavailable.';
+  }
+  const ua = navigator.userAgent.toLowerCase();
+  const isIOS = /iphone|ipad|ipod/.test(ua);
+  const isStandalone =
+    window.matchMedia?.('(display-mode: standalone)')?.matches ||
+    (navigator as any).standalone === true;
+  if (isIOS && !isStandalone) {
+    return 'On iPhone/iPad, tap Share -> Add to Home Screen first to enable Web Push notifications.';
+  }
+  if (!('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) {
+    return 'This browser does not support Web Push notifications.';
+  }
+  if (!window.isSecureContext) {
+    return 'Web Push requires HTTPS.';
+  }
+  return null;
+}
+
+class VocabClashNotificationService {
+  private initialized = false;
+  private installationId = getOrCreateInstallationId();
+  private currentUid: string | null = null;
+  private previousUid: string | null = null;
+  private adminBroadcasts: Omit<AppNotification, 'isRead'>[] = [];
+  private sessionReceivedItems: Omit<AppNotification, 'isRead'>[] = [];
+  private foregroundBanner: ForegroundNotificationBanner | null = null;
+  private pendingColdStartRoute: NotificationActionRoute | null = null;
+  private firestoreUnsub: Unsubscribe | null = null;
+  private listeners = new Set<SnapshotListener>();
+  private routeListeners = new Set<RouteListener>();
+  private nativeListenersBound = false;
+  private swListenerBound = false;
+  private lastRegistrationError: string | null = null;
+  private registeredTokenFingerprint: string | null = null;
+  private practiceCompletedForPrompt = false;
+  private isLearningSessionBusy = false;
+  private authHydrated = false;
+
+  private readState: NotificationReadState;
+  private preferences: NotificationPreferences;
+
+  constructor() {
+    this.readState = safeJsonParse<NotificationReadState>(
+      typeof window !== 'undefined' ? localStorage.getItem(STORAGE_KEYS.READ_STATE) : null,
+      { lastReadAt: 0, readIds: [] }
+    );
+    const savedPrefs = safeJsonParse<Partial<NotificationPreferences>>(
+      typeof window !== 'undefined' ? localStorage.getItem(STORAGE_KEYS.PREFS) : null,
+      {}
+    );
+    this.preferences = {
+      ...DEFAULT_PREFERENCES,
+      ...savedPrefs,
+      categories: {
+        ...DEFAULT_PREFERENCES.categories,
+        ...(savedPrefs.categories || {}),
+      },
+      timezone: getUserTimezone(),
+    };
+    if (typeof window !== 'undefined') {
+      this.registeredTokenFingerprint = localStorage.getItem(STORAGE_KEYS.REGISTERED_FINGERPRINT);
+      this.practiceCompletedForPrompt = localStorage.getItem(STORAGE_KEYS.PRACTICE_COMPLETED) === '1';
+    }
+  }
+
+  public async initialize(uid: string | null): Promise<void> {
+    if (this.initialized) {
+      await this.setActiveUser(uid);
+      return;
+    }
+    this.initialized = true;
+    this.currentUid = uid;
+    this.previousUid = uid;
+
+    // 1. Ensure no legacy auto-scheduled 10 AM / 7 PM local notifications remain queued
+    await this.cancelLegacyAutoLocalNotifications();
+
+    // 2. Subscribe read-only to legacy notifications collection for Bell compatibility
+    this.subscribeToLegacyNotifications();
+
+    // 3. Setup platform-specific listeners WITHOUT requesting permissions automatically!
+    if (isAndroidCapacitor()) {
+      await this.setupAndroidChannelsAndListeners();
+    } else if (isWebBrowser()) {
+      this.setupWebServiceWorkerMessageListener();
+      this.consumeColdStartWebUrlEvent();
+    }
+
+    // 4. If user is already signed in AND permission is already granted, silently refresh registration
+    if (uid) {
+      this.flushPendingUnregisters().catch(() => {});
+      this.syncRegistrationIfAlreadyGranted().catch(() => {});
+      this.pullPreferencesFromBackend().catch(() => {});
+    }
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', () => {
+        this.flushPendingUnregisters().catch(() => {});
+      });
+    }
+
+    this.emitSnapshot();
+  }
+
+  public async setActiveUser(nextUid: string | null): Promise<void> {
+    const prev = this.currentUid;
+    if (prev === nextUid) return;
+
+    // Safe logout / account switching: disassociate installation from previous user immediately
+    if (prev && prev !== nextUid) {
+      await this.unregisterCurrentDeviceOnAccountChange('account_switch_or_logout', prev);
+      this.rotateInstallationId();
+      this.sessionReceivedItems = [];
+      this.foregroundBanner = null;
+      this.registeredTokenFingerprint = null;
+      try {
+        localStorage.removeItem(STORAGE_KEYS.REGISTERED_FINGERPRINT);
+        localStorage.removeItem(STORAGE_KEYS.REGISTERED_UID);
+      } catch {
+        // ignore
+      }
+    }
+
+    this.previousUid = prev;
+    this.currentUid = nextUid;
+
+    if (nextUid) {
+      this.flushPendingUnregisters().catch(() => {});
+      this.syncRegistrationIfAlreadyGranted().catch(() => {});
+      this.pullPreferencesFromBackend().catch(() => {});
+    }
+
+    this.emitSnapshot();
+  }
+
+  /**
+   * Call immediately BEFORE Firebase signOut() while the outgoing user's ID token is still valid,
+   * ensuring the server unbinds this installation from the outgoing account cleanly.
+   * If offline or the request fails, queues a retry and rotates installationId immediately so
+   * a subsequent user signing into the same device never inherits the prior installationId.
+   */
+  public async prepareForLogout(): Promise<void> {
+    const outgoingUid = this.currentUid || auth.currentUser?.uid || null;
+    await this.unregisterCurrentDeviceOnAccountChange('user_logout', outgoingUid);
+    this.rotateInstallationId();
+    this.sessionReceivedItems = [];
+    this.foregroundBanner = null;
+    this.registeredTokenFingerprint = null;
+    try {
+      localStorage.removeItem(STORAGE_KEYS.REGISTERED_FINGERPRINT);
+      localStorage.removeItem(STORAGE_KEYS.REGISTERED_UID);
+    } catch {
+      // ignore
+    }
+    this.emitSnapshot();
+  }
+
+  private rotateInstallationId(): void {
+    const fresh = createFreshInstallationId();
+    this.installationId = fresh;
+    try {
+      localStorage.setItem(STORAGE_KEYS.INSTALLATION_ID, fresh);
+    } catch {
+      // ignore
+    }
+  }
+
+  public setAuthHydrated(ready: boolean): void {
+    if (this.authHydrated === ready) return;
+    this.authHydrated = ready;
+    if (ready && this.pendingColdStartRoute && this.routeListeners.size > 0) {
+      const queued = this.pendingColdStartRoute;
+      this.pendingColdStartRoute = null;
+      this.routeListeners.forEach((fn) => {
+        try {
+          fn(queued);
+        } catch {
+          // ignore
+        }
+      });
+    }
+  }
+
+  public setLearningSessionBusy(busy: boolean): void {
+    if (this.isLearningSessionBusy === busy) return;
+    this.isLearningSessionBusy = busy;
+    this.emitSnapshot();
+  }
+
+  /**
+   * Marks that the learner completed meaningful practice (PYQ drill, Daily Challenge, or duel),
+   * enabling the non-intrusive contextual permission prompt if permission has not been decided yet.
+   */
+  public markMeaningfulPracticeCompleted(): void {
+    this.practiceCompletedForPrompt = true;
+    try {
+      localStorage.setItem(STORAGE_KEYS.PRACTICE_COMPLETED, '1');
+    } catch {
+      // ignore
+    }
+    this.emitSnapshot();
+  }
+
+  public dismissContextualPrompt(): void {
+    try {
+      localStorage.setItem(STORAGE_KEYS.PROMPT_DISMISSED_AT, String(Date.now()));
+    } catch {
+      // ignore
+    }
+    this.emitSnapshot();
+  }
+
+  public dismissForegroundBanner(): void {
+    this.foregroundBanner = null;
+    this.emitSnapshot();
+  }
+
+  public openForegroundBanner(): void {
+    const banner = this.foregroundBanner;
+    if (!banner) return;
+    this.foregroundBanner = null;
+    this.recordOpenEvent({
+      notificationId: banner.notificationId,
+      testSendId: banner.testSendId,
+      destination: banner.destination,
+      platform: banner.platform,
+      launchMode: 'foreground_banner',
+    }).catch(() => {});
+    this.dispatchRoute(banner.destination);
+    this.emitSnapshot();
+  }
+
+  public subscribe(listener: SnapshotListener): () => void {
+    this.listeners.add(listener);
+    listener(this.getSnapshot());
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  public onNotificationRoute(listener: RouteListener): () => void {
+    this.routeListeners.add(listener);
+    if (this.pendingColdStartRoute && this.authHydrated) {
+      const queued = this.pendingColdStartRoute;
+      this.pendingColdStartRoute = null;
+      setTimeout(() => listener(queued), 0);
+    }
+    return () => {
+      this.routeListeners.delete(listener);
+    };
+  }
+
+  public getSnapshot(): NotificationSnapshot {
+    const merged = this.buildMergedNotifications();
+    const unreadCount = merged.filter((n) => !n.isRead).length;
+    return {
+      notifications: merged,
+      unreadCount,
+      hasUnread: unreadCount > 0,
+      preferences: this.preferences,
+      foregroundBanner: this.foregroundBanner,
+      shouldShowPermissionPrompt: this.computeShouldShowContextualPrompt(),
+    };
+  }
+
+  private computeShouldShowContextualPrompt(): boolean {
+    if (!this.currentUid) return false;
+    if (!this.practiceCompletedForPrompt) return false;
+    if (this.isLearningSessionBusy) return false;
+    if (!this.preferences.masterEnabled) return false;
+
+    try {
+      const dismissedAt = Number(localStorage.getItem(STORAGE_KEYS.PROMPT_DISMISSED_AT) || '0');
+      if (dismissedAt > 0 && Date.now() - dismissedAt < PROMPT_DISMISS_COOLDOWN_MS) {
+        return false;
+      }
+    } catch {
+      // ignore
+    }
+
+    if (isAndroidCapacitor()) {
+      // If we already registered a token on this device, don't prompt
+      return !this.registeredTokenFingerprint;
+    }
+
+    if (isWebBrowser()) {
+      if (getWebPushUnsupportedReason()) return false;
+      const vapid = resolveVapidConfig();
+      if (!vapid.isConfigured || vapid.hasConflict) return false;
+      if (typeof Notification === 'undefined') return false;
+      return Notification.permission === 'default';
+    }
+
+    return false;
+  }
+
+  private buildMergedNotifications(): AppNotification[] {
+    const map = new Map<string, Omit<AppNotification, 'isRead'>>();
+    for (const item of [...this.sessionReceivedItems, ...this.adminBroadcasts]) {
+      if (!map.has(item.id)) {
+        map.set(item.id, item);
+      }
+    }
+    const readSet = new Set(this.readState.readIds);
+    return Array.from(map.values())
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .slice(0, 40)
+      .map((item) => ({
+        ...item,
+        isRead: readSet.has(item.id) || item.createdAt <= this.readState.lastReadAt,
+      }));
+  }
+
+  private emitSnapshot(): void {
+    const snap = this.getSnapshot();
+    this.listeners.forEach((listener) => {
+      try {
+        listener(snap);
+      } catch {
+        // ignore subscriber errors
+      }
+    });
+  }
+
+  private dispatchRoute(route: NotificationActionRoute): void {
+    if (route === 'none') return;
+    if (this.routeListeners.size === 0 || !this.authHydrated) {
+      this.pendingColdStartRoute = route;
+      return;
+    }
+    this.routeListeners.forEach((fn) => {
+      try {
+        fn(route);
+      } catch {
+        // ignore
+      }
+    });
+  }
+
+  public markAllAsRead(_uid?: string | null): void {
+    const now = Date.now();
+    const allIds = this.buildMergedNotifications().map((n) => n.id);
+    this.readState = {
+      lastReadAt: Math.max(now, this.readState.lastReadAt),
+      readIds: Array.from(new Set([...this.readState.readIds, ...allIds])).slice(-150),
+    };
+    this.persistReadState();
+    this.emitSnapshot();
+  }
+
+  public markOneAsRead(notificationId: string, _uid?: string | null): void {
+    if (!this.readState.readIds.includes(notificationId)) {
+      this.readState = {
+        ...this.readState,
+        readIds: [...this.readState.readIds, notificationId].slice(-150),
+      };
+      this.persistReadState();
+      this.emitSnapshot();
+    }
+  }
+
+  private persistReadState(): void {
+    try {
+      localStorage.setItem(STORAGE_KEYS.READ_STATE, JSON.stringify(this.readState));
+    } catch {
+      // ignore
+    }
+  }
+
+  private async cancelLegacyAutoLocalNotifications(): Promise<void> {
+    if (!isAndroidCapacitor() || !Capacitor.isPluginAvailable('LocalNotifications')) return;
+    try {
+      const pending = await LocalNotifications.getPending();
+      const legacyIds = (pending?.notifications || [])
+        .filter((n) => (n.id >= 101000 && n.id <= 101020) || (n.id >= 190000 && n.id <= 190020))
+        .map((n) => ({ id: n.id }));
+      if (legacyIds.length > 0) {
+        await LocalNotifications.cancel({ notifications: legacyIds });
+      }
+    } catch {
+      // non-fatal
+    }
+  }
+
+  private subscribeToLegacyNotifications(): void {
+    if (this.firestoreUnsub) return;
+    try {
+      const q = query(
+        collection(db, 'notifications'),
+        orderBy('createdAt', 'desc'),
+        limit(20)
+      );
+      this.firestoreUnsub = onSnapshot(
+        q,
+        (snapshot) => {
+          const items: Omit<AppNotification, 'isRead'>[] = [];
+          snapshot.forEach((docSnap) => {
+            const d = docSnap.data();
+            if (!d || typeof d.title !== 'string' || typeof d.body !== 'string') return;
+            items.push({
+              id: docSnap.id,
+              title: d.title,
+              body: d.body,
+              category: d.category || 'announcement',
+              source: 'admin',
+              actionRoute: normalizeDestinationRoute(d.actionRoute),
+              createdAt: typeof d.createdAt === 'number' ? d.createdAt : Date.now(),
+              sentBy: typeof d.sentBy === 'string' ? d.sentBy : undefined,
+            });
+          });
+          this.adminBroadcasts = items;
+          this.emitSnapshot();
+        },
+        () => {
+          // Silently ignore if offline or rules restrict
+        }
+      );
+    } catch {
+      // ignore
+    }
+  }
+
+  private async setupAndroidChannelsAndListeners(): Promise<void> {
+    if (!Capacitor.isPluginAvailable('PushNotifications')) return;
+
+    // Create all 5 semantic Android notification channels (also created natively in MainActivity.java)
+    for (const ch of ANDROID_CHANNELS) {
+      try {
+        await PushNotifications.createChannel({
+          id: ch.id,
+          name: ch.name,
+          description: ch.description,
+          importance: ch.importance,
+          visibility: 1,
+          vibration: ch.importance >= 3,
+          sound: 'default',
+        });
+      } catch {
+        // non-fatal
+      }
+    }
+
+    if (this.nativeListenersBound) return;
+    this.nativeListenersBound = true;
+
+    await PushNotifications.addListener('registration', (token: Token) => {
+      if (token?.value && token.value.length >= 20) {
+        this.registerTokenWithBackend(token.value, 'android_native', 'granted').catch(() => {});
+      }
+    });
+
+    await PushNotifications.addListener('registrationError', (err: any) => {
+      this.lastRegistrationError =
+        typeof err?.error === 'string'
+          ? err.error
+          : 'Android FCM registration error (verify google-services.json matches in.vocabclash.twa).';
+      this.emitSnapshot();
+    });
+
+    // Foreground push: render a single coordinated in-app banner (never duplicate via LocalNotifications)
+    await PushNotifications.addListener(
+      'pushNotificationReceived',
+      (notification: PushNotificationSchema) => {
+        const data = (notification.data || {}) as Record<string, any>;
+        const title = String(notification.title || data.title || '').trim();
+        const body = String(notification.body || data.body || '').trim();
+        if (!title || !body) return;
+
+        const notificationId = String(data.notificationId || data.testSendId || `fcm_${Date.now()}`);
+        const testSendId = typeof data.testSendId === 'string' ? data.testSendId : undefined;
+        const destination = normalizeDestinationRoute(data.destination || data.actionRoute);
+
+        this.sessionReceivedItems = [
+          {
+            id: notificationId,
+            title,
+            body,
+            category: data.category || 'important_updates',
+            source: (testSendId ? 'test_push' : 'admin') as 'test_push' | 'admin',
+            actionRoute: destination,
+            testSendId,
+            createdAt: Date.now(),
+          },
+          ...this.sessionReceivedItems.filter((x) => x.id !== notificationId),
+        ].slice(0, 20);
+
+        this.foregroundBanner = {
+          notificationId,
+          testSendId,
+          title,
+          body,
+          destination,
+          platform: 'android_native',
+          receivedAt: Date.now(),
+        };
+        this.emitSnapshot();
+      }
+    );
+
+    // Background & cold-start tap navigation + observable open event reporting
+    await PushNotifications.addListener(
+      'pushNotificationActionPerformed',
+      (action: PushActionPerformed) => {
+        const data = (action?.notification?.data || {}) as Record<string, any>;
+        const notificationId = String(
+          data.notificationId || data.testSendId || action?.notification?.id || `tap_${Date.now()}`
+        );
+        const testSendId = typeof data.testSendId === 'string' ? data.testSendId : undefined;
+        const destination = normalizeDestinationRoute(data.destination || data.actionRoute);
+
+        this.markOneAsRead(notificationId);
+        this.recordOpenEvent({
+          notificationId,
+          testSendId,
+          destination,
+          platform: 'android_native',
+          launchMode: this.routeListeners.size === 0 ? 'cold_start' : 'background_tap',
+        }).catch(() => {});
+        this.dispatchRoute(destination);
+      }
+    );
+  }
+
+  private setupWebServiceWorkerMessageListener(): void {
+    if (this.swListenerBound || typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
+      return;
+    }
+    this.swListenerBound = true;
+
+    navigator.serviceWorker.addEventListener('message', (event: MessageEvent) => {
+      const msg = event?.data;
+      if (!msg || typeof msg !== 'object') return;
+
+      if (msg.type === 'VOCABCLASH_PUSH_FOREGROUND' && msg.payload) {
+        const p = msg.payload;
+        const destination = normalizeDestinationRoute(p.destination);
+        const notificationId = String(p.notificationId || p.testSendId || `web_${Date.now()}`);
+        const testSendId = typeof p.testSendId === 'string' && p.testSendId ? p.testSendId : undefined;
+
+        this.sessionReceivedItems = [
+          {
+            id: notificationId,
+            title: String(p.title || ''),
+            body: String(p.body || ''),
+            category: p.category || 'important_updates',
+            source: (testSendId ? 'test_push' : 'admin') as 'test_push' | 'admin',
+            actionRoute: destination,
+            testSendId,
+            createdAt: Date.now(),
+          },
+          ...this.sessionReceivedItems.filter((x) => x.id !== notificationId),
+        ].slice(0, 20);
+
+        this.foregroundBanner = {
+          notificationId,
+          testSendId,
+          title: String(p.title || ''),
+          body: String(p.body || ''),
+          destination,
+          platform: detectNotificationPlatform(),
+          receivedAt: Date.now(),
+        };
+        this.emitSnapshot();
+      } else if (msg.type === 'VOCABCLASH_NOTIFICATION_CLICK' && msg.payload) {
+        const p = msg.payload;
+        const destination = normalizeDestinationRoute(p.destination);
+        const notificationId = String(p.notificationId || p.testSendId || `webclick_${Date.now()}`);
+        const testSendId = typeof p.testSendId === 'string' && p.testSendId ? p.testSendId : undefined;
+
+        this.markOneAsRead(notificationId);
+        this.recordOpenEvent({
+          notificationId,
+          testSendId,
+          destination,
+          platform: detectNotificationPlatform(),
+          launchMode: String(p.launchMode || 'warm_tab'),
+        }).catch(() => {});
+        this.dispatchRoute(destination);
+      }
+    });
+  }
+
+  private consumeColdStartWebUrlEvent(): void {
+    if (typeof window === 'undefined') return;
+    try {
+      const url = new URL(window.location.href);
+      const nid = url.searchParams.get('vc_nid');
+      const tid = url.searchParams.get('vc_tid');
+      const dest = url.searchParams.get('vc_dest');
+      const src = url.searchParams.get('vc_src');
+
+      if (!nid && !tid && !dest) return;
+
+      const destination = normalizeDestinationRoute(dest);
+      if (nid) this.markOneAsRead(nid);
+
+      // Clean tracking params from address bar without breaking SPA URL
+      url.searchParams.delete('vc_nid');
+      url.searchParams.delete('vc_tid');
+      url.searchParams.delete('vc_dest');
+      url.searchParams.delete('vc_src');
+      window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+
+      this.dispatchRoute(destination);
+
+      // Defer open-event reporting briefly so Firebase Auth hydrates on cold start
+      setTimeout(() => {
+        this.recordOpenEvent({
+          notificationId: nid || tid || `cold_${Date.now()}`,
+          testSendId: tid || undefined,
+          destination,
+          platform: src || detectNotificationPlatform(),
+          launchMode: 'cold_start_web',
+        }).catch(() => {});
+      }, 1500);
+    } catch {
+      // ignore URL parsing errors
+    }
+  }
+
+  private async syncRegistrationIfAlreadyGranted(): Promise<void> {
+    if (!auth.currentUser) return;
+    if (isAndroidCapacitor() && Capacitor.isPluginAvailable('PushNotifications')) {
+      const perm = await PushNotifications.checkPermissions();
+      if (perm.receive === 'granted') {
+        await PushNotifications.register();
+      }
+      return;
+    }
+
+    if (isWebBrowser() && !getWebPushUnsupportedReason()) {
+      const vapid = resolveVapidConfig();
+      if (typeof Notification !== 'undefined' && Notification.permission === 'granted' && vapid.isConfigured) {
+        await this.obtainAndRegisterWebToken();
+      }
+    }
+  }
+
+  /**
+   * Explicit user-initiated permission & device registration flow (called ONLY on user click).
+   */
+  public async requestPermissionAndRegister(): Promise<{
+    success: boolean;
+    permissionStatus: string;
+    message: string;
+  }> {
+    this.lastRegistrationError = null;
+
+    if (!auth.currentUser) {
+      return {
+        success: false,
+        permissionStatus: 'prompt',
+        message: 'Sign in to VocabClash first so notifications can be safely bound to your account.',
+      };
+    }
+
+    // 1. Native Android flow
+    if (isAndroidCapacitor()) {
+      if (!Capacitor.isPluginAvailable('PushNotifications')) {
+        return {
+          success: false,
+          permissionStatus: 'unsupported',
+          message: 'Native PushNotifications plugin is not available in this Android build.',
+        };
+      }
+
+      try {
+        let perm = await PushNotifications.checkPermissions();
+        if (perm.receive !== 'granted') {
+          perm = await PushNotifications.requestPermissions();
+        }
+        if (perm.receive !== 'granted') {
+          this.emitSnapshot();
+          return {
+            success: false,
+            permissionStatus: perm.receive,
+            message:
+              'Notification permission was not granted. You can enable it anytime in Android App Settings -> VocabClash -> Notifications.',
+          };
+        }
+
+        await PushNotifications.register();
+        this.emitSnapshot();
+        return {
+          success: true,
+          permissionStatus: 'granted',
+          message: 'Android push permission granted! Registering device with FCM...',
+        };
+      } catch (err: any) {
+        this.lastRegistrationError = err?.message || 'Android push registration failed.';
+        this.emitSnapshot();
+        return {
+          success: false,
+          permissionStatus: 'denied',
+          message: this.lastRegistrationError,
+        };
+      }
+    }
+
+    // 2. Web / Installed PWA flow (never runs inside Capacitor WebView)
+    const unsupported = getWebPushUnsupportedReason();
+    if (unsupported) {
+      return {
+        success: false,
+        permissionStatus: 'unsupported',
+        message: unsupported,
+      };
+    }
+
+    const vapid = resolveVapidConfig();
+    if (!vapid.isConfigured || vapid.hasConflict) {
+      return {
+        success: false,
+        permissionStatus: typeof Notification !== 'undefined' ? Notification.permission : 'unsupported',
+        message:
+          vapid.warningMessage ||
+          'Web Push VAPID key is not configured in this deployment yet.',
+      };
+    }
+
+    try {
+      const permission = await Notification.requestPermission();
+      if (permission !== 'granted') {
+        this.emitSnapshot();
+        return {
+          success: false,
+          permissionStatus: permission,
+          message:
+            permission === 'denied'
+              ? 'Browser notifications are blocked for this site. Re-enable them in your browser site settings.'
+              : 'Notification permission dismissed. You can enable reminders anytime later.',
+        };
+      }
+
+      const ok = await this.obtainAndRegisterWebToken();
+      this.emitSnapshot();
+      return ok
+        ? {
+            success: true,
+            permissionStatus: 'granted',
+            message: 'Browser push notifications enabled and device registered!',
+          }
+        : {
+            success: false,
+            permissionStatus: 'granted',
+            message:
+              this.lastRegistrationError ||
+              'Permission granted, but device registration could not reach the backend yet.',
+          };
+    } catch (err: any) {
+      this.lastRegistrationError = err?.message || 'Browser push registration error.';
+      this.emitSnapshot();
+      return {
+        success: false,
+        permissionStatus: 'denied',
+        message: this.lastRegistrationError,
+      };
+    }
+  }
+
+  private async ensureCanonicalServiceWorkerRegistration(): Promise<ServiceWorkerRegistration | null> {
+    if (!isWebBrowser() || !('serviceWorker' in navigator)) return null;
+    try {
+      let reg = await navigator.serviceWorker.getRegistration('/');
+      const scriptUrl = reg?.active?.scriptURL || reg?.installing?.scriptURL || reg?.waiting?.scriptURL || '';
+      if (!reg || !scriptUrl.endsWith('/sw.js')) {
+        reg = await navigator.serviceWorker.register('/sw.js', {
+          scope: '/',
+          updateViaCache: 'none',
+        });
+      }
+      await navigator.serviceWorker.ready;
+      return reg;
+    } catch {
+      return null;
+    }
+  }
+
+  private async obtainAndRegisterWebToken(): Promise<boolean> {
+    if (!isWebBrowser()) return false;
+    const vapid = resolveVapidConfig();
+    if (!vapid.isConfigured || vapid.hasConflict) {
+      this.lastRegistrationError = vapid.warningMessage;
+      return false;
+    }
+
+    try {
+      const messagingMod = await import('firebase/messaging');
+      const supported = await messagingMod.isSupported();
+      if (!supported) {
+        this.lastRegistrationError = 'Firebase Web Messaging is not supported in this browser.';
+        return false;
+      }
+
+      const swReg = await this.ensureCanonicalServiceWorkerRegistration();
+      if (!swReg) {
+        this.lastRegistrationError = 'Canonical /sw.js service worker is not ready yet.';
+        return false;
+      }
+
+      // Explicitly pass canonical /sw.js registration so Firebase never requests /firebase-messaging-sw.js
+      const messaging = messagingMod.getMessaging(auth.app);
+      const token = await messagingMod.getToken(messaging, {
+        vapidKey: vapid.vapidKey,
+        serviceWorkerRegistration: swReg,
+      });
+
+      if (!token || token.length < 20) {
+        this.lastRegistrationError = 'Could not obtain Web FCM registration token.';
+        return false;
+      }
+
+      return await this.registerTokenWithBackend(token, detectNotificationPlatform(), 'granted');
+    } catch (err: any) {
+      this.lastRegistrationError = err?.message || 'Web FCM token acquisition failed.';
+      return false;
+    }
+  }
+
+  private async registerTokenWithBackend(
+    token: string,
+    platform: NotificationPlatform,
+    permissionStatus: string
+  ): Promise<boolean> {
+    const user = auth.currentUser;
+    if (!user) return false;
+
+    try {
+      const idToken = await user.getIdToken();
+      const res = await fetch('/api/notifications/register-device', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${idToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          installationId: this.installationId,
+          platform,
+          token,
+          deviceLabel: getDeviceLabel(),
+          permissionStatus,
+          appVersion: 'phase-a',
+          timezone: getUserTimezone(),
+        }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success) {
+        this.lastRegistrationError =
+          data?.error || `Registration server returned HTTP ${res.status}.`;
+        this.emitSnapshot();
+        return false;
+      }
+
+      this.registeredTokenFingerprint = data?.registration?.tokenFingerprint || null;
+      this.lastRegistrationError = null;
+      try {
+        if (this.registeredTokenFingerprint) {
+          localStorage.setItem(STORAGE_KEYS.REGISTERED_FINGERPRINT, this.registeredTokenFingerprint);
+        }
+        localStorage.setItem(STORAGE_KEYS.REGISTERED_UID, user.uid);
+      } catch {
+        // ignore
+      }
+      this.emitSnapshot();
+      return true;
+    } catch (err: any) {
+      this.lastRegistrationError = err?.message || 'Network error registering device.';
+      this.emitSnapshot();
+      return false;
+    }
+  }
+
+  private queuePendingUnregister(installationId: string, uid: string | null, reason: string): void {
+    try {
+      const existing = safeJsonParse<Array<{ installationId: string; uid: string | null; reason: string; queuedAt: number }>>(
+        localStorage.getItem(STORAGE_KEYS.PENDING_UNREGISTERS),
+        []
+      );
+      if (existing.some((e) => e.installationId === installationId)) return;
+      existing.push({ installationId, uid, reason, queuedAt: Date.now() });
+      localStorage.setItem(STORAGE_KEYS.PENDING_UNREGISTERS, JSON.stringify(existing.slice(-10)));
+    } catch {
+      // ignore
+    }
+  }
+
+  private async flushPendingUnregisters(): Promise<void> {
+    const user = auth.currentUser;
+    if (!user || (typeof navigator !== 'undefined' && navigator.onLine === false)) return;
+    try {
+      const queue = safeJsonParse<Array<{ installationId: string; uid: string | null; reason: string; queuedAt: number }>>(
+        localStorage.getItem(STORAGE_KEYS.PENDING_UNREGISTERS),
+        []
+      );
+      if (queue.length === 0) return;
+      const idToken = await user.getIdToken();
+      const remaining: typeof queue = [];
+
+      for (const item of queue) {
+        // Only flush items belonging to the currently signed-in account (other accounts are invalidated via tokenHash uniqueness)
+        if (item.uid && item.uid !== user.uid) {
+          remaining.push(item);
+          continue;
+        }
+        try {
+          const res = await fetch('/api/notifications/unregister-device', {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${idToken}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              installationId: item.installationId,
+              reason: `${item.reason}_retry`,
+            }),
+          });
+          if (!res.ok && res.status !== 403 && res.status !== 404) {
+            remaining.push(item);
+          }
+        } catch {
+          remaining.push(item);
+        }
+      }
+
+      if (remaining.length === 0) {
+        localStorage.removeItem(STORAGE_KEYS.PENDING_UNREGISTERS);
+      } else {
+        localStorage.setItem(STORAGE_KEYS.PENDING_UNREGISTERS, JSON.stringify(remaining));
+      }
+    } catch {
+      // non-fatal
+    }
+  }
+
+  private async unregisterCurrentDeviceOnAccountChange(
+    reason: string,
+    outgoingUid: string | null
+  ): Promise<void> {
+    const installationToUnbind = this.installationId;
+    const user = auth.currentUser;
+    if (!user) {
+      if (outgoingUid) {
+        this.queuePendingUnregister(installationToUnbind, outgoingUid, reason);
+      }
+      return;
+    }
+    try {
+      const idToken = await user.getIdToken();
+      const res = await fetch('/api/notifications/unregister-device', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${idToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          installationId: installationToUnbind,
+          reason,
+        }),
+      });
+      if (!res.ok) {
+        this.queuePendingUnregister(installationToUnbind, outgoingUid || user.uid, reason);
+      }
+    } catch {
+      this.queuePendingUnregister(installationToUnbind, outgoingUid || user.uid, reason);
+    }
+  }
+
+  private async recordOpenEvent(params: {
+    notificationId: string;
+    testSendId?: string;
+    destination: string;
+    platform: string;
+    launchMode: string;
+  }): Promise<void> {
+    const user = auth.currentUser;
+    if (!user) return;
+    try {
+      const idToken = await user.getIdToken();
+      await fetch('/api/notifications/events/open', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${idToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          notificationId: params.notificationId,
+          testSendId: params.testSendId || undefined,
+          installationId: this.installationId,
+          platform: params.platform,
+          destination: params.destination,
+          launchMode: params.launchMode,
+        }),
+      });
+    } catch {
+      // non-fatal
+    }
+  }
+
+  private async pullPreferencesFromBackend(): Promise<void> {
+    const user = auth.currentUser;
+    if (!user) return;
+    try {
+      const idToken = await user.getIdToken();
+      const res = await fetch('/api/notifications/preferences', {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${idToken}` },
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data?.success && data?.preferences) {
+        this.preferences = {
+          ...DEFAULT_PREFERENCES,
+          ...data.preferences,
+          categories: {
+            ...DEFAULT_PREFERENCES.categories,
+            ...(data.preferences.categories || {}),
+          },
+        };
+        localStorage.setItem(STORAGE_KEYS.PREFS, JSON.stringify(this.preferences));
+        this.emitSnapshot();
+      }
+    } catch {
+      // non-fatal
+    }
+  }
+
+  public async updatePreferences(partial: Partial<NotificationPreferences>): Promise<void> {
+    this.preferences = {
+      ...this.preferences,
+      ...partial,
+      categories: {
+        ...this.preferences.categories,
+        ...(partial.categories || {}),
+      },
+      timezone: getUserTimezone(),
+    };
+    try {
+      localStorage.setItem(STORAGE_KEYS.PREFS, JSON.stringify(this.preferences));
+    } catch {
+      // ignore
+    }
+    this.emitSnapshot();
+
+    const user = auth.currentUser;
+    if (!user) return;
+    try {
+      const idToken = await user.getIdToken();
+      await fetch('/api/notifications/preferences', {
+        method: 'PUT',
+        headers: {
+          Authorization: `Bearer ${idToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(this.preferences),
+      });
+    } catch {
+      // local preferences still persisted
+    }
+  }
+
+  public async getDiagnostics(): Promise<PushCapabilityDiagnostics> {
+    const platform = detectNotificationPlatform();
+    const isNativeAndroid = isAndroidCapacitor();
+    const webUnsupportedReason = isNativeAndroid ? null : getWebPushUnsupportedReason();
+    const vapid = resolveVapidConfig();
+
+    let permissionStatus: PushCapabilityDiagnostics['permissionStatus'] = 'unsupported';
+    let serviceWorkerActive = false;
+
+    if (isNativeAndroid) {
+      if (Capacitor.isPluginAvailable('PushNotifications')) {
+        try {
+          const perm = await PushNotifications.checkPermissions();
+          permissionStatus = perm.receive as PushCapabilityDiagnostics['permissionStatus'];
+        } catch {
+          permissionStatus = 'unsupported';
+        }
+      }
+    } else if (!webUnsupportedReason) {
+      if (typeof Notification !== 'undefined') {
+        permissionStatus =
+          Notification.permission === 'default'
+            ? 'prompt'
+            : (Notification.permission as PushCapabilityDiagnostics['permissionStatus']);
+      }
+      if ('serviceWorker' in navigator) {
+        try {
+          const reg = await navigator.serviceWorker.getRegistration('/');
+          const scriptUrl = reg?.active?.scriptURL || '';
+          serviceWorkerActive = Boolean(reg?.active && scriptUrl.endsWith('/sw.js'));
+        } catch {
+          serviceWorkerActive = false;
+        }
+      }
+    }
+
+    return {
+      platform,
+      isNativeAndroid,
+      isWebSupported: !isNativeAndroid && !webUnsupportedReason,
+      webUnsupportedReason,
+      vapidKeyConfigured: vapid.isConfigured,
+      vapidSource: vapid.source,
+      vapidConflict: vapid.hasConflict,
+      vapidWarning: vapid.warningMessage,
+      serviceWorkerActive,
+      permissionStatus,
+      installationId: this.installationId,
+      deviceRegistered: Boolean(this.registeredTokenFingerprint),
+      tokenFingerprint: this.registeredTokenFingerprint,
+      lastRegistrationError: this.lastRegistrationError,
+    };
+  }
+
+  public async fetchAdminStatus(): Promise<AdminNotificationStatusResponse> {
+    const user = auth.currentUser;
+    if (!user) {
+      return {
+        success: false,
+        globalOutboundPaused: true,
+        systemConfigSource: 'fail_closed_default',
+        phase: 'phase_a_foundation',
+        backend: {
+          fcmReady: false,
+          authMode: 'unconfigured',
+          serviceAccountEmail: null,
+          dedicatedServiceAccountConfigured: false,
+          error: 'Sign in with your verified administrator account.',
+        },
+        android: { applicationId: 'in.vocabclash.twa', registeredAdminTestDevices: 0, channels: [] },
+        web: { registeredAdminTestDevices: 0 },
+        destinations: [],
+        myTestDevices: [],
+        recentTestSends: [],
+        recentOpenEvents: [],
+        error: 'Not signed in.',
+      };
+    }
+
+    const idToken = await user.getIdToken();
+    const res = await fetch('/api/admin/notifications/status', {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${idToken}` },
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data?.error || `Admin status request rejected (HTTP ${res.status})`);
+    }
+    return data as AdminNotificationStatusResponse;
+  }
+
+  public async sendAdminTestNotification(params: {
+    targetInstallationId: string;
+    title: string;
+    body: string;
+    destination: string;
+  }): Promise<AdminTestSendResponse> {
+    const user = auth.currentUser;
+    if (!user) {
+      return { success: false, error: 'Sign in with your verified administrator account.' };
+    }
+
+    const idToken = await user.getIdToken();
+    const clientRequestId = `req_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+    const res = await fetch('/api/admin/notifications/test-send', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${idToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ ...params, clientRequestId }),
+    });
+    const data = await res.json().catch(() => ({}));
+    return data as AdminTestSendResponse;
+  }
+}
+
+export const notificationService = new VocabClashNotificationService();

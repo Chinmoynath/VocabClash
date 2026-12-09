@@ -118,6 +118,11 @@ import { OnboardingTourModal } from './components/OnboardingTourModal';
 import { AppGuideModal } from './components/AppGuideModal';
 import { DueRevisionSessionModal } from './components/DueRevisionSessionModal';
 import { PlayModeSelectorModal } from './components/PlayModeSelectorModal';
+import { AdminNotificationSender } from './components/AdminNotificationSender';
+import { NotificationPermissionPrompt } from './components/NotificationPermissionPrompt';
+import { ForegroundNotificationToast } from './components/ForegroundNotificationToast';
+import { notificationService, type NotificationSnapshot } from './services/notificationService';
+import type { NotificationActionRoute } from './types/notifications';
 import { FriendLobbyModal } from './components/FriendLobbyModal';
 import { AdminPyqImporter } from './components/AdminPyqImporter';
 import { UserStatsModal } from './components/UserStatsModal';
@@ -942,6 +947,10 @@ export default function App() {
     }
     return false;
   });
+  const [showAdminPushModal, setShowAdminPushModal] = useState<boolean>(false);
+  const [notifSnapshot, setNotifSnapshot] = useState<NotificationSnapshot>(() =>
+    notificationService.getSnapshot()
+  );
 
   // Listen to hash / route changes for private admin portal, public articles, and public SEO guides
   useEffect(() => {
@@ -2227,6 +2236,7 @@ export default function App() {
     };
 
     const handleDailyChallengeCompleted = (e: any) => {
+      notificationService.markMeaningfulPracticeCompleted();
       const { rankPointsGained } = e.detail || {};
       if (typeof rankPointsGained === 'number' && rankPointsGained > 0) {
         // Optimistic local UI update; authoritative Firestore LP increment is committed atomically
@@ -2383,6 +2393,16 @@ export default function App() {
       } catch (err) {
         console.warn('Error saving before sign out:', err);
       }
+    }
+
+    // 1b. Disassociate push installation BEFORE Firebase signOut revokes the ID token
+    try {
+      await Promise.race([
+        notificationService.prepareForLogout(),
+        new Promise((r) => setTimeout(r, 600)),
+      ]);
+    } catch {
+      // non-fatal during logout
     }
 
     // 2. Perform sign out with timeout
@@ -2895,6 +2915,7 @@ export default function App() {
         correct_count: correctAns,
         accuracy,
       });
+      notificationService.markMeaningfulPracticeCompleted();
     }
 
     // Immediately persist match results to Firestore if user is signed in
@@ -3298,6 +3319,7 @@ export default function App() {
       if (showDueRevisionModal) { setShowDueRevisionModal(false); return; }
       if (showAdminArticles) { setShowAdminArticles(false); return; }
       if (showAdminImporter) { setShowAdminImporter(false); return; }
+      if (showAdminPushModal) { setShowAdminPushModal(false); return; }
       if (showBattleAnalytics) { setShowBattleAnalytics(false); return; }
       if (showSscTop100CompletionModal) { setShowSscTop100CompletionModal(false); return; }
 
@@ -3349,11 +3371,79 @@ export default function App() {
     showAiModal, showProfileModal, showEditProfileModal, showPremiumModal, showAdModal, showHouseAdModal,
     showStreakModal, showStatsModal, showAppGuideModal, showTourModal, showPlayModeModal,
     showFriendLobbyModal, showOfflineWarningModal, showDueRevisionModal,
-    showAdminArticles, showAdminImporter, showBattleAnalytics, showSscTop100CompletionModal,
+    showAdminArticles, showAdminImporter, showAdminPushModal, showBattleAnalytics, showSscTop100CompletionModal,
     activeAiQuestion, activeArticleSlug, activeSeoSlug, isViewingArticlesIndex,
     practiceCustomQueue, activeSscTop100Category, isMatchmaking, matchState, currentTab, player.id
   ]);
-  // --- END NATIVE ANDROID POLISH ---
+
+  // --- PHASE A NOTIFICATION ENGINE (Android + Web FCM, Safe Deep Links, Contextual Prompt) ---
+  const handleNotificationRoute = useCallback((route: NotificationActionRoute) => {
+    switch (route) {
+      case 'daily_challenge':
+        handleStartMatchmaking('daily_challenge');
+        break;
+      case 'pyq_drill':
+      case 'practice':
+        handleNavigateTab('practice');
+        break;
+      case 'battle':
+      case 'arena':
+        handleNavigateTab('arena');
+        break;
+      case 'mistake_vault':
+      case 'mistakes':
+        handleNavigateTab('mistakes');
+        break;
+      case 'due_revision':
+        handleNavigateTab('mistakes');
+        break;
+      case 'leaderboard':
+        handleNavigateTab('leaderboard');
+        break;
+      case 'ai_coach':
+        handleNavigateTab('ai_coach');
+        break;
+      case 'articles':
+        setIsViewingArticlesIndex(true);
+        setActiveArticleSlug(null);
+        setActiveSeoSlug(null);
+        if (typeof window !== 'undefined') {
+          window.history.pushState(null, '', '/articles');
+        }
+        break;
+      case 'premium':
+        if (!subscription.isPremium) {
+          setShowPremiumModal(true);
+        }
+        break;
+      default:
+        break;
+    }
+  }, [handleNavigateTab, handleStartMatchmaking, subscription.isPremium]);
+
+  useEffect(() => {
+    notificationService.initialize(currentUser?.uid || null).catch(() => {});
+    return notificationService.subscribe(setNotifSnapshot);
+  }, []);
+
+  useEffect(() => {
+    notificationService.setActiveUser(currentUser?.uid || null).catch(() => {});
+  }, [currentUser?.uid]);
+
+  useEffect(() => {
+    notificationService.setLearningSessionBusy(
+      Boolean(matchState || isMatchmaking || showDueRevisionModal || showTourModal)
+    );
+  }, [matchState, isMatchmaking, showDueRevisionModal, showTourModal]);
+
+  useEffect(() => {
+    notificationService.setAuthHydrated(isProfileReady);
+  }, [isProfileReady]);
+
+  useEffect(() => {
+    return notificationService.onNotificationRoute(handleNotificationRoute);
+  }, [handleNotificationRoute]);
+  // --- END PHASE A NOTIFICATION ENGINE ---
 
   // 1. Render Admin Article Studio (/admin/articles)
   if (showAdminArticles) {
@@ -3618,6 +3708,17 @@ export default function App() {
             soundManager.playTap();
             setShowAdminImporter(true);
           }}
+          onOpenAdminPush={
+            currentUser?.emailVerified &&
+            currentUser?.email?.toLowerCase() === 'nathchinmoy777@gmail.com'
+              ? () => {
+                  soundManager.playTap();
+                  setShowAdminPushModal(true);
+                }
+              : undefined
+          }
+          onNotificationNavigate={handleNotificationRoute}
+          currentUserUid={currentUser?.uid || null}
         />
 
         {/* Forfeit Penalty Notification Banner with Smooth Fade In & Fade Out */}
@@ -4310,6 +4411,22 @@ export default function App() {
           }}
         />
       )}
+
+      {/* Phase A Foreground Notification Banner (Single Coordinated Display) */}
+      <ForegroundNotificationToast banner={notifSnapshot.foregroundBanner} />
+
+      {/* Phase A Contextual Delayed Permission Prompt (Never interrupts active sessions) */}
+      <NotificationPermissionPrompt visible={notifSnapshot.shouldShowPermissionPrompt} />
+
+      {/* Phase A Secure Admin Push Test Console Modal (Strict Verified Admin Only) */}
+      {showAdminPushModal &&
+        currentUser?.emailVerified &&
+        currentUser?.email?.toLowerCase() === 'nathchinmoy777@gmail.com' && (
+          <AdminNotificationSender
+            isModal
+            onClose={() => setShowAdminPushModal(false)}
+          />
+        )}
 
       {/* 1v1 Battle Analytics & Funnel Dashboard Modal */}
       {showBattleAnalytics && (

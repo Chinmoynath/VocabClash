@@ -1,0 +1,8 @@
+{
+  "firestore": [
+    {
+      "database": "ai-studio-vocabclashgovtex-f49a3d8d-a36c-4264-be13-35bd86c794c3",
+      "rules": "firestore.rules"
+    }
+  ]
+}

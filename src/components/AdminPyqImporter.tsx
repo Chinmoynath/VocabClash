@@ -37,6 +37,7 @@ import {
   FileText,
   Swords,
   Trash2,
+  Bell,
 } from 'lucide-react';
 import { ADS_ENABLED, ADSENSE_CLIENT_ID, ADSENSE_BANNER_SLOT, ADSENSE_INTERSTITIAL_SLOT } from '../services/adSenseService';
 import { ExtractedQuestion, ImportBatch, ReviewStatus } from '../types/pyqImport';
@@ -44,6 +45,7 @@ import { parseAndValidatePyqJSON, SkippedQuestionItem, extractJsonMetadata, form
 import { questionBankEngine } from '../services/questionBankEngine';
 import { AdminPyqQualityReview } from './AdminPyqQualityReview';
 import { AdminQuestionEditModal } from './AdminQuestionEditModal';
+import { AdminNotificationSender } from './AdminNotificationSender';
 import { 
   publishApprovedQuestionsToFirestore, 
   deduplicateAndMigrateQuestionBank, 
@@ -88,7 +90,7 @@ export const AdminPyqImporter: React.FC<AdminPyqImporterProps> = ({ userEmail, o
   const isAdmin = isUserAdmin(userEmail) || (typeof window !== 'undefined' && window.location.hostname === 'localhost');
 
   // Navigation mode
-  const [adminView, setAdminView] = useState<'importer' | 'health' | 'explorer' | 'simulation' | 'quality_review'>('health');
+  const [adminView, setAdminView] = useState<'importer' | 'health' | 'explorer' | 'simulation' | 'quality_review' | 'notifications'>('health');
 
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [jsonText, setJsonText] = useState<string>('');
@@ -1031,6 +1033,18 @@ export const AdminPyqImporter: React.FC<AdminPyqImporterProps> = ({ userEmail, o
             >
               <PlayCircle className="w-3.5 h-3.5" />
               Repetition Simulator
+            </button>
+
+            <button
+              onClick={() => setAdminView('notifications')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shrink-0 whitespace-nowrap ${
+                adminView === 'notifications'
+                  ? 'bg-amber-500 text-slate-950 shadow-md'
+                  : 'bg-slate-800 text-slate-300 hover:text-white'
+              }`}
+            >
+              <Bell className="w-3.5 h-3.5" />
+              Push Alerts
             </button>
 
             {onOpenArticles && (
@@ -3083,6 +3097,11 @@ export const AdminPyqImporter: React.FC<AdminPyqImporterProps> = ({ userEmail, o
               await handleForceSyncCloud();
             }}
           />
+        )}
+
+        {/* VIEW 5: ADMIN MANUAL PUSH NOTIFICATIONS */}
+        {adminView === 'notifications' && (
+          <AdminNotificationSender />
         )}
       </div>
 

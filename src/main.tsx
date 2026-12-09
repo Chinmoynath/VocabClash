@@ -54,15 +54,32 @@ if (typeof window !== 'undefined') {
 }
 
 // Service Worker handling:
-// - In standard web browser & PWA: ensure service worker is active for offline/caching
+// - In standard web browser & PWA: register canonical /sw.js at scope '/' and migrate any legacy /service-worker.js registration
 // - In native Capacitor: clean up any legacy SW or caches from prior TWA installs to avoid stale asset lockups
 if (typeof window !== 'undefined') {
   if (isWebBrowser()) {
     if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js').catch((err) => {
+      window.addEventListener('load', async () => {
+        try {
+          const registrations = await navigator.serviceWorker.getRegistrations();
+          const legacyRegs = registrations.filter((reg) => {
+            const scriptUrl =
+              reg.active?.scriptURL || reg.installing?.scriptURL || reg.waiting?.scriptURL || '';
+            return scriptUrl.endsWith('/service-worker.js') || scriptUrl.endsWith('/firebase-messaging-sw.js');
+          });
+
+          const canonicalReg = await navigator.serviceWorker.register('/sw.js', {
+            scope: '/',
+            updateViaCache: 'none',
+          });
+
+          // Cleanly retire duplicate legacy registrations only after canonical /sw.js is registered
+          if (canonicalReg && legacyRegs.length > 0) {
+            await Promise.allSettled(legacyRegs.map((reg) => reg.unregister()));
+          }
+        } catch (err) {
           console.warn('Service worker registration non-blocking notice:', err);
-        });
+        }
       });
     }
   } else {

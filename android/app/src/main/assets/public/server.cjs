@@ -23,6 +23,7 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 
 // server.ts
 var import_express = __toESM(require("express"), 1);
+var import_fs = __toESM(require("fs"), 1);
 var import_path = __toESM(require("path"), 1);
 var import_crypto = __toESM(require("crypto"), 1);
 var import_dotenv = __toESM(require("dotenv"), 1);
@@ -30,7 +31,6 @@ var import_oidc = require("@vercel/oidc");
 var import_razorpay = __toESM(require("razorpay"), 1);
 var import_nodemailer = __toESM(require("nodemailer"), 1);
 var import_genai = require("@google/genai");
-var import_vite = require("vite");
 
 // server/pyqEnrichmentLogic.ts
 function extractJsonArray(raw) {
@@ -227,32 +227,37 @@ ${JSON.stringify(
       2
     )}
 
-STRICT EDUCATIONAL MANDATE (EVERY SINGLE QUESTION MUST BE FULLY ENRICHED):
-1. NEVER leave meaning, hindiMeaning, rootWordInfo, mnemonic, exampleSentence, or optionDetails empty.
-2. Word Meaning (Main target word/phrase):
-   - "meaning": Format explicitly pairing the word and definition: "<targetWord> \u2013 <Accurate, concise English dictionary definition>". For synonym or antonym questions where the correct answer option has a distinctive dictionary meaning, also include it: e.g., "puritanical \u2013 having or displaying excessively strict moral or religious views. | prudish (synonym) \u2013 excessively proper or easily shocked by matters relating to modesty."
-   - "hindiMeaning": Format with word name: "<targetWord>: 2 to 4 natural Hindi synonyms. / <correctOption>: Hindi meaning."
-3. Root & Etymology:
-   - Provide genuine Latin, Greek, French, or Sanskrit roots, prefixes, and suffixes.
-   - Format example: 'Latin fastidium ("loathing, distaste")' or 'Greek panegyrikos (pan "all" + agyris "assembly")'.
-4. Mnemonic Hook:
-   - Must be high-retention Hinglish/visual hooks tailored for Indian aspirants (e.g., "Fast + Hideous: Jo fast khana khane walo se chidh jaye aur ultra particular ho.").
-5. Example Sentence:
-   - Natural, high-standard competitive examination usage sentence in quotes.
-6. Exam Rationale ("explanation"):
-   - 1 to 2 clear sentences explaining why the correct option is right.
-7. ALL 4 Options Breakdown ("optionDetails"):
+STRICT EDUCATIONAL MANDATE (ZERO MIXED DEFINITIONS, ZERO PLACEHOLDERS):
+1. TARGET WORD vs CORRECT ANSWER SEPARATION (CRITICAL \u2014 ESPECIALLY FOR ANTONYMS):
+   - "meaning": ONLY the accurate, concise English dictionary definition of the TARGET WORD/PHRASE (wordOrPhrase). NEVER append "| <answer>" and NEVER describe the antonym/correct option here!
+   - "hindiMeaning": ONLY natural Hindi meaning(s) of the TARGET WORD/PHRASE. NEVER combine target and answer with "/" or "|" (e.g. NEVER write "bulging: ... / contracting: ...").
+   - "correctAnswerMeaning": ONLY the accurate, concise English dictionary definition of the CORRECT OPTION (options[correctIndex]). For ANTONYMS, this MUST be the opposite meaning of "meaning".
+   - "correctAnswerHindi": ONLY natural Hindi meaning(s) of the CORRECT OPTION. For ANTONYMS, this MUST be the opposite Hindi meaning of "hindiMeaning".
+2. Root & Etymology ("rootWordInfo"):
+   - Genuine Latin, Greek, French, or Sanskrit root of the TARGET WORD/PHRASE only. Leave empty string "" if there is no authentic etymology \u2014 NEVER write generic filler.
+3. Mnemonic Hook ("mnemonic"):
+   - High-retention Hinglish/visual memory hook specifically for the TARGET WORD/PHRASE (never for its antonym).
+4. Example Sentence ("exampleSentence"):
+   - Natural competitive-exam usage sentence actually using the TARGET WORD/PHRASE.
+5. Exam Rationale ("explanation"):
+   - 1 to 2 clear sentences explaining why options[correctIndex] is the correct answer for wordOrPhrase.
+6. ALL 4 Options Breakdown ("optionDetails"):
    - EXACTLY 4 items matching input options IN EXACT ORDER.
-   - Every single option MUST have:
+   - Every single option MUST have its OWN independent dictionary meaning:
      * "option": Exact string of option.
-     * "englishMeaning": Real dictionary definition of what that option actually means.
-     * "hindiMeaning": Real Hindi meaning for that word.
-     * "explanation": Why it is the correct answer, or why it differs as a distractor.
-     * "mnemonicHook": Optional brief hook.
+     * "englishMeaning": Real dictionary definition of THAT specific option (NEVER copy target meaning onto an antonym option, and NEVER write placeholder text like "Definition of X" or "Concept denoting X").
+     * "hindiMeaning": Real Hindi meaning of THAT specific option.
+     * "explanation": Brief note explaining why it is right or why it is a distractor.
+     * "mnemonicHook": Optional brief hook for that option.
      * "isCorrect": true if index === correctIndex, else false.
 
 Respond strictly with a JSON array.`;
     const modelCandidates = ["gemini-3.1-flash-lite", "gemini-3.8-flash", "gemini-flash-latest"];
+    const isPlaceholder = (val) => {
+      if (!val || !val.trim()) return true;
+      const lower = val.trim().toLowerCase();
+      return /^definition of\b/.test(lower) || /^meaning of\b/.test(lower) || /^exam concept:/.test(lower) || /^concept denoting\b/.test(lower) || /^expresses the distinct concept of\b/.test(lower) || lower.includes("serving as an exam distractor") || /^अर्थ:\s*["']/.test(val.trim()) || val.includes("\u0915\u093E \u0936\u093E\u092C\u094D\u0926\u093F\u0915 \u0905\u0930\u094D\u0925") || val.includes("\u0915\u093E \u0938\u094D\u0935\u0924\u0902\u0924\u094D\u0930 \u0905\u0930\u094D\u0925") || val.includes("\u0915\u093E \u092D\u093E\u0935\u093E\u0930\u094D\u0925") || val.includes("\u0935\u093F\u0932\u094B\u092E\u093E\u0930\u094D\u0925\u0940 \u0936\u092C\u094D\u0926 ->") || val.includes("\u0938\u092E\u093E\u0928\u093E\u0930\u094D\u0925\u0940 \u0936\u092C\u094D\u0926 ->");
+    };
     for (const modelName of modelCandidates) {
       if (isGeminiInQuotaCooldown()) break;
       let succeeded = false;
@@ -276,46 +281,67 @@ Respond strictly with a JSON array.`;
                 const match = parsedData.find((p) => p && (p.tempId === qId || p.id === qId)) || parsedData.find((p) => p && p.wordOrPhrase && q.wordOrPhrase && String(p.wordOrPhrase).toLowerCase().trim() === String(q.wordOrPhrase).toLowerCase().trim()) || (parsedData[qIndex] && typeof parsedData[qIndex] === "object" ? parsedData[qIndex] : null);
                 const correctIdx = typeof q.correctIndex === "number" ? q.correctIndex : 0;
                 const options = Array.isArray(q.options) ? q.options : ["A", "B", "C", "D"];
+                const isAntonym = q.category === "antonyms";
                 if (match && (match.meaning || match.englishMeaning || match.hindiMeaning)) {
-                  const resolvedMeaning = match.meaning?.trim() || match.englishMeaning?.trim() || `Definition of ${q.wordOrPhrase}`;
-                  const resolvedHindi = match.hindiMeaning?.trim() || `"${q.wordOrPhrase}" \u0915\u093E \u092D\u093E\u0935\u093E\u0930\u094D\u0925`;
-                  let optDetails = [];
-                  if (Array.isArray(match.optionDetails) && match.optionDetails.length === options.length) {
-                    optDetails = options.map((opt, idx) => {
-                      const od = match.optionDetails[idx] || {};
-                      return {
-                        option: opt,
-                        englishMeaning: od.englishMeaning?.trim() || (idx === correctIdx ? resolvedMeaning : `Definition of "${opt}"`),
-                        hindiMeaning: od.hindiMeaning?.trim() || (idx === correctIdx ? resolvedHindi : `\u0905\u0930\u094D\u0925: "${opt}"`),
-                        explanation: od.explanation?.trim() || (idx === correctIdx ? "Correct Answer" : "Distractor"),
-                        shortExplanation: od.explanation?.trim() || (idx === correctIdx ? "Correct Answer" : void 0),
-                        mnemonicHook: od.mnemonicHook?.trim() || void 0,
-                        isCorrect: idx === correctIdx
-                      };
-                    });
-                  } else {
-                    optDetails = options.map((opt, idx) => ({
-                      option: opt,
-                      englishMeaning: idx === correctIdx ? resolvedMeaning : `Meaning of "${opt}"`,
-                      hindiMeaning: idx === correctIdx ? resolvedHindi : `\u0905\u0930\u094D\u0925: "${opt}"`,
-                      explanation: idx === correctIdx ? "Correct Answer" : "Distractor option",
-                      shortExplanation: idx === correctIdx ? "Correct Answer" : void 0,
-                      isCorrect: idx === correctIdx
-                    }));
+                  const rawMeaning = (match.meaning || match.englishMeaning || "").trim();
+                  const rawHindi = (match.hindiMeaning || "").trim();
+                  const resolvedMeaning = isPlaceholder(rawMeaning) ? "" : rawMeaning;
+                  const resolvedHindi = isPlaceholder(rawHindi) ? "" : rawHindi;
+                  const rawCorrectMeaning = (match.correctAnswerMeaning || "").trim();
+                  const rawCorrectHindi = (match.correctAnswerHindi || "").trim();
+                  let resolvedCorrectMeaning = isPlaceholder(rawCorrectMeaning) ? "" : rawCorrectMeaning;
+                  let resolvedCorrectHindi = isPlaceholder(rawCorrectHindi) ? "" : rawCorrectHindi;
+                  if (isAntonym && resolvedCorrectMeaning && resolvedMeaning && resolvedCorrectMeaning.toLowerCase() === resolvedMeaning.toLowerCase()) {
+                    resolvedCorrectMeaning = "";
                   }
+                  if (isAntonym && resolvedCorrectHindi && resolvedHindi && resolvedCorrectHindi.toLowerCase() === resolvedHindi.toLowerCase()) {
+                    resolvedCorrectHindi = "";
+                  }
+                  const incomingOpts = Array.isArray(match.optionDetails) ? match.optionDetails : [];
+                  const optDetails = options.map((opt, idx) => {
+                    const normOpt = String(opt || "").trim().toLowerCase();
+                    const od = incomingOpts.find((item) => item && String(item.option || "").trim().toLowerCase() === normOpt) || incomingOpts[idx] || {};
+                    const isCorrect = idx === correctIdx;
+                    let eng = typeof od.englishMeaning === "string" ? od.englishMeaning.trim() : "";
+                    let hin = typeof od.hindiMeaning === "string" ? od.hindiMeaning.trim() : "";
+                    if (isPlaceholder(eng)) eng = "";
+                    if (isPlaceholder(hin)) hin = "";
+                    if (isAntonym && isCorrect) {
+                      if (eng && resolvedMeaning && eng.toLowerCase() === resolvedMeaning.toLowerCase()) eng = "";
+                      if (hin && resolvedHindi && hin.toLowerCase() === resolvedHindi.toLowerCase()) hin = "";
+                    }
+                    if (isCorrect) {
+                      if (!eng && resolvedCorrectMeaning) eng = resolvedCorrectMeaning;
+                      if (!hin && resolvedCorrectHindi) hin = resolvedCorrectHindi;
+                      if (!resolvedCorrectMeaning && eng) resolvedCorrectMeaning = eng;
+                      if (!resolvedCorrectHindi && hin) resolvedCorrectHindi = hin;
+                    }
+                    return {
+                      option: opt,
+                      englishMeaning: eng,
+                      hindiMeaning: hin,
+                      explanation: typeof od.explanation === "string" && od.explanation.trim() ? od.explanation.trim() : isCorrect ? "Correct Answer" : "",
+                      shortExplanation: typeof od.explanation === "string" && od.explanation.trim() ? od.explanation.trim() : isCorrect ? "Correct Answer" : void 0,
+                      mnemonicHook: typeof od.mnemonicHook === "string" && od.mnemonicHook.trim() ? od.mnemonicHook.trim() : void 0,
+                      isCorrect
+                    };
+                  });
+                  const hasAllOptions = optDetails.every((od) => Boolean(od.englishMeaning));
                   return {
                     tempId: qId,
                     meaning: resolvedMeaning,
                     hindiMeaning: resolvedHindi,
-                    rootWordInfo: match.rootWordInfo?.trim() || match.rootEtymology?.trim() || "",
-                    mnemonic: match.mnemonic?.trim() || match.mnemonicHook?.trim() || "",
-                    exampleSentence: match.exampleSentence?.trim() || "",
+                    correctAnswerMeaning: resolvedCorrectMeaning || void 0,
+                    correctAnswerHindi: resolvedCorrectHindi || void 0,
+                    rootWordInfo: isPlaceholder(match.rootWordInfo || match.rootEtymology) ? "" : match.rootWordInfo?.trim() || match.rootEtymology?.trim() || "",
+                    mnemonic: isPlaceholder(match.mnemonic || match.mnemonicHook) ? "" : match.mnemonic?.trim() || match.mnemonicHook?.trim() || "",
+                    exampleSentence: isPlaceholder(match.exampleSentence) ? "" : match.exampleSentence?.trim() || "",
                     explanation: match.explanation?.trim() || "",
                     enrichmentWarning: match.enrichmentWarning?.trim() || void 0,
                     optionDetails: optDetails,
                     enrichment: {
-                      status: "complete",
-                      version: "learning-v1",
+                      status: resolvedMeaning && resolvedHindi && hasAllOptions ? "complete" : "partial",
+                      version: "learning-v2",
                       enrichedAt: Date.now(),
                       provider: "gemini-ai"
                     }
@@ -330,7 +356,7 @@ Respond strictly with a JSON array.`;
           if (isQuota) {
             const cooldownMs = Math.max(3e4, parseRetryDelayMs(err));
             setGeminiQuotaCooldown(cooldownMs);
-            console.warn(`[GEMINI ENRICHMENT] Model ${modelName} reached rate/quota limit (429). Setting cooldown for ${Math.round(cooldownMs / 1e3)}s. Activating high-yield dictionary synthesis.`);
+            console.warn(`[GEMINI ENRICHMENT] Model ${modelName} reached rate/quota limit (429). Setting cooldown for ${Math.round(cooldownMs / 1e3)}s. Returning partial non-placeholder fallback.`);
             break;
           }
           const isTransient = err?.status === 503 || err?.message?.includes("503");
@@ -348,66 +374,13 @@ Respond strictly with a JSON array.`;
   }
   return safeBatch.map(createFallbackOutput);
 }
-function synthesizeOptionDetail(opt, isCorrect, targetMeaning, targetHindi, category) {
-  const clean = (opt || "").trim();
-  const lower = clean.toLowerCase();
-  if (isCorrect) {
-    return {
-      englishMeaning: targetMeaning || `Accurate definition: "${clean}".`,
-      hindiMeaning: targetHindi || `"${clean}" \u0915\u093E \u0938\u091F\u0940\u0915 \u0905\u0930\u094D\u0925`,
-      explanation: `Correct Answer: Accurately conveys the target ${category || "vocabulary"} requirement.`
-    };
-  }
-  let eng = "";
-  let hin = "";
-  if (lower.includes("wake up") || lower.includes("sleep") || lower.includes("morning")) {
-    eng = `To struggle with waking up early or dealing with sleep schedules.`;
-    hin = `\u0938\u0941\u092C\u0939 \u0909\u0920\u0928\u0947 \u092F\u093E \u0928\u0940\u0902\u0926 \u0938\u0947 \u091C\u0941\u0921\u093C\u0940 \u092A\u0930\u0947\u0936\u093E\u0928\u0940`;
-  } else if (lower.includes("calculate") || lower.includes("math") || lower.includes("number") || lower.includes("count")) {
-    eng = `Inability or difficulty in performing mathematical computation or financial counting.`;
-    hin = `\u0917\u0923\u0928\u093E \u0915\u0930\u0928\u0947 \u092F\u093E \u0939\u093F\u0938\u093E\u092C \u0932\u0917\u093E\u0928\u0947 \u092E\u0947\u0902 \u0905\u0938\u092E\u0930\u094D\u0925\u0924\u093E`;
-  } else if (lower.includes("stair") || lower.includes("climb") || lower.includes("walk") || lower.includes("physical")) {
-    eng = `Experiencing physical exhaustion or mobility difficulty when ascending stairs or elevations.`;
-    hin = `\u0938\u0940\u0922\u093C\u093F\u092F\u093E\u0902 \u091A\u0922\u093C\u0928\u0947 \u092F\u093E \u0936\u093E\u0930\u0940\u0930\u093F\u0915 \u0936\u094D\u0930\u092E \u092E\u0947\u0902 \u092A\u0930\u0947\u0936\u093E\u0928\u0940`;
-  } else if (lower.includes("money") || lower.includes("poor") || lower.includes("cash") || lower.includes("wealth")) {
-    eng = `Pertaining to financial assets, monetary income, or economic standing.`;
-    hin = `\u0927\u0928, \u0938\u0902\u092A\u0924\u094D\u0924\u093F \u092F\u093E \u0906\u0930\u094D\u0925\u093F\u0915 \u0938\u094D\u0925\u093F\u0924\u093F \u0938\u0947 \u0938\u0902\u092C\u0902\u0927\u093F\u0924`;
-  } else if (lower.includes("difficult") || lower.includes("hard") || lower.includes("trouble")) {
-    eng = `Facing hardship, complexity, or arduous circumstances.`;
-    hin = `\u092E\u0941\u0936\u094D\u0915\u093F\u0932 \u092F\u093E \u091C\u091F\u093F\u0932 \u092A\u0930\u093F\u0938\u094D\u0925\u093F\u0924\u093F \u0915\u093E \u0938\u093E\u092E\u0928\u093E \u0915\u0930\u0928\u093E`;
-  } else if (lower.includes("happy") || lower.includes("joy") || lower.includes("glad")) {
-    eng = `Expressing positive emotional state, contentment, or joy.`;
-    hin = `\u0916\u0941\u0936\u0940, \u0909\u0932\u094D\u0932\u093E\u0938 \u092F\u093E \u092A\u094D\u0930\u0938\u0928\u094D\u0928\u0924\u093E \u0915\u0940 \u0905\u0935\u0938\u094D\u0925\u093E`;
-  } else if (lower.includes("angry") || lower.includes("furious") || lower.includes("rage")) {
-    eng = `Exhibiting strong displeasure, hostility, or intense indignation.`;
-    hin = `\u0915\u094D\u0930\u094B\u0927, \u0930\u094B\u0937 \u092F\u093E \u0924\u0940\u0935\u094D\u0930 \u0917\u0941\u0938\u094D\u0938\u093E \u092A\u094D\u0930\u0915\u091F \u0915\u0930\u0928\u093E`;
-  } else if (lower.includes("praise") || lower.includes("admire") || lower.includes("compliment")) {
-    eng = `Expressing warm approval, admiration, or formal commendation.`;
-    hin = `\u092A\u094D\u0930\u0936\u0902\u0938\u093E, \u0938\u0930\u093E\u0939\u0928\u093E \u092F\u093E \u0924\u093E\u0930\u0940\u092B \u0915\u0930\u0928\u093E`;
-  } else if (lower.includes("critic") || lower.includes("blame") || lower.includes("scold")) {
-    eng = `Expressing disapproval, censure, or pointing out faults severely.`;
-    hin = `\u0906\u0932\u094B\u091A\u0928\u093E, \u0928\u093F\u0902\u0926\u093E \u092F\u093E \u0921\u093E\u0902\u091F-\u092B\u091F\u0915\u093E\u0930 \u0915\u0930\u0928\u093E`;
-  } else if (lower.includes("secret") || lower.includes("hide") || lower.includes("conceal")) {
-    eng = `Keeping information hidden from public view; confidentiality.`;
-    hin = `\u0917\u0941\u092A\u094D\u0924 \u0930\u0916\u0928\u093E \u092F\u093E \u0930\u0939\u0938\u094D\u092F \u091B\u093F\u092A\u093E\u0928\u093E`;
-  } else {
-    eng = `Expresses the distinct concept of "${clean}".`;
-    hin = `"${clean}" \u0915\u093E \u0936\u093E\u092C\u094D\u0926\u093F\u0915 \u0905\u0930\u094D\u0925`;
-  }
-  return {
-    englishMeaning: eng,
-    hindiMeaning: hin,
-    explanation: `Distractor: Represents an incorrect interpretation in this context.`
-  };
-}
 function createFallbackOutput(q) {
   const qId = q.tempId || q.id || "q_temp";
   const correctIdx = typeof q.correctIndex === "number" ? q.correctIndex : 0;
   const options = Array.isArray(q.options) ? q.options : ["A", "B", "C", "D"];
-  const correctOption = options[correctIdx] || "Option";
+  const correctOption = options[correctIdx] || "";
   const targetWord = (q.wordOrPhrase || q.question || "").trim();
   const lowerTarget = targetWord.toLowerCase();
-  const lowerCorrect = correctOption.toLowerCase();
   let meaning = (q.meaning || q.englishMeaning || "").trim();
   let hindiMeaning = (q.hindiMeaning || "").trim();
   let explanation = "";
@@ -416,126 +389,43 @@ function createFallbackOutput(q) {
   let example = (q.exampleSentence || "").trim();
   if (q.category === "idioms" || q.category === "idiom") {
     if (lowerTarget.includes("hard up")) {
-      meaning = `Be hard up \u2013 Having very little money; experiencing severe financial difficulty or shortage of funds.`;
-      hindiMeaning = `Be hard up: \u0905\u0924\u094D\u092F\u0927\u093F\u0915 \u0906\u0930\u094D\u0925\u093F\u0915 \u0924\u0902\u0917\u0940 \u092E\u0947\u0902 \u0939\u094B\u0928\u093E / \u092A\u0948\u0938\u0947 \u0915\u0940 \u092D\u093E\u0930\u0940 \u0915\u093F\u0932\u094D\u0932\u0924 \u0939\u094B\u0928\u093E / \u0915\u0902\u0917\u093E\u0932\u0940 \u0915\u0940 \u0938\u094D\u0925\u093F\u0924\u093F`;
-      mnemonic = `Memory Hook: "Hard + Up" -> Jab paise khatam ho jayein aur guzara karna bohot "hard" ho jaye, to insaan "hard up" (tangi me) hota hai.`;
+      meaning = `Having very little money; experiencing severe financial difficulty or shortage of funds.`;
+      hindiMeaning = `\u0905\u0924\u094D\u092F\u0927\u093F\u0915 \u0906\u0930\u094D\u0925\u093F\u0915 \u0924\u0902\u0917\u0940 \u092E\u0947\u0902 \u0939\u094B\u0928\u093E / \u092A\u0948\u0938\u0947 \u0915\u0940 \u092D\u093E\u0930\u0940 \u0915\u093F\u0932\u094D\u0932\u0924 \u0939\u094B\u0928\u093E`;
+      mnemonic = `"Hard + Up" -> Jab paise khatam ho jayein aur guzara karna bohot "hard" ho jaye, to insaan "hard up" (tangi me) hota hai.`;
       example = `"After losing his job unexpectedly, he was hard up and had to curtail all unnecessary expenses."`;
-      explanation = `The idiom "Be hard up" means having very little money or being in financial hardship, which precisely matches "${correctOption}".`;
-      rootWordInfo = `19th-century nautical idiom: describes a ship's helm turned all the way ('hard up') to windward in severe storm distress.`;
+      explanation = `The idiom "Be hard up" means having very little money or being in financial hardship, which matches "${correctOption}".`;
+      rootWordInfo = `19th-century nautical idiom: describes a ship's helm turned all the way ('hard up') in storm distress.`;
     } else if (lowerTarget.includes("at the eleventh hour") || lowerTarget.includes("eleventh hour")) {
-      meaning = `At the eleventh hour \u2013 At the very last possible moment; almost too late.`;
+      meaning = `At the very last possible moment; almost too late.`;
       hindiMeaning = `\u0905\u0902\u0924\u093F\u092E \u0915\u094D\u0937\u0923 \u092E\u0947\u0902 / \u092C\u093F\u0932\u094D\u0915\u0941\u0932 \u0906\u0916\u093F\u0930\u0940 \u0935\u0915\u094D\u0924 \u092A\u0930`;
-      mnemonic = `Memory Hook: 12-hour clock me 11th hour matlab bas din khatam hone se theek pehle -> Last moment.`;
+      mnemonic = `12-hour clock me 11th hour matlab bas din khatam hone se theek pehle -> Last moment.`;
       example = `"The candidate submitted his examination application at the eleventh hour."`;
       explanation = `"At the eleventh hour" means at the last possible moment, matching "${correctOption}".`;
       rootWordInfo = `Biblical origin: from the parable of workers hired at the eleventh hour of a twelve-hour workday.`;
     } else if (lowerTarget.includes("under the weather")) {
-      meaning = `Under the weather \u2013 Feeling slightly unwell, sick, or indisposed.`;
+      meaning = `Feeling slightly unwell, sick, or indisposed.`;
       hindiMeaning = `\u0924\u092C\u0940\u092F\u0924 \u0916\u0930\u093E\u092C \u0939\u094B\u0928\u093E / \u0905\u0938\u094D\u0935\u0938\u094D\u0925 \u092E\u0939\u0938\u0942\u0938 \u0915\u0930\u0928\u093E`;
-      mnemonic = `Memory Hook: Kharab weather ke under aane se tabiyat kharab ho gayi -> Feeling sick.`;
+      mnemonic = `Kharab weather ke under aane se tabiyat kharab ho gayi -> Feeling sick.`;
       example = `"She stayed home from the coaching class as she was feeling under the weather."`;
       explanation = `"Under the weather" expresses feeling unwell, matching "${correctOption}".`;
       rootWordInfo = `Maritime origin: ill sailors went below deck to be sheltered 'under the weather'.`;
     } else if (lowerTarget.includes("bite the bullet")) {
-      meaning = `Bite the bullet \u2013 To face a difficult or unpleasant situation with courage and fortitude.`;
+      meaning = `To face a difficult or unpleasant situation with courage and fortitude.`;
       hindiMeaning = `\u0939\u093F\u092E\u094D\u092E\u0924 \u0938\u0947 \u0915\u0920\u093F\u0928 \u092A\u0930\u093F\u0938\u094D\u0925\u093F\u0924\u093F \u0915\u093E \u0938\u093E\u092E\u0928\u093E \u0915\u0930\u0928\u093E / \u092E\u091C\u092C\u0942\u0930\u0940 \u092E\u0947\u0902 \u0915\u0921\u093C\u093E \u092B\u0948\u0938\u0932\u093E \u0932\u0947\u0928\u093E`;
-      mnemonic = `Memory Hook: Dard sehte waqt bullet chabana -> Painful situation ko bravery se face karna.`;
+      mnemonic = `Dard sehte waqt bullet chabana -> Painful situation ko bravery se face karna.`;
       example = `"He decided to bite the bullet and confess his mistake to the board."`;
       explanation = `"Bite the bullet" means enduring hardship courageously, matching "${correctOption}".`;
       rootWordInfo = `Military surgery origin: soldiers bit on lead bullets during battlefield surgery without anesthesia.`;
-    } else {
-      if (!meaning) {
-        meaning = `Figurative Meaning: "${targetWord}" \u2013 ${correctOption.toLowerCase().startsWith("to ") ? correctOption : "To " + correctOption.toLowerCase()}.`;
-      }
-      if (!hindiMeaning) {
-        hindiMeaning = `\u092E\u0941\u0939\u093E\u0935\u0930\u0947 "${targetWord}" \u0915\u093E \u092D\u093E\u0935\u093E\u0930\u094D\u0925: ${correctOption}`;
-      }
-      if (!explanation) {
-        explanation = `The idiomatic expression "${targetWord}" is used figuratively to convey "${correctOption}".`;
-      }
-      if (!mnemonic) {
-        mnemonic = `Memory Hook: Visualize the literal imagery of "${targetWord}" to recall its figurative sense "${correctOption}".`;
-      }
-      if (!example) {
-        example = `"The editorial used the phrase '${targetWord}' to emphasize the urgency of administrative reforms."`;
-      }
-      if (!rootWordInfo) {
-        rootWordInfo = `Idiomatic English expression tested frequently in SSC CGL & Govt examinations.`;
-      }
-    }
-  } else if (q.category === "ows") {
-    if (!meaning) {
-      meaning = `One Word Substitution: "${correctOption}" \u2013 ${q.question || targetWord}.`;
-    }
-    if (!hindiMeaning) {
-      hindiMeaning = `"${correctOption}": ${q.question || targetWord} \u0915\u093E \u090F\u0915 \u0936\u092C\u094D\u0926`;
-    }
-    if (!explanation) {
-      explanation = `Option ${String.fromCharCode(65 + correctIdx)} ("${correctOption}") accurately substitutes the phrase "${q.question || targetWord}".`;
-    }
-    if (!mnemonic) {
-      mnemonic = `Memory Hook: Break down the root/affixes of "${correctOption}" to remember this one-word definition easily.`;
-    }
-    if (!example) {
-      example = `"In the examination paper, the phrase was accurately substituted by the term '${correctOption}'."`;
-    }
-    if (!rootWordInfo) {
-      rootWordInfo = `Etymology: classical Greek/Latin root structure tested in competitive one-word substitution sections.`;
-    }
-  } else {
-    if (!meaning) {
-      if (q.category === "synonyms") {
-        meaning = `${targetWord} \u2013 ${correctOption} (closely matching in meaning and semantic connotation).`;
-      } else {
-        meaning = `${targetWord} \u2013 directly contrasting in meaning with ${correctOption}.`;
-      }
-    }
-    if (!hindiMeaning) {
-      if (q.category === "synonyms") {
-        hindiMeaning = `"${targetWord}": \u0938\u092E\u093E\u0928\u093E\u0930\u094D\u0925\u0940 \u0936\u092C\u094D\u0926 -> ${correctOption}`;
-      } else {
-        hindiMeaning = `"${targetWord}": \u0935\u093F\u0932\u094B\u092E\u093E\u0930\u094D\u0925\u0940 \u0936\u092C\u094D\u0926 -> ${correctOption}`;
-      }
-    }
-    if (!explanation) {
-      if (q.category === "synonyms") {
-        explanation = `"${correctOption}" is the most precise synonym corresponding to "${targetWord}".`;
-      } else {
-        explanation = `"${correctOption}" is the direct antonym conveying the opposite meaning of "${targetWord}".`;
-      }
-    }
-    if (!mnemonic) {
-      mnemonic = `Memory Hook: Associate "${targetWord}" with "${correctOption}" in your daily revision notes.`;
-    }
-    if (!example) {
-      example = `"The author used the word '${targetWord}' to emphasize the central theme of the passage."`;
-    }
-    if (!rootWordInfo) {
-      const lower = targetWord.toLowerCase();
-      if (lower.startsWith("pan")) {
-        rootWordInfo = 'Greek pan- ("all, whole") -> encompassing universal scope.';
-      } else if (lower.startsWith("castig") || lower.startsWith("chast")) {
-        rootWordInfo = 'Latin castigare (castus "pure" + agere "to drive") -> to discipline or severely criticize.';
-      } else if (lower.startsWith("bene") || lower.startsWith("bon")) {
-        rootWordInfo = 'Latin bene ("well, good") -> expressing benevolence or kindness.';
-      } else if (lower.startsWith("mal")) {
-        rootWordInfo = 'Latin malus ("bad, evil") -> denoting harmful or hostile condition.';
-      } else if (lower.startsWith("fastid")) {
-        rootWordInfo = 'Latin fastidium ("loathing, distaste") -> difficult to please; excessively particular.';
-      } else {
-        rootWordInfo = `Linguistic root and etymology tested frequently in SSC CGL & competitive English papers.`;
-      }
     }
   }
   const optionDetails = options.map((opt, idx) => {
     const isCorrect = idx === correctIdx;
     const cleanOpt = String(opt || "").trim();
-    const synth = synthesizeOptionDetail(cleanOpt, isCorrect, meaning, hindiMeaning, q.category);
     return {
       option: cleanOpt,
-      englishMeaning: synth.englishMeaning,
-      hindiMeaning: synth.hindiMeaning,
-      explanation: synth.explanation,
+      englishMeaning: "",
+      hindiMeaning: "",
+      explanation: isCorrect ? "Correct Answer" : "",
       shortExplanation: isCorrect ? "Correct Option" : void 0,
       mnemonicHook: void 0,
       isCorrect
@@ -549,12 +439,14 @@ function createFallbackOutput(q) {
     mnemonic,
     exampleSentence: example,
     explanation,
+    enrichmentWarning: "AI enrichment unavailable; review and complete missing fields manually or retry AI enrichment.",
     optionDetails,
     enrichment: {
-      status: "complete",
-      version: "learning-v1",
+      status: "partial",
+      version: "learning-v2",
       enrichedAt: Date.now(),
-      provider: "dictionary_synthesizer"
+      provider: "partial_fallback",
+      warnings: "Incomplete enrichment \u2014 AI unavailable or rate-limited."
     }
   };
 }
@@ -562,7 +454,8 @@ function createFallbackOutput(q) {
 // server.ts
 import_dotenv.default.config();
 var app = (0, import_express.default)();
-var PORT = 3e3;
+var isProduction = process.env.NODE_ENV === "production" || typeof __filename === "string" && __filename.endsWith(".cjs") || typeof process.argv[1] === "string" && process.argv[1].endsWith(".cjs");
+var PORT = isProduction ? Number(process.env.PORT) || 3e3 : 3e3;
 var genAIClient = null;
 function getGenAI() {
   const apiKey = process.env.GEMINI_API_KEY || process.env.API_KEY || process.env.VITE_GEMINI_API_KEY;
@@ -1836,6 +1729,8 @@ app.post("/api/admin/publish-questions", async (req, res) => {
         return { mapValue: { fields } };
       }
       return { stringValue: String(val) };
+    }, formatFieldPath = function(key) {
+      return /^[A-Za-z_][A-Za-z0-9_]*$/.test(key) ? key : `\`${key.replace(/`/g, "\\`")}\``;
     };
     const authHeader = req.headers.authorization || "";
     const isBearer = authHeader.startsWith("Bearer ");
@@ -1849,8 +1744,9 @@ app.post("/api/admin/publish-questions", async (req, res) => {
       console.warn("[Publish API] Rejected: Missing or invalid Authorization header");
       return res.status(401).json({ success: false, error: "Unauthorized: Missing admin authorization token" });
     }
-    const { questions, batchMetadata } = req.body;
-    console.log(`[Publish API] payload_question_count=${Array.isArray(questions) ? questions.length : 0}`);
+    const { questions, batchMetadata, merge } = req.body;
+    const useMergeMask = merge !== false;
+    console.log(`[Publish API] payload_question_count=${Array.isArray(questions) ? questions.length : 0} merge=${useMergeMask}`);
     if (!Array.isArray(questions) || questions.length === 0) {
       return res.status(400).json({ success: false, error: "No questions provided for publishing" });
     }
@@ -1864,19 +1760,29 @@ app.post("/api/admin/publish-questions", async (req, res) => {
       const chunk = questions.slice(i, i + CHUNK_SIZE);
       const writes = [];
       for (const q of chunk) {
-        const docId = q.canonicalQuestionId || q.id || `q_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+        const rawDocId = String(q.canonicalQuestionId || q.id || `q_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`).trim();
+        if (!rawDocId || rawDocId.includes("/") || rawDocId.includes("..") || rawDocId.length > 300) {
+          return res.status(400).json({ success: false, error: "Invalid question document ID." });
+        }
+        const docId = rawDocId;
         const fields = {};
+        const fieldPaths = [];
         for (const [k, v] of Object.entries(q)) {
           if (v !== void 0) {
             fields[k] = toFsValue(v);
+            fieldPaths.push(formatFieldPath(k));
           }
         }
-        writes.push({
+        const writeOp = {
           update: {
             name: `projects/${projectId}/databases/${databaseId}/documents/question_bank/${docId}`,
             fields
           }
-        });
+        };
+        if (useMergeMask && fieldPaths.length > 0) {
+          writeOp.updateMask = { fieldPaths };
+        }
+        writes.push(writeOp);
       }
       console.log(`[Publish API] firestore_url=${commitUrl}`);
       console.log(`[Publish API] auth_scheme=Bearer`);
@@ -2000,6 +1906,69 @@ app.post("/api/admin/delete-question", async (req, res) => {
   } catch (err) {
     console.error("[Delete API] exception:", err);
     return res.status(500).json({ success: false, error: err?.message || "Server error during delete" });
+  }
+});
+app.post("/api/admin/question-history", async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization || "";
+    const isBearer = authHeader.startsWith("Bearer ");
+    const token = isBearer ? authHeader.slice(7).trim() : "";
+    if (!isBearer || !token) {
+      return res.status(401).json({ success: false, error: "Unauthorized: Missing admin authorization token" });
+    }
+    const { entry } = req.body;
+    if (!entry || typeof entry !== "object" || !entry.id || !entry.questionId) {
+      return res.status(400).json({ success: false, error: "Invalid audit history entry payload" });
+    }
+    const projectId = "tactile-world-jq6d2";
+    const databaseId = "ai-studio-vocabclashgovtex-f49a3d8d-a36c-4264-be13-35bd86c794c3";
+    const baseUrl = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/${databaseId}/documents`;
+    const commitUrl = `${baseUrl}:commit`;
+    const toFsValue = (val) => {
+      if (val === null || val === void 0) return { nullValue: null };
+      if (typeof val === "boolean") return { booleanValue: val };
+      if (typeof val === "number") {
+        if (Number.isInteger(val)) return { integerValue: String(val) };
+        return { doubleValue: val };
+      }
+      if (typeof val === "string") return { stringValue: val };
+      if (Array.isArray(val)) return { arrayValue: { values: val.map(toFsValue) } };
+      if (typeof val === "object") {
+        const fields2 = {};
+        for (const [k, v] of Object.entries(val)) {
+          if (v !== void 0) fields2[k] = toFsValue(v);
+        }
+        return { mapValue: { fields: fields2 } };
+      }
+      return { stringValue: String(val) };
+    };
+    const fields = {};
+    for (const [k, v] of Object.entries(entry)) {
+      if (v !== void 0) fields[k] = toFsValue(v);
+    }
+    const commitRes = await fetch(commitUrl, {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${token}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        writes: [{
+          update: {
+            name: `projects/${projectId}/databases/${databaseId}/documents/question_edit_history/${entry.id}`,
+            fields
+          },
+          currentDocument: { exists: false }
+        }]
+      })
+    });
+    if (!commitRes.ok) {
+      const errorText = await commitRes.text();
+      return res.status(commitRes.status).json({ success: false, error: `Firestore audit write error: ${errorText}` });
+    }
+    return res.json({ success: true, id: entry.id });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err?.message || "Server error recording question history" });
   }
 });
 app.post("/api/admin/resolve-reports", async (req, res) => {
@@ -2538,6 +2507,147 @@ app.delete("/api/daily-challenge/history", (req, res) => {
   }
   res.json({ success: true });
 });
+var fcmAdminInitialized = false;
+var fcmAdminApp = null;
+async function getOptionalFirebaseAdminApp() {
+  if (fcmAdminInitialized) return fcmAdminApp;
+  fcmAdminInitialized = true;
+  const rawJson = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+  if (!rawJson || !rawJson.trim()) {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(rawJson);
+    const adminMod = await import("firebase-admin");
+    const admin = adminMod.default || adminMod;
+    if (admin.apps && admin.apps.length > 0) {
+      fcmAdminApp = admin.apps[0];
+    } else {
+      fcmAdminApp = admin.initializeApp({
+        credential: admin.credential.cert(parsed),
+        projectId: parsed.project_id || "tactile-world-jq6d2"
+      });
+    }
+    return fcmAdminApp;
+  } catch (err) {
+    console.warn("[FCM] Could not initialize Firebase Admin for background push:", err?.message || err);
+    fcmAdminApp = null;
+    return null;
+  }
+}
+app.post("/api/admin/push-notification", async (req, res) => {
+  try {
+    const projectId = "tactile-world-jq6d2";
+    const databaseId = "ai-studio-vocabclashgovtex-f49a3d8d-a36c-4264-be13-35bd86c794c3";
+    const authHeader = req.headers.authorization || "";
+    const idToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+    if (!idToken) {
+      return res.status(401).json({ success: false, error: "Unauthorized: Missing Firebase ID token" });
+    }
+    let caller;
+    try {
+      caller = await verifyFirebaseIdToken(idToken, projectId);
+    } catch (authErr) {
+      return res.status(401).json({ success: false, error: `Unauthorized: ${authErr.message}` });
+    }
+    if (!caller.email || caller.email.toLowerCase() !== "nathchinmoy777@gmail.com") {
+      return res.status(403).json({ success: false, error: "Forbidden: Admin access required" });
+    }
+    const allowedCategories = /* @__PURE__ */ new Set(["announcement", "daily_challenge", "exam_alert", "pyq_drop", "update"]);
+    const allowedRoutes = /* @__PURE__ */ new Set(["arena", "daily_challenge", "practice", "battle", "mistakes", "leaderboard", "premium", "none"]);
+    const rawTitle = typeof req.body?.title === "string" ? req.body.title.trim() : "";
+    const rawBody = typeof req.body?.body === "string" ? req.body.body.trim() : "";
+    const rawCategory = typeof req.body?.category === "string" ? req.body.category.trim() : "announcement";
+    const rawRoute = typeof req.body?.actionRoute === "string" ? req.body.actionRoute.trim() : "arena";
+    const rawNotifId = typeof req.body?.notificationId === "string" ? req.body.notificationId.trim().slice(0, 120) : `notif_${Date.now()}`;
+    if (!rawTitle || rawTitle.length > 120 || !rawBody || rawBody.length > 600) {
+      return res.status(400).json({ success: false, error: "Title (1-120 chars) and body (1-600 chars) are required." });
+    }
+    const safeCategory = allowedCategories.has(rawCategory) ? rawCategory : "announcement";
+    const safeRoute = allowedRoutes.has(rawRoute) ? rawRoute : "arena";
+    const adminApp = await getOptionalFirebaseAdminApp();
+    if (!adminApp) {
+      return res.json({
+        success: true,
+        fcmConfigured: false,
+        fcmSentCount: 0,
+        note: "Published live! Users will see the Bell red dot & receive alerts immediately. (Configure FIREBASE_SERVICE_ACCOUNT_JSON + android/app/google-services.json for closed-app FCM push.)"
+      });
+    }
+    const adminMod = await import("firebase-admin");
+    const admin = adminMod.default || adminMod;
+    const { getFirestore } = await import("firebase-admin/firestore");
+    const firestore = getFirestore(adminApp, databaseId);
+    const tokenSnap = await firestore.collection("push_tokens").limit(500).get();
+    const tokenEntries = [];
+    tokenSnap.forEach((docItem) => {
+      const data = docItem.data();
+      if (data && typeof data.token === "string" && data.token.length >= 20) {
+        tokenEntries.push({ docId: docItem.id, token: data.token });
+      }
+    });
+    if (tokenEntries.length === 0) {
+      return res.json({
+        success: true,
+        fcmConfigured: true,
+        fcmSentCount: 0,
+        note: "Published live to all inboxes! No registered Android FCM tokens found yet."
+      });
+    }
+    let totalSuccess = 0;
+    const staleDocIds = [];
+    for (let i = 0; i < tokenEntries.length; i += 500) {
+      const batch = tokenEntries.slice(i, i + 500);
+      const multicastResult = await admin.messaging(adminApp).sendEachForMulticast({
+        tokens: batch.map((b) => b.token),
+        notification: {
+          title: rawTitle,
+          body: rawBody
+        },
+        data: {
+          notificationId: rawNotifId,
+          category: safeCategory,
+          actionRoute: safeRoute
+        },
+        android: {
+          priority: "high",
+          notification: {
+            channelId: "vocabclash_admin_alerts",
+            icon: "ic_stat_vocabclash",
+            color: "#f59e0b",
+            sound: "default"
+          }
+        }
+      });
+      totalSuccess += multicastResult.successCount || 0;
+      multicastResult.responses?.forEach((resp, idx) => {
+        const errCode = resp?.error?.code || "";
+        if (!resp.success && (errCode === "messaging/registration-token-not-registered" || errCode === "messaging/invalid-registration-token")) {
+          staleDocIds.push(batch[idx].docId);
+        }
+      });
+    }
+    if (staleDocIds.length > 0) {
+      await Promise.allSettled(
+        staleDocIds.map((docId) => firestore.collection("push_tokens").doc(docId).delete())
+      );
+    }
+    return res.json({
+      success: true,
+      fcmConfigured: true,
+      fcmSentCount: totalSuccess,
+      note: `Sent live to all inboxes + pushed to ${totalSuccess} Android device(s) via FCM.`
+    });
+  } catch (error) {
+    console.error("[FCM] Admin push dispatch error:", error?.message || error);
+    return res.status(500).json({
+      success: false,
+      fcmConfigured: false,
+      fcmSentCount: 0,
+      error: "Push dispatch failed on server, but Firestore broadcast may still be active."
+    });
+  }
+});
 var serveAdsTxt = (req, res) => {
   const adsContent = "google.com, pub-6402582146558440, DIRECT, f08c47fec0942fa0\n";
   res.setHeader("Content-Type", "text/plain; charset=utf-8");
@@ -2546,8 +2656,15 @@ var serveAdsTxt = (req, res) => {
 };
 app.get("/ads.txt", serveAdsTxt);
 app.get("/app-ads.txt", serveAdsTxt);
+var resolvePublicAsset = (...segments) => {
+  const inPublic = import_path.default.join(process.cwd(), "public", ...segments);
+  if (import_fs.default.existsSync(inPublic)) return inPublic;
+  const inDist = import_path.default.join(process.cwd(), "dist", ...segments);
+  if (import_fs.default.existsSync(inDist)) return inDist;
+  return import_path.default.join(process.cwd(), "build", ...segments);
+};
 var serveServiceWorker = (req, res) => {
-  const swPath = import_path.default.join(process.cwd(), "public", "sw.js");
+  const swPath = resolvePublicAsset("sw.js");
   res.setHeader("Content-Type", "application/javascript; charset=utf-8");
   res.setHeader("Service-Worker-Allowed", "/");
   res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
@@ -2556,20 +2673,24 @@ var serveServiceWorker = (req, res) => {
 app.get("/sw.js", serveServiceWorker);
 app.get("/service-worker.js", serveServiceWorker);
 app.get("/.well-known/assetlinks.json", (req, res) => {
-  const assetLinksPath = import_path.default.join(process.cwd(), "public", ".well-known", "assetlinks.json");
+  const assetLinksPath = resolvePublicAsset(".well-known", "assetlinks.json");
   res.setHeader("Content-Type", "application/json; charset=utf-8");
   res.setHeader("Cache-Control", "public, max-age=86400");
   res.sendFile(assetLinksPath);
 });
 app.get("/manifest.json", (req, res) => {
-  const manifestPath = import_path.default.join(process.cwd(), "public", "manifest.json");
+  const manifestPath = resolvePublicAsset("manifest.json");
   res.setHeader("Content-Type", "application/manifest+json; charset=utf-8");
   res.setHeader("Cache-Control", "public, max-age=3600");
   res.sendFile(manifestPath);
 });
+app.get("/healthz", (_req, res) => {
+  res.status(200).send("ok");
+});
 async function startServer() {
-  if (process.env.NODE_ENV !== "production") {
-    const vite = await (0, import_vite.createServer)({
+  if (!isProduction) {
+    const { createServer: createViteServer } = await import("vite");
+    const vite = await createViteServer({
       server: {
         middlewareMode: true,
         hmr: false
@@ -2578,15 +2699,20 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    const distPath = import_path.default.join(process.cwd(), "dist");
+    const candidateDist = import_path.default.join(process.cwd(), "dist");
+    const candidateBuild = import_path.default.join(process.cwd(), "build");
+    const distPath = import_fs.default.existsSync(import_path.default.join(candidateDist, "index.html")) ? candidateDist : candidateBuild;
     app.use(import_express.default.static(distPath));
     app.get("*all", (req, res) => {
       res.sendFile(import_path.default.join(distPath, "index.html"));
     });
   }
   app.listen(PORT, "0.0.0.0", () => {
-    console.log(`Server listening on port ${PORT}`);
+    console.log(`Server listening on port ${PORT} (mode=${isProduction ? "production" : "development"})`);
   });
 }
-startServer();
+startServer().catch((err) => {
+  console.error("Fatal error starting server:", err);
+  process.exit(1);
+});
 //# sourceMappingURL=server.cjs.map

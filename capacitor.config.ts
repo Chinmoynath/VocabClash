@@ -40,6 +40,14 @@ const config: CapacitorConfig = {
     Keyboard: {
       resize: 'native',
       resizeOnFullScreen: true
+    },
+    LocalNotifications: {
+      smallIcon: 'ic_stat_vocabclash',
+      iconColor: '#f59e0b',
+      sound: 'default'
+    },
+    PushNotifications: {
+      presentationOptions: ['badge', 'sound', 'alert']
     }
   }
 };

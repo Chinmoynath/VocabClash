@@ -26,6 +26,77 @@ service cloud.firestore {
         );
     }
 
+    function isNotificationAdmin() {
+      return isPyqAdmin();
+    }
+
+    function isValidUserNotificationPrefs(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'masterEnabled',
+          'categories',
+          'preferredTimeWindow',
+          'frequency',
+          'quietHoursStart',
+          'quietHoursEnd',
+          'timezone',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'masterEnabled',
+          'categories',
+          'preferredTimeWindow',
+          'frequency',
+          'quietHoursStart',
+          'quietHoursEnd',
+          'timezone',
+          'updatedAt'
+        ])
+        && data.uid is string
+        && data.uid == userId
+        && data.masterEnabled is bool
+        && data.categories is map
+        && data.categories.keys().hasAll([
+          'dailyPractice',
+          'streakReminders',
+          'mistakeVaultRevision',
+          'newPyqExamAlerts',
+          'duelsChallenges',
+          'productUpdates',
+          'offersPromotions'
+        ])
+        && data.categories.keys().hasOnly([
+          'dailyPractice',
+          'streakReminders',
+          'mistakeVaultRevision',
+          'newPyqExamAlerts',
+          'duelsChallenges',
+          'productUpdates',
+          'offersPromotions'
+        ])
+        && data.categories.dailyPractice is bool
+        && data.categories.streakReminders is bool
+        && data.categories.mistakeVaultRevision is bool
+        && data.categories.newPyqExamAlerts is bool
+        && data.categories.duelsChallenges is bool
+        && data.categories.productUpdates is bool
+        && data.categories.offersPromotions is bool
+        && data.preferredTimeWindow in ['morning_10', 'evening_19', 'both', 'custom']
+        && data.frequency in ['daily', '3_per_week', 'important_only']
+        && data.quietHoursStart is int
+        && data.quietHoursStart >= 0
+        && data.quietHoursStart <= 23
+        && data.quietHoursEnd is int
+        && data.quietHoursEnd >= 0
+        && data.quietHoursEnd <= 23
+        && data.timezone is string
+        && data.timezone.size() >= 1
+        && data.timezone.size() <= 64
+        && data.updatedAt is int
+        && data.updatedAt > 0;
+    }
+
     function isValidQuestionBankDoc(data) {
       return data.category is string
         && data.category.size() > 0
@@ -63,6 +134,45 @@ service cloud.firestore {
         && data.editedAt is number
         && data.action in ['edit', 'hide', 'restore', 'delete', 'rollback', 'verify', 'unverify']
         && data.changedFields is list;
+    }
+
+    function isValidNotificationDoc(data) {
+      return data.keys().hasOnly(['id', 'title', 'body', 'category', 'actionRoute', 'createdAt', 'sentBy', 'fcmSentCount', 'fcmConfigured'])
+        && data.keys().hasAll(['id', 'title', 'body', 'category', 'createdAt', 'sentBy'])
+        && data.id is string
+        && data.id.size() >= 3
+        && data.id.size() <= 120
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 120
+        && data.body is string
+        && data.body.size() >= 1
+        && data.body.size() <= 600
+        && data.category in ['announcement', 'daily_challenge', 'exam_alert', 'pyq_drop', 'update']
+        && data.createdAt is number
+        && data.createdAt > 0
+        && data.sentBy is string
+        && data.sentBy.size() >= 3
+        && data.sentBy.size() <= 120
+        && (!('actionRoute' in data) || data.actionRoute in ['arena', 'daily_challenge', 'practice', 'battle', 'mistakes', 'leaderboard', 'premium', 'none'])
+        && (!('fcmSentCount' in data) || (data.fcmSentCount is number && data.fcmSentCount >= 0))
+        && (!('fcmConfigured' in data) || data.fcmConfigured is bool);
+    }
+
+    function isValidPushTokenDoc(data) {
+      return data.keys().hasOnly(['token', 'uid', 'platform', 'appVersion', 'createdAt', 'updatedAt'])
+        && data.keys().hasAll(['token', 'uid', 'platform', 'updatedAt'])
+        && data.token is string
+        && data.token.size() >= 20
+        && data.token.size() <= 512
+        && data.uid is string
+        && data.uid.size() >= 1
+        && data.uid.size() <= 128
+        && data.platform in ['android', 'ios', 'web']
+        && data.updatedAt is number
+        && data.updatedAt > 0
+        && (!('createdAt' in data) || (data.createdAt is number && data.createdAt > 0))
+        && (!('appVersion' in data) || (data.appVersion is string && data.appVersion.size() <= 40));
     }
 
     // 1. Private User Profile Documents (Owner access only, or Admin management)
@@ -380,6 +490,57 @@ service cloud.firestore {
     // Managed exclusively server-side via trusted Workload Identity service account.
     match /google_play_purchases/{tokenHash} {
       allow read, write: if false;
+    }
+
+    // 14. Legacy Notification Broadcasts (Read-only preservation during Phase A)
+    // Existing announcement records remain readable for the in-app bell feed,
+    // while client writes/deletes are disabled during Phase A so legacy publishing
+    // cannot bypass globalOutboundPaused or admin test-device isolation.
+    match /notifications/{notificationId} {
+      allow read: if true;
+      allow create, update, delete: if false;
+    }
+
+    // 15. Legacy Push Device Tokens (Hardened: server-only trust boundary; no direct client token exposure)
+    match /push_tokens/{tokenId} {
+      allow read, write: if false;
+    }
+
+    // 16. Phase A Multi-Device Notification Registrations (Server-only trust boundary)
+    // Raw FCM tokens must never be readable or enumerable by any client.
+    match /notification_registrations/{installationId} {
+      allow read, write: if false;
+    }
+
+    // 17. Phase A User Notification Preferences (Top-level validated owner-scoped preferences)
+    match /user_notification_preferences/{userId} {
+      allow read: if isOwner(userId) || isNotificationAdmin();
+      allow create, update: if isOwner(userId) && isValidUserNotificationPrefs(request.resource.data, userId);
+      allow delete: if false;
+    }
+
+    // 18. Phase A Global Notification Safety Configuration (Admin-only read, server-only write)
+    match /notification_system_config/{configId} {
+      allow read: if isNotificationAdmin();
+      allow write: if false;
+    }
+
+    // 19. Existing Production Notification Logs (Preserved: Admin-only read, server-only append, delete forbidden)
+    match /notification_logs/{logId} {
+      allow read: if isNotificationAdmin();
+      allow write: if false;
+    }
+
+    // 20. Immutable Admin Notification Audit Trail (Admin-only read, server-only append, delete forbidden)
+    match /notification_audit_logs/{auditId} {
+      allow read: if isNotificationAdmin();
+      allow write: if false;
+    }
+
+    // 21. Observable Notification-Open Events (Admin-only read, server-only append)
+    match /notification_open_events/{eventId} {
+      allow read: if isNotificationAdmin();
+      allow write: if false;
     }
   }
 }

@@ -325,6 +325,37 @@
         "questionsAnswered": { "type": "number" }
       },
       "required": ["id", "type", "matchId", "timestamp"]
+    },
+    "AppNotificationBroadcast": {
+      "title": "AppNotificationBroadcast",
+      "description": "Admin-authored manual notification broadcast delivered to VocabClash Android and Web users",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique notification broadcast ID" },
+        "title": { "type": "string", "description": "Notification title" },
+        "body": { "type": "string", "description": "Notification message body" },
+        "category": { "type": "string", "description": "announcement, daily_challenge, exam_alert, pyq_drop, or update" },
+        "actionRoute": { "type": "string", "description": "Optional in-app navigation route (arena, daily_challenge, practice, battle, mistakes, leaderboard, premium, none)" },
+        "createdAt": { "type": "number", "description": "Epoch timestamp in ms when published" },
+        "sentBy": { "type": "string", "description": "Admin email who sent the notification" },
+        "fcmSentCount": { "type": "number", "description": "Optional count of native Android FCM devices notified" },
+        "fcmConfigured": { "type": "boolean", "description": "Whether server FCM push dispatch was configured" }
+      },
+      "required": ["id", "title", "body", "category", "createdAt", "sentBy"]
+    },
+    "PushDeviceToken": {
+      "title": "PushDeviceToken",
+      "description": "Registered FCM device token for Android background push notifications",
+      "type": "object",
+      "properties": {
+        "token": { "type": "string", "description": "FCM registration token" },
+        "uid": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "platform": { "type": "string", "description": "android, ios, or web" },
+        "appVersion": { "type": "string", "description": "Optional app version string" },
+        "createdAt": { "type": "number", "description": "Epoch timestamp in ms" },
+        "updatedAt": { "type": "number", "description": "Epoch timestamp in ms" }
+      },
+      "required": ["token", "uid", "platform", "updatedAt"]
     }
   },
   "firestore": {
@@ -399,6 +430,38 @@
     "/articles/{articleId}": {
       "schema": "Article",
       "description": "Public educational articles and SEO guide posts with draft and published states"
+    },
+    "/notifications/{notificationId}": {
+      "schema": "AppNotificationBroadcast",
+      "description": "Legacy admin manual notification items (preserved read-only compatible)"
+    },
+    "/push_tokens/{tokenId}": {
+      "schema": "PushDeviceToken",
+      "description": "Legacy push device tokens (server-only access; superseded by notification_registrations)"
+    },
+    "/notification_registrations/{installationId}": {
+      "schema": "NotificationRegistration",
+      "description": "Phase A multi-device installation registrations with tokenHash uniqueness and masked fingerprints (server-only)"
+    },
+    "/user_notification_preferences/{userId}": {
+      "schema": "UserNotificationPreferences",
+      "description": "Owner-scoped user notification opt-in/opt-out, quiet hours, and frequency preferences"
+    },
+    "/notification_system_config/{configId}": {
+      "schema": "NotificationSystemConfig",
+      "description": "Global notification safety configuration (globalOutboundPaused defaults to true)"
+    },
+    "/notification_logs/{logId}": {
+      "schema": "NotificationLog",
+      "description": "Existing production notification logs extended compatibly with Phase A audited test-send records (append-only)"
+    },
+    "/notification_audit_logs/{auditId}": {
+      "schema": "NotificationAuditLog",
+      "description": "Immutable admin notification action audit trail"
+    },
+    "/notification_open_events/{eventId}": {
+      "schema": "NotificationOpenEvent",
+      "description": "Observable notification-open confirmation events from Android and Web clients"
     }
   }
 }

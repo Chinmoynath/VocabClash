@@ -1,8 +1,10 @@
 import React from 'react';
 import { Flame, Volume2, VolumeX, Shield, Crown } from 'lucide-react';
 import { PlayerProfile, UserSubscription, DailyStreakState } from '../types';
+import { NotificationActionRoute } from '../types/notifications';
 import { soundManager } from '../utils/audio';
 import { extractCleanUserName } from '../utils/nameHelper';
+import { NotificationBell } from './NotificationBell';
 
 interface TopBarProps {
   player: PlayerProfile;
@@ -18,6 +20,9 @@ interface TopBarProps {
   onOpenBattleAnalytics?: () => void;
   onOpenAdminImporter?: () => void;
   onOpenAdminArticles?: () => void;
+  onOpenAdminPush?: () => void;
+  onNotificationNavigate?: (route: NotificationActionRoute) => void;
+  currentUserUid?: string | null;
   isAdmin?: boolean;
   isLoadingProfile?: boolean;
 }
@@ -35,6 +40,9 @@ export const TopBar: React.FC<TopBarProps> = ({
   onOpenBattleAnalytics,
   onOpenAdminImporter,
   onOpenAdminArticles,
+  onOpenAdminPush,
+  onNotificationNavigate,
+  currentUserUid = null,
   isAdmin = false,
   isLoadingProfile = false,
 }) => {
@@ -213,6 +221,14 @@ export const TopBar: React.FC<TopBarProps> = ({
             )}
           </div>
         )}
+
+        {/* Notification Bell with Unread Red Dot */}
+        <NotificationBell
+          currentUserUid={currentUserUid}
+          isAdmin={isAdmin}
+          onNavigateRoute={onNotificationNavigate}
+          onOpenAdminPushComposer={onOpenAdminPush}
+        />
 
         {/* Audio Toggle */}
         <button
