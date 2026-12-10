@@ -669,9 +669,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                   <Bell className="w-4 h-4" />
                 </div>
                 <div className="text-left">
-                  <div className="text-slate-100 font-bold">Notifications &amp; Devices</div>
+                  <div className="text-slate-100 font-bold">Notification Settings</div>
                   <div className="text-[10px] text-slate-400 font-normal">
-                    Push registration, categories &amp; quiet hours
+                    Alert preferences &amp; devices
                   </div>
                 </div>
               </div>

@@ -26,6 +26,7 @@ import {
   FirestoreRequestError,
   PreferencesValidationError,
   deactivateRegistrationByServer,
+  deleteInboxEntry,
   getGlobalSystemConfig,
   getNotificationCampaign,
   getOwnedActiveDeviceForTestSend,
@@ -758,9 +759,18 @@ export async function handleUserInbox(req: any, res: any) {
       return sendJson(res, 200, { success: true, updatedCount });
     }
 
+    if (action === 'delete') {
+      const inboxId = sanitizeId(body.inboxId, 180);
+      if (!inboxId) {
+        return sendJson(res, 400, { success: false, error: 'inboxId is required.' });
+      }
+      const deleted = await deleteInboxEntry(googleAuth.accessToken, caller.uid, inboxId);
+      return sendJson(res, 200, { success: true, deleted });
+    }
+
     return sendJson(res, 400, {
       success: false,
-      error: 'Unsupported inbox action. Use mark_read or mark_all_read.',
+      error: 'Unsupported inbox action. Use mark_read, mark_all_read, or delete.',
     });
   } catch (err: any) {
     if (err instanceof DeviceOwnershipError || err?.statusCode === 403) {

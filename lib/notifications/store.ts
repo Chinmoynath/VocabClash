@@ -1682,6 +1682,21 @@ export async function markAllInboxRead(accessToken: string, uid: string): Promis
   return unread.length;
 }
 
+export async function deleteInboxEntry(
+  accessToken: string,
+  uid: string,
+  inboxId: string
+): Promise<boolean> {
+  const docPath = `notification_inbox/${encodeURIComponent(inboxId)}`;
+  const existing = await fsGetDoc(accessToken, docPath);
+  if (!existing) return false;
+  if (existing.uid !== uid) {
+    throw new DeviceOwnershipError('Forbidden: Cannot delete another user inbox entry.');
+  }
+  await fsDeleteDoc(accessToken, docPath);
+  return true;
+}
+
 // ---- Campaigns, Drafts & Metrics (notification_campaigns) ----
 
 export interface CampaignDeviceDispatchSummary {

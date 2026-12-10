@@ -55,6 +55,7 @@ const STORAGE_KEYS = {
   REGISTERED_UID: 'vocabclash_notif_registered_uid_v1',
   PENDING_UNREGISTERS: 'vocabclash_notif_pending_unregisters_v1',
   USER_DISABLED_DEVICE: 'vocabclash_notif_user_disabled_v1',
+  DISMISSED_IDS: 'vocabclash_notif_dismissed_ids_v1',
 };
 
 const PROMPT_DISMISS_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
@@ -297,11 +298,16 @@ class VocabClashNotificationService {
 
   private readState: NotificationReadState;
   private preferences: NotificationPreferences;
+  private dismissedIds: string[] = [];
 
   constructor() {
     this.readState = safeJsonParse<NotificationReadState>(
       typeof window !== 'undefined' ? localStorage.getItem(STORAGE_KEYS.READ_STATE) : null,
       { lastReadAt: 0, readIds: [] }
+    );
+    this.dismissedIds = safeJsonParse<string[]>(
+      typeof window !== 'undefined' ? localStorage.getItem(STORAGE_KEYS.DISMISSED_IDS) : null,
+      []
     );
     const savedPrefs = safeJsonParse<Partial<NotificationPreferences>>(
       typeof window !== 'undefined' ? localStorage.getItem(STORAGE_KEYS.PREFS) : null,
@@ -610,12 +616,16 @@ class VocabClashNotificationService {
 
   private buildMergedNotifications(): AppNotification[] {
     const readSet = new Set(this.readState.readIds);
+    const dismissedSet = new Set(this.dismissedIds);
     const result: AppNotification[] = [];
     const seenIds = new Set<string>();
     const seenCampaignIds = new Set<string>();
 
     // 1. Authoritative server-persisted user inbox items take precedence (1 entry per user per campaign)
     for (const item of this.persistentInboxItems) {
+      if (dismissedSet.has(item.id) || (item.campaignId && dismissedSet.has(item.campaignId))) {
+        continue;
+      }
       seenIds.add(item.id);
       if (item.campaignId) seenCampaignIds.add(item.campaignId);
       result.push(item);
@@ -623,7 +633,13 @@ class VocabClashNotificationService {
 
     // 2. Session foreground pushes (skip if already represented by authoritative persistent inbox entry)
     for (const item of this.sessionReceivedItems) {
-      if (seenIds.has(item.id) || seenCampaignIds.has(item.id)) continue;
+      if (
+        dismissedSet.has(item.id) ||
+        seenIds.has(item.id) ||
+        seenCampaignIds.has(item.id)
+      ) {
+        continue;
+      }
       seenIds.add(item.id);
       result.push({
         ...item,
@@ -633,7 +649,7 @@ class VocabClashNotificationService {
 
     // 3. Legacy public announcements (read-only compatibility)
     for (const item of this.adminBroadcasts) {
-      if (seenIds.has(item.id)) continue;
+      if (dismissedSet.has(item.id) || seenIds.has(item.id)) continue;
       seenIds.add(item.id);
       result.push({
         ...item,
@@ -726,6 +742,59 @@ class VocabClashNotificationService {
     }
   }
 
+  public deleteNotification(notification: AppNotification | string): void {
+    const targetId = typeof notification === 'string' ? notification : notification.id;
+    if (!targetId) return;
+
+    const matchedPersistent = this.persistentInboxItems.find(
+      (item) => item.id === targetId || item.campaignId === targetId
+    );
+    const campaignId =
+      typeof notification === 'object'
+        ? notification.campaignId || matchedPersistent?.campaignId
+        : matchedPersistent?.campaignId;
+
+    const idsToDismiss = [targetId];
+    if (matchedPersistent?.id && matchedPersistent.id !== targetId) {
+      idsToDismiss.push(matchedPersistent.id);
+    }
+    if (campaignId && !idsToDismiss.includes(campaignId)) {
+      idsToDismiss.push(campaignId);
+    }
+
+    this.dismissedIds = Array.from(new Set([...this.dismissedIds, ...idsToDismiss])).slice(-200);
+    this.persistDismissedIds();
+
+    this.sessionReceivedItems = this.sessionReceivedItems.filter(
+      (item) => item.id !== targetId && (!campaignId || item.id !== campaignId)
+    );
+
+    const removedPersistent = this.persistentInboxItems.filter(
+      (item) =>
+        item.id === targetId ||
+        (campaignId ? item.campaignId === campaignId || item.id === campaignId : false)
+    );
+    if (removedPersistent.length > 0) {
+      const removedUnreadCount = removedPersistent.filter((item) => !item.isRead).length;
+      const removedIds = new Set(removedPersistent.map((item) => item.id));
+      this.persistentInboxItems = this.persistentInboxItems.filter((item) => !removedIds.has(item.id));
+      this.persistentInboxUnreadCount = Math.max(
+        0,
+        this.persistentInboxUnreadCount - removedUnreadCount
+      );
+    }
+
+    this.emitSnapshot();
+
+    const shouldDeleteOnServer =
+      (typeof notification === 'object' && notification.isPersistentInbox) ||
+      Boolean(matchedPersistent);
+
+    if (shouldDeleteOnServer && auth.currentUser) {
+      this.syncDeleteInboxEntry(matchedPersistent?.id || targetId).catch(() => {});
+    }
+  }
+
   public async loadInbox(reset = true): Promise<void> {
     const user = auth.currentUser;
     if (!user) return;
@@ -748,7 +817,8 @@ class VocabClashNotificationService {
       const data = await res.json();
       if (!data?.success || !Array.isArray(data.items)) return;
 
-      const mapped: AppNotification[] = data.items.map((raw: any) => ({
+      const dismissedSet = new Set(this.dismissedIds);
+      const mappedAll: AppNotification[] = data.items.map((raw: any) => ({
         id: String(raw.id),
         campaignId: typeof raw.campaignId === 'string' ? raw.campaignId : undefined,
         title: String(raw.title || ''),
@@ -761,6 +831,12 @@ class VocabClashNotificationService {
         readAt: typeof raw.readAt === 'number' ? raw.readAt : null,
         isPersistentInbox: true,
       }));
+      const dismissedUnreadOnServer = mappedAll.filter(
+        (m) => !m.isRead && (dismissedSet.has(m.id) || (m.campaignId && dismissedSet.has(m.campaignId)))
+      ).length;
+      const mapped = mappedAll.filter(
+        (m) => !dismissedSet.has(m.id) && (!m.campaignId || !dismissedSet.has(m.campaignId))
+      );
 
       if (reset) {
         this.persistentInboxItems = mapped;
@@ -770,8 +846,8 @@ class VocabClashNotificationService {
         this.persistentInboxItems = [...this.persistentInboxItems, ...nextItems];
       }
 
-      this.persistentInboxUnreadCount =
-        typeof data.unreadCount === 'number' ? data.unreadCount : 0;
+      const rawUnread = typeof data.unreadCount === 'number' ? data.unreadCount : 0;
+      this.persistentInboxUnreadCount = Math.max(0, rawUnread - dismissedUnreadOnServer);
       this.inboxHasMore = data.hasMore === true;
       this.inboxNextCursor = typeof data.nextCursor === 'number' ? data.nextCursor : null;
       this.inboxLoaded = true;
@@ -809,6 +885,28 @@ class VocabClashNotificationService {
       },
       body: JSON.stringify({ action: 'mark_all_read' }),
     });
+  }
+
+  private async syncDeleteInboxEntry(inboxId: string): Promise<void> {
+    const user = auth.currentUser;
+    if (!user) return;
+    const idToken = await user.getIdToken();
+    await fetch(resolveNotificationApiUrl('/api/notifications/inbox'), {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${idToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ action: 'delete', inboxId }),
+    });
+  }
+
+  private persistDismissedIds(): void {
+    try {
+      localStorage.setItem(STORAGE_KEYS.DISMISSED_IDS, JSON.stringify(this.dismissedIds));
+    } catch {
+      // ignore
+    }
   }
 
   private persistReadState(): void {

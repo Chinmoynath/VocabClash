@@ -18,6 +18,8 @@ import {
   CampaignDispatchError,
 } from '../lib/notifications/campaigns.js';
 import {
+  DeviceOwnershipError,
+  deleteInboxEntry,
   getRegistryDiagnosticsSummary,
   listUserInbox,
   markInboxEntryRead,
@@ -1046,6 +1048,29 @@ async function runAll() {
       } finally {
         globalThis.fetch = prevFetch;
       }
+    });
+
+    await test('20. deleteInboxEntry deletes owned inbox item permanently and rejects non-owner deletion', async () => {
+      const before = await listUserInbox('mock_access_token', 'other_email_uid', 10);
+      assert.equal(before.items.length, 1);
+      const targetInboxId = before.items[0].id;
+
+      // Non-owner must be rejected with DeviceOwnershipError
+      await assert.rejects(
+        () => deleteInboxEntry('mock_access_token', 'prod_user_uid', targetInboxId),
+        (err: any) => err instanceof DeviceOwnershipError && err.statusCode === 403
+      );
+
+      // Owner deletion removes the item from Firestore inbox
+      const deleted = await deleteInboxEntry('mock_access_token', 'other_email_uid', targetInboxId);
+      assert.equal(deleted, true);
+
+      const after = await listUserInbox('mock_access_token', 'other_email_uid', 10);
+      assert.equal(after.items.length, 0);
+
+      // Deleting an already deleted / missing item returns false cleanly
+      const missing = await deleteInboxEntry('mock_access_token', 'other_email_uid', targetInboxId);
+      assert.equal(missing, false);
     });
   } finally {
     globalThis.fetch = originalFetch;
