@@ -11,6 +11,8 @@ import {
 } from './constants.js';
 import { sendFcmV1Message } from './fcmClient.js';
 import {
+  batchRecordUserNonEssentialPushes,
+  batchUpsertUserInboxEntries,
   deactivateRegistrationByServer,
   findCampaignByIdempotencyKey,
   getGlobalSystemConfig,
@@ -24,9 +26,8 @@ import {
   listAllUserProfilesMap,
   listTestAllowlist,
   recordCampaignAuditLog,
-  recordUserNonEssentialPush,
   saveNotificationCampaign,
-  upsertUserInboxEntry,
+  setGlobalOutboundPaused,
   type CampaignDeviceDispatchSummary,
   type CampaignDiagnostics,
   type ExtractedUserProfile,
@@ -261,7 +262,7 @@ export async function resolveCampaignAudience(
 
   const [systemConfig, allRegsRaw] = await Promise.all([
     getGlobalSystemConfig(accessToken),
-    listAllRegistrationsRaw(accessToken, 2500).catch(() => []),
+    listAllRegistrationsRaw(accessToken, 5000),
   ]);
   const registry = computeRegistrySnapshot(allRegsRaw);
 
@@ -783,16 +784,20 @@ export async function resolveCampaignAudience(
   }
 
   // 5. General broadcast audiences (strictly blocked when globalOutboundPaused === true; never bypass anti-spam)
-  // Skip scanning the `users` collection for platform-only audiences (`all_android`, `all_web`) to keep serverless fast.
+  // Only scan `users` collection for exam/inactivity segments so global broadcasts & previews stay fast and never time out.
   const needsUserProfiles =
-    params.audienceType !== 'all_android' && params.audienceType !== 'all_web';
+    params.audienceType === 'exam_ssc' ||
+    params.audienceType === 'exam_banking' ||
+    params.audienceType === 'exam_defence' ||
+    params.audienceType === 'exam_dsssb' ||
+    params.audienceType === 'inactive_7d';
 
   const [profilesMap, prefsMap, deliveryStatsMap] = await Promise.all([
     needsUserProfiles
-      ? listAllUserProfilesMap(accessToken, 2500)
+      ? listAllUserProfilesMap(accessToken, 5000)
       : Promise.resolve(new Map<string, ExtractedUserProfile>()),
-    listAllUserPreferencesMap(accessToken, 2500),
-    listAllUserDeliveryStatsMap(accessToken, 2500),
+    listAllUserPreferencesMap(accessToken, 5000),
+    listAllUserDeliveryStatsMap(accessToken, 5000),
   ]);
 
   // Count globally inactive registrations for diagnostics
@@ -1001,6 +1006,7 @@ export async function executeCampaignDispatch(
     targetUid?: string | null;
     bypassQuietAndCapsForAdminTest?: boolean;
     confirmed?: boolean;
+    enableGlobalBroadcasts?: boolean;
   }
 ): Promise<{
   deduplicated: boolean;
@@ -1065,7 +1071,7 @@ export async function executeCampaignDispatch(
 
   try {
     // 2. Server-side audience resolution
-    const plan = await resolveCampaignAudience(accessToken, {
+    let plan = await resolveCampaignAudience(accessToken, {
       adminUid: admin.uid,
       audienceType: audienceSpec.key,
       category: catSpec.key,
@@ -1075,14 +1081,35 @@ export async function executeCampaignDispatch(
       bypassQuietAndCapsForAdminTest: params.bypassQuietAndCapsForAdminTest,
     });
 
-    // 3. Enforce global outbound pause for general production broadcasts
+    // 3. Enforce global outbound pause for general production broadcasts.
+    // Verified admin can explicitly confirm enabling global broadcasts in 1 send via enableGlobalBroadcasts: true.
     if (plan.globalOutboundPaused && !plan.allowedWhilePaused) {
-      throw new CampaignDispatchError(
-        403,
-        'GLOBAL_OUTBOUND_PAUSED',
-        plan.blockedReason ||
-          'Global outbound broadcasts are currently PAUSED. Broadcast blocked for safety.'
-      );
+      if (params.confirmed === true && params.enableGlobalBroadcasts === true) {
+        await setGlobalOutboundPaused(accessToken, false, admin.uid, admin.email);
+        plan = {
+          ...plan,
+          globalOutboundPaused: false,
+          blockedReason: null,
+          zeroSendReason:
+            plan.pushTargets.length > 0
+              ? null
+              : buildZeroSendReason({
+                  pushEligibleDevices: plan.pushTargets.length,
+                  blockedReason: null,
+                  excludedUsersByReason: plan.excludedUsersByReason,
+                  excludedDevicesByReason: plan.excludedDevicesByReason,
+                  audienceType: plan.audienceType,
+                  platformFilter: plan.platformFilter,
+                }),
+        };
+      } else {
+        throw new CampaignDispatchError(
+          403,
+          'GLOBAL_OUTBOUND_PAUSED',
+          plan.blockedReason ||
+            'Global outbound broadcasts are currently PAUSED. Broadcast blocked for safety.'
+        );
+      }
     }
 
     if (plan.blockedReason && plan.eligibleUsers === 0) {
@@ -1154,29 +1181,8 @@ export async function executeCampaignDispatch(
 
     await saveNotificationCampaign(accessToken, initialRecord);
 
-    // 5. Create strictly ONE authoritative in-app inbox entry per eligible user
-    let inboxEntriesCreated = 0;
-    await runInBatches(plan.inboxRecipientUids, 15, async (uid) => {
-      try {
-        await upsertUserInboxEntry(accessToken, {
-          uid,
-          campaignId,
-          title,
-          body,
-          category: catSpec.key,
-          destination: destSpec.key,
-          destinationPath: destSpec.path,
-          source: plan.scope === 'test' ? 'test_campaign' : 'campaign',
-          createdAt: now,
-        });
-        inboxEntriesCreated += 1;
-      } catch {
-        // Non-fatal for other recipients
-      }
-    });
-
-    // 6. Dispatch FCM HTTP v1 notifications independently to EVERY deduplicated push-eligible device
-    // (Awaited fully before serverless function returns so Vercel never drops in-flight sends)
+    // 5. Dispatch FCM HTTP v1 notifications FIRST to every deduplicated push-eligible device
+    // (Awaited fully before serverless function returns so every push goes out immediately without waiting on inbox loops)
     let fcmAccepted = 0;
     let fcmRejected = 0;
     let invalidRegistrations = 0;
@@ -1184,7 +1190,7 @@ export async function executeCampaignDispatch(
     const deviceDispatches: CampaignDeviceDispatchSummary[] = [];
     const uidsWithAcceptedPush = new Map<string, number[]>();
 
-    await runInBatches(plan.pushTargets, 10, async (target) => {
+    await runInBatches(plan.pushTargets, 20, async (target) => {
       const fcmResult = await sendFcmV1Message(
         accessToken,
         {
@@ -1245,13 +1251,34 @@ export async function executeCampaignDispatch(
       }
     });
 
+    // 6. Create strictly ONE authoritative in-app inbox entry per eligible user via fast batched :commit
+    let inboxEntriesCreated = 0;
+    try {
+      inboxEntriesCreated = await batchUpsertUserInboxEntries(
+        accessToken,
+        plan.inboxRecipientUids,
+        {
+          campaignId,
+          title,
+          body,
+          category: catSpec.key,
+          destination: destSpec.key,
+          destinationPath: destSpec.path,
+          source: plan.scope === 'test' ? 'test_campaign' : 'campaign',
+          createdAt: now,
+        }
+      );
+    } catch {
+      inboxEntriesCreated = 0;
+    }
+
     // 7. Record anti-spam frequency ledger ONLY for normal production broadcasts (non-essential categories).
     // Audited test/diagnostic sends MUST NOT consume normal educational campaign quotas.
     if (plan.scope === 'broadcast' && !catSpec.isEssential && uidsWithAcceptedPush.size > 0) {
-      const acceptedEntries = Array.from(uidsWithAcceptedPush.entries());
-      await runInBatches(acceptedEntries, 15, async ([uid, existingTs]) => {
-        await recordUserNonEssentialPush(accessToken, uid, now, existingTs).catch(() => {});
-      });
+      const acceptedEntries = Array.from(uidsWithAcceptedPush.entries()).map(
+        ([uid, existingTimestamps]) => ({ uid, existingTimestamps })
+      );
+      await batchRecordUserNonEssentialPushes(accessToken, acceptedEntries, now).catch(() => {});
     }
 
     // Compute final zero-send explanation if 0 pushes were accepted by FCM

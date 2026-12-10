@@ -104,6 +104,31 @@ function createMockFetchHarness() {
       );
     }
 
+    // Firestore batch :commit
+    if (url.endsWith(':commit') && method === 'POST') {
+      const req = init?.body ? JSON.parse(String(init.body)) : {};
+      const writes = Array.isArray(req.writes) ? req.writes : [];
+      const writeResults = writes.map((w: any) => {
+        const update = w?.update;
+        if (update && typeof update.name === 'string') {
+          const docMarker = '/documents/';
+          const mIdx = update.name.indexOf(docMarker);
+          const path = decodeURIComponent(
+            mIdx !== -1 ? update.name.slice(mIdx + docMarker.length) : update.name
+          );
+          docs.set(path, {
+            name: `projects/tactile-world-jq6d2/databases/db/documents/${path}`,
+            fields: update.fields || {},
+          });
+        }
+        return { updateTime: new Date().toISOString() };
+      });
+      return new Response(JSON.stringify({ writeResults }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
     // Firestore runQuery
     if (url.endsWith(':runQuery') && method === 'POST') {
       const req = init?.body ? JSON.parse(String(init.body)) : {};
@@ -864,6 +889,98 @@ async function runAll() {
       );
       assert.equal(resEvil.headers['Access-Control-Allow-Origin'], undefined);
       assert.equal(resEvil.headers['Vary'], 'Origin');
+    });
+
+    await test('18. 1-send global broadcast (enableGlobalBroadcasts: true) unpauses & delivers to ALL accounts/emails globally', async () => {
+      // Seed another non-admin user who ONLY has a device registration (no users/{uid} doc)
+      harness.seedDoc('notification_registrations/other_email_dev1', {
+        installationId: 'other_email_dev1',
+        uid: 'other_email_uid',
+        platform: 'android_native',
+        token: 'fcm_token_other_email_user_1234567890123456',
+        tokenHash: 'hash_other_email',
+        tokenFingerprint: '…123456',
+        deviceLabel: 'Other Email Android',
+        permissionStatus: 'granted',
+        appVersion: 'phase-b',
+        timezone: 'Asia/Kolkata',
+        isActive: true,
+        invalidatedReason: null,
+        lastSeenAt: 2100,
+        createdAt: 1000,
+        updatedAt: 2100,
+      });
+
+      // Reset global pause to true to simulate 1-click send from paused state
+      harness.seedDoc('notification_system_config/global', {
+        globalOutboundPaused: true,
+        phase: 'phase_b_campaigns',
+      });
+
+      // Without enableGlobalBroadcasts: true, all_opted_in must STILL reject
+      await assert.rejects(
+        () =>
+          executeCampaignDispatch(
+            'mock_access_token',
+            { uid: 'admin_uid', email: 'nathchinmoy777@gmail.com' },
+            {
+              idempotencyKey: 'idem_global_blocked_no_flag',
+              title: 'Blocked Global',
+              body: 'Blocked without enableGlobalBroadcasts.',
+              category: 'important_updates',
+              destination: 'arena',
+              audienceType: 'all_opted_in',
+              platformFilter: 'both',
+              confirmed: true,
+            }
+          ),
+        (err: any) => err instanceof CampaignDispatchError && err.code === 'GLOBAL_OUTBOUND_PAUSED'
+      );
+
+      // With enableGlobalBroadcasts: true, 1 send unpauses AND reaches ALL active users across different emails
+      // Active devices expected:
+      // - admin_uid: admin_phone + admin_mac (2)
+      // - test_user_uid: test_user_dev1 (re-enabled in Test 15) + test_user_dev2 (2)
+      // - prod_user_uid: prod_dev1 (1)
+      // - new_user (from Test 15 reclaim): logged_out_inst (1)
+      // - other_email_uid: other_email_dev1 (1)
+      // Total = 5 users, 7 devices
+      harness.fcmCalls.length = 0;
+      const res = await executeCampaignDispatch(
+        'mock_access_token',
+        { uid: 'admin_uid', email: 'nathchinmoy777@gmail.com' },
+        {
+          idempotencyKey: 'idem_global_one_click_001',
+          title: 'Global Announcement',
+          body: 'Everyone globally across all signed-in emails receives this!',
+          category: 'important_updates',
+          destination: 'daily_challenge',
+          audienceType: 'all_opted_in',
+          platformFilter: 'both',
+          confirmed: true,
+          enableGlobalBroadcasts: true,
+        }
+      );
+
+      assert.equal(res.campaign.scope, 'broadcast');
+      assert.equal(res.campaign.metrics.eligibleUsers, 5);
+      assert.equal(res.campaign.metrics.fcmAccepted, 7);
+      assert.equal(res.campaign.metrics.inboxEntriesCreated, 5);
+      assert.equal(harness.fcmCalls.length, 7);
+
+      const sentTokens = new Set(harness.fcmCalls.map((c) => c.token));
+      assert.ok(sentTokens.has('fcm_token_admin_phone_12345678901234567890'));
+      assert.ok(sentTokens.has('fcm_token_prod_user_dev1_12345678901234567'));
+      assert.ok(sentTokens.has('fcm_token_other_email_user_1234567890123456'));
+
+      // Confirm inbox entry was created via :commit for non-admin user
+      const otherInbox = await listUserInbox('mock_access_token', 'other_email_uid', 10);
+      assert.equal(otherInbox.items.length, 1);
+      assert.equal(otherInbox.items[0].title, 'Global Announcement');
+
+      // Confirm globalOutboundPaused is now false
+      const cfg = harness.docs.get('notification_system_config/global');
+      assert.equal(cfg?.fields?.globalOutboundPaused?.booleanValue, false);
     });
   } finally {
     globalThis.fetch = originalFetch;

@@ -250,9 +250,9 @@ export const AdminNotificationSender: React.FC<AdminNotificationSenderProps> = (
   const [campBody, setCampBody] = useState(
     'Attempt today’s fresh vocabulary set on VocabClash to build steady exam readiness.'
   );
-  const [campCategory, setCampCategory] = useState<CampaignCategoryKey>('daily_challenge');
+  const [campCategory, setCampCategory] = useState<CampaignCategoryKey>('important_updates');
   const [campDestination, setCampDestination] = useState('daily_challenge');
-  const [campAudience, setCampAudience] = useState<AudienceType>('all_admin_devices');
+  const [campAudience, setCampAudience] = useState<AudienceType>('all_opted_in');
   const [campPlatform, setCampPlatform] = useState<PlatformFilter>('both');
   const [campTargetInstallationId, setCampTargetInstallationId] = useState('');
   const [campTargetUid, setCampTargetUid] = useState('');
@@ -495,6 +495,7 @@ export const AdminNotificationSender: React.FC<AdminNotificationSenderProps> = (
     soundManager.playTap();
     setCampBusy(true);
     setStudioFeedback(null);
+    const shouldAutoEnableGlobal = isGlobalPaused && !isTestScopeAudience(campAudience);
     try {
       const res = await notificationService.sendAdminCampaign({
         draftId: editingDraftId,
@@ -511,6 +512,7 @@ export const AdminNotificationSender: React.FC<AdminNotificationSenderProps> = (
         bypassQuietAndCapsForAdminTest:
           isTestScopeAudience(campAudience) ? bypassForAdminTest : false,
         confirmed: true,
+        enableGlobalBroadcasts: shouldAutoEnableGlobal,
       });
 
       setShowConfirmModal(false);
@@ -679,7 +681,6 @@ export const AdminNotificationSender: React.FC<AdminNotificationSenderProps> = (
   const canSendCurrentCampaign = Boolean(
     campTitle.trim() &&
       campBody.trim() &&
-      (!isGlobalPaused || audiencePreview?.allowedWhilePaused) &&
       (audiencePreview ? audiencePreview.eligibleUsers > 0 || audiencePreview.pushEligibleDevices > 0 : true)
   );
 
@@ -1027,6 +1028,62 @@ export const AdminNotificationSender: React.FC<AdminNotificationSenderProps> = (
                 </div>
               </div>
 
+              {/* Target Quick-Switch */}
+              <div className="pt-1 border-t border-slate-800 space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="text-[11px] font-bold text-slate-300">
+                    Quick Target Scope
+                  </label>
+                  <span className="text-[10px] font-mono text-slate-400">
+                    {isTestScopeAudience(campAudience) ? 'Test Only' : 'Global Broadcast'}
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundManager.playTap();
+                      setCampAudience('all_opted_in');
+                    }}
+                    className={`py-2 px-2 rounded-xl text-[11px] font-bold border transition cursor-pointer ${
+                      campAudience === 'all_opted_in'
+                        ? 'bg-emerald-500/15 text-emerald-200 border-emerald-500/50'
+                        : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-600'
+                    }`}
+                  >
+                    Everyone Globally
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundManager.playTap();
+                      setCampAudience('all_admin_devices');
+                    }}
+                    className={`py-2 px-2 rounded-xl text-[11px] font-bold border transition cursor-pointer ${
+                      campAudience === 'all_admin_devices' || campAudience === 'my_test_device'
+                        ? 'bg-sky-500/15 text-sky-200 border-sky-500/50'
+                        : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-600'
+                    }`}
+                  >
+                    Admin Devices Only
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundManager.playTap();
+                      setCampAudience('allowlisted_test_users');
+                    }}
+                    className={`py-2 px-2 rounded-xl text-[11px] font-bold border transition cursor-pointer ${
+                      campAudience === 'allowlisted_test_users' || campAudience === 'specific_user'
+                        ? 'bg-amber-500/15 text-amber-200 border-amber-500/50'
+                        : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-600'
+                    }`}
+                  >
+                    Allowlisted Testers
+                  </button>
+                </div>
+              </div>
+
               {/* Audience & Platform Selection */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-slate-800">
                 <div>
@@ -1191,18 +1248,33 @@ export const AdminNotificationSender: React.FC<AdminNotificationSenderProps> = (
               {isGlobalPaused && !isTestScopeAudience(campAudience) && (
                 <div className="bg-amber-500/15 border border-amber-500/45 rounded-xl px-3 py-2.5 text-[11px] text-amber-100 flex flex-wrap items-center justify-between gap-2">
                   <span>
-                    <strong>Broadcasts are PAUSED:</strong> Enable Global Production Broadcasts before sending to{' '}
-                    <span className="font-mono">{selectedAudienceSpec?.label || campAudience}</span>.
+                    <strong>1-Send Global Activation:</strong> Global broadcasts are paused right now. Clicking{' '}
+                    <strong className="text-white">Review &amp; Send Broadcast</strong> below will automatically enable broadcasts and deliver to{' '}
+                    <span className="font-mono">{selectedAudienceSpec?.label || campAudience}</span> in one step.
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => setShowResumeConfirm(true)}
-                    className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-[11px] cursor-pointer shrink-0"
-                  >
-                    Enable Broadcasts…
-                  </button>
                 </div>
               )}
+
+              {!isTestScopeAudience(campAudience) &&
+                audiencePreview &&
+                audiencePreview.suppressedQuietOrCap > 0 && (
+                  <div className="bg-amber-500/15 border border-amber-500/45 rounded-xl px-3 py-2.5 text-[11px] text-amber-100 flex flex-wrap items-center justify-between gap-2">
+                    <span>
+                      <strong>{audiencePreview.suppressedQuietOrCap} user(s) held by Quiet Hours / Frequency Cap:</strong>{' '}
+                      Category <span className="font-mono">{campCategory}</span> pauses pushes between 10 PM–7 AM or after 1 push/day.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundManager.playTap();
+                        setCampCategory('important_updates');
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-[11px] cursor-pointer shrink-0"
+                    >
+                      Switch to Important Updates (Send Push Now)
+                    </button>
+                  </div>
+                )}
 
               {/* Composer Actions */}
               <div className="flex flex-wrap items-center gap-2 pt-2">
@@ -1226,6 +1298,8 @@ export const AdminNotificationSender: React.FC<AdminNotificationSenderProps> = (
                   <span>
                     {audiencePreview?.scope === 'test' || isTestScopeAudience(campAudience)
                       ? 'Review & Send Test'
+                      : isGlobalPaused
+                      ? 'Review & Send Globally (Enable + Send)'
                       : 'Review & Send Broadcast'}
                   </span>
                 </button>
@@ -2042,6 +2116,12 @@ export const AdminNotificationSender: React.FC<AdminNotificationSenderProps> = (
                 <div>Idempotency Key: {pendingIdempotencyKey}</div>
               </div>
             </div>
+
+            {isGlobalPaused && !isTestScopeAudience(campAudience) && (
+              <div className="bg-amber-500/15 border border-amber-500/40 rounded-xl px-3 py-2 text-[11px] text-amber-100 leading-relaxed">
+                Confirming will activate Global Production Broadcasts and immediately deliver this notification to all eligible opted-in devices.
+              </div>
+            )}
 
             <p className="text-[11px] text-slate-400 leading-relaxed">
               Each eligible user receives strictly one persistent in-app inbox notification, and push is sent to their active eligible devices.

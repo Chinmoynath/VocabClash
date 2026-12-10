@@ -6,6 +6,7 @@ import {
 } from './constants.js';
 
 const FIRESTORE_BASE_URL = `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}/databases/${FIRESTORE_DATABASE_ID}/documents`;
+const FIRESTORE_DOC_RESOURCE_PREFIX = `projects/${FIREBASE_PROJECT_ID}/databases/${FIRESTORE_DATABASE_ID}/documents`;
 
 export interface StoredDeviceRegistration {
   installationId: string;
@@ -1236,7 +1237,7 @@ export async function lookupUserProfiles(
 
 export async function listAllRegistrationsRaw(
   accessToken: string,
-  maxDocs = 2500
+  maxDocs = 5000
 ): Promise<StoredDeviceRegistration[]> {
   const docs = await fsListCollection(accessToken, 'notification_registrations', maxDocs);
   return docs.filter((d) => typeof d.installationId === 'string') as StoredDeviceRegistration[];
@@ -1244,7 +1245,7 @@ export async function listAllRegistrationsRaw(
 
 export async function listAllActiveRegistrations(
   accessToken: string,
-  maxDocs = 2500
+  maxDocs = 5000
 ): Promise<StoredDeviceRegistration[]> {
   const docs = await listAllRegistrationsRaw(accessToken, maxDocs);
   return docs.filter(
@@ -1284,7 +1285,7 @@ export async function getRegistryDiagnosticsSummary(
   accessToken: string
 ): Promise<RegistryDiagnosticsSummary> {
   const [allRegs, allowlist, legacyDocs] = await Promise.all([
-    listAllRegistrationsRaw(accessToken, 2500).catch(() => []),
+    listAllRegistrationsRaw(accessToken, 5000).catch(() => []),
     listTestAllowlist(accessToken).catch(() => []),
     fsListCollection(accessToken, 'push_tokens', 500, ['updatedAt']).catch(() => null),
   ]);
@@ -1350,7 +1351,7 @@ export async function getRegistryDiagnosticsSummary(
 
 export async function listAllUserProfilesMap(
   accessToken: string,
-  maxDocs = 2500
+  maxDocs = 5000
 ): Promise<Map<string, ExtractedUserProfile>> {
   const docs = await fsListCollection(accessToken, 'users', maxDocs, USER_PROFILE_MASK_FIELDS);
   const map = new Map<string, ExtractedUserProfile>();
@@ -1365,7 +1366,7 @@ export async function listAllUserProfilesMap(
 
 export async function listAllUserPreferencesMap(
   accessToken: string,
-  maxDocs = 2000
+  maxDocs = 5000
 ): Promise<Map<string, Record<string, any>>> {
   const docs = await fsListCollection(accessToken, 'user_notification_preferences', maxDocs);
   const map = new Map<string, Record<string, any>>();
@@ -1382,7 +1383,7 @@ export async function listAllUserPreferencesMap(
 
 export async function listAllUserDeliveryStatsMap(
   accessToken: string,
-  maxDocs = 2000
+  maxDocs = 5000
 ): Promise<Map<string, number[]>> {
   try {
     const docs = await fsListCollection(accessToken, 'notification_user_delivery_stats', maxDocs);
@@ -1398,6 +1399,46 @@ export async function listAllUserDeliveryStatsMap(
   } catch {
     return new Map();
   }
+}
+
+async function fsBatchCommitUpdates(
+  accessToken: string,
+  items: Array<{ docPath: string; fieldsObj: Record<string, any> }>
+): Promise<number> {
+  if (items.length === 0) return 0;
+  let committed = 0;
+  const chunkSize = 400;
+
+  for (let i = 0; i < items.length; i += chunkSize) {
+    const chunk = items.slice(i, i + chunkSize);
+    const writes = chunk.map((item) => {
+      const fields: Record<string, any> = {};
+      for (const [k, v] of Object.entries(item.fieldsObj)) {
+        if (v !== undefined) fields[k] = toFsValue(v);
+      }
+      return {
+        update: {
+          name: `${FIRESTORE_DOC_RESOURCE_PREFIX}/${item.docPath}`,
+          fields,
+        },
+      };
+    });
+
+    const res = await fetch(`${FIRESTORE_BASE_URL}:commit`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ writes }),
+    });
+    if (!res.ok) {
+      throw await buildFirestoreError(res, 'firestore_write', 'Firestore batch :commit');
+    }
+    committed += chunk.length;
+  }
+
+  return committed;
 }
 
 export async function recordUserNonEssentialPush(
@@ -1422,6 +1463,31 @@ export async function recordUserNonEssentialPush(
       updatedAt: timestampMs,
     }
   );
+}
+
+export async function batchRecordUserNonEssentialPushes(
+  accessToken: string,
+  entries: Array<{ uid: string; existingTimestamps: number[] }>,
+  timestampMs: number
+): Promise<void> {
+  if (entries.length === 0) return;
+  const cutoff = timestampMs - 14 * 24 * 60 * 60 * 1000;
+  const items = entries.map((entry) => {
+    const pruned = entry.existingTimestamps
+      .filter((ts) => typeof ts === 'number' && ts >= cutoff)
+      .concat(timestampMs)
+      .slice(-30);
+    return {
+      docPath: `notification_user_delivery_stats/${encodeURIComponent(entry.uid)}`,
+      fieldsObj: {
+        uid: entry.uid,
+        sentTimestamps: pruned,
+        lastSentAt: timestampMs,
+        updatedAt: timestampMs,
+      },
+    };
+  });
+  await fsBatchCommitUpdates(accessToken, items);
 }
 
 // ---- Authoritative Top-Level Persistent User Inbox (notification_inbox) ----
@@ -1473,6 +1539,40 @@ export async function upsertUserInboxEntry(
     readAt: null,
   });
   return inboxId;
+}
+
+/**
+ * Fast batched inbox write for newly dispatched campaigns using Firestore `:commit`
+ * (writes up to 400 deterministic `${uid}__${campaignId}` entries per HTTP call).
+ */
+export async function batchUpsertUserInboxEntries(
+  accessToken: string,
+  uids: string[],
+  template: Omit<InboxEntryRecord, 'id' | 'uid' | 'isRead' | 'readAt'>
+): Promise<number> {
+  if (uids.length === 0) return 0;
+  const uniqueUids = Array.from(new Set(uids));
+  const items = uniqueUids.map((uid) => {
+    const inboxId = `${uid}__${template.campaignId}`;
+    return {
+      docPath: `notification_inbox/${encodeURIComponent(inboxId)}`,
+      fieldsObj: {
+        id: inboxId,
+        uid,
+        campaignId: template.campaignId,
+        title: template.title,
+        body: template.body,
+        category: template.category,
+        destination: template.destination,
+        destinationPath: template.destinationPath,
+        source: template.source,
+        createdAt: template.createdAt,
+        isRead: false,
+        readAt: null,
+      },
+    };
+  });
+  return fsBatchCommitUpdates(accessToken, items);
 }
 
 export async function listUserInbox(

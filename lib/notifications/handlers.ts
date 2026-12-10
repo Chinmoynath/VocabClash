@@ -1062,6 +1062,7 @@ export async function handleAdminCampaigns(req: any, res: any) {
               ? body.bypassQuietAndCapsForAdminTest
               : undefined,
           confirmed: body.confirmed === true,
+          enableGlobalBroadcasts: body.enableGlobalBroadcasts === true,
         }
       );
 

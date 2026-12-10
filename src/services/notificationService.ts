@@ -292,6 +292,8 @@ class VocabClashNotificationService {
   private nativeRegisterAutoSync = true;
   private nativeRegistrationWaiters: Array<(ok: boolean) => void> = [];
   private swRetryScheduled = false;
+  private nativePermissionStatus: 'prompt' | 'prompt-with-rationale' | 'granted' | 'denied' | 'unsupported' = 'prompt';
+  private lastAutoSyncAttemptAt = 0;
 
   private readState: NotificationReadState;
   private preferences: NotificationPreferences;
@@ -357,7 +359,24 @@ class VocabClashNotificationService {
     if (typeof window !== 'undefined') {
       window.addEventListener('online', () => {
         this.flushPendingUnregisters().catch(() => {});
+        if (auth.currentUser && !this.registeredTokenFingerprint && !this.isDeviceLocallyDisabledByUser()) {
+          this.syncRegistrationIfAlreadyGranted().catch(() => {});
+        }
       });
+      const maybeResyncOnActive = () => {
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+        if (!auth.currentUser || this.registeredTokenFingerprint || this.isDeviceLocallyDisabledByUser()) {
+          return;
+        }
+        const now = Date.now();
+        if (now - this.lastAutoSyncAttemptAt < 30_000) return;
+        this.lastAutoSyncAttemptAt = now;
+        this.syncRegistrationIfAlreadyGranted().catch(() => {});
+      };
+      window.addEventListener('focus', maybeResyncOnActive);
+      if (typeof document !== 'undefined') {
+        document.addEventListener('visibilitychange', maybeResyncOnActive);
+      }
     }
 
     this.emitSnapshot();
@@ -373,6 +392,8 @@ class VocabClashNotificationService {
     this.inboxLoaded = false;
     this.foregroundBanner = null;
     this.registeredTokenFingerprint = null;
+    this.swRetryScheduled = false;
+    this.lastAutoSyncAttemptAt = 0;
     try {
       localStorage.removeItem(STORAGE_KEYS.REGISTERED_FINGERPRINT);
       localStorage.removeItem(STORAGE_KEYS.REGISTERED_UID);
@@ -553,7 +574,6 @@ class VocabClashNotificationService {
 
   private computeShouldShowContextualPrompt(): boolean {
     if (!this.currentUid) return false;
-    if (!this.practiceCompletedForPrompt) return false;
     if (this.isLearningSessionBusy) return false;
     if (!this.preferences.masterEnabled) return false;
 
@@ -567,7 +587,13 @@ class VocabClashNotificationService {
     }
 
     if (isAndroidCapacitor()) {
-      // If we already registered a token on this device, don't prompt
+      // Show only if native permission isn't explicitly denied/unsupported AND device isn't already registered
+      if (
+        this.nativePermissionStatus === 'denied' ||
+        this.nativePermissionStatus === 'unsupported'
+      ) {
+        return false;
+      }
       return !this.registeredTokenFingerprint;
     }
 
@@ -847,7 +873,18 @@ class VocabClashNotificationService {
   }
 
   private async setupAndroidChannelsAndListeners(): Promise<void> {
-    if (!Capacitor.isPluginAvailable('PushNotifications')) return;
+    if (!Capacitor.isPluginAvailable('PushNotifications')) {
+      this.nativePermissionStatus = 'unsupported';
+      return;
+    }
+
+    try {
+      const perm = await PushNotifications.checkPermissions();
+      this.nativePermissionStatus =
+        (perm.receive as typeof this.nativePermissionStatus) || 'prompt';
+    } catch {
+      this.nativePermissionStatus = 'prompt';
+    }
 
     // Create all 5 semantic Android notification channels (also created natively in MainActivity.java)
     for (const ch of ANDROID_CHANNELS) {
@@ -1078,9 +1115,13 @@ class VocabClashNotificationService {
 
     if (isAndroidCapacitor() && Capacitor.isPluginAvailable('PushNotifications')) {
       const perm = await PushNotifications.checkPermissions();
+      this.nativePermissionStatus =
+        (perm.receive as typeof this.nativePermissionStatus) || 'prompt';
       if (perm.receive === 'granted') {
         this.nativeRegisterAutoSync = true;
         await PushNotifications.register();
+      } else {
+        this.emitSnapshot();
       }
       return;
     }
@@ -1142,6 +1183,8 @@ class VocabClashNotificationService {
         if (perm.receive !== 'granted') {
           perm = await PushNotifications.requestPermissions();
         }
+        this.nativePermissionStatus =
+          (perm.receive as typeof this.nativePermissionStatus) || 'prompt';
         if (perm.receive !== 'granted') {
           this.emitSnapshot();
           return {
@@ -1942,6 +1985,7 @@ class VocabClashNotificationService {
     targetUid?: string;
     bypassQuietAndCapsForAdminTest?: boolean;
     confirmed: boolean;
+    enableGlobalBroadcasts?: boolean;
   }): Promise<{
     success: boolean;
     deduplicated?: boolean;
