@@ -1,5 +1,5 @@
-// VocabClash High-Performance Service Worker for PWA, PWABuilder & Google Play TWA
-const CACHE_NAME = 'vocabclash-v2.8';
+// VocabClash Canonical Service Worker (PWA Offline Caching + FCM Web Push)
+const CACHE_NAME = 'vocabclash-v2.12';
 const OFFLINE_FALLBACK_URL = '/';
 
 const PRECACHE_ASSETS = [
@@ -10,8 +10,43 @@ const PRECACHE_ASSETS = [
   '/icon-192.png',
   '/icon-512.png',
   '/screenshot-mobile.png',
-  '/screenshot-wide.png'
+  '/screenshot-wide.png',
 ];
+
+const ALLOWED_DEST_PREFIXES = [
+  '/',
+  '/1v1',
+  '/pyq-drill',
+  '/practice',
+  '/mistake-vault',
+  '/leaderboard',
+  '/ai-coach',
+  '/articles',
+];
+
+function sanitizeTargetUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return '/';
+  let candidate = rawUrl.trim();
+  if (candidate.startsWith('https://') || candidate.startsWith('http://')) {
+    try {
+      const parsed = new URL(candidate);
+      if (parsed.origin !== self.location.origin) {
+        return '/';
+      }
+      candidate = parsed.pathname + parsed.search + parsed.hash;
+    } catch {
+      return '/';
+    }
+  }
+  if (!candidate.startsWith('/') || candidate.startsWith('//')) {
+    return '/';
+  }
+  const pathOnly = candidate.split('?')[0].split('#')[0];
+  const isAllowed =
+    pathOnly === '/' ||
+    ALLOWED_DEST_PREFIXES.some((prefix) => prefix !== '/' && (pathOnly === prefix || pathOnly.startsWith(prefix + '/')));
+  return isAllowed ? candidate : '/';
+}
 
 // 1. INSTALL EVENT - Pre-cache critical core shell
 self.addEventListener('install', (event) => {
@@ -28,32 +63,34 @@ self.addEventListener('install', (event) => {
 // 2. ACTIVATE EVENT - Clean old cache versions & claim clients
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((cacheNames) => {
-      return Promise.all(
-        cacheNames.map((cacheName) => {
-          if (cacheName !== CACHE_NAME) {
-            console.log('[SW] Deleting deprecated cache:', cacheName);
-            return caches.delete(cacheName);
-          }
-        })
-      );
-    }).then(() => self.clients.claim())
+    caches
+      .keys()
+      .then((cacheNames) =>
+        Promise.all(
+          cacheNames.map((cacheName) => {
+            if (cacheName !== CACHE_NAME) {
+              return caches.delete(cacheName);
+            }
+          })
+        )
+      )
+      .then(() => self.clients.claim())
   );
 });
 
 // 3. FETCH EVENT - Stale-While-Revalidate with full offline fallback
+// Preserves API, Firebase Auth, service worker scripts, and verification crawlers as network-only
 self.addEventListener('fetch', (event) => {
-  // Only intercept GET requests
   if (event.request.method !== 'GET') return;
 
   const url = new URL(event.request.url);
-
-  // Skip cross-origin non-app requests (e.g., razorpay, ads, firebase streaming)
   if (url.origin !== self.location.origin) return;
 
-  // For API endpoints and verification crawler files, pass directly through network without SW caching
   if (
     url.pathname.startsWith('/api/') ||
+    url.pathname.startsWith('/__/auth/') ||
+    url.pathname === '/sw.js' ||
+    url.pathname === '/service-worker.js' ||
     url.pathname === '/ads.txt' ||
     url.pathname === '/app-ads.txt' ||
     url.pathname === '/robots.txt' ||
@@ -63,7 +100,34 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Stale-while-revalidate / Network-first strategy
+  // Network-first for HTML document navigations so new deployments immediately serve fresh JS bundles
+  if (
+    event.request.mode === 'navigate' ||
+    url.pathname === '/' ||
+    url.pathname === '/index.html'
+  ) {
+    event.respondWith(
+      fetch(event.request)
+        .then((networkResponse) => {
+          if (
+            networkResponse &&
+            networkResponse.status === 200 &&
+            networkResponse.type === 'basic'
+          ) {
+            const responseToCache = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => {
+              cache.put(event.request, responseToCache);
+            });
+          }
+          return networkResponse;
+        })
+        .catch(() =>
+          caches.match(event.request).then((cached) => cached || caches.match(OFFLINE_FALLBACK_URL))
+        )
+    );
+    return;
+  }
+
   event.respondWith(
     caches.match(event.request).then((cachedResponse) => {
       const fetchPromise = fetch(event.request)
@@ -81,13 +145,10 @@ self.addEventListener('fetch', (event) => {
           return networkResponse;
         })
         .catch(() => {
-          // Offline fallback
           if (cachedResponse) {
             return cachedResponse;
           }
-          if (event.request.mode === 'navigate') {
-            return caches.match(OFFLINE_FALLBACK_URL);
-          }
+          return undefined;
         });
 
       return cachedResponse || fetchPromise;
@@ -95,88 +156,156 @@ self.addEventListener('fetch', (event) => {
   );
 });
 
-// 4. PERIODIC BACKGROUND SYNC (PWABuilder capability)
-self.addEventListener('periodicsync', (event) => {
-  if (event.tag === 'vocabclash-daily-sync' || event.tag === 'get-daily-words') {
-    event.waitUntil(
-      caches.open(CACHE_NAME).then((cache) => {
-        return fetch('/api/daily-quiz')
-          .then((res) => res.json())
-          .then((data) => {
-            console.log('[SW] Periodic sync refreshed daily vocab bank');
-          })
-          .catch((err) => {
-            console.log('[SW] Periodic sync offline deferral');
-          });
-      })
-    );
-  }
-});
-
-// 5. BACKGROUND SYNC (Offline action sync)
-self.addEventListener('sync', (event) => {
-  if (event.tag === 'sync-progress' || event.tag === 'vocabclash-sync') {
-    event.waitUntil(
-      console.log('[SW] Background sync triggered - syncing pending practice data')
-    );
-  }
-});
-
-// 6. PUSH NOTIFICATIONS (Exam Alerts & Daily Streaks)
+// 4. REAL FCM WEB PUSH HANDLER
+// Strictly honors userVisibleOnly: true by always calling showNotification()
+// (prevents Safari WebKit silent-push subscription revocation and guarantees
+// real OS notifications arrive on Mac/Mobile even when a tab is open), while
+// also notifying active windows to live-refresh the persistent inbox.
 self.addEventListener('push', (event) => {
-  let data = {
-    title: 'VocabClash Daily Streak Alert! 🔥',
-    body: 'Complete your 5-minute daily Govt Exam vocab quiz to maintain your streak!',
-    icon: '/icon-192.png',
-    badge: '/icon-192.png',
-    data: { url: '/?mode=daily' }
-  };
+  if (!event.data) {
+    return;
+  }
 
-  if (event.data) {
+  let payload = null;
+  try {
+    payload = event.data.json();
+  } catch {
     try {
-      data = { ...data, ...event.data.json() };
-    } catch (e) {
-      data.body = event.data.text() || data.body;
+      const text = event.data.text();
+      if (text) {
+        payload = { notification: { title: 'VocabClash', body: text } };
+      }
+    } catch {
+      return;
     }
   }
 
-  const options = {
-    body: data.body,
-    icon: data.icon || '/icon-192.png',
-    badge: data.badge || '/icon-192.png',
-    vibrate: [100, 50, 100],
-    data: data.data || { url: '/' },
-    actions: [
-      { action: 'play', title: '⚔️ Battle Now' },
-      { action: 'close', title: 'Dismiss' }
-    ]
-  };
+  if (!payload || typeof payload !== 'object') {
+    return;
+  }
+
+  const notificationObj =
+    payload.notification ||
+    (payload.webpush && payload.webpush.notification) ||
+    {};
+  const dataObj = payload.data || {};
+  const title = String(notificationObj.title || dataObj.title || '').trim();
+  const body = String(notificationObj.body || dataObj.body || '').trim();
+
+  if (!title || !body) {
+    return;
+  }
+
+  const targetUrl = sanitizeTargetUrl(
+    dataObj.url ||
+      (payload.fcmOptions && payload.fcmOptions.link) ||
+      (payload.webpush && payload.webpush.fcm_options && payload.webpush.fcm_options.link) ||
+      '/'
+  );
+  const notificationId = String(dataObj.notificationId || dataObj.testSendId || `vc-${Date.now()}`);
+  const testSendId = dataObj.testSendId ? String(dataObj.testSendId) : '';
+  const destination = String(dataObj.destination || 'arena');
+  const category = String(dataObj.category || 'important_updates');
 
   event.waitUntil(
-    self.registration.showNotification(data.title, options)
+    Promise.all([
+      self.registration.showNotification(title, {
+        body,
+        icon: notificationObj.icon || '/icon-192.png',
+        badge: notificationObj.badge || '/icon-192.png',
+        tag: notificationId,
+        renotify: false,
+        data: {
+          url: targetUrl,
+          notificationId,
+          testSendId,
+          destination,
+          category,
+        },
+      }),
+      self.clients
+        .matchAll({ type: 'window', includeUncontrolled: true })
+        .then((clientList) => {
+          for (const client of clientList) {
+            if (client.url && client.url.startsWith(self.location.origin)) {
+              client.postMessage({
+                type: 'VOCABCLASH_PUSH_FOREGROUND',
+                payload: {
+                  notificationId,
+                  testSendId,
+                  title,
+                  body,
+                  category,
+                  destination,
+                  url: targetUrl,
+                },
+              });
+            }
+          }
+        })
+        .catch(() => {}),
+    ])
   );
 });
 
-// 7. NOTIFICATION CLICK HANDLER
+// 5. NOTIFICATION CLICK HANDLER (Navigates accurately in both open tabs and cold starts)
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const targetUrl = event.notification.data?.url || '/';
+
+  const notifData = event.notification.data || {};
+  const baseUrl = sanitizeTargetUrl(notifData.url || '/');
+  const notificationId = notifData.notificationId ? String(notifData.notificationId) : '';
+  const testSendId = notifData.testSendId ? String(notifData.testSendId) : '';
+  const destination = notifData.destination ? String(notifData.destination) : 'arena';
+
+  const navUrlObj = new URL(baseUrl, self.location.origin);
+  if (notificationId) navUrlObj.searchParams.set('vc_nid', notificationId);
+  if (testSendId) navUrlObj.searchParams.set('vc_tid', testSendId);
+  if (destination) navUrlObj.searchParams.set('vc_dest', destination);
+  navUrlObj.searchParams.set('vc_src', 'web_push');
+  const finalUrl = navUrlObj.pathname + navUrlObj.search + navUrlObj.hash;
 
   event.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
-      for (const client of clientList) {
-        if (client.url && 'focus' in client) {
-          return client.focus();
+    self.clients
+      .matchAll({ type: 'window', includeUncontrolled: true })
+      .then(async (clientList) => {
+        const sameOriginClients = clientList.filter(
+          (client) => client.url && client.url.startsWith(self.location.origin)
+        );
+
+        if (sameOriginClients.length > 0) {
+          const client = sameOriginClients[0];
+          client.postMessage({
+            type: 'VOCABCLASH_NOTIFICATION_CLICK',
+            payload: {
+              url: finalUrl,
+              notificationId,
+              testSendId,
+              destination,
+              launchMode: 'warm_tab',
+            },
+          });
+          if ('focus' in client) {
+            await client.focus();
+          }
+          if ('navigate' in client && typeof client.navigate === 'function') {
+            try {
+              await client.navigate(finalUrl);
+            } catch {
+              // postMessage already routes SPA views safely
+            }
+          }
+          return;
         }
-      }
-      if (self.clients.openWindow) {
-        return self.clients.openWindow(targetUrl);
-      }
-    })
+
+        if (self.clients.openWindow) {
+          return self.clients.openWindow(finalUrl);
+        }
+      })
   );
 });
 
-// 8. SKIP WAITING MESSAGE DISPATCH
+// 6. SKIP WAITING MESSAGE DISPATCH
 self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'SKIP_WAITING') {
     self.skipWaiting();

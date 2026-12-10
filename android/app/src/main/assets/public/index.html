@@ -105,27 +105,7 @@
         min-height: 100dvh;
       }
     </style>
-    <script>
-      (function() {
-        // Prevent service worker registration inside native Capacitor shell
-        var isCapacitorNative = typeof window !== 'undefined' && 
-          window.Capacitor && 
-          typeof window.Capacitor.isNativePlatform === 'function' && 
-          window.Capacitor.isNativePlatform();
-
-        if (!isCapacitorNative && 'serviceWorker' in navigator) {
-          window.addEventListener('load', function() {
-            navigator.serviceWorker.register('/sw.js', { scope: '/' })
-              .then(function(reg) {
-                console.log('[PWA] Service Worker successfully registered with scope:', reg.scope);
-              })
-              .catch(function(err) {
-                console.warn('[PWA] Service Worker registration note:', err);
-              });
-          });
-        }
-      })();
-    </script>
+    <!-- Service Worker registration is managed centrally in src/main.tsx (web-only, never in native Capacitor) -->
     <meta property="og:title" content="VocabClash – SSC Vocabulary, English PYQs & 1v1 Battles" />
     <meta property="og:description" content="Practice SSC CGL, CHSL, CPO and government exam English vocabulary with 24,000+ PYQs, synonyms, antonyms, idioms, one-word substitutions and real-time 1v1 battles on VocabClash." />
     <meta property="og:url" content="https://vocabclash.in/" />
@@ -179,8 +159,8 @@
     <!-- Google AdSense Site Verification (Kept for site review & domain verification) -->
     <meta name="google-adsense-account" content="ca-pub-6402582146558440" />
     <!-- AdSense SDK is injected dynamically via adSenseService.ts on demand when ADS_ENABLED is true -->
-    <script type="module" crossorigin src="/assets/index-C0hA3HIt.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-CXO7e4FO.css">
+    <script type="module" crossorigin src="/assets/index-Dgn4U0-N.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-DbThMrLY.css">
   </head>
   <body style="background-color: #020617; margin: 0; padding: 0;">
     <div id="root" style="background-color: #020617;"></div>

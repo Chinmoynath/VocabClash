@@ -103,6 +103,7 @@ export interface NotificationSnapshot {
   inboxHasMore: boolean;
   inboxLoading: boolean;
   inboxLoaded: boolean;
+  registeredTokenFingerprint: string | null;
 }
 
 type SnapshotListener = (snapshot: NotificationSnapshot) => void;
@@ -575,6 +576,7 @@ class VocabClashNotificationService {
       inboxHasMore: this.inboxHasMore,
       inboxLoading: this.inboxLoading,
       inboxLoaded: this.inboxLoaded,
+      registeredTokenFingerprint: this.registeredTokenFingerprint,
     };
   }
 
@@ -818,6 +820,7 @@ class VocabClashNotificationService {
       if (!data?.success || !Array.isArray(data.items)) return;
 
       const dismissedSet = new Set(this.dismissedIds);
+      const readSet = new Set(this.readState.readIds);
       const mappedAll: AppNotification[] = data.items.map((raw: any) => ({
         id: String(raw.id),
         campaignId: typeof raw.campaignId === 'string' ? raw.campaignId : undefined,
@@ -834,9 +837,22 @@ class VocabClashNotificationService {
       const dismissedUnreadOnServer = mappedAll.filter(
         (m) => !m.isRead && (dismissedSet.has(m.id) || (m.campaignId && dismissedSet.has(m.campaignId)))
       ).length;
-      const mapped = mappedAll.filter(
-        (m) => !dismissedSet.has(m.id) && (!m.campaignId || !dismissedSet.has(m.campaignId))
-      );
+
+      // Reconcile cold-start push taps (Android/Web) that ran markOneAsRead before loadInbox finished
+      const locallyReadPendingSync: string[] = [];
+      const mapped = mappedAll
+        .filter((m) => !dismissedSet.has(m.id) && (!m.campaignId || !dismissedSet.has(m.campaignId)))
+        .map((m) => {
+          if (!m.isRead && (readSet.has(m.id) || (m.campaignId && readSet.has(m.campaignId)))) {
+            locallyReadPendingSync.push(m.id);
+            return { ...m, isRead: true, readAt: m.readAt || Date.now() };
+          }
+          return m;
+        });
+
+      locallyReadPendingSync.forEach((id) => {
+        this.syncMarkInboxRead(id).catch(() => {});
+      });
 
       if (reset) {
         this.persistentInboxItems = mapped;
@@ -847,7 +863,10 @@ class VocabClashNotificationService {
       }
 
       const rawUnread = typeof data.unreadCount === 'number' ? data.unreadCount : 0;
-      this.persistentInboxUnreadCount = Math.max(0, rawUnread - dismissedUnreadOnServer);
+      this.persistentInboxUnreadCount = Math.max(
+        0,
+        rawUnread - dismissedUnreadOnServer - locallyReadPendingSync.length
+      );
       this.inboxHasMore = data.hasMore === true;
       this.inboxNextCursor = typeof data.nextCursor === 'number' ? data.nextCursor : null;
       this.inboxLoaded = true;

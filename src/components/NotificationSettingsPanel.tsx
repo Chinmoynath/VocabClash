@@ -51,7 +51,7 @@ export const NotificationSettingsPanel: React.FC<NotificationSettingsPanelProps>
 
   useEffect(() => {
     refreshState().catch(() => {});
-  }, [currentUserUid]);
+  }, [currentUserUid, snapshot.registeredTokenFingerprint]);
 
   const currentServerDevice = diagnostics
     ? devices.find((d) => d.installationId === diagnostics.installationId) || null
@@ -187,6 +187,14 @@ export const NotificationSettingsPanel: React.FC<NotificationSettingsPanelProps>
             {isBusy ? 'Enabling…' : 'Enable'}
           </button>
         </div>
+      )}
+
+      {currentUserUid && diagnostics?.permissionStatus === 'denied' && (
+        <p className="text-[11px] text-slate-400 px-1">
+          {diagnostics.isNativeAndroid
+            ? 'Push alerts are blocked in Android App Settings -> VocabClash -> Notifications.'
+            : 'Push alerts are blocked in browser site settings.'}
+        </p>
       )}
 
       {feedback && (
