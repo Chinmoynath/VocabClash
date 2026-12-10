@@ -120,6 +120,8 @@ export interface AdminNotificationStatusResponse {
     authMode: string;
     serviceAccountEmail: string | null;
     dedicatedServiceAccountConfigured: boolean;
+    stage?: string;
+    upstreamStatus?: number | null;
     error: string | null;
   };
   android: {

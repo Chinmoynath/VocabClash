@@ -1,20 +1,41 @@
 import crypto from 'crypto';
 import { getVercelOidcToken } from '@vercel/oidc';
 
-const GOOGLE_CLOUD_PROJECT_NUMBER = process.env.GOOGLE_CLOUD_PROJECT_NUMBER || '970204579955';
-const GOOGLE_WIF_POOL_ID = process.env.GOOGLE_WIF_POOL_ID || 'vercel';
-const GOOGLE_WIF_PROVIDER_ID = process.env.GOOGLE_WIF_PROVIDER_ID || 'vercel';
+function getGoogleCloudProjectNumber(): string {
+  return process.env.GOOGLE_CLOUD_PROJECT_NUMBER?.trim() || '970204579955';
+}
 
-const DEDICATED_NOTIFICATIONS_SA =
-  process.env.GOOGLE_NOTIFICATIONS_SERVICE_ACCOUNT_EMAIL?.trim() || '';
+function getGoogleWifPoolId(): string {
+  return process.env.GOOGLE_WIF_POOL_ID?.trim() || 'vercel';
+}
 
-const FALLBACK_WIF_SA =
-  process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_EMAIL?.trim() || '';
+function getGoogleWifProviderId(): string {
+  return process.env.GOOGLE_WIF_PROVIDER_ID?.trim() || 'vercel';
+}
+
+function getDedicatedNotificationsSa(): string {
+  return process.env.GOOGLE_NOTIFICATIONS_SERVICE_ACCOUNT_EMAIL?.trim() || '';
+}
+
+function getFallbackWifSa(): string {
+  return process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_EMAIL?.trim() || '';
+}
+
+export type GoogleAuthStage =
+  | 'ok'
+  | 'config_missing'
+  | 'vercel_oidc'
+  | 'wif_sts_exchange'
+  | 'iam_impersonation'
+  | 'service_account_json_fallback';
 
 export interface GoogleAuthResolution {
   accessToken: string | null;
   authMode: 'keyless_wif_dedicated' | 'keyless_wif_fallback' | 'service_account_json_fallback' | 'unconfigured';
   serviceAccountEmail: string | null;
+  stage?: GoogleAuthStage;
+  upstreamStatus?: number;
+  upstreamCode?: string;
   error?: string;
 }
 
@@ -23,10 +44,61 @@ const SCOPES = [
   'https://www.googleapis.com/auth/firebase.messaging',
 ];
 
-let cachedToken: { token: string; expiresAtMs: number; authMode: GoogleAuthResolution['authMode']; email: string | null } | null = null;
+let cachedToken: {
+  token: string;
+  expiresAtMs: number;
+  authMode: GoogleAuthResolution['authMode'];
+  email: string | null;
+} | null = null;
 
 function base64UrlEncode(input: string | Buffer): string {
   return Buffer.from(input).toString('base64url');
+}
+
+function sanitizeGoogleErrorText(raw: string): string {
+  return raw
+    .replace(/Bearer\s+[A-Za-z0-9._~+/-]+=*/gi, 'Bearer [REDACTED]')
+    .replace(/ya29\.[A-Za-z0-9._-]+/g, '[REDACTED_TOKEN]')
+    .replace(/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g, '[REDACTED_JWT]')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 220);
+}
+
+async function parseGoogleUpstreamError(res: Response): Promise<{ code?: string; detail?: string }> {
+  try {
+    const raw = await res.text();
+    if (!raw) return {};
+    try {
+      const json: any = JSON.parse(raw);
+      // STS OAuth error shape: { error: "invalid_grant", error_description: "..." }
+      if (typeof json?.error === 'string') {
+        const code = sanitizeGoogleErrorText(json.error).slice(0, 64);
+        const detail =
+          typeof json?.error_description === 'string'
+            ? sanitizeGoogleErrorText(json.error_description)
+            : undefined;
+        return { code, detail };
+      }
+      // Google API standard error shape: { error: { status: "PERMISSION_DENIED", message: "..." } }
+      if (json?.error && typeof json.error === 'object') {
+        const code =
+          typeof json.error.status === 'string'
+            ? sanitizeGoogleErrorText(json.error.status).slice(0, 64)
+            : undefined;
+        const detail =
+          typeof json.error.message === 'string'
+            ? sanitizeGoogleErrorText(json.error.message)
+            : undefined;
+        return { code, detail };
+      }
+    } catch {
+      return { detail: sanitizeGoogleErrorText(raw) };
+    }
+    return {};
+  } catch {
+    return {};
+  }
 }
 
 /**
@@ -70,11 +142,15 @@ async function tryServiceAccountJsonFallback(): Promise<GoogleAuthResolution | n
     });
 
     if (!tokenRes.ok) {
+      const upstream = await parseGoogleUpstreamError(tokenRes);
       return {
         accessToken: null,
         authMode: 'unconfigured',
         serviceAccountEmail: sa.client_email,
-        error: `OAuth token exchange failed (HTTP ${tokenRes.status})`,
+        stage: 'service_account_json_fallback',
+        upstreamStatus: tokenRes.status,
+        upstreamCode: upstream.code,
+        error: `OAuth token exchange failed (HTTP ${tokenRes.status}${upstream.code ? ` ${upstream.code}` : ''})${upstream.detail ? `: ${upstream.detail}` : ''}`,
       };
     }
 
@@ -91,13 +167,15 @@ async function tryServiceAccountJsonFallback(): Promise<GoogleAuthResolution | n
       accessToken: tokenData.access_token,
       authMode: 'service_account_json_fallback',
       serviceAccountEmail: sa.client_email,
+      stage: 'ok',
     };
   } catch (err: any) {
     return {
       accessToken: null,
       authMode: 'unconfigured',
       serviceAccountEmail: null,
-      error: `Service account fallback error: ${err?.message || 'parse_failed'}`,
+      stage: 'service_account_json_fallback',
+      error: `Service account fallback error: ${sanitizeGoogleErrorText(err?.message || 'parse_failed')}`,
     };
   }
 }
@@ -109,35 +187,52 @@ async function tryServiceAccountJsonFallback(): Promise<GoogleAuthResolution | n
  * isolated from Google Play Billing.
  */
 export async function getNotificationsGoogleAccessToken(req?: any): Promise<GoogleAuthResolution> {
+  const dedicatedSa = getDedicatedNotificationsSa();
+  const fallbackSa = getFallbackWifSa();
+  const targetServiceAccount = dedicatedSa || fallbackSa;
+  const wifMode: GoogleAuthResolution['authMode'] = dedicatedSa
+    ? 'keyless_wif_dedicated'
+    : 'keyless_wif_fallback';
+
   const now = Date.now();
-  if (cachedToken && cachedToken.expiresAtMs > now + 60_000) {
+  if (
+    cachedToken &&
+    cachedToken.expiresAtMs > now + 60_000 &&
+    (!targetServiceAccount || cachedToken.email === targetServiceAccount)
+  ) {
     return {
       accessToken: cachedToken.token,
       authMode: cachedToken.authMode,
       serviceAccountEmail: cachedToken.email,
+      stage: 'ok',
     };
   }
 
   let vercelOidcToken: string | null = null;
+  let oidcReadErr: string | null = null;
   try {
-    vercelOidcToken = await getVercelOidcToken();
-  } catch {
-    vercelOidcToken =
-      (typeof req?.headers?.['x-vercel-oidc-token'] === 'string'
-        ? req.headers['x-vercel-oidc-token']
-        : null) ||
-      process.env.VERCEL_OIDC_TOKEN ||
-      null;
+    const token = await getVercelOidcToken();
+    vercelOidcToken = typeof token === 'string' && token.trim() ? token.trim() : null;
+  } catch (err: any) {
+    oidcReadErr = err?.message ? sanitizeGoogleErrorText(String(err.message)) : null;
+    vercelOidcToken = null;
   }
 
-  const targetServiceAccount = DEDICATED_NOTIFICATIONS_SA || FALLBACK_WIF_SA;
-  const wifMode: GoogleAuthResolution['authMode'] = DEDICATED_NOTIFICATIONS_SA
-    ? 'keyless_wif_dedicated'
-    : 'keyless_wif_fallback';
+  if (!vercelOidcToken) {
+    const headerVal =
+      req?.headers?.['x-vercel-oidc-token'] ?? req?.headers?.['X-Vercel-Oidc-Token'];
+    const headerToken = typeof headerVal === 'string' && headerVal.trim() ? headerVal.trim() : null;
+    const envToken = process.env.VERCEL_OIDC_TOKEN?.trim() || null;
+    vercelOidcToken = headerToken || envToken || null;
+  }
 
   if (vercelOidcToken && targetServiceAccount) {
+    const projectNumber = getGoogleCloudProjectNumber();
+    const poolId = getGoogleWifPoolId();
+    const providerId = getGoogleWifProviderId();
+
     try {
-      const stsAudience = `//iam.googleapis.com/projects/${GOOGLE_CLOUD_PROJECT_NUMBER}/locations/global/workloadIdentityPools/${GOOGLE_WIF_POOL_ID}/providers/${GOOGLE_WIF_PROVIDER_ID}`;
+      const stsAudience = `//iam.googleapis.com/projects/${projectNumber}/locations/global/workloadIdentityPools/${poolId}/providers/${providerId}`;
 
       const stsRes = await fetch('https://sts.googleapis.com/v1/token', {
         method: 'POST',
@@ -153,11 +248,15 @@ export async function getNotificationsGoogleAccessToken(req?: any): Promise<Goog
       });
 
       if (!stsRes.ok) {
+        const upstream = await parseGoogleUpstreamError(stsRes);
         return {
           accessToken: null,
           authMode: 'unconfigured',
           serviceAccountEmail: targetServiceAccount,
-          error: `WIF STS exchange failed (HTTP ${stsRes.status})`,
+          stage: 'wif_sts_exchange',
+          upstreamStatus: stsRes.status,
+          upstreamCode: upstream.code,
+          error: `WIF STS token exchange failed (HTTP ${stsRes.status}${upstream.code ? ` ${upstream.code}` : ''})${upstream.detail ? `: ${upstream.detail}` : ''}`,
         };
       }
 
@@ -168,6 +267,7 @@ export async function getNotificationsGoogleAccessToken(req?: any): Promise<Goog
           accessToken: null,
           authMode: 'unconfigured',
           serviceAccountEmail: targetServiceAccount,
+          stage: 'wif_sts_exchange',
           error: 'WIF STS response missing access_token',
         };
       }
@@ -181,16 +281,19 @@ export async function getNotificationsGoogleAccessToken(req?: any): Promise<Goog
         },
         body: JSON.stringify({
           scope: SCOPES,
-          lifetime: '3600s',
         }),
       });
 
       if (!iamRes.ok) {
+        const upstream = await parseGoogleUpstreamError(iamRes);
         return {
           accessToken: null,
           authMode: 'unconfigured',
           serviceAccountEmail: targetServiceAccount,
-          error: `WIF service account impersonation failed (HTTP ${iamRes.status})`,
+          stage: 'iam_impersonation',
+          upstreamStatus: iamRes.status,
+          upstreamCode: upstream.code,
+          error: `WIF service account impersonation failed for ${targetServiceAccount} (HTTP ${iamRes.status}${upstream.code ? ` ${upstream.code}` : ''})${upstream.detail ? `: ${upstream.detail}` : ''}`,
         };
       }
 
@@ -200,6 +303,7 @@ export async function getNotificationsGoogleAccessToken(req?: any): Promise<Goog
           accessToken: null,
           authMode: 'unconfigured',
           serviceAccountEmail: targetServiceAccount,
+          stage: 'iam_impersonation',
           error: 'IAM generateAccessToken response missing accessToken',
         };
       }
@@ -219,13 +323,15 @@ export async function getNotificationsGoogleAccessToken(req?: any): Promise<Goog
         accessToken: iamData.accessToken,
         authMode: wifMode,
         serviceAccountEmail: targetServiceAccount,
+        stage: 'ok',
       };
     } catch (err: any) {
       return {
         accessToken: null,
         authMode: 'unconfigured',
         serviceAccountEmail: targetServiceAccount,
-        error: `WIF exception: ${err?.message || 'network_error'}`,
+        stage: 'wif_sts_exchange',
+        error: `WIF network exception: ${sanitizeGoogleErrorText(err?.message || 'network_error')}`,
       };
     }
   }
@@ -240,17 +346,22 @@ export async function getNotificationsGoogleAccessToken(req?: any): Promise<Goog
     accessToken: null,
     authMode: 'unconfigured',
     serviceAccountEmail: targetServiceAccount || null,
+    stage: !targetServiceAccount ? 'config_missing' : 'vercel_oidc',
     error: !targetServiceAccount
       ? 'Set GOOGLE_NOTIFICATIONS_SERVICE_ACCOUNT_EMAIL for keyless WIF FCM delivery'
-      : 'Vercel OIDC token unavailable in current runtime',
+      : `Vercel OIDC token unavailable in current runtime${oidcReadErr ? ` (${oidcReadErr})` : ''}`,
   };
 }
 
 export function getGoogleAuthConfigSummary() {
+  const dedicatedSa = getDedicatedNotificationsSa();
+  const fallbackSa = getFallbackWifSa();
   return {
-    dedicatedServiceAccountConfigured: Boolean(DEDICATED_NOTIFICATIONS_SA),
-    configuredServiceAccountEmail: DEDICATED_NOTIFICATIONS_SA || FALLBACK_WIF_SA || null,
-    wifPoolConfigured: Boolean(GOOGLE_CLOUD_PROJECT_NUMBER && GOOGLE_WIF_POOL_ID && GOOGLE_WIF_PROVIDER_ID),
+    dedicatedServiceAccountConfigured: Boolean(dedicatedSa),
+    configuredServiceAccountEmail: dedicatedSa || fallbackSa || null,
+    wifPoolConfigured: Boolean(
+      getGoogleCloudProjectNumber() && getGoogleWifPoolId() && getGoogleWifProviderId()
+    ),
     hasLocalServiceAccountFallback: Boolean(process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim()),
   };
 }

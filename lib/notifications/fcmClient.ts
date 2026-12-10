@@ -2,7 +2,7 @@ import {
   FIREBASE_PROJECT_ID,
   PRODUCTION_ORIGIN,
   type AndroidChannelId,
-} from './constants';
+} from './constants.js';
 
 export interface FcmSendPayload {
   token: string;

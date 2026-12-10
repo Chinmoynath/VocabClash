@@ -3,7 +3,7 @@ import {
   DEFAULT_USER_PREFERENCES,
   FIREBASE_PROJECT_ID,
   FIRESTORE_DATABASE_ID,
-} from './constants';
+} from './constants.js';
 
 const FIRESTORE_BASE_URL = `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}/databases/${FIRESTORE_DATABASE_ID}/documents`;
 
@@ -52,6 +52,81 @@ export class PreferencesValidationError extends Error {
     super(message);
     this.name = 'PreferencesValidationError';
   }
+}
+
+export type FirestoreStage = 'firestore_read' | 'firestore_write' | 'firestore_query';
+
+export class FirestoreRequestError extends Error {
+  stage: FirestoreStage;
+  upstreamStatus: number;
+  firestoreStatus: string | null;
+  sanitizedDetail: string | null;
+
+  constructor(params: {
+    stage: FirestoreStage;
+    upstreamStatus: number;
+    firestoreStatus?: string | null;
+    sanitizedDetail?: string | null;
+    message: string;
+  }) {
+    super(params.message);
+    this.name = 'FirestoreRequestError';
+    this.stage = params.stage;
+    this.upstreamStatus = params.upstreamStatus;
+    this.firestoreStatus = params.firestoreStatus || null;
+    this.sanitizedDetail = params.sanitizedDetail || null;
+  }
+}
+
+function sanitizeFirestoreErrorText(raw: string): string {
+  return raw
+    .replace(/Bearer\s+[A-Za-z0-9._~+/-]+=*/gi, 'Bearer [REDACTED]')
+    .replace(/ya29\.[A-Za-z0-9._-]+/g, '[REDACTED_TOKEN]')
+    .replace(/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g, '[REDACTED_JWT]')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 220);
+}
+
+async function buildFirestoreError(
+  res: Response,
+  stage: FirestoreStage,
+  operationLabel: string
+): Promise<FirestoreRequestError> {
+  let firestoreStatus: string | null = null;
+  let sanitizedDetail: string | null = null;
+
+  try {
+    const raw = await res.text();
+    if (raw) {
+      try {
+        const parsed: any = JSON.parse(raw);
+        const errObj = Array.isArray(parsed) ? parsed[0]?.error : parsed?.error;
+        if (errObj && typeof errObj === 'object') {
+          if (typeof errObj.status === 'string') {
+            firestoreStatus = sanitizeFirestoreErrorText(errObj.status).slice(0, 64);
+          }
+          if (typeof errObj.message === 'string') {
+            sanitizedDetail = sanitizeFirestoreErrorText(errObj.message);
+          }
+        }
+      } catch {
+        sanitizedDetail = sanitizeFirestoreErrorText(raw);
+      }
+    }
+  } catch {
+    // ignore body read failures
+  }
+
+  const statusTag = firestoreStatus ? ` ${firestoreStatus}` : '';
+  const detailSuffix = sanitizedDetail ? `: ${sanitizedDetail}` : '';
+  return new FirestoreRequestError({
+    stage,
+    upstreamStatus: res.status,
+    firestoreStatus,
+    sanitizedDetail,
+    message: `${operationLabel} failed (HTTP ${res.status}${statusTag})${detailSuffix}`,
+  });
 }
 
 export function hashToken(token: string): string {
@@ -146,7 +221,7 @@ async function fsGetDoc(accessToken: string, docPath: string): Promise<Record<st
   });
   if (res.status === 404) return null;
   if (!res.ok) {
-    throw new Error(`Firestore GET ${docPath} failed (HTTP ${res.status})`);
+    throw await buildFirestoreError(res, 'firestore_read', `Firestore GET ${docPath.split('/')[0]}`);
   }
   const data = await res.json();
   return parseFsDoc(data);
@@ -175,7 +250,7 @@ async function fsSetDoc(
     body: JSON.stringify({ fields }),
   });
   if (!res.ok) {
-    throw new Error(`Firestore PATCH ${docPath} failed (HTTP ${res.status})`);
+    throw await buildFirestoreError(res, 'firestore_write', `Firestore PATCH ${docPath.split('/')[0]}`);
   }
 }
 
@@ -192,7 +267,7 @@ async function fsRunQuery(
     body: JSON.stringify({ structuredQuery }),
   });
   if (!res.ok) {
-    throw new Error(`Firestore runQuery failed (HTTP ${res.status})`);
+    throw await buildFirestoreError(res, 'firestore_query', 'Firestore runQuery');
   }
   const rows: any[] = await res.json();
   const docs: Array<Record<string, any>> = [];

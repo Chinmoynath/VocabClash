@@ -1065,10 +1065,23 @@ class VocabClashNotificationService {
         }),
       });
 
-      const data = await res.json().catch(() => ({}));
+      const rawText = await res.text().catch(() => '');
+      let data: any = {};
+      try {
+        data = rawText ? JSON.parse(rawText) : {};
+      } catch {
+        data = {};
+      }
+
       if (!res.ok || !data?.success) {
-        this.lastRegistrationError =
-          data?.error || `Registration server returned HTTP ${res.status}.`;
+        const serverMsg = typeof data?.error === 'string' && data.error.trim() ? data.error.trim() : '';
+        const stageTag =
+          typeof data?.stage === 'string' && data.stage.trim() && !serverMsg.includes(data.stage)
+            ? ` [${data.stage}]`
+            : '';
+        this.lastRegistrationError = serverMsg
+          ? `${serverMsg}${stageTag}`
+          : `Registration server returned HTTP ${res.status} (non-JSON serverless error).`;
         this.emitSnapshot();
         return false;
       }

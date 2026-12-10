@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { AUTHORIZED_ADMIN_EMAIL, FIREBASE_PROJECT_ID } from './constants';
+import { AUTHORIZED_ADMIN_EMAIL, FIREBASE_PROJECT_ID } from './constants.js';
 
 export interface VerifiedFirebaseCaller {
   uid: string;

@@ -5,12 +5,13 @@ import {
   ANDROID_NOTIFICATION_CHANNELS,
   VALIDATED_DESTINATIONS,
   resolveValidatedDestination,
-} from './constants';
-import { requireAuthenticatedUser, requireVerifiedAdmin } from './auth';
-import { getGoogleAuthConfigSummary, getNotificationsGoogleAccessToken } from './googleAuth';
-import { sendFcmV1Message } from './fcmClient';
+} from './constants.js';
+import { requireAuthenticatedUser, requireVerifiedAdmin } from './auth.js';
+import { getGoogleAuthConfigSummary, getNotificationsGoogleAccessToken } from './googleAuth.js';
+import { sendFcmV1Message } from './fcmClient.js';
 import {
   DeviceOwnershipError,
+  FirestoreRequestError,
   PreferencesValidationError,
   deactivateRegistrationByServer,
   getGlobalSystemConfig,
@@ -24,7 +25,7 @@ import {
   saveUserNotificationPreferences,
   unregisterDeviceRegistration,
   upsertDeviceRegistration,
-} from './store';
+} from './store.js';
 
 // Lightweight sliding-window rate limiter per UID+bucket
 const rateBuckets = new Map<string, number[]>();
@@ -46,6 +47,54 @@ function checkRateLimit(key: string, maxRequests: number, windowMs: number): boo
 function sendJson(res: any, status: number, body: Record<string, any>) {
   res.setHeader('Cache-Control', 'no-store');
   return res.status(status).json(body);
+}
+
+function parseRequestBody(req: any): Record<string, any> {
+  if (!req || req.body == null) return {};
+  if (typeof req.body === 'string') {
+    try {
+      const parsed = JSON.parse(req.body);
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+  return typeof req.body === 'object' ? req.body : {};
+}
+
+function sanitizeDiagnosticText(raw: unknown): string {
+  if (typeof raw !== 'string') return 'unexpected_error';
+  return raw
+    .replace(/Bearer\s+[A-Za-z0-9._~+/-]+=*/gi, 'Bearer [REDACTED]')
+    .replace(/ya29\.[A-Za-z0-9._-]+/g, '[REDACTED_TOKEN]')
+    .replace(/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g, '[REDACTED_JWT]')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 240);
+}
+
+function buildSanitizedFirestoreFailurePayload(
+  fallbackMessage: string,
+  err: any
+): Record<string, any> {
+  if (err instanceof FirestoreRequestError) {
+    const permissionHint =
+      err.upstreamStatus === 403 || err.firestoreStatus === 'PERMISSION_DENIED'
+        ? ' Verify roles/datastore.user and its named Firestore database IAM condition for the notification service account.'
+        : '';
+    return {
+      success: false,
+      error: `${fallbackMessage}: ${sanitizeDiagnosticText(err.message)}${permissionHint}`,
+      stage: err.stage,
+      code: err.firestoreStatus || `HTTP_${err.upstreamStatus}`,
+      upstreamStatus: err.upstreamStatus,
+    };
+  }
+  return {
+    success: false,
+    error: `${fallbackMessage} (${sanitizeDiagnosticText(err?.message || 'unexpected_error')}).`,
+    stage: 'server_handler',
+  };
 }
 
 function sanitizeId(raw: unknown, maxLen = 128): string {
@@ -74,13 +123,14 @@ export async function handleRegisterDevice(req: any, res: any) {
     return sendJson(res, 429, { success: false, error: 'Too many registration requests. Try again shortly.' });
   }
 
-  const installationId = sanitizeId(req.body?.installationId, 96);
-  const platform = sanitizeShortText(req.body?.platform, 32);
-  const token = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
-  const deviceLabel = sanitizeShortText(req.body?.deviceLabel, 80) || platform;
-  const permissionStatus = sanitizeShortText(req.body?.permissionStatus, 32) || 'granted';
-  const appVersion = sanitizeShortText(req.body?.appVersion, 32) || 'unknown';
-  const timezone = sanitizeShortText(req.body?.timezone, 64) || 'Asia/Kolkata';
+  const body = parseRequestBody(req);
+  const installationId = sanitizeId(body.installationId, 96);
+  const platform = sanitizeShortText(body.platform, 32);
+  const token = typeof body.token === 'string' ? body.token.trim() : '';
+  const deviceLabel = sanitizeShortText(body.deviceLabel, 80) || platform;
+  const permissionStatus = sanitizeShortText(body.permissionStatus, 32) || 'granted';
+  const appVersion = sanitizeShortText(body.appVersion, 32) || 'unknown';
+  const timezone = sanitizeShortText(body.timezone, 64) || 'Asia/Kolkata';
 
   if (!installationId || installationId.length < 8) {
     return sendJson(res, 400, { success: false, error: 'Valid installationId (8-96 chars) is required.' });
@@ -94,9 +144,22 @@ export async function handleRegisterDevice(req: any, res: any) {
 
   const googleAuth = await getNotificationsGoogleAccessToken(req);
   if (!googleAuth.accessToken) {
+    const authDetail = sanitizeDiagnosticText(
+      googleAuth.error || 'Notification backend WIF credentials unavailable'
+    );
+    console.error('[Notifications] Device registration auth failed:', {
+      stage: googleAuth.stage,
+      authMode: googleAuth.authMode,
+      upstreamStatus: googleAuth.upstreamStatus,
+      upstreamCode: googleAuth.upstreamCode,
+      error: authDetail,
+    });
     return sendJson(res, 503, {
       success: false,
-      error: 'Notification backend credentials are not configured yet.',
+      error: `Notification backend auth failed (${googleAuth.stage || 'google_auth'}): ${authDetail}`,
+      stage: googleAuth.stage || 'google_auth',
+      code: googleAuth.upstreamCode || (googleAuth.upstreamStatus ? `HTTP_${googleAuth.upstreamStatus}` : 'AUTH_UNAVAILABLE'),
+      upstreamStatus: googleAuth.upstreamStatus || null,
       authMode: googleAuth.authMode,
     });
   }
@@ -121,8 +184,12 @@ export async function handleRegisterDevice(req: any, res: any) {
     if (err instanceof DeviceOwnershipError || err?.statusCode === 403) {
       return sendJson(res, 403, { success: false, error: err?.message || 'Forbidden: Device ownership mismatch.' });
     }
-    console.error('[Notifications] Device registration failed:', err?.message || 'unknown_error');
-    return sendJson(res, 500, { success: false, error: 'Failed to persist device registration.' });
+    const diagnostic = buildSanitizedFirestoreFailurePayload(
+      'Failed to persist device registration',
+      err
+    );
+    console.error('[Notifications] Device registration failed:', diagnostic);
+    return sendJson(res, 500, diagnostic);
   }
 }
 
@@ -138,8 +205,9 @@ export async function handleUnregisterDevice(req: any, res: any) {
     return sendJson(res, err?.statusCode || 401, { success: false, error: err?.message || 'Unauthorized' });
   }
 
-  const installationId = sanitizeId(req.body?.installationId, 96);
-  const reason = sanitizeShortText(req.body?.reason, 48) || 'user_logout';
+  const body = parseRequestBody(req);
+  const installationId = sanitizeId(body.installationId, 96);
+  const reason = sanitizeShortText(body.reason, 48) || 'user_logout';
   if (!installationId) {
     return sendJson(res, 400, { success: false, error: 'installationId is required.' });
   }
@@ -165,8 +233,9 @@ export async function handleUnregisterDevice(req: any, res: any) {
     if (err instanceof DeviceOwnershipError || err?.statusCode === 403) {
       return sendJson(res, 403, { success: false, error: err?.message || 'Forbidden: Device ownership mismatch.' });
     }
-    console.error('[Notifications] Unregister failed:', err?.message || 'unknown_error');
-    return sendJson(res, 500, { success: false, error: 'Failed to unregister device.' });
+    const diagnostic = buildSanitizedFirestoreFailurePayload('Failed to unregister device', err);
+    console.error('[Notifications] Unregister failed:', diagnostic);
+    return sendJson(res, 500, diagnostic);
   }
 }
 
@@ -186,7 +255,9 @@ export async function handlePreferences(req: any, res: any) {
   if (!googleAuth.accessToken) {
     return sendJson(res, 503, {
       success: false,
-      error: 'Notification preference store unavailable until backend WIF credentials are configured.',
+      error: `Notification preference store auth failed (${googleAuth.stage || 'google_auth'}): ${sanitizeDiagnosticText(googleAuth.error || 'missing WIF credentials')}`,
+      stage: googleAuth.stage || 'google_auth',
+      upstreamStatus: googleAuth.upstreamStatus || null,
     });
   }
 
@@ -199,15 +270,19 @@ export async function handlePreferences(req: any, res: any) {
     const updated = await saveUserNotificationPreferences(
       googleAuth.accessToken,
       caller.uid,
-      req.body || {}
+      parseRequestBody(req)
     );
     return sendJson(res, 200, { success: true, preferences: updated });
   } catch (err: any) {
     if (err instanceof PreferencesValidationError || err?.statusCode === 400) {
       return sendJson(res, 400, { success: false, error: err?.message || 'Invalid notification preferences payload.' });
     }
-    console.error('[Notifications] Preferences error:', err?.message || 'unknown_error');
-    return sendJson(res, 500, { success: false, error: 'Failed to access notification preferences.' });
+    const diagnostic = buildSanitizedFirestoreFailurePayload(
+      'Failed to access notification preferences',
+      err
+    );
+    console.error('[Notifications] Preferences error:', diagnostic);
+    return sendJson(res, 500, diagnostic);
   }
 }
 
@@ -227,12 +302,13 @@ export async function handleRecordOpenEvent(req: any, res: any) {
     return sendJson(res, 429, { success: false, error: 'Rate limit exceeded.' });
   }
 
-  const notificationId = sanitizeId(req.body?.notificationId, 120);
-  const testSendId = sanitizeId(req.body?.testSendId, 120) || null;
-  const installationId = sanitizeId(req.body?.installationId, 96) || null;
-  const platform = sanitizeShortText(req.body?.platform, 32) || 'unknown';
-  const destination = sanitizeShortText(req.body?.destination, 48) || 'arena';
-  const launchMode = sanitizeShortText(req.body?.launchMode, 32) || 'unknown';
+  const body = parseRequestBody(req);
+  const notificationId = sanitizeId(body.notificationId, 120);
+  const testSendId = sanitizeId(body.testSendId, 120) || null;
+  const installationId = sanitizeId(body.installationId, 96) || null;
+  const platform = sanitizeShortText(body.platform, 32) || 'unknown';
+  const destination = sanitizeShortText(body.destination, 48) || 'arena';
+  const launchMode = sanitizeShortText(body.launchMode, 32) || 'unknown';
 
   if (!notificationId) {
     return sendJson(res, 400, { success: false, error: 'notificationId is required.' });
@@ -259,8 +335,9 @@ export async function handleRecordOpenEvent(req: any, res: any) {
     });
     return sendJson(res, 200, { success: true, persisted: true, eventId });
   } catch (err: any) {
-    console.error('[Notifications] Open event record error:', err?.message || 'unknown_error');
-    return sendJson(res, 500, { success: false, error: 'Failed to record open event.' });
+    const diagnostic = buildSanitizedFirestoreFailurePayload('Failed to record open event', err);
+    console.error('[Notifications] Open event record error:', diagnostic);
+    return sendJson(res, 500, diagnostic);
   }
 }
 
@@ -310,6 +387,8 @@ export async function handleAdminGetStatus(req: any, res: any) {
       authMode: googleAuth.authMode,
       serviceAccountEmail: googleAuth.serviceAccountEmail,
       dedicatedServiceAccountConfigured: authSummary.dedicatedServiceAccountConfigured,
+      stage: googleAuth.stage || (googleAuth.accessToken ? 'ok' : 'google_auth'),
+      upstreamStatus: googleAuth.upstreamStatus || null,
       error: googleAuth.accessToken ? null : (googleAuth.error || null),
     },
     android: {
@@ -343,19 +422,21 @@ export async function handleAdminTestSend(req: any, res: any) {
     return sendJson(res, 429, { success: false, error: 'Test-send rate limit reached (max 12/min).' });
   }
 
+  const reqBody = parseRequestBody(req);
+
   // Strictly forbid broadcast / multi-user fields in Phase A test-send
-  if (req.body?.broadcast === true || req.body?.targetSegment || req.body?.targetUid) {
+  if (reqBody.broadcast === true || reqBody.targetSegment || reqBody.targetUid) {
     return sendJson(res, 403, {
       success: false,
       error: 'Forbidden: Phase A test-send only allows targeting one of your own registered test devices.',
     });
   }
 
-  const targetInstallationId = sanitizeId(req.body?.targetInstallationId, 96);
-  const clientRequestId = sanitizeId(req.body?.clientRequestId, 96);
-  const title = sanitizeShortText(req.body?.title, 100);
-  const body = sanitizeShortText(req.body?.body, 300);
-  const destinationSpec = resolveValidatedDestination(req.body?.destination);
+  const targetInstallationId = sanitizeId(reqBody.targetInstallationId, 96);
+  const clientRequestId = sanitizeId(reqBody.clientRequestId, 96);
+  const title = sanitizeShortText(reqBody.title, 100);
+  const body = sanitizeShortText(reqBody.body, 300);
+  const destinationSpec = resolveValidatedDestination(reqBody.destination);
 
   if (clientRequestId) {
     const cacheKey = `${admin.uid}:${clientRequestId}`;
