@@ -1087,6 +1087,34 @@ export const AdminNotificationSender: React.FC<AdminNotificationSenderProps> = (
                 <p className="text-[11px] text-slate-400">{selectedAudienceSpec.description}</p>
               )}
 
+              {(campAudience === 'all_admin_devices' || campAudience === 'my_test_device') && (
+                <div className="bg-sky-500/10 border border-sky-500/35 rounded-xl px-3 py-2 text-[11px] text-sky-100 leading-relaxed space-y-1">
+                  <div>
+                    <strong className="text-sky-300">Admin-only scope active:</strong> This only sends to active devices signed into your admin account (
+                    <span className="font-mono font-bold">{studio?.myTestDevices?.length ?? 0}</span> registered admin device(s) right now) — other users&apos; devices are excluded.
+                  </div>
+                  <div className="text-sky-200/90">
+                    To reach other registered devices: switch Target Audience to{' '}
+                    <button
+                      type="button"
+                      onClick={() => setCampAudience('allowlisted_test_users')}
+                      className="underline font-bold text-amber-300 hover:text-amber-200 cursor-pointer"
+                    >
+                      All Allowlisted Test Accounts
+                    </button>{' '}
+                    (works while paused), or click <strong className="text-white">Enable Broadcasts…</strong> above and select{' '}
+                    <button
+                      type="button"
+                      onClick={() => setCampAudience('all_opted_in')}
+                      className="underline font-bold text-emerald-300 hover:text-emerald-200 cursor-pointer"
+                    >
+                      All Eligible Opted-In Users
+                    </button>
+                    .
+                  </div>
+                </div>
+              )}
+
               {/* Conditional Specific Device Selector */}
               {campAudience === 'my_test_device' && (
                 <div>
@@ -1158,6 +1186,22 @@ export const AdminNotificationSender: React.FC<AdminNotificationSenderProps> = (
                     Bypass quiet hours &amp; frequency cap for this audited test send (never applies to general production broadcasts; user category opt-outs are always respected).
                   </span>
                 </label>
+              )}
+
+              {isGlobalPaused && !isTestScopeAudience(campAudience) && (
+                <div className="bg-amber-500/15 border border-amber-500/45 rounded-xl px-3 py-2.5 text-[11px] text-amber-100 flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    <strong>Broadcasts are PAUSED:</strong> Enable Global Production Broadcasts before sending to{' '}
+                    <span className="font-mono">{selectedAudienceSpec?.label || campAudience}</span>.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowResumeConfirm(true)}
+                    className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-[11px] cursor-pointer shrink-0"
+                  >
+                    Enable Broadcasts…
+                  </button>
+                </div>
               )}
 
               {/* Composer Actions */}
