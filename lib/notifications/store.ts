@@ -708,14 +708,26 @@ export async function recordAdminTestSendLog(
     channelId: string;
     fcmAccepted: boolean;
     fcmMessageId: string | null;
+    httpStatus: number;
     classification: string;
+    fcmStatus: string | null;
     fcmErrorCode: string | null;
     errorMessage: string | null;
+    fieldViolations?: Array<{ field: string; description: string }>;
+    payloadMode?: 'full' | 'minimal';
+    validateOnly?: boolean;
+    isolationDiagnosis?: string | null;
     attempts: number;
     globalOutboundPausedAtSend: boolean;
   }
 ): Promise<void> {
   const now = Date.now();
+  const safeViolations = Array.isArray(entry.fieldViolations)
+    ? entry.fieldViolations.slice(0, 10).map((v) => ({
+        field: String(v.field || 'unknown').slice(0, 140),
+        description: String(v.description || '').slice(0, 260),
+      }))
+    : [];
 
   // 1. Compatible append-only log inside existing notification_logs collection
   await fsSetDoc(
@@ -735,10 +747,22 @@ export async function recordAdminTestSendLog(
       targetTokenFingerprint: entry.targetTokenFingerprint,
       fcmAccepted: entry.fcmAccepted,
       fcmMessageId: entry.fcmMessageId,
-      status: entry.fcmAccepted ? 'fcm_accepted' : 'fcm_rejected',
+      httpStatus: entry.httpStatus,
+      status: entry.validateOnly
+        ? entry.fcmAccepted
+          ? 'fcm_validate_only_passed'
+          : 'fcm_validate_only_rejected'
+        : entry.fcmAccepted
+        ? 'fcm_accepted'
+        : 'fcm_rejected',
       classification: entry.classification,
+      fcmStatus: entry.fcmStatus,
       fcmErrorCode: entry.fcmErrorCode,
       errorMessage: entry.errorMessage,
+      fieldViolations: safeViolations,
+      payloadMode: entry.payloadMode || 'full',
+      validateOnly: entry.validateOnly === true,
+      isolationDiagnosis: entry.isolationDiagnosis || null,
       attempts: entry.attempts,
       sentByUid: entry.adminUid,
       sentByEmail: entry.adminEmail,
@@ -753,7 +777,7 @@ export async function recordAdminTestSendLog(
     `notification_audit_logs/${encodeURIComponent(auditId)}`,
     {
       id: auditId,
-      action: 'admin_test_send',
+      action: entry.validateOnly ? 'admin_test_validate_only' : 'admin_test_send',
       actorUid: entry.adminUid,
       actorEmail: entry.adminEmail,
       targetUid: entry.adminUid,
@@ -761,7 +785,10 @@ export async function recordAdminTestSendLog(
       targetPlatform: entry.targetPlatform,
       testSendId: entry.testSendId,
       fcmAccepted: entry.fcmAccepted,
+      httpStatus: entry.httpStatus,
       classification: entry.classification,
+      payloadMode: entry.payloadMode || 'full',
+      validateOnly: entry.validateOnly === true,
       globalOutboundPaused: entry.globalOutboundPausedAtSend,
       createdAt: now,
     }

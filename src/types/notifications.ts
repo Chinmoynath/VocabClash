@@ -81,6 +81,8 @@ export interface ForegroundNotificationBanner {
 
 export interface PushCapabilityDiagnostics {
   platform: NotificationPlatform;
+  browserLabel: string;
+  isSafariDesktop: boolean;
   isNativeAndroid: boolean;
   isWebSupported: boolean;
   webUnsupportedReason: string | null;
@@ -89,6 +91,8 @@ export interface PushCapabilityDiagnostics {
   vapidConflict: boolean;
   vapidWarning: string | null;
   serviceWorkerActive: boolean;
+  hasLivePushSubscription: boolean;
+  pushEndpointHost: string | null;
   permissionStatus: 'granted' | 'denied' | 'prompt' | 'prompt-with-rationale' | 'unsupported';
   installationId: string;
   deviceRegistered: boolean;
@@ -144,6 +148,32 @@ export interface AdminNotificationStatusResponse {
   error?: string;
 }
 
+export interface FcmFieldViolation {
+  field: string;
+  description: string;
+}
+
+export interface SanitizedFcmErrorDetail {
+  type: string;
+  errorCode?: string;
+  reason?: string;
+  domain?: string;
+  fieldViolations?: FcmFieldViolation[];
+  detail?: string;
+}
+
+export interface FcmIsolationDiagnostic {
+  probePayloadMode: 'minimal';
+  probeValidateOnly: true;
+  minimalAccepted: boolean;
+  httpStatus: number;
+  fcmStatus: string | null;
+  fcmErrorCode: string | null;
+  errorMessage: string | null;
+  fieldViolations: FcmFieldViolation[];
+  diagnosis: string;
+}
+
 export interface AdminTestSendResponse {
   success: boolean;
   testSendId?: string;
@@ -154,10 +184,17 @@ export interface AdminTestSendResponse {
     deviceLabel: string;
     tokenFingerprint: string;
   };
+  payloadMode?: 'full' | 'minimal';
+  validateOnly?: boolean;
   fcmAccepted?: boolean;
   fcmMessageId?: string | null;
+  httpStatus?: number;
+  fcmStatus?: string | null;
   classification?: string;
   fcmErrorCode?: string | null;
+  fieldViolations?: FcmFieldViolation[];
+  sanitizedDetails?: SanitizedFcmErrorDetail[];
+  isolationDiagnostic?: FcmIsolationDiagnostic | null;
   tokenDeactivated?: boolean;
   attempts?: number;
   deliveryNote?: string;

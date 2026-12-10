@@ -1,5 +1,5 @@
 // VocabClash Canonical Service Worker (PWA Offline Caching + FCM Web Push)
-const CACHE_NAME = 'vocabclash-v2.10';
+const CACHE_NAME = 'vocabclash-v2.11';
 const OFFLINE_FALLBACK_URL = '/';
 
 const PRECACHE_ASSETS = [
@@ -26,15 +26,26 @@ const ALLOWED_DEST_PREFIXES = [
 
 function sanitizeTargetUrl(rawUrl) {
   if (!rawUrl || typeof rawUrl !== 'string') return '/';
-  const trimmed = rawUrl.trim();
-  if (!trimmed.startsWith('/') || trimmed.startsWith('//')) {
+  let candidate = rawUrl.trim();
+  if (candidate.startsWith('https://') || candidate.startsWith('http://')) {
+    try {
+      const parsed = new URL(candidate);
+      if (parsed.origin !== self.location.origin) {
+        return '/';
+      }
+      candidate = parsed.pathname + parsed.search + parsed.hash;
+    } catch {
+      return '/';
+    }
+  }
+  if (!candidate.startsWith('/') || candidate.startsWith('//')) {
     return '/';
   }
-  const pathOnly = trimmed.split('?')[0].split('#')[0];
+  const pathOnly = candidate.split('?')[0].split('#')[0];
   const isAllowed =
     pathOnly === '/' ||
     ALLOWED_DEST_PREFIXES.some((prefix) => prefix !== '/' && (pathOnly === prefix || pathOnly.startsWith(prefix + '/')));
-  return isAllowed ? trimmed : '/';
+  return isAllowed ? candidate : '/';
 }
 
 // 1. INSTALL EVENT - Pre-cache critical core shell

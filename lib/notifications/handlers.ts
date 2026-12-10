@@ -437,8 +437,10 @@ export async function handleAdminTestSend(req: any, res: any) {
   const title = sanitizeShortText(reqBody.title, 100);
   const body = sanitizeShortText(reqBody.body, 300);
   const destinationSpec = resolveValidatedDestination(reqBody.destination);
+  const payloadMode = reqBody.payloadMode === 'minimal' ? 'minimal' : 'full';
+  const validateOnly = reqBody.validateOnly === true;
 
-  if (clientRequestId) {
+  if (clientRequestId && !validateOnly) {
     const cacheKey = `${admin.uid}:${clientRequestId}`;
     const cached = recentTestRequestCache.get(cacheKey);
     if (cached && cached.expiresAt > Date.now()) {
@@ -486,21 +488,54 @@ export async function handleAdminTestSend(req: any, res: any) {
   }
 
   const testSendId = `test_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
-  const fcmResult = await sendFcmV1Message(googleAuth.accessToken, {
-    token: ownedDevice.token,
-    platform: ownedDevice.platform,
-    title,
-    body,
-    channelId: destinationSpec.defaultChannel,
-    notificationId: testSendId,
-    testSendId,
-    destinationKey: destinationSpec.key,
-    destinationPath: destinationSpec.path,
-    category: destinationSpec.defaultChannel,
-  });
+  const fcmResult = await sendFcmV1Message(
+    googleAuth.accessToken,
+    {
+      token: ownedDevice.token,
+      platform: ownedDevice.platform,
+      title,
+      body,
+      channelId: destinationSpec.defaultChannel,
+      notificationId: testSendId,
+      testSendId,
+      destinationKey: destinationSpec.key,
+      destinationPath: destinationSpec.path,
+      category: destinationSpec.defaultChannel,
+    },
+    {
+      payloadMode,
+      validateOnly,
+      runMinimalIsolationProbe: payloadMode === 'full' && !validateOnly,
+    }
+  );
 
-  // Deactivate token ONLY when FCM confirms UNREGISTERED / invalid registration token (never on payload errors)
-  if (fcmResult.shouldDeactivateToken) {
+  if (!fcmResult.fcmAccepted) {
+    console.error('[Notifications Admin] FCM HTTP v1 rejected test-send:', {
+      testSendId,
+      targetPlatform: ownedDevice.platform,
+      targetTokenFingerprint: ownedDevice.tokenFingerprint,
+      payloadMode: fcmResult.payloadMode,
+      validateOnly: fcmResult.validateOnly,
+      httpStatus: fcmResult.httpStatus,
+      fcmStatus: fcmResult.fcmStatus,
+      fcmErrorCode: fcmResult.fcmErrorCode,
+      classification: fcmResult.classification,
+      fieldViolations: fcmResult.fieldViolations,
+      sanitizedDetails: fcmResult.sanitizedDetails,
+      isolationDiagnostic: fcmResult.isolationDiagnostic
+        ? {
+            minimalAccepted: fcmResult.isolationDiagnostic.minimalAccepted,
+            httpStatus: fcmResult.isolationDiagnostic.httpStatus,
+            fcmStatus: fcmResult.isolationDiagnostic.fcmStatus,
+            fcmErrorCode: fcmResult.isolationDiagnostic.fcmErrorCode,
+            fieldViolations: fcmResult.isolationDiagnostic.fieldViolations,
+          }
+        : null,
+    });
+  }
+
+  // Deactivate token ONLY when FCM confirms UNREGISTERED / invalid registration token (never on payload errors or validate_only)
+  if (fcmResult.shouldDeactivateToken && !validateOnly) {
     await deactivateRegistrationByServer(
       googleAuth.accessToken,
       ownedDevice.installationId,
@@ -522,9 +557,15 @@ export async function handleAdminTestSend(req: any, res: any) {
     channelId: destinationSpec.defaultChannel,
     fcmAccepted: fcmResult.fcmAccepted,
     fcmMessageId: fcmResult.fcmMessageId,
+    httpStatus: fcmResult.httpStatus,
     classification: fcmResult.classification,
+    fcmStatus: fcmResult.fcmStatus,
     fcmErrorCode: fcmResult.fcmErrorCode,
     errorMessage: fcmResult.errorMessage,
+    fieldViolations: fcmResult.fieldViolations,
+    payloadMode: fcmResult.payloadMode,
+    validateOnly: fcmResult.validateOnly,
+    isolationDiagnosis: fcmResult.isolationDiagnostic?.diagnosis || null,
     attempts: fcmResult.attempts,
     globalOutboundPausedAtSend: systemConfig.globalOutboundPaused,
   }).catch((err) => {
@@ -542,17 +583,24 @@ export async function handleAdminTestSend(req: any, res: any) {
       tokenFingerprint: ownedDevice.tokenFingerprint,
     },
     destination: destinationSpec,
+    payloadMode: fcmResult.payloadMode,
+    validateOnly: fcmResult.validateOnly,
     fcmAccepted: fcmResult.fcmAccepted,
     fcmMessageId: fcmResult.fcmMessageId,
+    httpStatus: fcmResult.httpStatus,
+    fcmStatus: fcmResult.fcmStatus,
     classification: fcmResult.classification,
     fcmErrorCode: fcmResult.fcmErrorCode,
     error: fcmResult.errorMessage,
-    tokenDeactivated: fcmResult.shouldDeactivateToken,
+    fieldViolations: fcmResult.fieldViolations,
+    sanitizedDetails: fcmResult.sanitizedDetails,
+    isolationDiagnostic: fcmResult.isolationDiagnostic,
+    tokenDeactivated: fcmResult.shouldDeactivateToken && !validateOnly,
     attempts: fcmResult.attempts,
     deliveryNote: fcmResult.deliveryNote,
   };
 
-  if (clientRequestId && fcmResult.fcmAccepted) {
+  if (clientRequestId && fcmResult.fcmAccepted && !validateOnly) {
     recentTestRequestCache.set(`${admin.uid}:${clientRequestId}`, {
       expiresAt: Date.now() + 15_000,
       response: responsePayload,

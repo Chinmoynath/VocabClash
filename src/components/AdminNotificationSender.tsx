@@ -62,11 +62,13 @@ export const AdminNotificationSender: React.FC<AdminNotificationSenderProps> = (
   const [title, setTitle] = useState('VocabClash Phase A Push Test');
   const [body, setBody] = useState('Tap to verify deep-link routing and observable open-event tracking.');
   const [destination, setDestination] = useState('daily_challenge');
+  const [payloadMode, setPayloadMode] = useState<'full' | 'minimal'>('full');
 
   const [isRegisteringSelf, setIsRegisteringSelf] = useState(false);
   const [registerFeedback, setRegisterFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
   const [isSending, setIsSending] = useState(false);
+  const [isValidating, setIsValidating] = useState(false);
   const [sendResult, setSendResult] = useState<AdminTestSendResponse | null>(null);
 
   const loadAll = async () => {
@@ -115,8 +117,7 @@ export const AdminNotificationSender: React.FC<AdminNotificationSenderProps> = (
     }
   };
 
-  const handleSendTest = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const dispatchAdminTest = async (validateOnly: boolean) => {
     soundManager.playTap();
     setSendResult(null);
 
@@ -135,19 +136,31 @@ export const AdminNotificationSender: React.FC<AdminNotificationSenderProps> = (
       return;
     }
 
-    setIsSending(true);
+    if (validateOnly) {
+      setIsValidating(true);
+    } else {
+      setIsSending(true);
+    }
     try {
       const res = await notificationService.sendAdminTestNotification({
         targetInstallationId: selectedInstallationId,
         title: title.trim(),
         body: body.trim(),
         destination,
+        payloadMode,
+        validateOnly,
       });
       setSendResult(res);
       await loadAll();
     } finally {
       setIsSending(false);
+      setIsValidating(false);
     }
+  };
+
+  const handleSendTest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await dispatchAdminTest(false);
   };
 
   const destinations =
@@ -321,6 +334,7 @@ export const AdminNotificationSender: React.FC<AdminNotificationSenderProps> = (
               </div>
 
               <div className="text-[11px] text-slate-300 space-y-1 font-mono">
+                <div>Current Browser: {localDiag?.browserLabel || 'Unknown'} [{localDiag?.platform || 'unknown'}]</div>
                 <div>
                   VAPID Source:{' '}
                   {localDiag?.vapidKeyConfigured
@@ -331,8 +345,24 @@ export const AdminNotificationSender: React.FC<AdminNotificationSenderProps> = (
                 </div>
                 <div>Canonical SW (/sw.js): {localDiag?.serviceWorkerActive ? 'Active' : 'Inactive / Native'}</div>
                 <div>Browser Permission: {localDiag?.permissionStatus || 'unknown'}</div>
-                <div>My Web Devices: {status?.web?.registeredAdminTestDevices ?? 0}</div>
+                <div>
+                  Live PushSubscription:{' '}
+                  {localDiag?.hasLivePushSubscription
+                    ? `Active (${localDiag.pushEndpointHost || 'browser push service'})`
+                    : 'Not active in this browser session'}
+                </div>
+                <div>My Stored Web Devices: {status?.web?.registeredAdminTestDevices ?? 0}</div>
               </div>
+              {localDiag?.isSafariDesktop && !localDiag?.hasLivePushSubscription && (
+                <p className="text-[11px] text-sky-200 bg-sky-500/10 border border-sky-500/25 rounded-lg px-2.5 py-1.5">
+                  Safari Desktop does not currently hold a live APNs PushSubscription in this window. A previously stored Firestore device entry does not guarantee Safari Web Push is active — verify non-Private mode and Safari Settings -&gt; Websites -&gt; Notifications -&gt; Allow, then click Register This Device.
+                </p>
+              )}
+              {localDiag?.lastRegistrationError && (
+                <p className="text-[11px] text-rose-200 bg-rose-500/10 border border-rose-500/25 rounded-lg px-2.5 py-1.5">
+                  Last browser registration error: {localDiag.lastRegistrationError}
+                </p>
+              )}
               {localDiag?.vapidWarning && (
                 <p className="text-[11px] text-amber-300 bg-amber-500/10 border border-amber-500/25 rounded-lg px-2.5 py-1.5">
                   {localDiag.vapidWarning}
@@ -476,43 +506,171 @@ export const AdminNotificationSender: React.FC<AdminNotificationSenderProps> = (
           />
         </div>
 
-        <button
-          type="submit"
-          disabled={isSending || !selectedInstallationId}
-          className="w-full py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-black text-xs flex items-center justify-center gap-2 transition cursor-pointer"
-        >
-          <Send className="w-4 h-4" />
-          <span>{isSending ? 'Sending via FCM HTTP v1...' : 'Send Test to Selected Device'}</span>
-        </button>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+          <div>
+            <label className="block text-[11px] font-bold text-slate-300 mb-1">
+              Payload Mode (Diagnostic Isolation)
+            </label>
+            <select
+              value={payloadMode}
+              onChange={(e) => setPayloadMode(e.target.value === 'minimal' ? 'minimal' : 'full')}
+              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-amber-400"
+            >
+              <option value="full">Full Platform Payload (Android / Web Push + Deep Link)</option>
+              <option value="minimal">Minimal Payload (Token + Title + Body Only)</option>
+            </select>
+          </div>
+          <div className="text-[11px] text-slate-400 leading-snug">
+            Use <strong>Validate Only</strong> (FCM <code className="text-slate-200">validate_only: true</code>) or <strong>Minimal Payload</strong> to isolate token vs. platform payload errors without delivering a push.
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            disabled={isValidating || isSending || !selectedInstallationId}
+            onClick={() => dispatchAdminTest(true)}
+            className="w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-50 border border-slate-600 text-slate-100 font-bold text-xs flex items-center justify-center gap-2 transition cursor-pointer"
+          >
+            <CheckCircle2 className="w-4 h-4 text-sky-400" />
+            <span>{isValidating ? 'Validating with FCM...' : 'Validate Only (Dry Run)'}</span>
+          </button>
+
+          <button
+            type="submit"
+            disabled={isSending || isValidating || !selectedInstallationId}
+            className="w-full py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-black text-xs flex items-center justify-center gap-2 transition cursor-pointer"
+          >
+            <Send className="w-4 h-4" />
+            <span>{isSending ? 'Sending via FCM HTTP v1...' : 'Send Test to Selected Device'}</span>
+          </button>
+        </div>
 
         {sendResult && (
           <div
-            className={`rounded-xl p-3 border text-xs space-y-1 ${
+            className={`rounded-xl p-3.5 border text-xs space-y-2 ${
               sendResult.fcmAccepted
                 ? 'bg-emerald-500/10 border-emerald-500/35 text-emerald-200'
                 : 'bg-rose-500/10 border-rose-500/35 text-rose-200'
             }`}
           >
-            <div className="flex items-center gap-2 font-bold">
-              {sendResult.fcmAccepted ? (
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-              ) : (
-                <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
-              )}
-              <span>
-                {sendResult.fcmAccepted
-                  ? 'FCM HTTP v1 Accepted'
-                  : `FCM Rejected (${sendResult.classification || sendResult.fcmErrorCode || 'error'})`}
-              </span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 font-bold">
+                {sendResult.fcmAccepted ? (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                ) : (
+                  <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                )}
+                <span>
+                  {sendResult.fcmAccepted
+                    ? sendResult.validateOnly
+                      ? 'FCM HTTP v1 Validate-Only Passed'
+                      : 'FCM HTTP v1 Accepted'
+                    : `FCM Rejected (${sendResult.classification || sendResult.fcmErrorCode || 'error'})`}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
+                {typeof sendResult.httpStatus === 'number' && sendResult.httpStatus > 0 && (
+                  <span className="px-1.5 py-0.5 rounded bg-slate-950/70 border border-slate-700">
+                    HTTP {sendResult.httpStatus}
+                  </span>
+                )}
+                {sendResult.fcmStatus && (
+                  <span className="px-1.5 py-0.5 rounded bg-slate-950/70 border border-slate-700">
+                    status: {sendResult.fcmStatus}
+                  </span>
+                )}
+                {sendResult.fcmErrorCode && (
+                  <span className="px-1.5 py-0.5 rounded bg-slate-950/70 border border-slate-700">
+                    code: {sendResult.fcmErrorCode}
+                  </span>
+                )}
+                {sendResult.payloadMode && (
+                  <span className="px-1.5 py-0.5 rounded bg-slate-950/70 border border-slate-700">
+                    payload: {sendResult.payloadMode}
+                  </span>
+                )}
+                {sendResult.validateOnly && (
+                  <span className="px-1.5 py-0.5 rounded bg-sky-500/20 border border-sky-500/40 text-sky-200">
+                    validate_only
+                  </span>
+                )}
+              </div>
             </div>
+
             {sendResult.fcmMessageId && (
               <div className="font-mono text-[10px] opacity-90 break-all">
                 Message ID: {sendResult.fcmMessageId}
               </div>
             )}
-            {sendResult.error && <div className="text-[11px]">{sendResult.error}</div>}
+            {sendResult.error && <div className="text-[11px] font-medium">{sendResult.error}</div>}
             {sendResult.deliveryNote && (
               <div className="text-[11px] opacity-90">{sendResult.deliveryNote}</div>
+            )}
+
+            {Array.isArray(sendResult.fieldViolations) && sendResult.fieldViolations.length > 0 && (
+              <div className="bg-slate-950/80 border border-rose-500/30 rounded-lg p-2.5 space-y-1">
+                <div className="text-[10px] font-black uppercase tracking-wider text-rose-300">
+                  FCM BadRequest Field Violations
+                </div>
+                {sendResult.fieldViolations.map((fv, idx) => (
+                  <div key={`${fv.field}-${idx}`} className="font-mono text-[11px] text-rose-100 break-words">
+                    <span className="text-amber-300">{fv.field}</span>: {fv.description}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {Array.isArray(sendResult.sanitizedDetails) && sendResult.sanitizedDetails.length > 0 && (
+              <div className="bg-slate-950/70 border border-slate-700/80 rounded-lg p-2.5 space-y-1">
+                <div className="text-[10px] font-black uppercase tracking-wider text-slate-300">
+                  Sanitized FCM Error Details
+                </div>
+                {sendResult.sanitizedDetails.map((d, idx) => (
+                  <div key={`${d.type}-${idx}`} className="font-mono text-[10px] text-slate-300 break-words">
+                    {d.type}
+                    {d.errorCode ? ` · errorCode=${d.errorCode}` : ''}
+                    {d.reason ? ` · reason=${d.reason}` : ''}
+                    {d.detail ? ` · ${d.detail}` : ''}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {sendResult.isolationDiagnostic && (
+              <div className="bg-slate-950/80 border border-amber-500/35 rounded-lg p-2.5 space-y-1 text-amber-100">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-amber-300">
+                    Automatic Minimal validate_only=true Isolation Probe
+                  </span>
+                  <span
+                    className={`font-mono text-[10px] px-1.5 py-0.5 rounded ${
+                      sendResult.isolationDiagnostic.minimalAccepted
+                        ? 'bg-emerald-500/20 text-emerald-300'
+                        : 'bg-rose-500/20 text-rose-300'
+                    }`}
+                  >
+                    {sendResult.isolationDiagnostic.minimalAccepted
+                      ? `MINIMAL PASSED (HTTP ${sendResult.isolationDiagnostic.httpStatus})`
+                      : `MINIMAL FAILED (HTTP ${sendResult.isolationDiagnostic.httpStatus} ${sendResult.isolationDiagnostic.fcmErrorCode || sendResult.isolationDiagnostic.fcmStatus || ''})`}
+                  </span>
+                </div>
+                <div className="text-[11px]">{sendResult.isolationDiagnostic.diagnosis}</div>
+                {sendResult.isolationDiagnostic.errorMessage && (
+                  <div className="font-mono text-[10px] text-rose-200 break-words">
+                    Minimal error: {sendResult.isolationDiagnostic.errorMessage}
+                  </div>
+                )}
+                {sendResult.isolationDiagnostic.fieldViolations?.length > 0 && (
+                  <div className="space-y-0.5 pt-1">
+                    {sendResult.isolationDiagnostic.fieldViolations.map((fv, idx) => (
+                      <div key={`iso-${fv.field}-${idx}`} className="font-mono text-[10px] text-amber-200">
+                        {fv.field}: {fv.description}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             )}
           </div>
         )}
@@ -532,23 +690,44 @@ export const AdminNotificationSender: React.FC<AdminNotificationSenderProps> = (
               {status.recentTestSends.map((log: any) => (
                 <div
                   key={log.id}
-                  className="bg-slate-950/70 border border-slate-800 rounded-xl p-2.5 text-[11px]"
+                  className="bg-slate-950/70 border border-slate-800 rounded-xl p-2.5 text-[11px] space-y-1"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-bold text-slate-100 truncate">{log.title}</span>
                     <span
-                      className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                      className={`text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 ${
                         log.fcmAccepted
                           ? 'bg-emerald-500/15 text-emerald-300'
                           : 'bg-rose-500/15 text-rose-300'
                       }`}
                     >
-                      {log.fcmAccepted ? 'FCM Accepted' : log.classification || 'Rejected'}
+                      {log.validateOnly
+                        ? log.fcmAccepted
+                          ? 'Validate-Only OK'
+                          : 'Validate-Only Rejected'
+                        : log.fcmAccepted
+                        ? 'FCM Accepted'
+                        : log.classification || 'Rejected'}
                     </span>
                   </div>
-                  <div className="text-[10px] text-slate-400 font-mono mt-1">
-                    {log.targetPlatform} ({log.targetTokenFingerprint}) · dest: {log.destination} · {formatTs(log.createdAt)}
+                  <div className="text-[10px] text-slate-400 font-mono">
+                    {log.targetPlatform} ({log.targetTokenFingerprint}) · dest: {log.destination}
+                    {log.payloadMode ? ` · ${log.payloadMode}` : ''}
+                    {log.httpStatus ? ` · HTTP ${log.httpStatus}` : ''} · {formatTs(log.createdAt)}
                   </div>
+                  {!log.fcmAccepted && log.errorMessage && (
+                    <div className="text-[10px] text-rose-300 font-mono break-words">
+                      {log.fcmErrorCode || log.fcmStatus || 'ERROR'}: {log.errorMessage}
+                    </div>
+                  )}
+                  {Array.isArray(log.fieldViolations) && log.fieldViolations.length > 0 && (
+                    <div className="text-[10px] text-amber-300 font-mono break-words">
+                      Violations:{' '}
+                      {log.fieldViolations
+                        .map((v: any) => `${v.field}: ${v.description}`)
+                        .join('; ')}
+                    </div>
+                  )}
                 </div>
               ))}
             </div>

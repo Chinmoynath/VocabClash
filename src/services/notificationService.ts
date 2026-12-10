@@ -149,6 +149,14 @@ function detectNotificationPlatform(): NotificationPlatform {
   return 'web_other';
 }
 
+function isSafariDesktopBrowser(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent;
+  const isIOS = /iPhone|iPad|iPod/i.test(ua);
+  const isSafari = /Safari\//i.test(ua) && !/Chrome\/|Chromium\/|Edg\/|OPR\/|Firefox\/|CriOS|FxiOS/i.test(ua);
+  return isSafari && !isIOS;
+}
+
 function getDeviceLabel(): string {
   if (isAndroidCapacitor()) return 'Android App (in.vocabclash.twa)';
   if (typeof navigator === 'undefined') return 'Web Browser';
@@ -953,7 +961,7 @@ class VocabClashNotificationService {
         };
       }
 
-      const ok = await this.obtainAndRegisterWebToken();
+      const ok = await this.obtainAndRegisterWebToken(true);
       this.emitSnapshot();
       return ok
         ? {
@@ -983,27 +991,35 @@ class VocabClashNotificationService {
     if (!isWebBrowser() || !('serviceWorker' in navigator)) return null;
     try {
       let reg = await navigator.serviceWorker.getRegistration('/');
-      const scriptUrl = reg?.active?.scriptURL || reg?.installing?.scriptURL || reg?.waiting?.scriptURL || '';
+      const scriptUrl =
+        reg?.active?.scriptURL || reg?.installing?.scriptURL || reg?.waiting?.scriptURL || '';
       if (!reg || !scriptUrl.endsWith('/sw.js')) {
         reg = await navigator.serviceWorker.register('/sw.js', {
           scope: '/',
           updateViaCache: 'none',
         });
       }
-      await navigator.serviceWorker.ready;
-      return reg;
+      // Return the resolved, activated registration (critical for Safari 16+ PushManager)
+      const readyReg = await navigator.serviceWorker.ready;
+      const readyScriptUrl = readyReg?.active?.scriptURL || '';
+      if (readyReg?.active && readyScriptUrl.endsWith('/sw.js')) {
+        return readyReg;
+      }
+      return reg?.active ? reg : readyReg;
     } catch {
       return null;
     }
   }
 
-  private async obtainAndRegisterWebToken(): Promise<boolean> {
+  private async obtainAndRegisterWebToken(userInitiated = false): Promise<boolean> {
     if (!isWebBrowser()) return false;
     const vapid = resolveVapidConfig();
     if (!vapid.isConfigured || vapid.hasConflict) {
       this.lastRegistrationError = vapid.warningMessage;
       return false;
     }
+
+    const safariDesktop = isSafariDesktopBrowser();
 
     try {
       const messagingMod = await import('firebase/messaging');
@@ -1014,17 +1030,55 @@ class VocabClashNotificationService {
       }
 
       const swReg = await this.ensureCanonicalServiceWorkerRegistration();
-      if (!swReg) {
-        this.lastRegistrationError = 'Canonical /sw.js service worker is not ready yet.';
+      if (!swReg || !swReg.active) {
+        this.lastRegistrationError = 'Canonical /sw.js service worker is not active yet. Reload once and retry.';
         return false;
       }
 
       // Explicitly pass canonical /sw.js registration so Firebase never requests /firebase-messaging-sw.js
       const messaging = messagingMod.getMessaging(auth.app);
-      const token = await messagingMod.getToken(messaging, {
-        vapidKey: vapid.vapidKey,
-        serviceWorkerRegistration: swReg,
-      });
+      let token = '';
+
+      try {
+        token = await messagingMod.getToken(messaging, {
+          vapidKey: vapid.vapidKey,
+          serviceWorkerRegistration: swReg,
+        });
+      } catch (firstErr: any) {
+        const firstMsg = String(firstErr?.message || firstErr || '');
+        const isPushServiceErr =
+          /push service error|registration failed|aborterror/i.test(firstMsg) ||
+          firstErr?.name === 'AbortError';
+
+        // On explicit user click, if a stale local browser PushSubscription caused APNs/FCM push service rejection,
+        // unsubscribe ONLY the local browser PushSubscription (never touching Firestore registrations) and retry once.
+        if (userInitiated && isPushServiceErr && swReg.pushManager) {
+          try {
+            const existingSub = await swReg.pushManager.getSubscription();
+            if (existingSub) {
+              await existingSub.unsubscribe().catch(() => false);
+            }
+            await new Promise((resolve) => setTimeout(resolve, 250));
+            const freshSwReg = (await this.ensureCanonicalServiceWorkerRegistration()) || swReg;
+            token = await messagingMod.getToken(messaging, {
+              vapidKey: vapid.vapidKey,
+              serviceWorkerRegistration: freshSwReg,
+            });
+          } catch (retryErr: any) {
+            const retryMsg = String(retryErr?.message || firstMsg || 'Web FCM token acquisition failed.');
+            this.lastRegistrationError = safariDesktop
+              ? `Safari Desktop push subscription failed (${retryMsg}). Verify macOS 13+ / Safari 16+, use a non-Private window, check Safari Settings -> Websites -> Notifications -> www.vocabclash.in is set to Allow, and retry. Note: an older Firestore registration does not mean this Safari profile holds an active push subscription.`
+              : retryMsg;
+            return false;
+          }
+        } else {
+          this.lastRegistrationError =
+            safariDesktop && isPushServiceErr
+              ? `Safari Desktop push subscription failed (${firstMsg}). Check Safari Settings -> Websites -> Notifications -> Allow (non-Private window) and click Register This Device to retry.`
+              : firstMsg || 'Web FCM token acquisition failed.';
+          return false;
+        }
+      }
 
       if (!token || token.length < 20) {
         this.lastRegistrationError = 'Could not obtain Web FCM registration token.';
@@ -1295,12 +1349,16 @@ class VocabClashNotificationService {
 
   public async getDiagnostics(): Promise<PushCapabilityDiagnostics> {
     const platform = detectNotificationPlatform();
+    const browserLabel = getDeviceLabel();
+    const isSafariDesktop = isSafariDesktopBrowser();
     const isNativeAndroid = isAndroidCapacitor();
     const webUnsupportedReason = isNativeAndroid ? null : getWebPushUnsupportedReason();
     const vapid = resolveVapidConfig();
 
     let permissionStatus: PushCapabilityDiagnostics['permissionStatus'] = 'unsupported';
     let serviceWorkerActive = false;
+    let hasLivePushSubscription = false;
+    let pushEndpointHost: string | null = null;
 
     if (isNativeAndroid) {
       if (Capacitor.isPluginAvailable('PushNotifications')) {
@@ -1323,6 +1381,17 @@ class VocabClashNotificationService {
           const reg = await navigator.serviceWorker.getRegistration('/');
           const scriptUrl = reg?.active?.scriptURL || '';
           serviceWorkerActive = Boolean(reg?.active && scriptUrl.endsWith('/sw.js'));
+          if (reg?.active && reg.pushManager) {
+            const sub = await reg.pushManager.getSubscription().catch(() => null);
+            if (sub && sub.endpoint) {
+              hasLivePushSubscription = true;
+              try {
+                pushEndpointHost = new URL(sub.endpoint).host;
+              } catch {
+                pushEndpointHost = null;
+              }
+            }
+          }
         } catch {
           serviceWorkerActive = false;
         }
@@ -1331,6 +1400,8 @@ class VocabClashNotificationService {
 
     return {
       platform,
+      browserLabel,
+      isSafariDesktop,
       isNativeAndroid,
       isWebSupported: !isNativeAndroid && !webUnsupportedReason,
       webUnsupportedReason,
@@ -1339,6 +1410,8 @@ class VocabClashNotificationService {
       vapidConflict: vapid.hasConflict,
       vapidWarning: vapid.warningMessage,
       serviceWorkerActive,
+      hasLivePushSubscription,
+      pushEndpointHost,
       permissionStatus,
       installationId: this.installationId,
       deviceRegistered: Boolean(this.registeredTokenFingerprint),
@@ -1389,6 +1462,8 @@ class VocabClashNotificationService {
     title: string;
     body: string;
     destination: string;
+    payloadMode?: 'full' | 'minimal';
+    validateOnly?: boolean;
   }): Promise<AdminTestSendResponse> {
     const user = auth.currentUser;
     if (!user) {
