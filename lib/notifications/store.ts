@@ -1691,6 +1691,12 @@ export interface CampaignDeviceDispatchSummary {
   status: 'fcm_accepted' | 'fcm_rejected';
   httpStatus: number;
   classification: string;
+  fcmStatus?: string | null;
+  fcmErrorCode?: string | null;
+  fieldViolations?: Array<{ field: string; description: string }>;
+  isolationDiagnosis?: string | null;
+  minimalTokenValid?: boolean | null;
+  fallbackPayloadUsed?: 'core' | 'minimal' | null;
   errorMessage: string | null;
 }
 
@@ -1746,6 +1752,11 @@ export interface NotificationCampaignRecord {
     tokenFingerprint: string;
     classification: string;
     httpStatus: number;
+    fcmStatus?: string | null;
+    fcmErrorCode?: string | null;
+    fieldViolations?: Array<{ field: string; description: string }>;
+    isolationDiagnosis?: string | null;
+    minimalTokenValid?: boolean | null;
     errorMessage: string;
   }>;
 }

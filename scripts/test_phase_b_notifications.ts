@@ -982,6 +982,71 @@ async function runAll() {
       const cfg = harness.docs.get('notification_system_config/global');
       assert.equal(cfg?.fields?.globalOutboundPaused?.booleanValue, false);
     });
+
+    await test('19. Campaign dispatch runs progressive fallback & surfaces isolation diagnosis on Safari/WebPush HTTP 400', async () => {
+      // Simulate Safari token returning 400 Invalid argument. on full webpush payload, passing minimal validate_only + core fallback;
+      // and another device failing both full and minimal validate_only with HTTP 400 Invalid argument.
+      const prevFetch = globalThis.fetch;
+      globalThis.fetch = (async (urlInput: any, init?: RequestInit): Promise<Response> => {
+        const url = String(urlInput);
+        if (url.includes('fcm.googleapis.com/v1/projects/')) {
+          const parsed = init?.body ? JSON.parse(String(init.body)) : {};
+          const token = parsed?.message?.token || '';
+          const hasWebpush = Boolean(parsed?.message?.webpush);
+
+          if (token === 'fcm_token_admin_mac_1234567890123456789012' && hasWebpush) {
+            return new Response(
+              JSON.stringify({
+                error: { code: 400, status: 'INVALID_ARGUMENT', message: 'Invalid argument.' },
+              }),
+              { status: 400, headers: { 'Content-Type': 'application/json' } }
+            );
+          }
+
+          if (token === 'fcm_token_admin_phone_12345678901234567890') {
+            return new Response(
+              JSON.stringify({
+                error: { code: 400, status: 'INVALID_ARGUMENT', message: 'Invalid argument.' },
+              }),
+              { status: 400, headers: { 'Content-Type': 'application/json' } }
+            );
+          }
+        }
+        return harness.mockFetch(urlInput, init);
+      }) as any;
+
+      try {
+        const res = await executeCampaignDispatch(
+          'mock_access_token',
+          { uid: 'admin_uid', email: 'nathchinmoy777@gmail.com' },
+          {
+            idempotencyKey: 'idem_safari_400_isolation',
+            title: 'Safari WebPush Fallback Check',
+            body: 'Verifies fallback delivery and isolation diagnostics.',
+            category: 'important_updates',
+            destination: 'daily_challenge',
+            audienceType: 'all_admin_devices',
+            platformFilter: 'both',
+            confirmed: true,
+          }
+        );
+
+        assert.equal(res.campaign.metrics.fcmAccepted, 1);
+        assert.equal(res.campaign.metrics.fcmRejected, 1);
+        const dispatches = res.campaign.diagnostics?.deviceDispatches || [];
+        const macDispatch = dispatches.find((d) => d.platform === 'web_other');
+        const phoneDispatch = dispatches.find((d) => d.platform === 'web_chrome');
+
+        assert.equal(macDispatch?.status, 'fcm_accepted');
+        assert.equal(macDispatch?.fallbackPayloadUsed, 'core');
+
+        assert.equal(phoneDispatch?.status, 'fcm_rejected');
+        assert.equal(phoneDispatch?.minimalTokenValid, false);
+        assert.ok(phoneDispatch?.isolationDiagnosis?.includes('FAILED FCM validate_only=true'));
+      } finally {
+        globalThis.fetch = prevFetch;
+      }
+    });
   } finally {
     globalThis.fetch = originalFetch;
   }

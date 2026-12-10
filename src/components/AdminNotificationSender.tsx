@@ -207,20 +207,38 @@ const CampaignDiagnosticDetails: React.FC<{ campaign: NotificationCampaignItem }
       )}
 
       {diag?.deviceDispatches && diag.deviceDispatches.length > 0 && (
-        <div className="bg-slate-900/80 border border-slate-800 rounded-lg p-2 space-y-1 font-mono text-[10px]">
+        <div className="bg-slate-900/80 border border-slate-800 rounded-lg p-2 space-y-1.5 font-mono text-[10px]">
           <div className="font-bold text-slate-300 uppercase">
             Per-Device FCM Dispatch Results (Sanitized — No Raw Tokens)
           </div>
           {diag.deviceDispatches.map((d, idx) => (
-            <div key={idx} className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/70 pt-1">
-              <span className="text-slate-200">
-                {d.deviceLabel} [{d.platform}] ({d.tokenFingerprint})
-              </span>
-              <span className={d.status === 'fcm_accepted' ? 'text-emerald-300 font-bold' : 'text-rose-300 font-bold'}>
-                {d.status === 'fcm_accepted'
-                  ? `FCM Accepted (HTTP ${d.httpStatus})`
-                  : `FCM Rejected (HTTP ${d.httpStatus} ${d.classification}${d.errorMessage ? `: ${d.errorMessage}` : ''})`}
-              </span>
+            <div key={idx} className="border-t border-slate-800/70 pt-1.5 space-y-1">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-slate-200">
+                  {d.deviceLabel} [{d.platform}] ({d.tokenFingerprint})
+                </span>
+                <span className={d.status === 'fcm_accepted' ? 'text-emerald-300 font-bold' : 'text-rose-300 font-bold'}>
+                  {d.status === 'fcm_accepted'
+                    ? `FCM Accepted (HTTP ${d.httpStatus}${d.fallbackPayloadUsed ? ` via ${d.fallbackPayloadUsed} fallback` : ''})`
+                    : `FCM Rejected (HTTP ${d.httpStatus} ${d.classification}${d.fcmErrorCode && d.fcmErrorCode !== d.classification ? `/${d.fcmErrorCode}` : ''}${d.errorMessage ? `: ${d.errorMessage}` : ''})`}
+                </span>
+              </div>
+              {d.fieldViolations && d.fieldViolations.length > 0 && (
+                <div className="text-rose-200/90 pl-2">
+                  Fields: {d.fieldViolations.map((v) => `${v.field} (${v.description})`).join('; ')}
+                </div>
+              )}
+              {d.status === 'fcm_rejected' && d.isolationDiagnosis && (
+                <div className="text-amber-200/90 pl-2 font-sans">
+                  {d.isolationDiagnosis}
+                  {d.minimalTokenValid === false && (
+                    <span className="text-amber-100 font-semibold">
+                      {' '}
+                      Action: Open VocabClash on this device and click Register This Device (or toggle Reminders off &amp; back on) to issue a fresh FCM token.
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
           ))}
         </div>

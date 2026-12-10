@@ -214,7 +214,7 @@ async function run() {
     assert.equal(explicitInvalidToken.shouldDeactivateToken, true);
   });
 
-  await test('sendFcmV1Message runs automatic minimal validate_only isolation probe on payload_or_config_error', async () => {
+  await test('sendFcmV1Message probes minimal validate_only and automatically recovers via core fallback when minimal passes', async () => {
     const originalFetch = globalThis.fetch;
     const capturedBodies: any[] = [];
     let callIndex = 0;
@@ -247,7 +247,7 @@ async function run() {
         );
       }
       return new Response(
-        JSON.stringify({ name: 'projects/tactile-world-jq6d2/messages/dryrun-ok' }),
+        JSON.stringify({ name: 'projects/tactile-world-jq6d2/messages/fallback-ok' }),
         { status: 200, headers: { 'Content-Type': 'application/json' } }
       );
     }) as any;
@@ -258,19 +258,57 @@ async function run() {
         validateOnly: false,
       });
 
-      assert.equal(callIndex, 2);
-      assert.equal(result.fcmAccepted, false);
-      assert.equal(result.httpStatus, 400);
-      assert.equal(result.fcmStatus, 'INVALID_ARGUMENT');
-      assert.equal(result.fcmErrorCode, 'INVALID_ARGUMENT');
-      assert.equal(result.shouldDeactivateToken, false);
-      assert.equal(result.fieldViolations.length, 1);
-      assert.equal(result.fieldViolations[0].field, 'message.webpush.headers');
+      assert.equal(callIndex, 3);
+      assert.equal(result.fcmAccepted, true);
+      assert.equal(result.fallbackPayloadUsed, 'core');
+      assert.equal(result.fcmMessageId, 'projects/tactile-world-jq6d2/messages/fallback-ok');
       assert.ok(result.isolationDiagnostic);
       assert.equal(result.isolationDiagnostic?.minimalAccepted, true);
+      // Call 2 is validate_only=true minimal probe
       assert.equal(capturedBodies[1].validate_only, true);
       assert.equal(capturedBodies[1].message.webpush, undefined);
       assert.equal(capturedBodies[1].message.data, undefined);
+      // Call 3 is live core fallback (notification + data, no webpush wrapper)
+      assert.equal(capturedBodies[2].validate_only, undefined);
+      assert.equal(capturedBodies[2].message.webpush, undefined);
+      assert.ok(capturedBodies[2].message.data?.destination);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  await test('sendFcmV1Message surfaces minimal-probe failure diagnosis without deactivating token on generic 400 INVALID_ARGUMENT', async () => {
+    const originalFetch = globalThis.fetch;
+    let callIndex = 0;
+
+    globalThis.fetch = (async () => {
+      callIndex += 1;
+      return new Response(
+        JSON.stringify({
+          error: {
+            code: 400,
+            message: 'Invalid argument.',
+            status: 'INVALID_ARGUMENT',
+          },
+        }),
+        { status: 400, headers: { 'Content-Type': 'application/json' } }
+      );
+    }) as any;
+
+    try {
+      const result = await sendFcmV1Message('fake_access_token', { ...BASE_PAYLOAD, platform: 'web_other' }, {
+        payloadMode: 'full',
+        validateOnly: false,
+      });
+
+      assert.equal(callIndex, 2);
+      assert.equal(result.fcmAccepted, false);
+      assert.equal(result.httpStatus, 400);
+      assert.equal(result.classification, 'payload_or_config_error');
+      assert.equal(result.shouldDeactivateToken, false);
+      assert.ok(result.isolationDiagnostic);
+      assert.equal(result.isolationDiagnostic?.minimalAccepted, false);
+      assert.ok(result.isolationDiagnostic?.diagnosis.includes('FAILED FCM validate_only=true'));
     } finally {
       globalThis.fetch = originalFetch;
     }

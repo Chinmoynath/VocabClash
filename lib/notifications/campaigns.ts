@@ -1208,7 +1208,8 @@ export async function executeCampaignDispatch(
         {
           payloadMode: 'full',
           validateOnly: false,
-          runMinimalIsolationProbe: false,
+          runMinimalIsolationProbe: true,
+          allowSafePayloadFallback: true,
         }
       );
 
@@ -1220,6 +1221,14 @@ export async function executeCampaignDispatch(
           status: fcmResult.fcmAccepted ? 'fcm_accepted' : 'fcm_rejected',
           httpStatus: fcmResult.httpStatus,
           classification: fcmResult.classification,
+          fcmStatus: fcmResult.fcmStatus,
+          fcmErrorCode: fcmResult.fcmErrorCode,
+          fieldViolations: fcmResult.fieldViolations?.slice(0, 5) || [],
+          isolationDiagnosis: fcmResult.isolationDiagnostic?.diagnosis || null,
+          minimalTokenValid: fcmResult.isolationDiagnostic
+            ? fcmResult.isolationDiagnostic.minimalAccepted
+            : null,
+          fallbackPayloadUsed: fcmResult.fallbackPayloadUsed || null,
           errorMessage: fcmResult.fcmAccepted ? null : (fcmResult.errorMessage || 'FCM rejected message'),
         });
       }
@@ -1237,6 +1246,13 @@ export async function executeCampaignDispatch(
             tokenFingerprint: target.device.tokenFingerprint,
             classification: fcmResult.classification,
             httpStatus: fcmResult.httpStatus,
+            fcmStatus: fcmResult.fcmStatus,
+            fcmErrorCode: fcmResult.fcmErrorCode,
+            fieldViolations: fcmResult.fieldViolations?.slice(0, 5) || [],
+            isolationDiagnosis: fcmResult.isolationDiagnostic?.diagnosis || null,
+            minimalTokenValid: fcmResult.isolationDiagnostic
+              ? fcmResult.isolationDiagnostic.minimalAccepted
+              : null,
             errorMessage: fcmResult.errorMessage || 'FCM rejected message',
           });
         }
@@ -1290,8 +1306,11 @@ export async function executeCampaignDispatch(
           '0 push-eligible devices were matched after applying targeting, platform filters, and user preferences.';
       } else {
         const firstErr = sampleErrors[0];
+        const diagNote = firstErr?.isolationDiagnosis
+          ? ` Diagnosis: ${firstErr.isolationDiagnosis}`
+          : '';
         finalZeroSendReason = firstErr
-          ? `All ${fcmRejected} FCM push attempt(s) were rejected by Google FCM (first error: HTTP ${firstErr.httpStatus} ${firstErr.classification} — ${firstErr.errorMessage}).`
+          ? `All ${fcmRejected} FCM push attempt(s) were rejected by Google FCM (first error: HTTP ${firstErr.httpStatus} ${firstErr.classification} — ${firstErr.errorMessage}).${diagNote}`
           : `All ${fcmRejected} FCM push attempt(s) were rejected by Google FCM.`;
       }
     }

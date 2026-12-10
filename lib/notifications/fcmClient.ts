@@ -29,6 +29,13 @@ export interface FcmSendOptions {
    * the token/config or an optional platform field caused the rejection.
    */
   runMinimalIsolationProbe?: boolean;
+  /**
+   * When true (default for full live sends), if FCM rejects the full platform payload with
+   * 400 payload_or_config_error AND the minimal validate_only=true probe confirms the token
+   * and auth are valid, automatically retries with a compatible core ({ token, notification, data })
+   * or minimal ({ token, notification }) payload so delivery succeeds.
+   */
+  allowSafePayloadFallback?: boolean;
 }
 
 export interface FcmFieldViolation {
@@ -78,6 +85,7 @@ export interface FcmSendResult {
   fieldViolations: FcmFieldViolation[];
   sanitizedDetails: SanitizedFcmErrorDetail[];
   payloadMode: FcmPayloadMode;
+  fallbackPayloadUsed?: 'core' | 'minimal' | null;
   validateOnly: boolean;
   shouldDeactivateToken: boolean;
   attempts: number;
@@ -236,6 +244,31 @@ export function buildMinimalFcmPayload(
         title: String(payload.title || '').trim(),
         body: String(payload.body || '').trim(),
       },
+    },
+  };
+  if (validateOnly) {
+    body.validate_only = true;
+  }
+  return body;
+}
+
+/**
+ * Compatible cross-platform core FCM HTTP v1 payload (token + notification + data,
+ * omitting optional webpush/android wrapper fields that strict Web Push gateways like
+ * Apple Safari web.push.apple.com may reject while still preserving click-routing data).
+ */
+export function buildCoreFcmPayload(
+  payload: FcmSendPayload,
+  validateOnly = false
+): FcmV1RequestBody {
+  const body: FcmV1RequestBody = {
+    message: {
+      token: String(payload.token || '').trim(),
+      notification: {
+        title: String(payload.title || '').trim(),
+        body: String(payload.body || '').trim(),
+      },
+      data: buildSanitizedDataMap(payload),
     },
   };
   if (validateOnly) {
@@ -635,13 +668,25 @@ export function classifyFcmError(
         ? ` [${fieldViolations.map((v) => `${v.field}: ${v.description}`).join('; ')}]`
         : '';
 
+    const detailTags =
+      fieldViolations.length === 0 && sanitizedDetails.length > 0
+        ? sanitizedDetails
+            .map((d) =>
+              [d.errorCode, d.reason, d.detail].filter(Boolean).join(': ')
+            )
+            .filter(Boolean)
+            .join('; ')
+        : '';
+    const detailSummary = detailTags ? ` [${detailTags}]` : '';
+
     return {
       classification: 'payload_or_config_error',
       fcmStatus: status || 'INVALID_ARGUMENT',
       fcmErrorCode: code || 'INVALID_ARGUMENT',
       message:
         (message || 'FCM rejected message payload or field format (device token NOT deactivated).') +
-        violationSummary,
+        violationSummary +
+        detailSummary,
       fieldViolations,
       sanitizedDetails,
       shouldDeactivateToken: false,
@@ -793,6 +838,8 @@ export async function sendFcmV1Message(
   const validateOnly = options.validateOnly === true;
   const shouldRunIsolationProbe =
     options.runMinimalIsolationProbe !== false && payloadMode === 'full' && !validateOnly;
+  const allowSafePayloadFallback =
+    options.allowSafePayloadFallback !== false && payloadMode === 'full' && !validateOnly;
 
   const fcmBody = buildFcmV1RequestBody(payload, { payloadMode, validateOnly });
 
@@ -817,6 +864,7 @@ export async function sendFcmV1Message(
         },
       ],
       payloadMode,
+      fallbackPayloadUsed: null,
       validateOnly,
       shouldDeactivateToken: false,
       attempts: 0,
@@ -844,6 +892,7 @@ export async function sendFcmV1Message(
           fieldViolations: [],
           sanitizedDetails: [],
           payloadMode,
+          fallbackPayloadUsed: null,
           validateOnly,
           shouldDeactivateToken: false,
           attempts: attempt,
@@ -860,6 +909,63 @@ export async function sendFcmV1Message(
       let isolationDiagnostic: FcmIsolationDiagnostic | null = null;
       if (shouldRunIsolationProbe && classified.classification === 'payload_or_config_error') {
         isolationDiagnostic = await runMinimalValidateOnlyProbe(endpoint, accessToken, payload);
+
+        // If minimal validate_only=true passed, the token and IAM config are 100% healthy and an
+        // optional platform wrapper field (e.g. webpush.headers / notification / fcm_options) caused the 400.
+        // Automatically retry with core ({ token, notification, data }) then minimal ({ token, notification }).
+        if (allowSafePayloadFallback && isolationDiagnostic?.minimalAccepted) {
+          const coreBody = buildCoreFcmPayload(payload, false);
+          if (validateFcmV1RequestBody(coreBody).length === 0) {
+            const coreRes = await postSingleFcmAttempt(endpoint, accessToken, coreBody).catch(() => null);
+            if (coreRes?.ok) {
+              return {
+                fcmAccepted: true,
+                fcmMessageId: typeof coreRes.parsed?.name === 'string' ? coreRes.parsed.name : null,
+                httpStatus: coreRes.httpStatus,
+                classification: 'accepted',
+                fcmStatus: 'OK',
+                fcmErrorCode: null,
+                errorMessage: null,
+                fieldViolations: [],
+                sanitizedDetails: [],
+                payloadMode,
+                fallbackPayloadUsed: 'core',
+                validateOnly: false,
+                shouldDeactivateToken: false,
+                attempts: attempt + 1,
+                deliveryNote:
+                  'Full platform payload returned HTTP 400; automatic safe fallback (core notification + click data) was accepted by FCM HTTP v1.',
+                isolationDiagnostic,
+              };
+            }
+          }
+
+          const minimalLiveBody = buildMinimalFcmPayload(payload, false);
+          if (validateFcmV1RequestBody(minimalLiveBody).length === 0) {
+            const minRes = await postSingleFcmAttempt(endpoint, accessToken, minimalLiveBody).catch(() => null);
+            if (minRes?.ok) {
+              return {
+                fcmAccepted: true,
+                fcmMessageId: typeof minRes.parsed?.name === 'string' ? minRes.parsed.name : null,
+                httpStatus: minRes.httpStatus,
+                classification: 'accepted',
+                fcmStatus: 'OK',
+                fcmErrorCode: null,
+                errorMessage: null,
+                fieldViolations: [],
+                sanitizedDetails: [],
+                payloadMode,
+                fallbackPayloadUsed: 'minimal',
+                validateOnly: false,
+                shouldDeactivateToken: false,
+                attempts: attempt + 2,
+                deliveryNote:
+                  'Full platform payload returned HTTP 400; automatic minimal fallback (token + title + body) was accepted by FCM HTTP v1.',
+                isolationDiagnostic,
+              };
+            }
+          }
+        }
       }
 
       lastResult = {
@@ -873,6 +979,7 @@ export async function sendFcmV1Message(
         fieldViolations: classified.fieldViolations,
         sanitizedDetails: classified.sanitizedDetails,
         payloadMode,
+        fallbackPayloadUsed: null,
         validateOnly,
         shouldDeactivateToken,
         attempts: attempt,
