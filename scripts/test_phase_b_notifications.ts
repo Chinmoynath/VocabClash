@@ -1,0 +1,722 @@
+import assert from 'node:assert/strict';
+import {
+  matchExamFamily,
+  isUserVerifiedInactive,
+  isWithinQuietHours,
+  evaluateAntiSpamPolicy,
+  deduplicateDevices,
+  deviceMatchesPlatformFilter,
+} from '../lib/notifications/targeting.js';
+import {
+  NOTIFICATION_CATEGORIES,
+  NOTIFICATION_TEMPLATES,
+  AUDIENCE_SPECS,
+} from '../lib/notifications/constants.js';
+import {
+  resolveCampaignAudience,
+  executeCampaignDispatch,
+  CampaignDispatchError,
+} from '../lib/notifications/campaigns.js';
+import {
+  listUserInbox,
+  markInboxEntryRead,
+  setDeviceEnabledByOwner,
+} from '../lib/notifications/store.js';
+
+let passed = 0;
+function test(name: string, fn: () => void | Promise<void>) {
+  return Promise.resolve()
+    .then(fn)
+    .then(() => {
+      passed += 1;
+      console.log(`  PASS  ${name}`);
+    })
+    .catch((err) => {
+      console.error(`  FAIL  ${name}`);
+      throw err;
+    });
+}
+
+// Lightweight in-memory Firestore REST + FCM HTTP v1 fetch mock for end-to-end campaign tests
+function createMockFetchHarness() {
+  const docs = new Map<string, any>(); // key = "collection/docId" -> { name, fields }
+  const fcmCalls: Array<{ token: string; body: any }> = [];
+
+  const toFsVal = (v: any): any => {
+    if (v === null || v === undefined) return { nullValue: null };
+    if (typeof v === 'boolean') return { booleanValue: v };
+    if (typeof v === 'number') {
+      return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
+    }
+    if (typeof v === 'string') return { stringValue: v };
+    if (Array.isArray(v)) return { arrayValue: { values: v.map(toFsVal) } };
+    if (typeof v === 'object') {
+      const fields: Record<string, any> = {};
+      for (const [k, val] of Object.entries(v)) {
+        if (val !== undefined) fields[k] = toFsVal(val);
+      }
+      return { mapValue: { fields } };
+    }
+    return { stringValue: String(v) };
+  };
+
+  const fromFsVal = (val: any): any => {
+    if (!val || typeof val !== 'object') return null;
+    if ('nullValue' in val) return null;
+    if ('booleanValue' in val) return Boolean(val.booleanValue);
+    if ('integerValue' in val) return Number(val.integerValue);
+    if ('doubleValue' in val) return Number(val.doubleValue);
+    if ('stringValue' in val) return String(val.stringValue);
+    if ('arrayValue' in val) return (val.arrayValue?.values || []).map(fromFsVal);
+    if ('mapValue' in val) {
+      const out: Record<string, any> = {};
+      for (const [k, v] of Object.entries(val.mapValue?.fields || {})) out[k] = fromFsVal(v);
+      return out;
+    }
+    return null;
+  };
+
+  const seedDoc = (path: string, data: Record<string, any>) => {
+    const fields: Record<string, any> = {};
+    for (const [k, v] of Object.entries(data)) {
+      if (v !== undefined) fields[k] = toFsVal(v);
+    }
+    docs.set(path, {
+      name: `projects/tactile-world-jq6d2/databases/db/documents/${path}`,
+      fields,
+    });
+  };
+
+  const mockFetch = async (urlInput: any, init?: RequestInit): Promise<Response> => {
+    const url = String(urlInput);
+    const method = (init?.method || 'GET').toUpperCase();
+
+    // FCM HTTP v1 endpoint
+    if (url.includes('fcm.googleapis.com/v1/projects/')) {
+      const body = init?.body ? JSON.parse(String(init.body)) : {};
+      fcmCalls.push({ token: body?.message?.token || '', body });
+      return new Response(
+        JSON.stringify({ name: `projects/tactile-world-jq6d2/messages/msg_${fcmCalls.length}` }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
+    // Firestore runQuery
+    if (url.endsWith(':runQuery') && method === 'POST') {
+      const req = init?.body ? JSON.parse(String(init.body)) : {};
+      const sq = req.structuredQuery || {};
+      const colId = sq.from?.[0]?.collectionId;
+      const filterField = sq.where?.fieldFilter?.field?.fieldPath;
+      const filterVal = fromFsVal(sq.where?.fieldFilter?.value);
+      const rows: any[] = [];
+      for (const [key, doc] of docs.entries()) {
+        if (!key.startsWith(`${colId}/`)) continue;
+        if (filterField) {
+          const docFieldVal = fromFsVal(doc.fields?.[filterField]);
+          if (docFieldVal !== filterVal) continue;
+        }
+        rows.push({ document: doc });
+      }
+      return new Response(JSON.stringify(rows), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
+    // Firestore document/collection path
+    const marker = '/documents/';
+    const idx = url.indexOf(marker);
+    if (idx !== -1) {
+      const [rawPath, queryStr] = url.slice(idx + marker.length).split('?');
+      const path = decodeURIComponent(rawPath);
+      const segments = path.split('/').filter(Boolean);
+
+      // List collection (1 segment)
+      if (segments.length === 1 && method === 'GET') {
+        const colId = segments[0];
+        const documents: any[] = [];
+        for (const [key, doc] of docs.entries()) {
+          if (key.startsWith(`${colId}/`)) documents.push(doc);
+        }
+        return new Response(JSON.stringify({ documents }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+
+      // Single document operations (2 segments)
+      if (method === 'GET') {
+        const doc = docs.get(path);
+        if (!doc) return new Response(JSON.stringify({ error: { status: 'NOT_FOUND' } }), { status: 404 });
+        return new Response(JSON.stringify(doc), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+
+      if (method === 'PATCH') {
+        const body = init?.body ? JSON.parse(String(init.body)) : {};
+        const params = new URLSearchParams(queryStr || '');
+        const mask = params.getAll('updateMask.fieldPaths');
+        const existing = docs.get(path);
+        const mergedFields =
+          mask.length > 0 && existing
+            ? { ...existing.fields, ...(body.fields || {}) }
+            : { ...(body.fields || {}) };
+        docs.set(path, {
+          name: `projects/tactile-world-jq6d2/databases/db/documents/${path}`,
+          fields: mergedFields,
+        });
+        return new Response(JSON.stringify(docs.get(path)), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+
+      if (method === 'DELETE') {
+        docs.delete(path);
+        return new Response('{}', { status: 200 });
+      }
+    }
+
+    throw new Error(`Unexpected fetch URL in mock: ${method} ${url}`);
+  };
+
+  return { docs, fcmCalls, seedDoc, mockFetch };
+}
+
+async function runAll() {
+  console.log('Running Phase B Notification System Verification Tests...\n');
+
+  await test('1. Constants define 7 categories mapped 1:1 to preference keys, 11 audiences, and 7 templates', () => {
+    assert.equal(Object.keys(NOTIFICATION_CATEGORIES).length, 7);
+    assert.equal(Object.keys(AUDIENCE_SPECS).length, 11);
+    assert.equal(NOTIFICATION_TEMPLATES.length, 7);
+    const prefKeys = new Set(Object.values(NOTIFICATION_CATEGORIES).map((c) => c.preferenceKey));
+    assert.equal(prefKeys.size, 7);
+  });
+
+  await test('2. Exam family matching is exact and NEVER fabricates missing/null profiles', () => {
+    assert.equal(matchExamFamily('SSC CGL - GST Inspector (4600 GP)', 'ssc'), true);
+    assert.equal(matchExamFamily('SSC CHSL - Postal Assistant', 'ssc'), true);
+    assert.equal(matchExamFamily('Bank PO (SBI / IBPS Probationary Officer)', 'banking'), true);
+    assert.equal(matchExamFamily('RBI Grade B Officer', 'banking'), true);
+    assert.equal(matchExamFamily('CDS & NDA Officer Entry', 'defence'), true);
+    assert.equal(matchExamFamily('UPSC CAPF (Assistant Commandant)', 'defence'), true);
+    assert.equal(matchExamFamily('DSSSB - Assistant Section Officer', 'dsssb'), true);
+
+    // Zero fabrication on missing / unrelated values
+    assert.equal(matchExamFamily(null, 'ssc'), false);
+    assert.equal(matchExamFamily(undefined, 'banking'), false);
+    assert.equal(matchExamFamily('', 'defence'), false);
+    assert.equal(matchExamFamily('Bank PO', 'ssc'), false);
+  });
+
+  await test('3. Verified 7+ day inactivity excludes missing/zero timestamps and recent users', () => {
+    const now = Date.UTC(2026, 9, 20, 12, 0, 0);
+    const eightDaysAgo = now - 8 * 24 * 60 * 60 * 1000;
+    const twoDaysAgo = now - 2 * 24 * 60 * 60 * 1000;
+
+    assert.equal(isUserVerifiedInactive(eightDaysAgo, now, 7), true);
+    assert.equal(isUserVerifiedInactive(twoDaysAgo, now, 7), false);
+    assert.equal(isUserVerifiedInactive(null, now, 7), false);
+    assert.equal(isUserVerifiedInactive(0, now, 7), false);
+    assert.equal(isUserVerifiedInactive(undefined, now, 7), false);
+  });
+
+  await test('4. Quiet hours (10 PM - 7 AM Asia/Kolkata) enforced accurately', () => {
+    // 18:00 UTC = 23:30 IST (inside 22:00 - 07:00 quiet hours)
+    const lateNightIst = Date.UTC(2026, 9, 20, 18, 0, 0);
+    // 06:00 UTC = 11:30 IST (outside quiet hours)
+    const middayIst = Date.UTC(2026, 9, 20, 6, 0, 0);
+
+    assert.equal(isWithinQuietHours(lateNightIst, 22, 7, 'Asia/Kolkata'), true);
+    assert.equal(isWithinQuietHours(middayIst, 22, 7, 'Asia/Kolkata'), false);
+  });
+
+  await test('5. Anti-spam policy enforces opt-outs, quiet hours, 1/day + 3/week default, daily, and essential bypass', () => {
+    const middayIst = Date.UTC(2026, 9, 20, 6, 0, 0);
+    const lateNightIst = Date.UTC(2026, 9, 20, 18, 0, 0);
+
+    // Master opt-out
+    const masterOff = evaluateAntiSpamPolicy({
+      prefs: { masterEnabled: false },
+      category: 'daily_challenge',
+      recentNonEssentialPushTimestamps: [],
+      nowMs: middayIst,
+    });
+    assert.equal(masterOff.pushAllowed, false);
+    assert.equal(masterOff.inboxAllowed, false);
+
+    // Category opt-out (TEST G)
+    const catOff = evaluateAntiSpamPolicy({
+      prefs: {
+        masterEnabled: true,
+        categories: {
+          dailyPractice: false,
+          streakReminders: true,
+          mistakeVaultRevision: true,
+          newPyqExamAlerts: true,
+          duelsChallenges: true,
+          productUpdates: true,
+          offersPromotions: false,
+        },
+      },
+      category: 'daily_challenge',
+      recentNonEssentialPushTimestamps: [],
+      nowMs: middayIst,
+    });
+    assert.equal(catOff.pushAllowed, false);
+    assert.equal(catOff.inboxAllowed, false);
+    assert.equal(catOff.suppressionReason, 'category_opted_out');
+
+    // Quiet hours blocks push, keeps in-app inbox
+    const quiet = evaluateAntiSpamPolicy({
+      prefs: { masterEnabled: true, quietHoursStart: 22, quietHoursEnd: 7, timezone: 'Asia/Kolkata' },
+      category: 'daily_challenge',
+      recentNonEssentialPushTimestamps: [],
+      nowMs: lateNightIst,
+    });
+    assert.equal(quiet.pushAllowed, false);
+    assert.equal(quiet.inboxAllowed, true);
+    assert.equal(quiet.suppressionReason, 'quiet_hours');
+
+    // Daily cap (1 per 24h)
+    const dailyCap = evaluateAntiSpamPolicy({
+      prefs: { masterEnabled: true, frequency: '3_per_week' },
+      category: 'vocab_practice',
+      recentNonEssentialPushTimestamps: [middayIst - 2 * 60 * 60 * 1000],
+      nowMs: middayIst,
+    });
+    assert.equal(dailyCap.pushAllowed, false);
+    assert.equal(dailyCap.suppressionReason, 'daily_cap_reached');
+
+    // Weekly cap (3 per 7d default)
+    const weeklyCap = evaluateAntiSpamPolicy({
+      prefs: { masterEnabled: true, frequency: '3_per_week' },
+      category: 'vocab_practice',
+      recentNonEssentialPushTimestamps: [
+        middayIst - 2 * 86400_000,
+        middayIst - 4 * 86400_000,
+        middayIst - 6 * 86400_000,
+      ],
+      nowMs: middayIst,
+    });
+    assert.equal(weeklyCap.pushAllowed, false);
+    assert.equal(weeklyCap.suppressionReason, 'weekly_cap_reached');
+
+    // User selected 'daily' allows 4th push in a week if >24h since last
+    const dailyOptIn = evaluateAntiSpamPolicy({
+      prefs: { masterEnabled: true, frequency: 'daily' },
+      category: 'vocab_practice',
+      recentNonEssentialPushTimestamps: [
+        middayIst - 2 * 86400_000,
+        middayIst - 4 * 86400_000,
+        middayIst - 6 * 86400_000,
+      ],
+      nowMs: middayIst,
+    });
+    assert.equal(dailyOptIn.pushAllowed, true);
+
+    // Essential update allowed during quiet hours when opted in
+    const essential = evaluateAntiSpamPolicy({
+      prefs: { masterEnabled: true, quietHoursStart: 22, quietHoursEnd: 7, timezone: 'Asia/Kolkata' },
+      category: 'important_updates',
+      recentNonEssentialPushTimestamps: [middayIst - 1000],
+      nowMs: lateNightIst,
+    });
+    assert.equal(essential.pushAllowed, true);
+    assert.equal(essential.inboxAllowed, true);
+  });
+
+  await test('6. Multi-device deduplication retains distinct active devices & drops duplicate tokenHash / inactive devices', () => {
+    const deduped = deduplicateDevices([
+      {
+        installationId: 'web_phone_1',
+        uid: 'u1',
+        platform: 'web_chrome',
+        token: 'token_phone_abcdefghijklmnopqrstuvwxyz',
+        tokenHash: 'hash_phone',
+        tokenFingerprint: '…uvwxyz',
+        deviceLabel: 'Chrome Mobile',
+        permissionStatus: 'granted',
+        appVersion: 'phase-b',
+        timezone: 'Asia/Kolkata',
+        isActive: true,
+        invalidatedReason: null,
+        lastSeenAt: 200,
+        createdAt: 100,
+        updatedAt: 200,
+      },
+      {
+        installationId: 'web_phone_stale_dup',
+        uid: 'u1',
+        platform: 'web_chrome',
+        token: 'token_phone_abcdefghijklmnopqrstuvwxyz',
+        tokenHash: 'hash_phone',
+        tokenFingerprint: '…uvwxyz',
+        deviceLabel: 'Chrome Mobile Stale',
+        permissionStatus: 'granted',
+        appVersion: 'phase-a',
+        timezone: 'Asia/Kolkata',
+        isActive: true,
+        invalidatedReason: null,
+        lastSeenAt: 150,
+        createdAt: 90,
+        updatedAt: 150,
+      },
+      {
+        installationId: 'web_mac_2',
+        uid: 'u1',
+        platform: 'web_other',
+        token: 'token_mac_12345678901234567890123456',
+        tokenHash: 'hash_mac',
+        tokenFingerprint: '…123456',
+        deviceLabel: 'Safari Desktop',
+        permissionStatus: 'granted',
+        appVersion: 'phase-b',
+        timezone: 'Asia/Kolkata',
+        isActive: true,
+        invalidatedReason: null,
+        lastSeenAt: 180,
+        createdAt: 100,
+        updatedAt: 180,
+      },
+      {
+        installationId: 'and_disabled_3',
+        uid: 'u1',
+        platform: 'android_native',
+        token: 'token_and_12345678901234567890123456',
+        tokenHash: 'hash_and',
+        tokenFingerprint: '…123456',
+        deviceLabel: 'Android App',
+        permissionStatus: 'granted',
+        appVersion: 'phase-b',
+        timezone: 'Asia/Kolkata',
+        isActive: false,
+        invalidatedReason: 'user_disabled_device',
+        lastSeenAt: 250,
+        createdAt: 100,
+        updatedAt: 250,
+      },
+    ]);
+
+    assert.equal(deduped.length, 2);
+    assert.deepEqual(
+      deduped.map((d) => d.installationId),
+      ['web_phone_1', 'web_mac_2']
+    );
+    assert.equal(deviceMatchesPlatformFilter('android_native', 'android'), true);
+    assert.equal(deviceMatchesPlatformFilter('web_chrome', 'android'), false);
+    assert.equal(deviceMatchesPlatformFilter('web_chrome', 'web'), true);
+  });
+
+  // ---- End-to-End Mocked Campaign & Inbox Tests (TESTS A, B, C, E, F, G, H, I) ----
+  const originalFetch = globalThis.fetch;
+  const harness = createMockFetchHarness();
+  globalThis.fetch = harness.mockFetch as any;
+
+  try {
+    // Seed globalOutboundPaused = true (default safe state)
+    harness.seedDoc('notification_system_config/global', {
+      globalOutboundPaused: true,
+      phase: 'phase_b_campaigns',
+    });
+
+    // Seed Admin with TWO devices (Phone + Mac)
+    harness.seedDoc('notification_registrations/admin_phone', {
+      installationId: 'admin_phone',
+      uid: 'admin_uid',
+      platform: 'web_chrome',
+      token: 'fcm_token_admin_phone_12345678901234567890',
+      tokenHash: 'hash_admin_phone',
+      tokenFingerprint: '…567890',
+      deviceLabel: 'Chrome (Mobile Web)',
+      permissionStatus: 'granted',
+      appVersion: 'phase-b',
+      timezone: 'Asia/Kolkata',
+      isActive: true,
+      invalidatedReason: null,
+      lastSeenAt: 2000,
+      createdAt: 1000,
+      updatedAt: 2000,
+    });
+    harness.seedDoc('notification_registrations/admin_mac', {
+      installationId: 'admin_mac',
+      uid: 'admin_uid',
+      platform: 'web_other',
+      token: 'fcm_token_admin_mac_1234567890123456789012',
+      tokenHash: 'hash_admin_mac',
+      tokenFingerprint: '…789012',
+      deviceLabel: 'Safari (Desktop Web)',
+      permissionStatus: 'granted',
+      appVersion: 'phase-b',
+      timezone: 'Asia/Kolkata',
+      isActive: true,
+      invalidatedReason: null,
+      lastSeenAt: 1900,
+      createdAt: 1000,
+      updatedAt: 1900,
+    });
+
+    // Seed Allowlisted Normal Test User with 2 devices (Phone + Tablet)
+    harness.seedDoc('notification_test_allowlist/test_user_uid', {
+      uid: 'test_user_uid',
+      email: 'tester@example.com',
+      displayName: 'Test Learner',
+      note: 'Authorized test user',
+      addedByEmail: 'nathchinmoy777@gmail.com',
+      addedAt: 1000,
+      enabled: true,
+    });
+    harness.seedDoc('notification_registrations/test_user_dev1', {
+      installationId: 'test_user_dev1',
+      uid: 'test_user_uid',
+      platform: 'web_chrome',
+      token: 'fcm_token_test_user_dev1_12345678901234567',
+      tokenHash: 'hash_test_dev1',
+      tokenFingerprint: '…234567',
+      deviceLabel: 'Test Phone',
+      permissionStatus: 'granted',
+      appVersion: 'phase-b',
+      timezone: 'Asia/Kolkata',
+      isActive: true,
+      invalidatedReason: null,
+      lastSeenAt: 2000,
+      createdAt: 1000,
+      updatedAt: 2000,
+    });
+    harness.seedDoc('notification_registrations/test_user_dev2', {
+      installationId: 'test_user_dev2',
+      uid: 'test_user_uid',
+      platform: 'android_native',
+      token: 'fcm_token_test_user_dev2_12345678901234567',
+      tokenHash: 'hash_test_dev2',
+      tokenFingerprint: '…234567',
+      deviceLabel: 'Test Android',
+      permissionStatus: 'granted',
+      appVersion: 'phase-b',
+      timezone: 'Asia/Kolkata',
+      isActive: true,
+      invalidatedReason: null,
+      lastSeenAt: 1800,
+      createdAt: 1000,
+      updatedAt: 1800,
+    });
+
+    // Seed Non-Allowlisted Production User
+    harness.seedDoc('users/prod_user_uid', {
+      uid: 'prod_user_uid',
+      email: 'prod@example.com',
+      player: { name: 'Prod Aspirant', targetExam: 'SSC CGL - GST Inspector' },
+    });
+    harness.seedDoc('notification_registrations/prod_dev1', {
+      installationId: 'prod_dev1',
+      uid: 'prod_user_uid',
+      platform: 'web_chrome',
+      token: 'fcm_token_prod_user_dev1_12345678901234567',
+      tokenHash: 'hash_prod_dev1',
+      tokenFingerprint: '…234567',
+      deviceLabel: 'Prod Chrome',
+      permissionStatus: 'granted',
+      appVersion: 'phase-b',
+      timezone: 'Asia/Kolkata',
+      isActive: true,
+      invalidatedReason: null,
+      lastSeenAt: 2000,
+      createdAt: 1000,
+      updatedAt: 2000,
+    });
+
+    await test('7. TEST A: Single selected admin test device sends to ONLY that device while paused', async () => {
+      harness.fcmCalls.length = 0;
+      const res = await executeCampaignDispatch(
+        'mock_access_token',
+        { uid: 'admin_uid', email: 'nathchinmoy777@gmail.com' },
+        {
+          idempotencyKey: 'idem_test_a_001',
+          title: 'Test A Single Device',
+          body: 'Only selected admin phone should receive this.',
+          category: 'daily_challenge',
+          destination: 'daily_challenge',
+          audienceType: 'my_test_device',
+          platformFilter: 'both',
+          targetInstallationId: 'admin_phone',
+          bypassQuietAndCapsForAdminTest: true,
+          confirmed: true,
+        }
+      );
+      assert.equal(res.campaign.metrics.fcmAccepted, 1);
+      assert.equal(res.campaign.metrics.inboxEntriesCreated, 1);
+      assert.equal(harness.fcmCalls.length, 1);
+      assert.equal(harness.fcmCalls[0].token, 'fcm_token_admin_phone_12345678901234567890');
+    });
+
+    await test('8. TEST B & H: All admin devices sends push to BOTH devices (2) while creating strictly ONE inbox entry', async () => {
+      harness.fcmCalls.length = 0;
+      const res = await executeCampaignDispatch(
+        'mock_access_token',
+        { uid: 'admin_uid', email: 'nathchinmoy777@gmail.com' },
+        {
+          idempotencyKey: 'idem_test_b_002',
+          title: 'Test B Multi-Device',
+          body: 'Both Phone and Mac receive push; single inbox entry created.',
+          category: 'important_updates',
+          destination: 'arena',
+          audienceType: 'all_admin_devices',
+          platformFilter: 'both',
+          bypassQuietAndCapsForAdminTest: true,
+          confirmed: true,
+        }
+      );
+      assert.equal(res.campaign.metrics.eligibleUsers, 1);
+      assert.equal(res.campaign.metrics.fcmAccepted, 2);
+      assert.equal(res.campaign.metrics.inboxEntriesCreated, 1);
+      assert.equal(harness.fcmCalls.length, 2);
+
+      // Verify single inbox doc ID format `${uid}__${campaignId}` & cross-device read sync
+      const expectedInboxId = `admin_uid__${res.campaign.id}`;
+      const inboxBefore = await listUserInbox('mock_access_token', 'admin_uid', 20);
+      const itemBefore = inboxBefore.items.find((i) => i.id === expectedInboxId);
+      assert.ok(itemBefore, 'Expected deterministic inbox entry for admin_uid');
+      assert.equal(itemBefore?.isRead, false);
+
+      // Mark read from Device 1 -> Device 2 immediately sees isRead === true
+      await markInboxEntryRead('mock_access_token', 'admin_uid', expectedInboxId);
+      const inboxAfter = await listUserInbox('mock_access_token', 'admin_uid', 20);
+      const itemAfter = inboxAfter.items.find((i) => i.id === expectedInboxId);
+      assert.equal(itemAfter?.isRead, true);
+    });
+
+    await test('9. TEST C & E: Allowlisted normal user receives push across ALL active devices while paused; non-allowlisted user is BLOCKED', async () => {
+      harness.fcmCalls.length = 0;
+      const res = await executeCampaignDispatch(
+        'mock_access_token',
+        { uid: 'admin_uid', email: 'nathchinmoy777@gmail.com' },
+        {
+          idempotencyKey: 'idem_test_c_allowlisted',
+          title: 'Test C Allowlisted User',
+          body: 'Allowlisted test account receives on both devices.',
+          category: 'important_updates',
+          destination: 'pyq_drill',
+          audienceType: 'specific_user',
+          platformFilter: 'both',
+          targetUid: 'test_user_uid',
+          bypassQuietAndCapsForAdminTest: true,
+          confirmed: true,
+        }
+      );
+      assert.equal(res.campaign.scope, 'test');
+      assert.equal(res.campaign.metrics.fcmAccepted, 2);
+      assert.equal(res.campaign.metrics.inboxEntriesCreated, 1);
+
+      // Non-allowlisted user must be blocked while globalOutboundPaused === true
+      await assert.rejects(
+        () =>
+          executeCampaignDispatch(
+            'mock_access_token',
+            { uid: 'admin_uid', email: 'nathchinmoy777@gmail.com' },
+            {
+              idempotencyKey: 'idem_test_c_blocked',
+              title: 'Blocked Prod User',
+              body: 'Must fail while paused.',
+              category: 'important_updates',
+              destination: 'arena',
+              audienceType: 'specific_user',
+              platformFilter: 'both',
+              targetUid: 'prod_user_uid',
+              confirmed: true,
+            }
+          ),
+        (err: any) => err instanceof CampaignDispatchError && err.code === 'GLOBAL_OUTBOUND_PAUSED'
+      );
+    });
+
+    await test('10. TEST F: Disabling one device skips ONLY that device while user’s second device still receives push', async () => {
+      await setDeviceEnabledByOwner('mock_access_token', 'test_user_dev1', 'test_user_uid', false);
+      harness.fcmCalls.length = 0;
+      const res = await executeCampaignDispatch(
+        'mock_access_token',
+        { uid: 'admin_uid', email: 'nathchinmoy777@gmail.com' },
+        {
+          idempotencyKey: 'idem_test_f_partial_disable',
+          title: 'Test F Partial Device Disable',
+          body: 'Only enabled device should receive push.',
+          category: 'important_updates',
+          destination: 'mistake_vault',
+          audienceType: 'specific_user',
+          platformFilter: 'both',
+          targetUid: 'test_user_uid',
+          bypassQuietAndCapsForAdminTest: true,
+          confirmed: true,
+        }
+      );
+      assert.equal(res.campaign.metrics.fcmAccepted, 1);
+      assert.equal(harness.fcmCalls.length, 1);
+      assert.equal(harness.fcmCalls[0].token, 'fcm_token_test_user_dev2_12345678901234567');
+    });
+
+    await test('11. TEST I: Idempotency key prevents accidental duplicate broadcasts (0 extra FCM calls)', async () => {
+      harness.fcmCalls.length = 0;
+      const dup = await executeCampaignDispatch(
+        'mock_access_token',
+        { uid: 'admin_uid', email: 'nathchinmoy777@gmail.com' },
+        {
+          idempotencyKey: 'idem_test_a_001',
+          title: 'Test A Single Device',
+          body: 'Duplicate click should be deduplicated.',
+          category: 'daily_challenge',
+          destination: 'daily_challenge',
+          audienceType: 'my_test_device',
+          platformFilter: 'both',
+          targetInstallationId: 'admin_phone',
+          bypassQuietAndCapsForAdminTest: true,
+          confirmed: true,
+        }
+      );
+      assert.equal(dup.deduplicated, true);
+      assert.equal(harness.fcmCalls.length, 0);
+    });
+
+    await test('12. General production broadcast (exam_ssc) is strictly blocked while globalOutboundPaused is true', async () => {
+      const preview = await resolveCampaignAudience('mock_access_token', {
+        adminUid: 'admin_uid',
+        audienceType: 'exam_ssc',
+        category: 'exam_alerts',
+        platformFilter: 'both',
+        nowMs: Date.UTC(2026, 9, 20, 6, 0, 0),
+      });
+      assert.equal(preview.globalOutboundPaused, true);
+      assert.equal(preview.allowedWhilePaused, false);
+      assert.equal(preview.eligibleUsers, 1); // prod_user_uid matches SSC CGL
+
+      await assert.rejects(
+        () =>
+          executeCampaignDispatch(
+            'mock_access_token',
+            { uid: 'admin_uid', email: 'nathchinmoy777@gmail.com' },
+            {
+              idempotencyKey: 'idem_prod_blocked',
+              title: 'SSC PYQ Alert',
+              body: 'Must be blocked while globalOutboundPaused is true.',
+              category: 'exam_alerts',
+              destination: 'pyq_drill',
+              audienceType: 'exam_ssc',
+              platformFilter: 'both',
+              confirmed: true,
+            }
+          ),
+        (err: any) => err instanceof CampaignDispatchError && err.code === 'GLOBAL_OUTBOUND_PAUSED'
+      );
+    });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+
+  console.log(`\nAll ${passed} Phase B notification verification tests PASSED!`);
+}
+
+runAll().catch((err) => {
+  console.error('\nPhase B tests FAILED:', err);
+  process.exit(1);
+});

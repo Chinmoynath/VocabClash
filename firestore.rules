@@ -542,5 +542,29 @@ service cloud.firestore {
       allow read: if isNotificationAdmin();
       allow write: if false;
     }
+
+    // 22. Phase B Notification Campaigns & Drafts (Admin-only read, server-only write)
+    match /notification_campaigns/{campaignId} {
+      allow read: if isNotificationAdmin();
+      allow write: if false;
+    }
+
+    // 23. Phase B Authorized Test Account Allowlist (Admin-only read, server-only write)
+    match /notification_test_allowlist/{userId} {
+      allow read: if isNotificationAdmin();
+      allow write: if false;
+    }
+
+    // 24. Phase B Authoritative Per-User Persistent Notification Inbox (Server-mediated trust boundary)
+    // All reads and read-state updates flow through /api/notifications/inbox with verified Firebase ID tokens
+    // so users can never fabricate inbox items or access another user's inbox.
+    match /notification_inbox/{inboxId} {
+      allow read, write: if false;
+    }
+
+    // 25. Phase B Anti-Spam Frequency Ledger (Server-only trust boundary)
+    match /notification_user_delivery_stats/{userId} {
+      allow read, write: if false;
+    }
   }
 }

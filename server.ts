@@ -15,6 +15,9 @@ import {
   handleRecordOpenEvent,
   handleAdminGetStatus,
   handleAdminTestSend,
+  handleUserInbox,
+  handleUserDevices,
+  handleAdminCampaigns,
 } from './lib/notifications/handlers';
 import { requireVerifiedAdmin as requireNotifAdmin } from './lib/notifications/auth';
 import { getNotificationsGoogleAccessToken } from './lib/notifications/googleAuth';
@@ -2577,12 +2580,36 @@ app.post('/api/notifications/events/open', (req, res) => {
   handleRecordOpenEvent(req, res);
 });
 
+app.get('/api/notifications/inbox', (req, res) => {
+  handleUserInbox(req, res);
+});
+
+app.post('/api/notifications/inbox', (req, res) => {
+  handleUserInbox(req, res);
+});
+
+app.get('/api/notifications/devices', (req, res) => {
+  handleUserDevices(req, res);
+});
+
+app.patch('/api/notifications/devices', (req, res) => {
+  handleUserDevices(req, res);
+});
+
 app.get('/api/admin/notifications/status', (req, res) => {
   handleAdminGetStatus(req, res);
 });
 
 app.post('/api/admin/notifications/test-send', (req, res) => {
   handleAdminTestSend(req, res);
+});
+
+app.get('/api/admin/notifications/campaigns', (req, res) => {
+  handleAdminCampaigns(req, res);
+});
+
+app.post('/api/admin/notifications/campaigns', (req, res) => {
+  handleAdminCampaigns(req, res);
 });
 
 // Legacy broadcast endpoint permanently retired — cannot bypass Phase A/B/C security even if globalOutboundPaused changes

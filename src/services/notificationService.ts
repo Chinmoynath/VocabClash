@@ -20,15 +20,22 @@ import { auth, db } from './firebaseService';
 import { isAndroidCapacitor, isNativeCapacitor, isWebBrowser } from '../utils/platform';
 import { resolveVapidConfig } from '../config/notificationConfig';
 import type {
+  AdminCampaignStudioData,
   AdminNotificationStatusResponse,
   AdminTestSendResponse,
   AppNotification,
+  AudiencePreviewResult,
   ForegroundNotificationBanner,
+  LookupUserResult,
   NotificationActionRoute,
+  NotificationCampaignItem,
+  NotificationCategory,
   NotificationPlatform,
   NotificationPreferences,
   NotificationReadState,
   PushCapabilityDiagnostics,
+  TestAllowlistEntry,
+  UserRegisteredDevice,
 } from '../types/notifications';
 
 const STORAGE_KEYS = {
@@ -84,6 +91,9 @@ export interface NotificationSnapshot {
   preferences: NotificationPreferences;
   foregroundBanner: ForegroundNotificationBanner | null;
   shouldShowPermissionPrompt: boolean;
+  inboxHasMore: boolean;
+  inboxLoading: boolean;
+  inboxLoaded: boolean;
 }
 
 type SnapshotListener = (snapshot: NotificationSnapshot) => void;
@@ -252,6 +262,12 @@ class VocabClashNotificationService {
   private previousUid: string | null = null;
   private adminBroadcasts: Omit<AppNotification, 'isRead'>[] = [];
   private sessionReceivedItems: Omit<AppNotification, 'isRead'>[] = [];
+  private persistentInboxItems: AppNotification[] = [];
+  private persistentInboxUnreadCount = 0;
+  private inboxHasMore = false;
+  private inboxNextCursor: number | null = null;
+  private inboxLoading = false;
+  private inboxLoaded = false;
   private foregroundBanner: ForegroundNotificationBanner | null = null;
   private pendingColdStartRoute: NotificationActionRoute | null = null;
   private firestoreUnsub: Unsubscribe | null = null;
@@ -320,6 +336,7 @@ class VocabClashNotificationService {
       this.flushPendingUnregisters().catch(() => {});
       this.syncRegistrationIfAlreadyGranted().catch(() => {});
       this.pullPreferencesFromBackend().catch(() => {});
+      this.loadInbox(true).catch(() => {});
     }
 
     if (typeof window !== 'undefined') {
@@ -340,6 +357,11 @@ class VocabClashNotificationService {
       await this.unregisterCurrentDeviceOnAccountChange('account_switch_or_logout', prev);
       this.rotateInstallationId();
       this.sessionReceivedItems = [];
+      this.persistentInboxItems = [];
+      this.persistentInboxUnreadCount = 0;
+      this.inboxHasMore = false;
+      this.inboxNextCursor = null;
+      this.inboxLoaded = false;
       this.foregroundBanner = null;
       this.registeredTokenFingerprint = null;
       try {
@@ -357,6 +379,7 @@ class VocabClashNotificationService {
       this.flushPendingUnregisters().catch(() => {});
       this.syncRegistrationIfAlreadyGranted().catch(() => {});
       this.pullPreferencesFromBackend().catch(() => {});
+      this.loadInbox(true).catch(() => {});
     }
 
     this.emitSnapshot();
@@ -373,6 +396,11 @@ class VocabClashNotificationService {
     await this.unregisterCurrentDeviceOnAccountChange('user_logout', outgoingUid);
     this.rotateInstallationId();
     this.sessionReceivedItems = [];
+    this.persistentInboxItems = [];
+    this.persistentInboxUnreadCount = 0;
+    this.inboxHasMore = false;
+    this.inboxNextCursor = null;
+    this.inboxLoaded = false;
     this.foregroundBanner = null;
     this.registeredTokenFingerprint = null;
     try {
@@ -481,7 +509,14 @@ class VocabClashNotificationService {
 
   public getSnapshot(): NotificationSnapshot {
     const merged = this.buildMergedNotifications();
-    const unreadCount = merged.filter((n) => !n.isRead).length;
+    const localUnread = merged.filter((n) => !n.isPersistentInbox && !n.isRead).length;
+    const persistentUnread = this.inboxLoaded
+      ? this.persistentInboxUnreadCount
+      : merged.filter((n) => n.isPersistentInbox && !n.isRead).length;
+    const unreadCount = Math.max(
+      merged.filter((n) => !n.isRead).length,
+      persistentUnread + localUnread
+    );
     return {
       notifications: merged,
       unreadCount,
@@ -489,6 +524,9 @@ class VocabClashNotificationService {
       preferences: this.preferences,
       foregroundBanner: this.foregroundBanner,
       shouldShowPermissionPrompt: this.computeShouldShowContextualPrompt(),
+      inboxHasMore: this.inboxHasMore,
+      inboxLoading: this.inboxLoading,
+      inboxLoaded: this.inboxLoaded,
     };
   }
 
@@ -524,20 +562,39 @@ class VocabClashNotificationService {
   }
 
   private buildMergedNotifications(): AppNotification[] {
-    const map = new Map<string, Omit<AppNotification, 'isRead'>>();
-    for (const item of [...this.sessionReceivedItems, ...this.adminBroadcasts]) {
-      if (!map.has(item.id)) {
-        map.set(item.id, item);
-      }
-    }
     const readSet = new Set(this.readState.readIds);
-    return Array.from(map.values())
-      .sort((a, b) => b.createdAt - a.createdAt)
-      .slice(0, 40)
-      .map((item) => ({
+    const result: AppNotification[] = [];
+    const seenIds = new Set<string>();
+    const seenCampaignIds = new Set<string>();
+
+    // 1. Authoritative server-persisted user inbox items take precedence (1 entry per user per campaign)
+    for (const item of this.persistentInboxItems) {
+      seenIds.add(item.id);
+      if (item.campaignId) seenCampaignIds.add(item.campaignId);
+      result.push(item);
+    }
+
+    // 2. Session foreground pushes (skip if already represented by authoritative persistent inbox entry)
+    for (const item of this.sessionReceivedItems) {
+      if (seenIds.has(item.id) || seenCampaignIds.has(item.id)) continue;
+      seenIds.add(item.id);
+      result.push({
         ...item,
         isRead: readSet.has(item.id) || item.createdAt <= this.readState.lastReadAt,
-      }));
+      });
+    }
+
+    // 3. Legacy public announcements (read-only compatibility)
+    for (const item of this.adminBroadcasts) {
+      if (seenIds.has(item.id)) continue;
+      seenIds.add(item.id);
+      result.push({
+        ...item,
+        isRead: readSet.has(item.id) || item.createdAt <= this.readState.lastReadAt,
+      });
+    }
+
+    return result.sort((a, b) => b.createdAt - a.createdAt);
   }
 
   private emitSnapshot(): void {
@@ -574,18 +631,137 @@ class VocabClashNotificationService {
       readIds: Array.from(new Set([...this.readState.readIds, ...allIds])).slice(-150),
     };
     this.persistReadState();
+
+    // Update persistent inbox items optimistically & sync cross-device via server API
+    const hadPersistentUnread = this.persistentInboxItems.some((item) => !item.isRead) || this.persistentInboxUnreadCount > 0;
+    this.persistentInboxItems = this.persistentInboxItems.map((item) => ({
+      ...item,
+      isRead: true,
+      readAt: item.readAt || now,
+    }));
+    this.persistentInboxUnreadCount = 0;
     this.emitSnapshot();
+
+    if (hadPersistentUnread && auth.currentUser) {
+      this.syncMarkAllInboxRead().catch(() => {});
+    }
   }
 
   public markOneAsRead(notificationId: string, _uid?: string | null): void {
+    let changed = false;
     if (!this.readState.readIds.includes(notificationId)) {
       this.readState = {
         ...this.readState,
         readIds: [...this.readState.readIds, notificationId].slice(-150),
       };
       this.persistReadState();
+      changed = true;
+    }
+
+    // Match either direct inboxId or campaignId
+    const matchedPersistent = this.persistentInboxItems.find(
+      (item) => item.id === notificationId || item.campaignId === notificationId
+    );
+    if (matchedPersistent && !matchedPersistent.isRead) {
+      const now = Date.now();
+      this.persistentInboxItems = this.persistentInboxItems.map((item) =>
+        item.id === matchedPersistent.id ? { ...item, isRead: true, readAt: now } : item
+      );
+      this.persistentInboxUnreadCount = Math.max(0, this.persistentInboxUnreadCount - 1);
+      changed = true;
+      if (auth.currentUser) {
+        this.syncMarkInboxRead(matchedPersistent.id).catch(() => {});
+      }
+    }
+
+    if (changed) {
       this.emitSnapshot();
     }
+  }
+
+  public async loadInbox(reset = true): Promise<void> {
+    const user = auth.currentUser;
+    if (!user) return;
+    if (this.inboxLoading) return;
+    if (!reset && !this.inboxHasMore) return;
+
+    this.inboxLoading = true;
+    this.emitSnapshot();
+    try {
+      const idToken = await user.getIdToken();
+      const params = new URLSearchParams({ limit: '20' });
+      if (!reset && this.inboxNextCursor) {
+        params.set('cursor', String(this.inboxNextCursor));
+      }
+      const res = await fetch(`/api/notifications/inbox?${params.toString()}`, {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${idToken}` },
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (!data?.success || !Array.isArray(data.items)) return;
+
+      const mapped: AppNotification[] = data.items.map((raw: any) => ({
+        id: String(raw.id),
+        campaignId: typeof raw.campaignId === 'string' ? raw.campaignId : undefined,
+        title: String(raw.title || ''),
+        body: String(raw.body || ''),
+        category: (raw.category || 'important_updates') as NotificationCategory,
+        source: raw.source === 'test_campaign' ? 'test_campaign' : 'campaign',
+        actionRoute: normalizeDestinationRoute(raw.destination),
+        createdAt: Number(raw.createdAt) || Date.now(),
+        isRead: raw.isRead === true,
+        readAt: typeof raw.readAt === 'number' ? raw.readAt : null,
+        isPersistentInbox: true,
+      }));
+
+      if (reset) {
+        this.persistentInboxItems = mapped;
+      } else {
+        const existingIds = new Set(this.persistentInboxItems.map((i) => i.id));
+        const nextItems = mapped.filter((i) => !existingIds.has(i.id));
+        this.persistentInboxItems = [...this.persistentInboxItems, ...nextItems];
+      }
+
+      this.persistentInboxUnreadCount =
+        typeof data.unreadCount === 'number' ? data.unreadCount : 0;
+      this.inboxHasMore = data.hasMore === true;
+      this.inboxNextCursor = typeof data.nextCursor === 'number' ? data.nextCursor : null;
+      this.inboxLoaded = true;
+    } catch {
+      // non-fatal
+    } finally {
+      this.inboxLoading = false;
+      this.emitSnapshot();
+    }
+  }
+
+  private async syncMarkInboxRead(inboxId: string): Promise<void> {
+    const user = auth.currentUser;
+    if (!user) return;
+    const idToken = await user.getIdToken();
+    await fetch('/api/notifications/inbox', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${idToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ action: 'mark_read', inboxId }),
+    });
+  }
+
+  private async syncMarkAllInboxRead(): Promise<void> {
+    const user = auth.currentUser;
+    if (!user) return;
+    const idToken = await user.getIdToken();
+    await fetch('/api/notifications/inbox', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${idToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ action: 'mark_all_read' }),
+    });
   }
 
   private persistReadState(): void {
@@ -1114,7 +1290,7 @@ class VocabClashNotificationService {
           token,
           deviceLabel: getDeviceLabel(),
           permissionStatus,
-          appVersion: 'phase-a',
+          appVersion: 'phase-b',
           timezone: getUserTimezone(),
         }),
       });
@@ -1482,6 +1658,190 @@ class VocabClashNotificationService {
     });
     const data = await res.json().catch(() => ({}));
     return data as AdminTestSendResponse;
+  }
+
+  // ---- Phase B: Per-Device Controls & Admin Notification Studio APIs ----
+
+  public async fetchMyDevices(): Promise<UserRegisteredDevice[]> {
+    const user = auth.currentUser;
+    if (!user) return [];
+    try {
+      const idToken = await user.getIdToken();
+      const res = await fetch('/api/notifications/devices', {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${idToken}` },
+      });
+      if (!res.ok) return [];
+      const data = await res.json();
+      return Array.isArray(data?.devices) ? (data.devices as UserRegisteredDevice[]) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  public async setMyDeviceEnabled(
+    installationId: string,
+    enabled: boolean
+  ): Promise<{ success: boolean; device?: UserRegisteredDevice; error?: string }> {
+    const user = auth.currentUser;
+    if (!user) return { success: false, error: 'Sign in required.' };
+    try {
+      const idToken = await user.getIdToken();
+      const res = await fetch('/api/notifications/devices', {
+        method: 'PATCH',
+        headers: {
+          Authorization: `Bearer ${idToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ installationId, enabled }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success) {
+        return { success: false, error: data?.error || `HTTP ${res.status}` };
+      }
+
+      if (installationId === this.installationId) {
+        if (!enabled) {
+          this.registeredTokenFingerprint = null;
+          try {
+            localStorage.removeItem(STORAGE_KEYS.REGISTERED_FINGERPRINT);
+          } catch {
+            // ignore
+          }
+        } else if (data?.device?.tokenFingerprint) {
+          this.registeredTokenFingerprint = data.device.tokenFingerprint;
+          try {
+            localStorage.setItem(STORAGE_KEYS.REGISTERED_FINGERPRINT, data.device.tokenFingerprint);
+          } catch {
+            // ignore
+          }
+        }
+        this.emitSnapshot();
+      }
+
+      return { success: true, device: data.device as UserRegisteredDevice };
+    } catch (err: any) {
+      return { success: false, error: err?.message || 'Failed to update device.' };
+    }
+  }
+
+  public async fetchAdminCampaignStudio(): Promise<AdminCampaignStudioData> {
+    const user = auth.currentUser;
+    if (!user) {
+      throw new Error('Sign in with your verified administrator account.');
+    }
+    const idToken = await user.getIdToken();
+    const res = await fetch('/api/admin/notifications/campaigns', {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${idToken}` },
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.success) {
+      throw new Error(data?.error || `Failed to load Admin Notification Studio (HTTP ${res.status})`);
+    }
+    return data as AdminCampaignStudioData;
+  }
+
+  private async postAdminCampaignAction(payload: Record<string, any>): Promise<any> {
+    const user = auth.currentUser;
+    if (!user) {
+      throw new Error('Sign in with your verified administrator account.');
+    }
+    const idToken = await user.getIdToken();
+    const res = await fetch('/api/admin/notifications/campaigns', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${idToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return { success: false, status: res.status, ...data };
+    }
+    return data;
+  }
+
+  public async previewAdminAudience(params: {
+    audienceType: string;
+    category: string;
+    platformFilter: string;
+    targetInstallationId?: string;
+    targetUid?: string;
+    bypassQuietAndCapsForAdminTest?: boolean;
+  }): Promise<{ success: boolean; preview?: AudiencePreviewResult; error?: string }> {
+    return this.postAdminCampaignAction({ action: 'preview_audience', ...params });
+  }
+
+  public async saveAdminDraft(params: {
+    draftId?: string | null;
+    title: string;
+    body: string;
+    category: string;
+    destination: string;
+    audienceType: string;
+    platformFilter: string;
+    targetInstallationId?: string;
+    targetUid?: string;
+  }): Promise<{ success: boolean; draft?: NotificationCampaignItem; error?: string }> {
+    return this.postAdminCampaignAction({ action: 'save_draft', ...params });
+  }
+
+  public async cancelAdminDraft(draftId: string): Promise<{ success: boolean; error?: string }> {
+    return this.postAdminCampaignAction({ action: 'cancel_draft', draftId });
+  }
+
+  public async sendAdminCampaign(params: {
+    draftId?: string | null;
+    idempotencyKey: string;
+    title: string;
+    body: string;
+    category: string;
+    destination: string;
+    audienceType: string;
+    platformFilter: string;
+    targetInstallationId?: string;
+    targetUid?: string;
+    bypassQuietAndCapsForAdminTest?: boolean;
+    confirmed: boolean;
+  }): Promise<{
+    success: boolean;
+    deduplicated?: boolean;
+    campaign?: NotificationCampaignItem;
+    deliveryNote?: string;
+    code?: string;
+    error?: string;
+  }> {
+    return this.postAdminCampaignAction({ action: 'send_campaign', ...params });
+  }
+
+  public async setGlobalOutboundPaused(
+    paused: boolean,
+    confirmed = false
+  ): Promise<{ success: boolean; globalOutboundPaused?: boolean; error?: string }> {
+    return this.postAdminCampaignAction({ action: 'set_global_pause', paused, confirmed });
+  }
+
+  public async lookupAdminUsers(
+    query: string
+  ): Promise<{ success: boolean; users?: LookupUserResult[]; error?: string }> {
+    return this.postAdminCampaignAction({ action: 'lookup_user', query });
+  }
+
+  public async addTestAllowlistAccount(params: {
+    uid: string;
+    email?: string;
+    displayName?: string;
+    note?: string;
+  }): Promise<{ success: boolean; account?: TestAllowlistEntry; error?: string }> {
+    return this.postAdminCampaignAction({ action: 'add_test_account', ...params });
+  }
+
+  public async removeTestAllowlistAccount(
+    uid: string
+  ): Promise<{ success: boolean; error?: string }> {
+    return this.postAdminCampaignAction({ action: 'remove_test_account', uid });
   }
 }
 

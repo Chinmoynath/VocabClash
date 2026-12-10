@@ -25,10 +25,12 @@ import {
   Scale,
   BarChart3,
   BookOpen,
-  Pencil
+  Pencil,
+  Bell
 } from 'lucide-react';
 import { SupportModal } from './SupportModal';
 import { LegalAccountModal } from './LegalAccountModal';
+import { NotificationSettingsPanel } from './NotificationSettingsPanel';
 import { parseTargetExam } from './CadreRankCard';
 import { getCadreConfigForTarget, getCategoryTierTitle } from '../utils/cadreCategoryService';
 
@@ -142,6 +144,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   const [showResetConfirm, setShowResetConfirm] = useState<boolean>(false);
   const [showSupportModal, setShowSupportModal] = useState<boolean>(false);
   const [showLegalModal, setShowLegalModal] = useState<boolean>(false);
+  const [showNotificationSettings, setShowNotificationSettings] = useState<boolean>(false);
   const cleanInitialName = resolvePlayerName({
     cloudName: player.name,
     authDisplayName: currentUser?.displayName,
@@ -648,6 +651,42 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             </div>
             <ChevronRight className="w-4 h-4 text-slate-400" />
           </button>
+        )}
+
+        {/* Notifications & Devices Settings */}
+        {!isEditing && (
+          <div className="space-y-2">
+            <button
+              type="button"
+              onClick={() => {
+                soundManager.playTap();
+                setShowNotificationSettings((prev) => !prev);
+              }}
+              className="w-full bg-slate-900 hover:bg-slate-850 border border-slate-800 text-slate-200 font-bold p-3 rounded-xl text-xs flex items-center justify-between shadow-sm transition-all cursor-pointer"
+            >
+              <div className="flex items-center gap-2.5">
+                <div className="w-7 h-7 rounded-lg bg-amber-500/15 text-amber-400 border border-amber-500/30 flex items-center justify-center shrink-0">
+                  <Bell className="w-4 h-4" />
+                </div>
+                <div className="text-left">
+                  <div className="text-slate-100 font-bold">Notifications &amp; Devices</div>
+                  <div className="text-[10px] text-slate-400 font-normal">
+                    Push registration, categories &amp; quiet hours
+                  </div>
+                </div>
+              </div>
+              <ChevronRight
+                className={`w-4 h-4 text-slate-400 transition-transform ${
+                  showNotificationSettings ? 'rotate-90 text-amber-400' : ''
+                }`}
+              />
+            </button>
+            {showNotificationSettings && (
+              <div className="pt-1">
+                <NotificationSettingsPanel currentUserUid={currentUser?.uid} compact />
+              </div>
+            )}
+          </div>
         )}
 
         {/* 24/7 Help & Support Button */}

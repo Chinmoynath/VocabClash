@@ -1,6 +1,11 @@
 export type NotificationCategory =
   | 'announcement'
   | 'daily_challenge'
+  | 'vocab_practice'
+  | 'mistake_vault'
+  | 'exam_alerts'
+  | 'competitions'
+  | 'promotions'
   | 'exam_alert'
   | 'pyq_drop'
   | 'update'
@@ -35,15 +40,18 @@ export type NotificationPlatform =
 
 export interface AppNotification {
   id: string;
+  campaignId?: string;
   title: string;
   body: string;
   category: NotificationCategory;
-  source: 'admin' | 'test_push' | 'system';
+  source: 'admin' | 'test_push' | 'system' | 'campaign' | 'test_campaign';
   actionRoute?: NotificationActionRoute;
   testSendId?: string;
   createdAt: number;
   sentBy?: string;
   isRead: boolean;
+  readAt?: number | null;
+  isPersistentInbox?: boolean;
 }
 
 export interface NotificationReadState {
@@ -198,5 +206,174 @@ export interface AdminTestSendResponse {
   tokenDeactivated?: boolean;
   attempts?: number;
   deliveryNote?: string;
+  error?: string;
+}
+
+// ---- Phase B Types ----
+
+export type CampaignCategoryKey =
+  | 'daily_challenge'
+  | 'vocab_practice'
+  | 'mistake_vault'
+  | 'exam_alerts'
+  | 'competitions'
+  | 'important_updates'
+  | 'promotions';
+
+export type AudienceType =
+  | 'my_test_device'
+  | 'all_admin_devices'
+  | 'specific_user'
+  | 'all_opted_in'
+  | 'all_android'
+  | 'all_web'
+  | 'exam_ssc'
+  | 'exam_banking'
+  | 'exam_defence'
+  | 'exam_dsssb'
+  | 'inactive_7d';
+
+export type PlatformFilter = 'both' | 'android' | 'web';
+
+export interface UserRegisteredDevice {
+  installationId: string;
+  platform: string;
+  tokenFingerprint: string;
+  deviceLabel: string;
+  permissionStatus: string;
+  appVersion: string;
+  timezone: string;
+  isActive: boolean;
+  invalidatedReason?: string | null;
+  lastSeenAt: number;
+  updatedAt: number;
+}
+
+export interface CampaignCategoryOption {
+  key: CampaignCategoryKey;
+  label: string;
+  description: string;
+  preferenceKey: keyof NotificationPreferences['categories'];
+  androidChannelId: string;
+  isEssential: boolean;
+}
+
+export interface AudienceOption {
+  key: AudienceType;
+  label: string;
+  description: string;
+  scope: 'test' | 'broadcast';
+  forcedPlatformFilter?: PlatformFilter;
+}
+
+export interface NotificationTemplateOption {
+  id: string;
+  name: string;
+  title: string;
+  body: string;
+  category: CampaignCategoryKey;
+  destination: string;
+}
+
+export interface TestAllowlistEntry {
+  uid: string;
+  email: string;
+  displayName: string;
+  note: string;
+  addedByEmail: string;
+  addedAt: number;
+  enabled: boolean;
+  activeDeviceCount?: number;
+  androidDeviceCount?: number;
+  webDeviceCount?: number;
+}
+
+export interface LookupUserResult {
+  uid: string;
+  email: string;
+  displayName: string;
+  targetExam: string | null;
+  isAllowlisted: boolean;
+  activeDeviceCount: number;
+  androidDeviceCount: number;
+  webDeviceCount: number;
+}
+
+export interface AudiencePreviewResult {
+  audienceType: AudienceType;
+  scope: 'test' | 'broadcast';
+  platformFilter: PlatformFilter;
+  globalOutboundPaused: boolean;
+  allowedWhilePaused: boolean;
+  blockedReason: string | null;
+  eligibleUsers: number;
+  eligibleDevices: number;
+  pushEligibleDevices: number;
+  suppressedOptOut: number;
+  suppressedQuietOrCap: number;
+  platformBreakdown: {
+    android: number;
+    web: number;
+  };
+}
+
+export interface NotificationCampaignItem {
+  id: string;
+  status: 'draft' | 'sending' | 'completed' | 'cancelled';
+  scope: 'test' | 'broadcast';
+  idempotencyKey: string | null;
+  title: string;
+  body: string;
+  category: CampaignCategoryKey | string;
+  destination: string;
+  destinationPath: string;
+  audienceType: AudienceType | string;
+  targetInstallationId: string | null;
+  targetUid: string | null;
+  platformFilter: PlatformFilter;
+  createdByUid: string;
+  createdByEmail: string;
+  createdAt: number;
+  updatedAt: number;
+  sentAt: number | null;
+  metrics: {
+    eligibleUsers: number;
+    eligibleDevices: number;
+    pushEligibleDevices: number;
+    suppressedQuietOrCap: number;
+    suppressedOptOut: number;
+    fcmAccepted: number;
+    fcmRejected: number;
+    invalidRegistrations: number;
+    inboxEntriesCreated: number;
+    openEvents: number;
+  };
+  sampleErrors?: Array<{
+    platform: string;
+    tokenFingerprint: string;
+    classification: string;
+    httpStatus: number;
+    errorMessage: string;
+  }>;
+}
+
+export interface AdminCampaignStudioData {
+  success: boolean;
+  adminEmail?: string;
+  globalOutboundPaused: boolean;
+  systemConfigSource: 'firestore' | 'fail_closed_default';
+  categories: CampaignCategoryOption[];
+  audiences: AudienceOption[];
+  destinations: Array<{
+    key: string;
+    label: string;
+    path: string;
+    defaultChannel: string;
+  }>;
+  templates: NotificationTemplateOption[];
+  myTestDevices: AdminTestDeviceInfo[];
+  allowlist: TestAllowlistEntry[];
+  drafts: NotificationCampaignItem[];
+  campaigns: NotificationCampaignItem[];
   error?: string;
 }

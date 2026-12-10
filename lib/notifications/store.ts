@@ -34,6 +34,7 @@ export interface SanitizedDeviceRegistration {
   appVersion: string;
   timezone: string;
   isActive: boolean;
+  invalidatedReason?: string | null;
   lastSeenAt: number;
   updatedAt: number;
 }
@@ -151,6 +152,7 @@ export function sanitizeRegistrationForClient(
     appVersion: reg.appVersion,
     timezone: reg.timezone,
     isActive: reg.isActive,
+    invalidatedReason: reg.invalidatedReason || null,
     lastSeenAt: reg.lastSeenAt,
     updatedAt: reg.updatedAt,
   };
@@ -874,4 +876,738 @@ export async function listRecentAdminOpenEvents(
   } catch {
     return [];
   }
+}
+
+// ============================================================================
+// Phase B: Multi-Device Controls, Test Allowlist, Persistent Inbox & Campaigns
+// ============================================================================
+
+async function fsDeleteDoc(accessToken: string, docPath: string): Promise<void> {
+  const res = await fetch(`${FIRESTORE_BASE_URL}/${docPath}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (res.status === 404) return;
+  if (!res.ok) {
+    throw await buildFirestoreError(res, 'firestore_write', `Firestore DELETE ${docPath.split('/')[0]}`);
+  }
+}
+
+async function fsListCollection(
+  accessToken: string,
+  collectionId: string,
+  maxDocs = 1500
+): Promise<Array<Record<string, any>>> {
+  const results: Array<Record<string, any>> = [];
+  let pageToken = '';
+
+  while (results.length < maxDocs) {
+    const pageSize = Math.min(300, maxDocs - results.length);
+    const params = new URLSearchParams({ pageSize: String(pageSize) });
+    if (pageToken) params.set('pageToken', pageToken);
+
+    const res = await fetch(`${FIRESTORE_BASE_URL}/${collectionId}?${params.toString()}`, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (res.status === 404) break;
+    if (!res.ok) {
+      throw await buildFirestoreError(res, 'firestore_read', `Firestore LIST ${collectionId}`);
+    }
+    const json: any = await res.json();
+    const docs = Array.isArray(json?.documents) ? json.documents : [];
+    for (const d of docs) {
+      const parsed = parseFsDoc(d);
+      if (parsed) results.push(parsed);
+    }
+    if (!json?.nextPageToken || docs.length === 0) break;
+    pageToken = String(json.nextPageToken);
+  }
+
+  return results;
+}
+
+export async function setGlobalOutboundPaused(
+  accessToken: string,
+  paused: boolean,
+  actorUid: string,
+  actorEmail: string
+): Promise<{ globalOutboundPaused: boolean; updatedAt: number }> {
+  const now = Date.now();
+  await fsSetDoc(
+    accessToken,
+    'notification_system_config/global',
+    {
+      globalOutboundPaused: paused,
+      phase: 'phase_b_campaigns',
+      updatedByUid: actorUid,
+      updatedByEmail: actorEmail,
+      updatedAt: now,
+    }
+  );
+
+  const auditId = `audit_${now}_${crypto.randomBytes(4).toString('hex')}`;
+  await fsSetDoc(accessToken, `notification_audit_logs/${encodeURIComponent(auditId)}`, {
+    id: auditId,
+    action: paused ? 'global_outbound_paused' : 'global_outbound_resumed',
+    actorUid,
+    actorEmail,
+    globalOutboundPaused: paused,
+    createdAt: now,
+  }).catch(() => {});
+
+  return { globalOutboundPaused: paused, updatedAt: now };
+}
+
+/**
+ * Lists all devices currently bound to a user's UID (active + user-disabled), strictly sanitized.
+ */
+export async function listUserDevicesAll(
+  accessToken: string,
+  uid: string
+): Promise<SanitizedDeviceRegistration[]> {
+  const docs = await fsRunQuery(accessToken, {
+    from: [{ collectionId: 'notification_registrations' }],
+    where: {
+      fieldFilter: {
+        field: { fieldPath: 'uid' },
+        op: 'EQUAL',
+        value: { stringValue: uid },
+      },
+    },
+    limit: 50,
+  });
+
+  return docs
+    .filter((d) => typeof d.installationId === 'string')
+    .sort((a, b) => (Number(b.lastSeenAt) || 0) - (Number(a.lastSeenAt) || 0))
+    .map((d) => sanitizeRegistrationForClient(d as StoredDeviceRegistration));
+}
+
+/**
+ * Server-internal helper returning active registrations (with raw token) for a specific UID.
+ */
+export async function listUserActiveStoredDevices(
+  accessToken: string,
+  uid: string
+): Promise<StoredDeviceRegistration[]> {
+  const docs = await fsRunQuery(accessToken, {
+    from: [{ collectionId: 'notification_registrations' }],
+    where: {
+      fieldFilter: {
+        field: { fieldPath: 'uid' },
+        op: 'EQUAL',
+        value: { stringValue: uid },
+      },
+    },
+    limit: 50,
+  });
+
+  return docs
+    .filter(
+      (d) =>
+        d.isActive === true &&
+        typeof d.installationId === 'string' &&
+        typeof d.token === 'string' &&
+        d.token.length >= 20
+    )
+    .sort((a, b) => (Number(b.lastSeenAt) || 0) - (Number(a.lastSeenAt) || 0)) as StoredDeviceRegistration[];
+}
+
+/**
+ * Allows an authenticated user to disable or re-enable push notifications on one of their own devices
+ * without affecting any other registered devices on the same account.
+ */
+export async function setDeviceEnabledByOwner(
+  accessToken: string,
+  installationId: string,
+  uid: string,
+  enabled: boolean
+): Promise<SanitizedDeviceRegistration | null> {
+  const existing = await fsGetDoc(
+    accessToken,
+    `notification_registrations/${encodeURIComponent(installationId)}`
+  );
+  if (!existing) return null;
+  if (existing.uid !== uid) {
+    throw new DeviceOwnershipError(
+      'Forbidden: Cannot modify notification state for a device owned by another account.'
+    );
+  }
+
+  const now = Date.now();
+  const invalidatedReason = enabled ? null : 'user_disabled_device';
+  await fsSetDoc(
+    accessToken,
+    `notification_registrations/${encodeURIComponent(installationId)}`,
+    {
+      isActive: enabled,
+      invalidatedReason,
+      updatedAt: now,
+    },
+    ['isActive', 'invalidatedReason', 'updatedAt']
+  );
+
+  return sanitizeRegistrationForClient({
+    ...(existing as StoredDeviceRegistration),
+    isActive: enabled,
+    invalidatedReason,
+    updatedAt: now,
+  });
+}
+
+// ---- Admin-Controlled Test Account Allowlist ----
+
+export interface TestAllowlistAccount {
+  uid: string;
+  email: string;
+  displayName: string;
+  note: string;
+  addedByEmail: string;
+  addedAt: number;
+  enabled: boolean;
+}
+
+export async function listTestAllowlist(accessToken: string): Promise<TestAllowlistAccount[]> {
+  try {
+    const docs = await fsListCollection(accessToken, 'notification_test_allowlist', 100);
+    return docs
+      .filter((d) => typeof d.uid === 'string' && d.enabled !== false)
+      .map((d) => ({
+        uid: String(d.uid),
+        email: typeof d.email === 'string' ? d.email : '',
+        displayName: typeof d.displayName === 'string' ? d.displayName : 'Test Account',
+        note: typeof d.note === 'string' ? d.note : '',
+        addedByEmail: typeof d.addedByEmail === 'string' ? d.addedByEmail : '',
+        addedAt: Number(d.addedAt) || 0,
+        enabled: d.enabled !== false,
+      }))
+      .sort((a, b) => b.addedAt - a.addedAt);
+  } catch {
+    return [];
+  }
+}
+
+export async function isUidInTestAllowlist(accessToken: string, uid: string): Promise<boolean> {
+  const doc = await fsGetDoc(
+    accessToken,
+    `notification_test_allowlist/${encodeURIComponent(uid)}`
+  );
+  return Boolean(doc && doc.enabled !== false);
+}
+
+export async function upsertTestAllowlistAccount(
+  accessToken: string,
+  entry: Omit<TestAllowlistAccount, 'addedAt' | 'enabled'>
+): Promise<TestAllowlistAccount> {
+  const now = Date.now();
+  const record: TestAllowlistAccount = {
+    uid: entry.uid,
+    email: entry.email,
+    displayName: entry.displayName,
+    note: entry.note,
+    addedByEmail: entry.addedByEmail,
+    addedAt: now,
+    enabled: true,
+  };
+  await fsSetDoc(
+    accessToken,
+    `notification_test_allowlist/${encodeURIComponent(entry.uid)}`,
+    record
+  );
+  return record;
+}
+
+export async function removeTestAllowlistAccount(
+  accessToken: string,
+  uid: string
+): Promise<void> {
+  await fsDeleteDoc(accessToken, `notification_test_allowlist/${encodeURIComponent(uid)}`);
+}
+
+// ---- User Profile & Audience Loaders (Read-Only, Zero Fabrication) ----
+
+export interface ExtractedUserProfile {
+  uid: string;
+  email: string;
+  displayName: string;
+  targetExam: string | null;
+  lastActivityAt: number | null;
+}
+
+function extractRealUserProfile(doc: Record<string, any>): ExtractedUserProfile | null {
+  const uid = typeof doc.uid === 'string' && doc.uid ? doc.uid : typeof doc._docId === 'string' ? doc._docId : '';
+  if (!uid) return null;
+
+  const email =
+    typeof doc.email === 'string'
+      ? doc.email
+      : typeof doc.player?.email === 'string'
+      ? doc.player.email
+      : '';
+  const displayName =
+    typeof doc.player?.name === 'string' && doc.player.name.trim()
+      ? doc.player.name.trim()
+      : typeof doc.displayName === 'string' && doc.displayName.trim()
+      ? doc.displayName.trim()
+      : email || uid.slice(0, 12);
+
+  // Only read real saved targetExam — never fabricate or default
+  const rawExam =
+    typeof doc.player?.targetExam === 'string'
+      ? doc.player.targetExam.trim()
+      : typeof doc.targetExam === 'string'
+      ? doc.targetExam.trim()
+      : '';
+  const targetExam = rawExam || null;
+
+  // Only read real numeric activity timestamps — never fabricate
+  const streakTs = typeof doc.streak?.lastActiveTimestamp === 'number' && doc.streak.lastActiveTimestamp > 0
+    ? doc.streak.lastActiveTimestamp
+    : 0;
+  const updatedTs = typeof doc.updatedAt === 'number' && doc.updatedAt > 0 ? doc.updatedAt : 0;
+  const maxActivity = Math.max(streakTs, updatedTs);
+  const lastActivityAt = maxActivity > 0 ? maxActivity : null;
+
+  return { uid, email, displayName, targetExam, lastActivityAt };
+}
+
+export async function lookupUserProfiles(
+  accessToken: string,
+  queryText: string
+): Promise<ExtractedUserProfile[]> {
+  const clean = queryText.trim();
+  if (!clean) return [];
+
+  // 1. Direct UID lookup first
+  const direct = await fsGetDoc(accessToken, `users/${encodeURIComponent(clean)}`);
+  if (direct) {
+    const profile = extractRealUserProfile({ ...direct, _docId: clean });
+    if (profile) return [profile];
+  }
+
+  // 2. Scan users collection for case-insensitive email / name / uid match
+  const allUsers = await fsListCollection(accessToken, 'users', 1000);
+  const lower = clean.toLowerCase();
+  const matches: ExtractedUserProfile[] = [];
+  for (const doc of allUsers) {
+    const profile = extractRealUserProfile(doc);
+    if (!profile) continue;
+    if (
+      profile.uid.toLowerCase() === lower ||
+      profile.email.toLowerCase().includes(lower) ||
+      profile.displayName.toLowerCase().includes(lower)
+    ) {
+      matches.push(profile);
+      if (matches.length >= 15) break;
+    }
+  }
+  return matches;
+}
+
+export async function listAllActiveRegistrations(
+  accessToken: string,
+  maxDocs = 2000
+): Promise<StoredDeviceRegistration[]> {
+  const docs = await fsListCollection(accessToken, 'notification_registrations', maxDocs);
+  return docs.filter(
+    (d) =>
+      d.isActive === true &&
+      typeof d.uid === 'string' &&
+      d.uid.length > 0 &&
+      typeof d.token === 'string' &&
+      d.token.length >= 20
+  ) as StoredDeviceRegistration[];
+}
+
+export async function listAllUserProfilesMap(
+  accessToken: string,
+  maxDocs = 2000
+): Promise<Map<string, ExtractedUserProfile>> {
+  const docs = await fsListCollection(accessToken, 'users', maxDocs);
+  const map = new Map<string, ExtractedUserProfile>();
+  for (const doc of docs) {
+    const profile = extractRealUserProfile(doc);
+    if (profile) {
+      map.set(profile.uid, profile);
+    }
+  }
+  return map;
+}
+
+export async function listAllUserPreferencesMap(
+  accessToken: string,
+  maxDocs = 2000
+): Promise<Map<string, Record<string, any>>> {
+  const docs = await fsListCollection(accessToken, 'user_notification_preferences', maxDocs);
+  const map = new Map<string, Record<string, any>>();
+  for (const doc of docs) {
+    const uid = typeof doc.uid === 'string' && doc.uid ? doc.uid : doc._docId;
+    if (uid) {
+      map.set(uid, doc);
+    }
+  }
+  return map;
+}
+
+// ---- Anti-Spam Delivery Stats (notification_user_delivery_stats/{uid}) ----
+
+export async function listAllUserDeliveryStatsMap(
+  accessToken: string,
+  maxDocs = 2000
+): Promise<Map<string, number[]>> {
+  try {
+    const docs = await fsListCollection(accessToken, 'notification_user_delivery_stats', maxDocs);
+    const map = new Map<string, number[]>();
+    for (const doc of docs) {
+      const uid = typeof doc.uid === 'string' && doc.uid ? doc.uid : doc._docId;
+      const arr = Array.isArray(doc.sentTimestamps)
+        ? doc.sentTimestamps.filter((v: any) => typeof v === 'number' && Number.isFinite(v))
+        : [];
+      if (uid) map.set(uid, arr);
+    }
+    return map;
+  } catch {
+    return new Map();
+  }
+}
+
+export async function recordUserNonEssentialPush(
+  accessToken: string,
+  uid: string,
+  timestampMs: number,
+  existingTimestamps: number[] = []
+): Promise<void> {
+  const cutoff = timestampMs - 14 * 24 * 60 * 60 * 1000;
+  const pruned = existingTimestamps
+    .filter((ts) => typeof ts === 'number' && ts >= cutoff)
+    .concat(timestampMs)
+    .slice(-30);
+
+  await fsSetDoc(
+    accessToken,
+    `notification_user_delivery_stats/${encodeURIComponent(uid)}`,
+    {
+      uid,
+      sentTimestamps: pruned,
+      lastSentAt: timestampMs,
+      updatedAt: timestampMs,
+    }
+  );
+}
+
+// ---- Authoritative Top-Level Persistent User Inbox (notification_inbox) ----
+
+export interface InboxEntryRecord {
+  id: string;
+  uid: string;
+  campaignId: string;
+  title: string;
+  body: string;
+  category: string;
+  destination: string;
+  destinationPath: string;
+  source: 'campaign' | 'test_campaign';
+  createdAt: number;
+  isRead: boolean;
+  readAt: number | null;
+}
+
+/**
+ * Deterministic ID `${uid}__${campaignId}` guarantees strictly ONE logical inbox entry
+ * per user per campaign, even if the user receives push on multiple devices.
+ */
+export async function upsertUserInboxEntry(
+  accessToken: string,
+  params: Omit<InboxEntryRecord, 'id' | 'isRead' | 'readAt'>
+): Promise<string> {
+  const inboxId = `${params.uid}__${params.campaignId}`;
+  const existing = await fsGetDoc(
+    accessToken,
+    `notification_inbox/${encodeURIComponent(inboxId)}`
+  );
+  if (existing) {
+    return inboxId;
+  }
+
+  await fsSetDoc(accessToken, `notification_inbox/${encodeURIComponent(inboxId)}`, {
+    id: inboxId,
+    uid: params.uid,
+    campaignId: params.campaignId,
+    title: params.title,
+    body: params.body,
+    category: params.category,
+    destination: params.destination,
+    destinationPath: params.destinationPath,
+    source: params.source,
+    createdAt: params.createdAt,
+    isRead: false,
+    readAt: null,
+  });
+  return inboxId;
+}
+
+export async function listUserInbox(
+  accessToken: string,
+  uid: string,
+  pageSize = 20,
+  cursorCreatedAt?: number
+): Promise<{
+  items: InboxEntryRecord[];
+  unreadCount: number;
+  hasMore: boolean;
+  nextCursor: number | null;
+}> {
+  const safeLimit = Math.min(Math.max(1, pageSize), 50);
+  const docs = await fsRunQuery(accessToken, {
+    from: [{ collectionId: 'notification_inbox' }],
+    where: {
+      fieldFilter: {
+        field: { fieldPath: 'uid' },
+        op: 'EQUAL',
+        value: { stringValue: uid },
+      },
+    },
+    limit: 200,
+  });
+
+  const allSorted: InboxEntryRecord[] = docs
+    .filter((d) => typeof d.id === 'string' && typeof d.title === 'string')
+    .map((d) => ({
+      id: String(d.id),
+      uid: String(d.uid),
+      campaignId: String(d.campaignId || ''),
+      title: String(d.title),
+      body: String(d.body || ''),
+      category: String(d.category || 'important_updates'),
+      destination: String(d.destination || 'arena'),
+      destinationPath: String(d.destinationPath || '/1v1'),
+      source: (d.source === 'test_campaign' ? 'test_campaign' : 'campaign') as 'campaign' | 'test_campaign',
+      createdAt: Number(d.createdAt) || 0,
+      isRead: d.isRead === true,
+      readAt: typeof d.readAt === 'number' ? d.readAt : null,
+    }))
+    .sort((a, b) => b.createdAt - a.createdAt);
+
+  const unreadCount = allSorted.filter((item) => !item.isRead).length;
+  const filtered =
+    typeof cursorCreatedAt === 'number' && cursorCreatedAt > 0
+      ? allSorted.filter((item) => item.createdAt < cursorCreatedAt)
+      : allSorted;
+
+  const pageItems = filtered.slice(0, safeLimit);
+  const hasMore = filtered.length > safeLimit;
+  const nextCursor = hasMore && pageItems.length > 0 ? pageItems[pageItems.length - 1].createdAt : null;
+
+  return { items: pageItems, unreadCount, hasMore, nextCursor };
+}
+
+export async function markInboxEntryRead(
+  accessToken: string,
+  uid: string,
+  inboxId: string
+): Promise<boolean> {
+  const existing = await fsGetDoc(
+    accessToken,
+    `notification_inbox/${encodeURIComponent(inboxId)}`
+  );
+  if (!existing) return false;
+  if (existing.uid !== uid) {
+    throw new DeviceOwnershipError('Forbidden: Cannot update another user inbox entry.');
+  }
+  if (existing.isRead === true) return true;
+
+  await fsSetDoc(
+    accessToken,
+    `notification_inbox/${encodeURIComponent(inboxId)}`,
+    { isRead: true, readAt: Date.now() },
+    ['isRead', 'readAt']
+  );
+  return true;
+}
+
+export async function markAllInboxRead(accessToken: string, uid: string): Promise<number> {
+  const docs = await fsRunQuery(accessToken, {
+    from: [{ collectionId: 'notification_inbox' }],
+    where: {
+      fieldFilter: {
+        field: { fieldPath: 'uid' },
+        op: 'EQUAL',
+        value: { stringValue: uid },
+      },
+    },
+    limit: 200,
+  });
+
+  const unread = docs.filter((d) => d.isRead !== true && typeof d.id === 'string');
+  const now = Date.now();
+  await Promise.all(
+    unread.map((d) =>
+      fsSetDoc(
+        accessToken,
+        `notification_inbox/${encodeURIComponent(d.id)}`,
+        { isRead: true, readAt: now },
+        ['isRead', 'readAt']
+      ).catch(() => {})
+    )
+  );
+  return unread.length;
+}
+
+// ---- Campaigns, Drafts & Metrics (notification_campaigns) ----
+
+export interface NotificationCampaignRecord {
+  id: string;
+  status: 'draft' | 'sending' | 'completed' | 'cancelled';
+  scope: 'test' | 'broadcast';
+  idempotencyKey: string | null;
+  title: string;
+  body: string;
+  category: string;
+  destination: string;
+  destinationPath: string;
+  audienceType: string;
+  targetInstallationId: string | null;
+  targetUid: string | null;
+  platformFilter: 'both' | 'android' | 'web';
+  createdByUid: string;
+  createdByEmail: string;
+  createdAt: number;
+  updatedAt: number;
+  sentAt: number | null;
+  metrics: {
+    eligibleUsers: number;
+    eligibleDevices: number;
+    pushEligibleDevices: number;
+    suppressedQuietOrCap: number;
+    suppressedOptOut: number;
+    fcmAccepted: number;
+    fcmRejected: number;
+    invalidRegistrations: number;
+    inboxEntriesCreated: number;
+    openEvents: number;
+  };
+  sampleErrors?: Array<{
+    platform: string;
+    tokenFingerprint: string;
+    classification: string;
+    httpStatus: number;
+    errorMessage: string;
+  }>;
+}
+
+export async function saveNotificationCampaign(
+  accessToken: string,
+  campaign: NotificationCampaignRecord
+): Promise<void> {
+  await fsSetDoc(
+    accessToken,
+    `notification_campaigns/${encodeURIComponent(campaign.id)}`,
+    campaign
+  );
+}
+
+export async function getNotificationCampaign(
+  accessToken: string,
+  campaignId: string
+): Promise<NotificationCampaignRecord | null> {
+  const doc = await fsGetDoc(
+    accessToken,
+    `notification_campaigns/${encodeURIComponent(campaignId)}`
+  );
+  return doc ? (doc as NotificationCampaignRecord) : null;
+}
+
+export async function findCampaignByIdempotencyKey(
+  accessToken: string,
+  idempotencyKey: string
+): Promise<NotificationCampaignRecord | null> {
+  if (!idempotencyKey) return null;
+  try {
+    const docs = await fsRunQuery(accessToken, {
+      from: [{ collectionId: 'notification_campaigns' }],
+      where: {
+        fieldFilter: {
+          field: { fieldPath: 'idempotencyKey' },
+          op: 'EQUAL',
+          value: { stringValue: idempotencyKey },
+        },
+      },
+      limit: 1,
+    });
+    return docs.length > 0 ? (docs[0] as NotificationCampaignRecord) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function listNotificationCampaigns(
+  accessToken: string,
+  maxItems = 35
+): Promise<NotificationCampaignRecord[]> {
+  try {
+    const docs = await fsListCollection(accessToken, 'notification_campaigns', 150);
+    return docs
+      .filter((d) => typeof d.id === 'string' && typeof d.title === 'string')
+      .sort((a, b) => (Number(b.updatedAt) || Number(b.createdAt) || 0) - (Number(a.updatedAt) || Number(a.createdAt) || 0))
+      .slice(0, maxItems) as NotificationCampaignRecord[];
+  } catch {
+    return [];
+  }
+}
+
+export async function incrementCampaignOpenCount(
+  accessToken: string,
+  campaignId: string
+): Promise<void> {
+  if (!campaignId || !campaignId.startsWith('camp_')) return;
+  try {
+    const existing = await fsGetDoc(
+      accessToken,
+      `notification_campaigns/${encodeURIComponent(campaignId)}`
+    );
+    if (!existing || !existing.metrics) return;
+    const nextOpens = (Number(existing.metrics.openEvents) || 0) + 1;
+    await fsSetDoc(
+      accessToken,
+      `notification_campaigns/${encodeURIComponent(campaignId)}`,
+      {
+        metrics: {
+          ...existing.metrics,
+          openEvents: nextOpens,
+        },
+        updatedAt: Date.now(),
+      },
+      ['metrics', 'updatedAt']
+    );
+  } catch {
+    // non-fatal
+  }
+}
+
+export async function recordCampaignAuditLog(
+  accessToken: string,
+  entry: {
+    action: string;
+    actorUid: string;
+    actorEmail: string;
+    campaignId?: string | null;
+    scope?: string;
+    audienceType?: string;
+    eligibleUsers?: number;
+    eligibleDevices?: number;
+    fcmAccepted?: number;
+    fcmRejected?: number;
+    inboxEntriesCreated?: number;
+    globalOutboundPaused?: boolean;
+    detail?: string;
+  }
+): Promise<void> {
+  const now = Date.now();
+  const auditId = `audit_${now}_${crypto.randomBytes(4).toString('hex')}`;
+  await fsSetDoc(accessToken, `notification_audit_logs/${encodeURIComponent(auditId)}`, {
+    id: auditId,
+    ...entry,
+    createdAt: now,
+  });
 }

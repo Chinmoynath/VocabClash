@@ -11,11 +11,29 @@ import {
   Lock,
   Activity,
   ExternalLink,
+  FileText,
+  Users,
+  PauseCircle,
+  PlayCircle,
+  Search,
+  UserPlus,
+  Trash2,
+  Bookmark,
+  Sparkles,
+  Wrench,
+  Eye,
 } from 'lucide-react';
 import { notificationService } from '../services/notificationService';
 import type {
+  AdminCampaignStudioData,
   AdminNotificationStatusResponse,
   AdminTestSendResponse,
+  AudiencePreviewResult,
+  AudienceType,
+  CampaignCategoryKey,
+  LookupUserResult,
+  NotificationCampaignItem,
+  PlatformFilter,
   PushCapabilityDiagnostics,
 } from '../types/notifications';
 import { soundManager } from '../utils/audio';
@@ -45,52 +63,107 @@ function formatTs(ts: unknown): string {
     day: 'numeric',
     hour: 'numeric',
     minute: '2-digit',
-    second: '2-digit',
   });
+}
+
+function generateIdempotencyKey(): string {
+  const rand = Math.random().toString(36).slice(2, 10);
+  return `idem_${Date.now().toString(36)}_${rand}`;
 }
 
 export const AdminNotificationSender: React.FC<AdminNotificationSenderProps> = ({
   isModal = false,
   onClose,
 }) => {
+  const [activeTab, setActiveTab] = useState<'compose' | 'history' | 'diagnostic'>('compose');
+  const [studio, setStudio] = useState<AdminCampaignStudioData | null>(null);
   const [status, setStatus] = useState<AdminNotificationStatusResponse | null>(null);
   const [localDiag, setLocalDiag] = useState<PushCapabilityDiagnostics | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
+  // ---- Studio Composer State ----
+  const [editingDraftId, setEditingDraftId] = useState<string | null>(null);
+  const [campTitle, setCampTitle] = useState("Today's Daily Challenge is live");
+  const [campBody, setCampBody] = useState(
+    'Attempt today’s fresh vocabulary set on VocabClash to build steady exam readiness.'
+  );
+  const [campCategory, setCampCategory] = useState<CampaignCategoryKey>('daily_challenge');
+  const [campDestination, setCampDestination] = useState('daily_challenge');
+  const [campAudience, setCampAudience] = useState<AudienceType>('all_admin_devices');
+  const [campPlatform, setCampPlatform] = useState<PlatformFilter>('both');
+  const [campTargetInstallationId, setCampTargetInstallationId] = useState('');
+  const [campTargetUid, setCampTargetUid] = useState('');
+  const [bypassForAdminTest, setBypassForAdminTest] = useState(true);
+
+  const [audiencePreview, setAudiencePreview] = useState<AudiencePreviewResult | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+
+  const [pendingIdempotencyKey, setPendingIdempotencyKey] = useState<string>(() =>
+    generateIdempotencyKey()
+  );
+  const [showConfirmModal, setShowConfirmModal] = useState(false);
+  const [campBusy, setCampBusy] = useState(false);
+  const [draftSaving, setDraftSaving] = useState(false);
+  const [studioFeedback, setStudioFeedback] = useState<{
+    ok: boolean;
+    title: string;
+    detail: string;
+    campaign?: NotificationCampaignItem;
+  } | null>(null);
+
+  // ---- Global Pause Toggle State ----
+  const [showResumeConfirm, setShowResumeConfirm] = useState(false);
+  const [pauseBusy, setPauseBusy] = useState(false);
+
+  // ---- Test Allowlist User Lookup State ----
+  const [userSearchQuery, setUserSearchQuery] = useState('');
+  const [userSearchLoading, setUserSearchLoading] = useState(false);
+  const [userSearchResults, setUserSearchResults] = useState<LookupUserResult[]>([]);
+  const [allowlistNote, setAllowlistNote] = useState('');
+  const [allowlistBusyUid, setAllowlistBusyUid] = useState<string | null>(null);
+
+  // ---- Phase A Diagnostic Console State ----
   const [selectedInstallationId, setSelectedInstallationId] = useState('');
-  const [title, setTitle] = useState('VocabClash Phase A Push Test');
-  const [body, setBody] = useState('Tap to verify deep-link routing and observable open-event tracking.');
-  const [destination, setDestination] = useState('daily_challenge');
+  const [diagTitle, setDiagTitle] = useState('VocabClash Diagnostic Push Test');
+  const [diagBody, setDiagBody] = useState(
+    'Tap to verify deep-link routing and observable open-event tracking.'
+  );
+  const [diagDestination, setDiagDestination] = useState('daily_challenge');
   const [payloadMode, setPayloadMode] = useState<'full' | 'minimal'>('full');
-
   const [isRegisteringSelf, setIsRegisteringSelf] = useState(false);
-  const [registerFeedback, setRegisterFeedback] = useState<{ ok: boolean; text: string } | null>(null);
-
-  const [isSending, setIsSending] = useState(false);
-  const [isValidating, setIsValidating] = useState(false);
-  const [sendResult, setSendResult] = useState<AdminTestSendResponse | null>(null);
+  const [registerFeedback, setRegisterFeedback] = useState<{ ok: boolean; text: string } | null>(
+    null
+  );
+  const [isSendingDiag, setIsSendingDiag] = useState(false);
+  const [isValidatingDiag, setIsValidatingDiag] = useState(false);
+  const [diagResult, setDiagResult] = useState<AdminTestSendResponse | null>(null);
 
   const loadAll = async () => {
     setLoading(true);
     setLoadError(null);
     try {
-      const [diag, serverStatus] = await Promise.all([
+      const [diag, serverStatus, studioData] = await Promise.all([
         notificationService.getDiagnostics(),
         notificationService.fetchAdminStatus(),
+        notificationService.fetchAdminCampaignStudio(),
       ]);
       setLocalDiag(diag);
       setStatus(serverStatus);
+      setStudio(studioData);
 
-      if (serverStatus.myTestDevices?.length > 0) {
+      const devices = studioData.myTestDevices || serverStatus.myTestDevices || [];
+      if (devices.length > 0) {
         setSelectedInstallationId((prev) =>
-          serverStatus.myTestDevices.some((d) => d.installationId === prev)
-            ? prev
-            : serverStatus.myTestDevices[0].installationId
+          devices.some((d) => d.installationId === prev) ? prev : devices[0].installationId
+        );
+        setCampTargetInstallationId((prev) =>
+          devices.some((d) => d.installationId === prev) ? prev : devices[0].installationId
         );
       }
     } catch (err: any) {
-      setLoadError(err?.message || 'Unable to load admin notification status.');
+      setLoadError(err?.message || 'Unable to load Admin Notification Studio.');
       const diag = await notificationService.getDiagnostics().catch(() => null);
       if (diag) setLocalDiag(diag);
     } finally {
@@ -102,6 +175,280 @@ export const AdminNotificationSender: React.FC<AdminNotificationSenderProps> = (
     loadAll();
   }, []);
 
+  const refreshAudiencePreview = async () => {
+    if (!studio) return;
+    setPreviewLoading(true);
+    setPreviewError(null);
+    try {
+      const res = await notificationService.previewAdminAudience({
+        audienceType: campAudience,
+        category: campCategory,
+        platformFilter: campPlatform,
+        targetInstallationId:
+          campAudience === 'my_test_device' ? campTargetInstallationId : undefined,
+        targetUid: campAudience === 'specific_user' ? campTargetUid : undefined,
+        bypassQuietAndCapsForAdminTest:
+          isTestScopeAudience(campAudience) ? bypassForAdminTest : false,
+      });
+      if (res.success && res.preview) {
+        setAudiencePreview(res.preview);
+      } else {
+        setPreviewError(res.error || 'Could not estimate audience.');
+        setAudiencePreview(null);
+      }
+    } catch (err: any) {
+      setPreviewError(err?.message || 'Audience preview failed.');
+      setAudiencePreview(null);
+    } finally {
+      setPreviewLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!studio) return;
+    if (campAudience === 'specific_user' && !campTargetUid.trim()) {
+      setAudiencePreview(null);
+      return;
+    }
+    const timer = setTimeout(() => {
+      refreshAudiencePreview().catch(() => {});
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [
+    studio,
+    campAudience,
+    campCategory,
+    campPlatform,
+    campTargetInstallationId,
+    campTargetUid,
+    bypassForAdminTest,
+  ]);
+
+  const isTestScopeAudience = (aud: AudienceType) =>
+    aud === 'my_test_device' || aud === 'all_admin_devices' || aud === 'specific_user';
+
+  const selectedAudienceSpec = studio?.audiences?.find((a) => a.key === campAudience) || null;
+  const effectivePlatform: PlatformFilter =
+    selectedAudienceSpec?.forcedPlatformFilter || campPlatform;
+
+  const isGlobalPaused =
+    studio?.globalOutboundPaused !== undefined
+      ? studio.globalOutboundPaused
+      : status?.globalOutboundPaused !== false;
+
+  const applyTemplate = (tplId: string) => {
+    const tpl = studio?.templates?.find((t) => t.id === tplId);
+    if (!tpl) return;
+    soundManager.playTap();
+    setCampTitle(tpl.title);
+    setCampBody(tpl.body);
+    setCampCategory(tpl.category);
+    setCampDestination(tpl.destination);
+    setEditingDraftId(null);
+    setPendingIdempotencyKey(generateIdempotencyKey());
+  };
+
+  const handleSaveDraft = async () => {
+    soundManager.playTap();
+    setDraftSaving(true);
+    setStudioFeedback(null);
+    try {
+      const res = await notificationService.saveAdminDraft({
+        draftId: editingDraftId,
+        title: campTitle.trim(),
+        body: campBody.trim(),
+        category: campCategory,
+        destination: campDestination,
+        audienceType: campAudience,
+        platformFilter: effectivePlatform,
+        targetInstallationId:
+          campAudience === 'my_test_device' ? campTargetInstallationId : undefined,
+        targetUid: campAudience === 'specific_user' ? campTargetUid : undefined,
+      });
+      if (res.success && res.draft) {
+        setEditingDraftId(res.draft.id);
+        setStudioFeedback({
+          ok: true,
+          title: 'Draft Saved',
+          detail: `Saved draft "${res.draft.title}" (${res.draft.id}).`,
+        });
+        await loadAll();
+      } else {
+        setStudioFeedback({
+          ok: false,
+          title: 'Save Draft Failed',
+          detail: res.error || 'Could not save draft.',
+        });
+      }
+    } finally {
+      setDraftSaving(false);
+    }
+  };
+
+  const handleLoadDraft = (draft: NotificationCampaignItem) => {
+    soundManager.playTap();
+    setEditingDraftId(draft.id);
+    setCampTitle(draft.title);
+    setCampBody(draft.body);
+    setCampCategory(draft.category as CampaignCategoryKey);
+    setCampDestination(draft.destination);
+    setCampAudience(draft.audienceType as AudienceType);
+    setCampPlatform(draft.platformFilter || 'both');
+    if (draft.targetInstallationId) setCampTargetInstallationId(draft.targetInstallationId);
+    if (draft.targetUid) setCampTargetUid(draft.targetUid);
+    setPendingIdempotencyKey(generateIdempotencyKey());
+    setActiveTab('compose');
+  };
+
+  const handleCancelDraft = async (draftId: string) => {
+    soundManager.playTap();
+    const res = await notificationService.cancelAdminDraft(draftId);
+    if (res.success) {
+      if (editingDraftId === draftId) setEditingDraftId(null);
+      await loadAll();
+    }
+  };
+
+  const openConfirmSend = () => {
+    soundManager.playTap();
+    setStudioFeedback(null);
+    if (!campTitle.trim() || !campBody.trim()) {
+      setStudioFeedback({
+        ok: false,
+        title: 'Missing Content',
+        detail: 'Enter both a notification title and message body.',
+      });
+      return;
+    }
+    setPendingIdempotencyKey(generateIdempotencyKey());
+    setShowConfirmModal(true);
+  };
+
+  const executeConfirmedSend = async () => {
+    soundManager.playTap();
+    setCampBusy(true);
+    setStudioFeedback(null);
+    try {
+      const res = await notificationService.sendAdminCampaign({
+        draftId: editingDraftId,
+        idempotencyKey: pendingIdempotencyKey,
+        title: campTitle.trim(),
+        body: campBody.trim(),
+        category: campCategory,
+        destination: campDestination,
+        audienceType: campAudience,
+        platformFilter: effectivePlatform,
+        targetInstallationId:
+          campAudience === 'my_test_device' ? campTargetInstallationId : undefined,
+        targetUid: campAudience === 'specific_user' ? campTargetUid : undefined,
+        bypassQuietAndCapsForAdminTest:
+          isTestScopeAudience(campAudience) ? bypassForAdminTest : false,
+        confirmed: true,
+      });
+
+      setShowConfirmModal(false);
+      if (res.success && res.campaign) {
+        setEditingDraftId(null);
+        setPendingIdempotencyKey(generateIdempotencyKey());
+        setStudioFeedback({
+          ok: true,
+          title: res.deduplicated
+            ? 'Duplicate Prevented (Already Sent)'
+            : res.campaign.scope === 'test'
+            ? 'Test Campaign Completed'
+            : 'Broadcast Campaign Completed',
+          detail:
+            res.deliveryNote ||
+            `FCM accepted ${res.campaign.metrics.fcmAccepted} request(s); created ${res.campaign.metrics.inboxEntriesCreated} inbox item(s).`,
+          campaign: res.campaign,
+        });
+        await loadAll();
+      } else {
+        setStudioFeedback({
+          ok: false,
+          title: res.code === 'GLOBAL_OUTBOUND_PAUSED' ? 'Blocked by Global Pause' : 'Dispatch Failed',
+          detail: res.error || 'Could not dispatch campaign.',
+        });
+      }
+    } finally {
+      setCampBusy(false);
+    }
+  };
+
+  const handleToggleGlobalPause = async (targetPaused: boolean) => {
+    soundManager.playTap();
+    setPauseBusy(true);
+    try {
+      const res = await notificationService.setGlobalOutboundPaused(targetPaused, !targetPaused);
+      setShowResumeConfirm(false);
+      if (res.success) {
+        await loadAll();
+      } else {
+        setStudioFeedback({
+          ok: false,
+          title: 'Global Pause Update Failed',
+          detail: res.error || 'Unable to update global broadcast pause state.',
+        });
+      }
+    } finally {
+      setPauseBusy(false);
+    }
+  };
+
+  const handleLookupUsers = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (userSearchQuery.trim().length < 2) return;
+    soundManager.playTap();
+    setUserSearchLoading(true);
+    try {
+      const res = await notificationService.lookupAdminUsers(userSearchQuery.trim());
+      if (res.success && Array.isArray(res.users)) {
+        setUserSearchResults(res.users);
+      }
+    } finally {
+      setUserSearchLoading(false);
+    }
+  };
+
+  const handleAddAllowlist = async (user: LookupUserResult) => {
+    soundManager.playTap();
+    setAllowlistBusyUid(user.uid);
+    try {
+      const res = await notificationService.addTestAllowlistAccount({
+        uid: user.uid,
+        email: user.email,
+        displayName: user.displayName,
+        note: allowlistNote.trim() || 'Authorized test receiver',
+      });
+      if (res.success) {
+        setAllowlistNote('');
+        await loadAll();
+        setUserSearchResults((prev) =>
+          prev.map((u) => (u.uid === user.uid ? { ...u, isAllowlisted: true } : u))
+        );
+      }
+    } finally {
+      setAllowlistBusyUid(null);
+    }
+  };
+
+  const handleRemoveAllowlist = async (uid: string) => {
+    soundManager.playTap();
+    setAllowlistBusyUid(uid);
+    try {
+      const res = await notificationService.removeTestAllowlistAccount(uid);
+      if (res.success) {
+        await loadAll();
+        setUserSearchResults((prev) =>
+          prev.map((u) => (u.uid === uid ? { ...u, isAllowlisted: false } : u))
+        );
+      }
+    } finally {
+      setAllowlistBusyUid(null);
+    }
+  };
+
+  // ---- Phase A Diagnostic Console Handlers ----
   const handleRegisterThisDevice = async () => {
     soundManager.playTap();
     setIsRegisteringSelf(true);
@@ -117,71 +464,71 @@ export const AdminNotificationSender: React.FC<AdminNotificationSenderProps> = (
     }
   };
 
-  const dispatchAdminTest = async (validateOnly: boolean) => {
+  const dispatchDiagnosticTest = async (validateOnly: boolean) => {
     soundManager.playTap();
-    setSendResult(null);
-
+    setDiagResult(null);
     if (!selectedInstallationId) {
-      setSendResult({
-        success: false,
-        error: 'Select one of your registered test devices first.',
-      });
+      setDiagResult({ success: false, error: 'Select one of your registered test devices first.' });
       return;
     }
-    if (!title.trim() || !body.trim()) {
-      setSendResult({
-        success: false,
-        error: 'Enter both a title and a message body.',
-      });
+    if (!diagTitle.trim() || !diagBody.trim()) {
+      setDiagResult({ success: false, error: 'Enter both a title and a message body.' });
       return;
     }
-
-    if (validateOnly) {
-      setIsValidating(true);
-    } else {
-      setIsSending(true);
-    }
+    if (validateOnly) setIsValidatingDiag(true);
+    else setIsSendingDiag(true);
     try {
       const res = await notificationService.sendAdminTestNotification({
         targetInstallationId: selectedInstallationId,
-        title: title.trim(),
-        body: body.trim(),
-        destination,
+        title: diagTitle.trim(),
+        body: diagBody.trim(),
+        destination: diagDestination,
         payloadMode,
         validateOnly,
       });
-      setSendResult(res);
+      setDiagResult(res);
       await loadAll();
     } finally {
-      setIsSending(false);
-      setIsValidating(false);
+      setIsSendingDiag(false);
+      setIsValidatingDiag(false);
     }
   };
 
-  const handleSendTest = async (e: React.FormEvent) => {
-    e.preventDefault();
-    await dispatchAdminTest(false);
-  };
-
   const destinations =
-    status?.destinations && status.destinations.length > 0
+    studio?.destinations && studio.destinations.length > 0
+      ? studio.destinations
+      : status?.destinations && status.destinations.length > 0
       ? status.destinations
       : DEFAULT_DESTINATIONS;
 
+  const selectedDestinationObj =
+    destinations.find((d) => d.key === campDestination) || destinations[0];
+  const selectedCategoryObj = studio?.categories?.find((c) => c.key === campCategory);
+
+  const canSendCurrentCampaign = Boolean(
+    campTitle.trim() &&
+      campBody.trim() &&
+      (!isGlobalPaused || audiencePreview?.allowedWhilePaused) &&
+      (audiencePreview ? audiencePreview.eligibleUsers > 0 || audiencePreview.pushEligibleDevices > 0 : true)
+  );
+
   const content = (
-    <div className="space-y-5">
-      {/* Header */}
+    <div className="space-y-4">
+      {/* Studio Header */}
       <div className="bg-slate-900 border border-slate-700/80 rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="w-11 h-11 rounded-2xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400 shrink-0">
             <Lock className="w-5 h-5" />
           </div>
           <div>
-            <h2 className="text-base sm:text-lg font-black text-white">
-              Admin Push Test Console (Phase A)
+            <h2 className="text-base sm:text-lg font-black text-white flex items-center gap-2 flex-wrap">
+              <span>Admin Notification Studio</span>
+              <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/35">
+                Admin Only
+              </span>
             </h2>
             <p className="text-xs text-slate-300">
-              Audited single-device test sends restricted strictly to your own authenticated admin devices.
+              Verified sender: <span className="font-mono text-amber-300">{studio?.adminEmail || status?.adminEmail || 'Administrator'}</span> · Server-enforced targeting &amp; inbox sync
             </p>
           </div>
         </div>
@@ -202,7 +549,7 @@ export const AdminNotificationSender: React.FC<AdminNotificationSenderProps> = (
             <button
               type="button"
               onClick={onClose}
-              aria-label="Close admin test console"
+              aria-label="Close Admin Notification Studio"
               className="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center transition cursor-pointer"
             >
               <X className="w-4 h-4" />
@@ -211,16 +558,84 @@ export const AdminNotificationSender: React.FC<AdminNotificationSenderProps> = (
         </div>
       </div>
 
-      {/* Global Outbound Pause Lock Banner */}
-      <div className="bg-amber-500/10 border border-amber-500/35 rounded-2xl p-3.5 flex items-start gap-3">
-        <ShieldAlert className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
-        <div className="text-xs text-amber-100 leading-relaxed">
-          <span className="font-black text-amber-300">
-            Global Outbound Broadcasts: {status?.globalOutboundPaused !== false ? 'PAUSED' : 'ACTIVE'}
-          </span>{' '}
-          — Production broadcasts and automated recurring schedules are disabled in Phase A. Only audited test sends to your own verified administrator devices are permitted.
+      {/* Global Broadcast Pause Safety Control */}
+      <div
+        className={`rounded-2xl p-3.5 border flex flex-wrap items-center justify-between gap-3 ${
+          isGlobalPaused
+            ? 'bg-amber-500/10 border-amber-500/35'
+            : 'bg-emerald-500/10 border-emerald-500/35'
+        }`}
+      >
+        <div className="flex items-start gap-2.5 flex-1 min-w-[240px]">
+          <ShieldAlert
+            className={`w-5 h-5 shrink-0 mt-0.5 ${
+              isGlobalPaused ? 'text-amber-400' : 'text-emerald-400'
+            }`}
+          />
+          <div className="text-xs leading-relaxed">
+            <div className={`font-black ${isGlobalPaused ? 'text-amber-300' : 'text-emerald-300'}`}>
+              Global Production Broadcasts: {isGlobalPaused ? 'PAUSED (Safe Default)' : 'ACTIVE'}
+            </div>
+            <p className="text-slate-200/90 mt-0.5">
+              {isGlobalPaused
+                ? 'Production broadcasts to general users are blocked server-side. Safe testing to your admin devices and explicitly allowlisted test accounts remains available.'
+                : 'General production broadcasts are enabled. Every broadcast still requires final confirmation and enforces user opt-outs, quiet hours, and frequency caps.'}
+            </p>
+          </div>
+        </div>
+        <div className="shrink-0">
+          {isGlobalPaused ? (
+            <button
+              type="button"
+              disabled={pauseBusy}
+              onClick={() => setShowResumeConfirm(true)}
+              className="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-amber-200 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
+            >
+              <PlayCircle className="w-4 h-4 text-amber-400" />
+              <span>Enable Broadcasts…</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={pauseBusy}
+              onClick={() => handleToggleGlobalPause(true)}
+              className="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black flex items-center gap-1.5 transition cursor-pointer"
+            >
+              <PauseCircle className="w-4 h-4" />
+              <span>{pauseBusy ? 'Pausing…' : 'Pause Broadcasts Now'}</span>
+            </button>
+          )}
         </div>
       </div>
+
+      {/* Confirm Unpause Dialog */}
+      {showResumeConfirm && (
+        <div className="bg-rose-950/80 border border-rose-500/50 rounded-2xl p-4 space-y-3">
+          <div className="text-xs font-black text-rose-200">
+            Confirm: Enable General Production Broadcasts?
+          </div>
+          <p className="text-[11px] text-rose-100/90 leading-relaxed">
+            Only enable this when you have finished multi-device &amp; allowlist testing and are ready to send broadcasts to opted-in VocabClash learners. You can pause again at any time.
+          </p>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={pauseBusy}
+              onClick={() => handleToggleGlobalPause(false)}
+              className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer"
+            >
+              {pauseBusy ? 'Updating…' : 'Yes, Enable Broadcasts'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowResumeConfirm(false)}
+              className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer"
+            >
+              Keep Paused
+            </button>
+          </div>
+        </div>
+      )}
 
       {loadError && (
         <div className="bg-rose-500/10 border border-rose-500/35 rounded-2xl p-3.5 text-xs text-rose-200 flex items-start gap-2.5">
@@ -229,544 +644,1134 @@ export const AdminNotificationSender: React.FC<AdminNotificationSenderProps> = (
         </div>
       )}
 
-      {/* Configuration Readiness Grid (Explicit 5-Stage Pipeline: Configured -> Registered -> FCM Accepted -> Opened -> Verification Pending) */}
-      {(() => {
-        const androidConfigured = Boolean(status?.backend?.fcmReady);
-        const androidRegistered = (status?.android?.registeredAdminTestDevices || 0) > 0;
-        const androidAccepted = Boolean(
-          status?.recentTestSends?.some((s: any) => s.targetPlatform === 'android_native' && s.fcmAccepted)
-        );
-        const androidOpened = Boolean(
-          status?.recentOpenEvents?.some((e: any) => e.platform === 'android_native')
-        );
-
-        const webConfigured = Boolean(
-          status?.backend?.fcmReady &&
-            localDiag?.vapidKeyConfigured &&
-            !localDiag?.vapidConflict
-        );
-        const webRegistered = (status?.web?.registeredAdminTestDevices || 0) > 0;
-        const webAccepted = Boolean(
-          status?.recentTestSends?.some((s: any) => s.targetPlatform !== 'android_native' && s.fcmAccepted)
-        );
-        const webOpened = Boolean(
-          status?.recentOpenEvents?.some((e: any) => e.platform !== 'android_native')
-        );
-
-        const StagePill = ({ label, active }: { label: string; active: boolean }) => (
-          <span
-            className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
-              active
-                ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
-                : 'bg-slate-800/80 text-slate-400 border-slate-700'
-            }`}
-          >
-            {active ? '✓ ' : '○ '}
-            {label}
+      {/* Navigation Tabs */}
+      <div className="grid grid-cols-3 gap-2">
+        <button
+          type="button"
+          onClick={() => {
+            soundManager.playTap();
+            setActiveTab('compose');
+          }}
+          className={`py-2.5 px-3 rounded-xl text-xs font-bold border flex items-center justify-center gap-1.5 transition cursor-pointer ${
+            activeTab === 'compose'
+              ? 'bg-amber-500/15 text-amber-300 border-amber-500/45'
+              : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200'
+          }`}
+        >
+          <Send className="w-3.5 h-3.5" />
+          <span>Compose &amp; Send</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            soundManager.playTap();
+            setActiveTab('history');
+          }}
+          className={`py-2.5 px-3 rounded-xl text-xs font-bold border flex items-center justify-center gap-1.5 transition cursor-pointer ${
+            activeTab === 'history'
+              ? 'bg-amber-500/15 text-amber-300 border-amber-500/45'
+              : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200'
+          }`}
+        >
+          <FileText className="w-3.5 h-3.5" />
+          <span>
+            History &amp; Allowlist ({(studio?.campaigns?.length || 0) + (studio?.drafts?.length || 0)})
           </span>
-        );
-
-        return (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-            <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs font-black text-white">
-                  <Smartphone className="w-4 h-4 text-emerald-400" />
-                  <span>Android Native Push</span>
-                </div>
-                <span
-                  className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
-                    androidOpened
-                      ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
-                      : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
-                  }`}
-                >
-                  {androidOpened ? 'Real-Device Verified' : 'Real-Device Verification Pending'}
-                </span>
-              </div>
-
-              <div className="flex flex-wrap gap-1.5">
-                <StagePill label="Configured" active={androidConfigured} />
-                <StagePill label="Registered" active={androidRegistered} />
-                <StagePill label="FCM Accepted" active={androidAccepted} />
-                <StagePill label="Notification Opened" active={androidOpened} />
-              </div>
-
-              <div className="text-[11px] text-slate-300 space-y-1 font-mono">
-                <div>App ID: {status?.android?.applicationId || 'in.vocabclash.twa'}</div>
-                <div>Channels: {status?.android?.channels?.length || 5} semantic channels</div>
-                <div>FCM Auth: {status?.backend?.authMode || 'unconfigured'}</div>
-                <div>My Android Devices: {status?.android?.registeredAdminTestDevices ?? 0}</div>
-              </div>
-              {status?.backend?.error && (
-                <p className="text-[11px] text-amber-300 pt-1">{status.backend.error}</p>
-              )}
-            </div>
-
-            <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs font-black text-white">
-                  <Globe className="w-4 h-4 text-sky-400" />
-                  <span>Web / PWA Push</span>
-                </div>
-                <span
-                  className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
-                    localDiag?.vapidConflict
-                      ? 'bg-rose-500/15 text-rose-300 border-rose-500/35'
-                      : webOpened
-                      ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
-                      : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
-                  }`}
-                >
-                  {localDiag?.vapidConflict
-                    ? 'VAPID Conflict Warning'
-                    : webOpened
-                    ? 'Real-Device Verified'
-                    : 'Real-Device Verification Pending'}
-                </span>
-              </div>
-
-              <div className="flex flex-wrap gap-1.5">
-                <StagePill label="Configured" active={webConfigured} />
-                <StagePill label="Registered" active={webRegistered} />
-                <StagePill label="FCM Accepted" active={webAccepted} />
-                <StagePill label="Notification Opened" active={webOpened} />
-              </div>
-
-              <div className="text-[11px] text-slate-300 space-y-1 font-mono">
-                <div>Current Browser: {localDiag?.browserLabel || 'Unknown'} [{localDiag?.platform || 'unknown'}]</div>
-                <div>
-                  VAPID Source:{' '}
-                  {localDiag?.vapidKeyConfigured
-                    ? `Resolved (${localDiag.vapidSource})`
-                    : localDiag?.vapidConflict
-                    ? 'CONFLICT (both vars differ)'
-                    : 'Missing (VITE_FCM_VAPID_KEY / VITE_FIREBASE_VAPID_KEY)'}
-                </div>
-                <div>Canonical SW (/sw.js): {localDiag?.serviceWorkerActive ? 'Active' : 'Inactive / Native'}</div>
-                <div>Browser Permission: {localDiag?.permissionStatus || 'unknown'}</div>
-                <div>
-                  Live PushSubscription:{' '}
-                  {localDiag?.hasLivePushSubscription
-                    ? `Active (${localDiag.pushEndpointHost || 'browser push service'})`
-                    : 'Not active in this browser session'}
-                </div>
-                <div>My Stored Web Devices: {status?.web?.registeredAdminTestDevices ?? 0}</div>
-              </div>
-              {localDiag?.isSafariDesktop && !localDiag?.hasLivePushSubscription && (
-                <p className="text-[11px] text-sky-200 bg-sky-500/10 border border-sky-500/25 rounded-lg px-2.5 py-1.5">
-                  Safari Desktop does not currently hold a live APNs PushSubscription in this window. A previously stored Firestore device entry does not guarantee Safari Web Push is active — verify non-Private mode and Safari Settings -&gt; Websites -&gt; Notifications -&gt; Allow, then click Register This Device.
-                </p>
-              )}
-              {localDiag?.lastRegistrationError && (
-                <p className="text-[11px] text-rose-200 bg-rose-500/10 border border-rose-500/25 rounded-lg px-2.5 py-1.5">
-                  Last browser registration error: {localDiag.lastRegistrationError}
-                </p>
-              )}
-              {localDiag?.vapidWarning && (
-                <p className="text-[11px] text-amber-300 bg-amber-500/10 border border-amber-500/25 rounded-lg px-2.5 py-1.5">
-                  {localDiag.vapidWarning}
-                </p>
-              )}
-            </div>
-          </div>
-        );
-      })()}
-
-      {/* My Registered Test Devices */}
-      <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 className="text-xs font-black text-white uppercase tracking-wider">
-              My Registered Test Devices
-            </h3>
-            <p className="text-[11px] text-slate-400">
-              Only devices registered to your verified admin UID appear here. Raw FCM tokens are never exposed.
-            </p>
-          </div>
-          <button
-            type="button"
-            disabled={isRegisteringSelf}
-            onClick={handleRegisterThisDevice}
-            className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-slate-950 font-black text-xs transition cursor-pointer"
-          >
-            {isRegisteringSelf ? 'Registering...' : 'Register This Device'}
-          </button>
-        </div>
-
-        {registerFeedback && (
-          <p
-            className={`text-[11px] rounded-xl px-3 py-2 border ${
-              registerFeedback.ok
-                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                : 'bg-amber-500/10 border-amber-500/30 text-amber-300'
-            }`}
-          >
-            {registerFeedback.text}
-          </p>
-        )}
-
-        {!status?.myTestDevices || status.myTestDevices.length === 0 ? (
-          <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-4 text-xs text-slate-400">
-            No active test devices registered yet for your account. Click <strong>Register This Device</strong> on your browser or Android APK build first.
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {status.myTestDevices.map((dev) => {
-              const selected = dev.installationId === selectedInstallationId;
-              return (
-                <label
-                  key={dev.installationId}
-                  className={`flex items-center justify-between gap-3 p-3 rounded-xl border cursor-pointer transition ${
-                    selected
-                      ? 'bg-amber-500/10 border-amber-400/50'
-                      : 'bg-slate-950/60 border-slate-800 hover:border-slate-700'
-                  }`}
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <input
-                      type="radio"
-                      name="adminTestDevice"
-                      checked={selected}
-                      onChange={() => setSelectedInstallationId(dev.installationId)}
-                      className="accent-amber-500"
-                    />
-                    <div className="min-w-0">
-                      <div className="text-xs font-bold text-slate-100 truncate">
-                        {dev.deviceLabel}{' '}
-                        <span className="font-mono text-[10px] text-amber-300">
-                          [{dev.platform}]
-                        </span>
-                      </div>
-                      <div className="text-[10px] text-slate-400 font-mono truncate">
-                        ID: {dev.installationId.slice(0, 16)}… · Token: {dev.tokenFingerprint} · Seen: {formatTs(dev.lastSeenAt)}
-                      </div>
-                    </div>
-                  </div>
-                </label>
-              );
-            })}
-          </div>
-        )}
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            soundManager.playTap();
+            setActiveTab('diagnostic');
+          }}
+          className={`py-2.5 px-3 rounded-xl text-xs font-bold border flex items-center justify-center gap-1.5 transition cursor-pointer ${
+            activeTab === 'diagnostic'
+              ? 'bg-amber-500/15 text-amber-300 border-amber-500/45'
+              : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200'
+          }`}
+        >
+          <Wrench className="w-3.5 h-3.5" />
+          <span>Diagnostic Console</span>
+        </button>
       </div>
 
-      {/* Test Send Form */}
-      <form
-        onSubmit={handleSendTest}
-        className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3.5"
-      >
-        <h3 className="text-xs font-black text-white uppercase tracking-wider">
-          Send Audited Test Notification
-        </h3>
+      {/* ============================================================
+          TAB 1: COMPOSE & SEND (ADMIN NOTIFICATION STUDIO)
+      ============================================================ */}
+      {activeTab === 'compose' && (
+        <div className="space-y-4">
+          {/* 7 Reusable VocabClash Templates */}
+          {studio?.templates && studio.templates.length > 0 && (
+            <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-2.5">
+              <div className="flex items-center gap-2 text-xs font-black text-white uppercase tracking-wider">
+                <Sparkles className="w-4 h-4 text-amber-400" />
+                <span>Reusable VocabClash Templates</span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {studio.templates.map((tpl) => (
+                  <button
+                    key={tpl.id}
+                    type="button"
+                    onClick={() => applyTemplate(tpl.id)}
+                    className="px-2.5 py-1.5 rounded-xl bg-slate-950 hover:bg-amber-500/15 border border-slate-700 hover:border-amber-500/45 text-[11px] font-semibold text-slate-200 hover:text-amber-200 transition cursor-pointer"
+                  >
+                    {tpl.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label className="block text-[11px] font-bold text-slate-300 mb-1">
-              Notification Title (max 100 chars)
-            </label>
-            <input
-              type="text"
-              maxLength={100}
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-amber-400"
-              placeholder="Enter test title..."
-            />
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            {/* Left: Composer & Targeting */}
+            <div className="lg:col-span-7 bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3.5">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-black text-white uppercase tracking-wider">
+                  {editingDraftId ? `Editing Draft (${editingDraftId.slice(0, 14)}…)` : 'Campaign Composer'}
+                </h3>
+                {editingDraftId && (
+                  <button
+                    type="button"
+                    onClick={() => setEditingDraftId(null)}
+                    className="text-[11px] text-slate-400 hover:text-amber-300 cursor-pointer"
+                  >
+                    New Campaign
+                  </button>
+                )}
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-[11px] font-bold text-slate-300">Notification Title</label>
+                  <span className="text-[10px] font-mono text-slate-500">{campTitle.length}/100</span>
+                </div>
+                <input
+                  type="text"
+                  maxLength={100}
+                  value={campTitle}
+                  onChange={(e) => setCampTitle(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-amber-400"
+                  placeholder="Enter clear, factual notification title…"
+                />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-[11px] font-bold text-slate-300">Message Body</label>
+                  <span className="text-[10px] font-mono text-slate-500">{campBody.length}/300</span>
+                </div>
+                <textarea
+                  rows={3}
+                  maxLength={300}
+                  value={campBody}
+                  onChange={(e) => setCampBody(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-amber-400"
+                  placeholder="Enter helpful, honest study message (no fabricated urgency)…"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-300 mb-1">
+                    Category (Preference-Matched)
+                  </label>
+                  <select
+                    value={campCategory}
+                    onChange={(e) => setCampCategory(e.target.value as CampaignCategoryKey)}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-amber-400"
+                  >
+                    {(studio?.categories || []).map((c) => (
+                      <option key={c.key} value={c.key}>
+                        {c.label} {c.isEssential ? '(Essential)' : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-300 mb-1">
+                    Destination Screen
+                  </label>
+                  <select
+                    value={campDestination}
+                    onChange={(e) => setCampDestination(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-amber-400"
+                  >
+                    {destinations.map((d) => (
+                      <option key={d.key} value={d.key}>
+                        {d.label} ({d.path})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {/* Audience & Platform Selection */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-slate-800">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-300 mb-1">
+                    Target Audience (Server-Resolved)
+                  </label>
+                  <select
+                    value={campAudience}
+                    onChange={(e) => {
+                      const next = e.target.value as AudienceType;
+                      setCampAudience(next);
+                      const spec = studio?.audiences?.find((a) => a.key === next);
+                      if (spec?.forcedPlatformFilter) {
+                        setCampPlatform(spec.forcedPlatformFilter);
+                      }
+                    }}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-amber-400"
+                  >
+                    <optgroup label="Safe Test Scopes (Work While Paused)">
+                      {(studio?.audiences || [])
+                        .filter((a) => a.scope === 'test')
+                        .map((a) => (
+                          <option key={a.key} value={a.key}>
+                            {a.label}
+                          </option>
+                        ))}
+                    </optgroup>
+                    <optgroup label="Production Broadcasts (Require Active Broadcasts)">
+                      {(studio?.audiences || [])
+                        .filter((a) => a.scope === 'broadcast')
+                        .map((a) => (
+                          <option key={a.key} value={a.key}>
+                            {a.label}
+                          </option>
+                        ))}
+                    </optgroup>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-300 mb-1">
+                    Platform Filter
+                  </label>
+                  <select
+                    value={effectivePlatform}
+                    disabled={Boolean(selectedAudienceSpec?.forcedPlatformFilter)}
+                    onChange={(e) => setCampPlatform(e.target.value as PlatformFilter)}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-amber-400 disabled:opacity-60"
+                  >
+                    <option value="both">Both (Android App + Website)</option>
+                    <option value="android">Android App Only</option>
+                    <option value="web">Website / PWA Only</option>
+                  </select>
+                </div>
+              </div>
+
+              {selectedAudienceSpec && (
+                <p className="text-[11px] text-slate-400">{selectedAudienceSpec.description}</p>
+              )}
+
+              {/* Conditional Specific Device Selector */}
+              {campAudience === 'my_test_device' && (
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-300 mb-1">
+                    Select Admin Device
+                  </label>
+                  <select
+                    value={campTargetInstallationId}
+                    onChange={(e) => setCampTargetInstallationId(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                  >
+                    {(studio?.myTestDevices || []).length === 0 ? (
+                      <option value="">No registered admin devices found</option>
+                    ) : (
+                      (studio?.myTestDevices || []).map((d) => (
+                        <option key={d.installationId} value={d.installationId}>
+                          {d.deviceLabel} [{d.platform}] ({d.tokenFingerprint})
+                        </option>
+                      ))
+                    )}
+                  </select>
+                </div>
+              )}
+
+              {/* Conditional Specific User Selector */}
+              {campAudience === 'specific_user' && (
+                <div className="space-y-2 bg-slate-950/70 border border-slate-800 rounded-xl p-3">
+                  <label className="block text-[11px] font-bold text-slate-300">
+                    Target User UID (Select from Test Allowlist or Paste UID)
+                  </label>
+                  {studio?.allowlist && studio.allowlist.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {studio.allowlist.map((acc) => (
+                        <button
+                          key={acc.uid}
+                          type="button"
+                          onClick={() => setCampTargetUid(acc.uid)}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition cursor-pointer ${
+                            campTargetUid === acc.uid
+                              ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-200'
+                              : 'bg-slate-900 border-slate-700 text-slate-300 hover:border-slate-500'
+                          }`}
+                        >
+                          {acc.displayName} ({acc.activeDeviceCount ?? 0} dev)
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <input
+                    type="text"
+                    value={campTargetUid}
+                    onChange={(e) => setCampTargetUid(e.target.value)}
+                    placeholder="Enter target Firebase UID (manage allowlist in History & Allowlist tab)…"
+                    className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white font-mono focus:outline-none focus:border-amber-400"
+                  />
+                </div>
+              )}
+
+              {/* Test-Only Quiet Hours / Frequency Override */}
+              {isTestScopeAudience(campAudience) && (
+                <label className="flex items-start gap-2 text-[11px] text-slate-300 cursor-pointer pt-1">
+                  <input
+                    type="checkbox"
+                    checked={bypassForAdminTest}
+                    onChange={(e) => setBypassForAdminTest(e.target.checked)}
+                    className="mt-0.5 accent-amber-500"
+                  />
+                  <span>
+                    Bypass quiet hours &amp; frequency cap for this audited test send (never applies to general production broadcasts; user category opt-outs are always respected).
+                  </span>
+                </label>
+              )}
+
+              {/* Composer Actions */}
+              <div className="flex flex-wrap items-center gap-2 pt-2">
+                <button
+                  type="button"
+                  disabled={draftSaving || !campTitle.trim() || !campBody.trim()}
+                  onClick={handleSaveDraft}
+                  className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-50 border border-slate-700 text-slate-100 font-bold text-xs flex items-center gap-1.5 transition cursor-pointer"
+                >
+                  <Bookmark className="w-3.5 h-3.5 text-sky-400" />
+                  <span>{draftSaving ? 'Saving…' : editingDraftId ? 'Update Draft' : 'Save Draft'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={campBusy || !canSendCurrentCampaign}
+                  onClick={openConfirmSend}
+                  className="flex-1 py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-black text-xs flex items-center justify-center gap-2 transition cursor-pointer"
+                >
+                  <Send className="w-4 h-4" />
+                  <span>
+                    {audiencePreview?.scope === 'test' || isTestScopeAudience(campAudience)
+                      ? 'Review & Send Test'
+                      : 'Review & Send Broadcast'}
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            {/* Right: Live Preview + Server Audience Estimate */}
+            <div className="lg:col-span-5 space-y-4">
+              {/* Live Notification Preview */}
+              <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3">
+                <div className="flex items-center gap-2 text-xs font-black text-white uppercase tracking-wider">
+                  <Eye className="w-4 h-4 text-sky-400" />
+                  <span>Live Notification Preview</span>
+                </div>
+
+                {/* System Push Preview */}
+                <div className="bg-slate-950 border border-slate-700/80 rounded-2xl p-3 space-y-1.5">
+                  <div className="flex items-center justify-between text-[10px] text-slate-400">
+                    <span className="font-bold text-amber-300">VocabClash • {selectedCategoryObj?.label || campCategory}</span>
+                    <span>now</span>
+                  </div>
+                  <div className="text-xs font-bold text-white leading-snug">
+                    {campTitle || 'Notification Title'}
+                  </div>
+                  <div className="text-[11px] text-slate-300 leading-relaxed">
+                    {campBody || 'Notification message preview will appear here.'}
+                  </div>
+                  <div className="pt-1 text-[10px] font-semibold text-amber-400">
+                    Tap opens: {selectedDestinationObj?.label} ({selectedDestinationObj?.path})
+                  </div>
+                </div>
+              </div>
+
+              {/* Live Server Audience Estimate */}
+              <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2 text-xs font-black text-white uppercase tracking-wider">
+                    <Users className="w-4 h-4 text-emerald-400" />
+                    <span>Live Audience Estimate</span>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={previewLoading}
+                    onClick={() => refreshAudiencePreview()}
+                    className="text-[10px] text-slate-400 hover:text-amber-300 flex items-center gap-1 cursor-pointer"
+                  >
+                    <RefreshCw className={`w-3 h-3 ${previewLoading ? 'animate-spin' : ''}`} />
+                    <span>Recalculate</span>
+                  </button>
+                </div>
+
+                {previewError && (
+                  <p className="text-[11px] text-rose-300 bg-rose-500/10 border border-rose-500/30 rounded-xl px-2.5 py-2">
+                    {previewError}
+                  </p>
+                )}
+
+                {audiencePreview ? (
+                  <div className="space-y-2.5">
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-2.5">
+                        <div className="text-[10px] text-slate-400">Eligible Users (Inbox)</div>
+                        <div className="text-lg font-black text-white font-mono">
+                          {audiencePreview.eligibleUsers}
+                        </div>
+                      </div>
+                      <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-2.5">
+                        <div className="text-[10px] text-slate-400">Push-Eligible Devices</div>
+                        <div className="text-lg font-black text-emerald-400 font-mono">
+                          {audiencePreview.pushEligibleDevices}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="text-[11px] font-mono text-slate-300 bg-slate-950/60 border border-slate-800 rounded-xl px-3 py-2 space-y-1">
+                      <div>
+                        Total Matching Devices: {audiencePreview.eligibleDevices} (Android:{' '}
+                        {audiencePreview.platformBreakdown.android} · Web:{' '}
+                        {audiencePreview.platformBreakdown.web})
+                      </div>
+                      <div>Suppressed (Opt-Out): {audiencePreview.suppressedOptOut}</div>
+                      <div>Suppressed (Quiet Hours / Cap): {audiencePreview.suppressedQuietOrCap}</div>
+                      <div>
+                        Scope:{' '}
+                        <span className="text-amber-300 uppercase font-bold">
+                          {audiencePreview.scope}
+                        </span>
+                      </div>
+                    </div>
+
+                    {audiencePreview.blockedReason && (
+                      <div className="text-[11px] text-amber-200 bg-amber-500/10 border border-amber-500/35 rounded-xl px-3 py-2 leading-relaxed">
+                        {audiencePreview.blockedReason}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-slate-400">
+                    {previewLoading
+                      ? 'Resolving real user profiles, preferences & registered devices…'
+                      : 'Select an audience (or enter a specific user UID) to compute live eligible counts.'}
+                  </p>
+                )}
+              </div>
+            </div>
           </div>
 
-          <div>
-            <label className="block text-[11px] font-bold text-slate-300 mb-1">
-              Validated Destination
-            </label>
-            <select
-              value={destination}
-              onChange={(e) => setDestination(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-amber-400"
+          {/* Dispatch Outcome Banner */}
+          {studioFeedback && (
+            <div
+              className={`rounded-2xl p-4 border space-y-2 text-xs ${
+                studioFeedback.ok
+                  ? 'bg-emerald-500/10 border-emerald-500/35 text-emerald-100'
+                  : 'bg-rose-500/10 border-rose-500/35 text-rose-100'
+              }`}
             >
-              {destinations.map((d) => (
-                <option key={d.key} value={d.key}>
-                  {d.label} ({d.path})
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        <div>
-          <label className="block text-[11px] font-bold text-slate-300 mb-1">
-            Message Body (max 300 chars)
-          </label>
-          <textarea
-            rows={2}
-            maxLength={300}
-            value={body}
-            onChange={(e) => setBody(e.target.value)}
-            className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-amber-400"
-            placeholder="Enter generic privacy-safe test message..."
-          />
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
-          <div>
-            <label className="block text-[11px] font-bold text-slate-300 mb-1">
-              Payload Mode (Diagnostic Isolation)
-            </label>
-            <select
-              value={payloadMode}
-              onChange={(e) => setPayloadMode(e.target.value === 'minimal' ? 'minimal' : 'full')}
-              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-amber-400"
-            >
-              <option value="full">Full Platform Payload (Android / Web Push + Deep Link)</option>
-              <option value="minimal">Minimal Payload (Token + Title + Body Only)</option>
-            </select>
-          </div>
-          <div className="text-[11px] text-slate-400 leading-snug">
-            Use <strong>Validate Only</strong> (FCM <code className="text-slate-200">validate_only: true</code>) or <strong>Minimal Payload</strong> to isolate token vs. platform payload errors without delivering a push.
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          <button
-            type="button"
-            disabled={isValidating || isSending || !selectedInstallationId}
-            onClick={() => dispatchAdminTest(true)}
-            className="w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-50 border border-slate-600 text-slate-100 font-bold text-xs flex items-center justify-center gap-2 transition cursor-pointer"
-          >
-            <CheckCircle2 className="w-4 h-4 text-sky-400" />
-            <span>{isValidating ? 'Validating with FCM...' : 'Validate Only (Dry Run)'}</span>
-          </button>
-
-          <button
-            type="submit"
-            disabled={isSending || isValidating || !selectedInstallationId}
-            className="w-full py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-black text-xs flex items-center justify-center gap-2 transition cursor-pointer"
-          >
-            <Send className="w-4 h-4" />
-            <span>{isSending ? 'Sending via FCM HTTP v1...' : 'Send Test to Selected Device'}</span>
-          </button>
-        </div>
-
-        {sendResult && (
-          <div
-            className={`rounded-xl p-3.5 border text-xs space-y-2 ${
-              sendResult.fcmAccepted
-                ? 'bg-emerald-500/10 border-emerald-500/35 text-emerald-200'
-                : 'bg-rose-500/10 border-rose-500/35 text-rose-200'
-            }`}
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 font-bold">
-                {sendResult.fcmAccepted ? (
+              <div className="flex items-center gap-2 font-black">
+                {studioFeedback.ok ? (
                   <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
                 ) : (
                   <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
                 )}
-                <span>
-                  {sendResult.fcmAccepted
-                    ? sendResult.validateOnly
-                      ? 'FCM HTTP v1 Validate-Only Passed'
-                      : 'FCM HTTP v1 Accepted'
-                    : `FCM Rejected (${sendResult.classification || sendResult.fcmErrorCode || 'error'})`}
-                </span>
+                <span>{studioFeedback.title}</span>
               </div>
-              <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
-                {typeof sendResult.httpStatus === 'number' && sendResult.httpStatus > 0 && (
-                  <span className="px-1.5 py-0.5 rounded bg-slate-950/70 border border-slate-700">
-                    HTTP {sendResult.httpStatus}
-                  </span>
-                )}
-                {sendResult.fcmStatus && (
-                  <span className="px-1.5 py-0.5 rounded bg-slate-950/70 border border-slate-700">
-                    status: {sendResult.fcmStatus}
-                  </span>
-                )}
-                {sendResult.fcmErrorCode && (
-                  <span className="px-1.5 py-0.5 rounded bg-slate-950/70 border border-slate-700">
-                    code: {sendResult.fcmErrorCode}
-                  </span>
-                )}
-                {sendResult.payloadMode && (
-                  <span className="px-1.5 py-0.5 rounded bg-slate-950/70 border border-slate-700">
-                    payload: {sendResult.payloadMode}
-                  </span>
-                )}
-                {sendResult.validateOnly && (
-                  <span className="px-1.5 py-0.5 rounded bg-sky-500/20 border border-sky-500/40 text-sky-200">
-                    validate_only
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {sendResult.fcmMessageId && (
-              <div className="font-mono text-[10px] opacity-90 break-all">
-                Message ID: {sendResult.fcmMessageId}
-              </div>
-            )}
-            {sendResult.error && <div className="text-[11px] font-medium">{sendResult.error}</div>}
-            {sendResult.deliveryNote && (
-              <div className="text-[11px] opacity-90">{sendResult.deliveryNote}</div>
-            )}
-
-            {Array.isArray(sendResult.fieldViolations) && sendResult.fieldViolations.length > 0 && (
-              <div className="bg-slate-950/80 border border-rose-500/30 rounded-lg p-2.5 space-y-1">
-                <div className="text-[10px] font-black uppercase tracking-wider text-rose-300">
-                  FCM BadRequest Field Violations
-                </div>
-                {sendResult.fieldViolations.map((fv, idx) => (
-                  <div key={`${fv.field}-${idx}`} className="font-mono text-[11px] text-rose-100 break-words">
-                    <span className="text-amber-300">{fv.field}</span>: {fv.description}
+              <p className="text-[11px] leading-relaxed">{studioFeedback.detail}</p>
+              {studioFeedback.campaign && (
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-1 font-mono text-[10px]">
+                  <div className="bg-slate-950/70 rounded-lg px-2 py-1.5">
+                    Inbox Created: <strong>{studioFeedback.campaign.metrics.inboxEntriesCreated}</strong>
                   </div>
-                ))}
-              </div>
-            )}
-
-            {Array.isArray(sendResult.sanitizedDetails) && sendResult.sanitizedDetails.length > 0 && (
-              <div className="bg-slate-950/70 border border-slate-700/80 rounded-lg p-2.5 space-y-1">
-                <div className="text-[10px] font-black uppercase tracking-wider text-slate-300">
-                  Sanitized FCM Error Details
-                </div>
-                {sendResult.sanitizedDetails.map((d, idx) => (
-                  <div key={`${d.type}-${idx}`} className="font-mono text-[10px] text-slate-300 break-words">
-                    {d.type}
-                    {d.errorCode ? ` · errorCode=${d.errorCode}` : ''}
-                    {d.reason ? ` · reason=${d.reason}` : ''}
-                    {d.detail ? ` · ${d.detail}` : ''}
+                  <div className="bg-slate-950/70 rounded-lg px-2 py-1.5">
+                    FCM Accepted: <strong className="text-emerald-300">{studioFeedback.campaign.metrics.fcmAccepted}</strong>
                   </div>
-                ))}
-              </div>
-            )}
-
-            {sendResult.isolationDiagnostic && (
-              <div className="bg-slate-950/80 border border-amber-500/35 rounded-lg p-2.5 space-y-1 text-amber-100">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-amber-300">
-                    Automatic Minimal validate_only=true Isolation Probe
-                  </span>
-                  <span
-                    className={`font-mono text-[10px] px-1.5 py-0.5 rounded ${
-                      sendResult.isolationDiagnostic.minimalAccepted
-                        ? 'bg-emerald-500/20 text-emerald-300'
-                        : 'bg-rose-500/20 text-rose-300'
-                    }`}
-                  >
-                    {sendResult.isolationDiagnostic.minimalAccepted
-                      ? `MINIMAL PASSED (HTTP ${sendResult.isolationDiagnostic.httpStatus})`
-                      : `MINIMAL FAILED (HTTP ${sendResult.isolationDiagnostic.httpStatus} ${sendResult.isolationDiagnostic.fcmErrorCode || sendResult.isolationDiagnostic.fcmStatus || ''})`}
-                  </span>
-                </div>
-                <div className="text-[11px]">{sendResult.isolationDiagnostic.diagnosis}</div>
-                {sendResult.isolationDiagnostic.errorMessage && (
-                  <div className="font-mono text-[10px] text-rose-200 break-words">
-                    Minimal error: {sendResult.isolationDiagnostic.errorMessage}
+                  <div className="bg-slate-950/70 rounded-lg px-2 py-1.5">
+                    FCM Rejected: <strong className="text-rose-300">{studioFeedback.campaign.metrics.fcmRejected}</strong>
                   </div>
-                )}
-                {sendResult.isolationDiagnostic.fieldViolations?.length > 0 && (
-                  <div className="space-y-0.5 pt-1">
-                    {sendResult.isolationDiagnostic.fieldViolations.map((fv, idx) => (
-                      <div key={`iso-${fv.field}-${idx}`} className="font-mono text-[10px] text-amber-200">
-                        {fv.field}: {fv.description}
+                  <div className="bg-slate-950/70 rounded-lg px-2 py-1.5">
+                    Invalid Cleaned: <strong>{studioFeedback.campaign.metrics.invalidRegistrations}</strong>
+                  </div>
+                  <div className="bg-slate-950/70 rounded-lg px-2 py-1.5">
+                    Campaign ID: <strong>{studioFeedback.campaign.id.slice(0, 14)}…</strong>
+                  </div>
+                </div>
+              )}
+              {studioFeedback.campaign?.sampleErrors &&
+                studioFeedback.campaign.sampleErrors.length > 0 && (
+                  <div className="bg-slate-950/80 border border-rose-500/30 rounded-xl p-2.5 space-y-1 font-mono text-[10px] text-rose-200">
+                    <div className="font-bold uppercase text-rose-300">Sample Rejected Device Responses</div>
+                    {studioFeedback.campaign.sampleErrors.map((e, i) => (
+                      <div key={i}>
+                        [{e.platform} {e.tokenFingerprint}] HTTP {e.httpStatus} {e.classification}: {e.errorMessage}
                       </div>
                     ))}
                   </div>
                 )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ============================================================
+          TAB 2: CAMPAIGN HISTORY, DRAFTS & TEST ACCOUNT ALLOWLIST
+      ============================================================ */}
+      {activeTab === 'history' && (
+        <div className="space-y-4">
+          {/* Test Account Allowlist */}
+          <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3">
+            <div>
+              <h3 className="text-xs font-black text-white uppercase tracking-wider">
+                Authorized Test Account Allowlist (Cross-Account Safe Testing)
+              </h3>
+              <p className="text-[11px] text-slate-400 mt-0.5">
+                Allowlisted normal accounts can receive audited test notifications while Global Production Broadcasts stay PAUSED. They NEVER gain sending privileges.
+              </p>
+            </div>
+
+            <form onSubmit={handleLookupUsers} className="flex flex-wrap gap-2">
+              <div className="flex-1 min-w-[200px] relative">
+                <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={userSearchQuery}
+                  onChange={(e) => setUserSearchQuery(e.target.value)}
+                  placeholder="Search user by email, name, or Firebase UID…"
+                  className="w-full pl-8 pr-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-amber-400"
+                />
+              </div>
+              <input
+                type="text"
+                value={allowlistNote}
+                onChange={(e) => setAllowlistNote(e.target.value)}
+                placeholder="Optional note (e.g. Test Phone)"
+                className="w-44 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+              />
+              <button
+                type="submit"
+                disabled={userSearchLoading || userSearchQuery.trim().length < 2}
+                className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-black text-xs cursor-pointer"
+              >
+                {userSearchLoading ? 'Searching…' : 'Find User'}
+              </button>
+            </form>
+
+            {userSearchResults.length > 0 && (
+              <div className="space-y-1.5">
+                {userSearchResults.map((u) => (
+                  <div
+                    key={u.uid}
+                    className="flex flex-wrap items-center justify-between gap-2 bg-slate-950/80 border border-slate-800 rounded-xl px-3 py-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-bold text-slate-100 truncate">
+                        {u.displayName}{' '}
+                        {u.email && <span className="font-normal text-slate-400">({u.email})</span>}
+                      </div>
+                      <div className="text-[10px] font-mono text-slate-400">
+                        UID: {u.uid} · Active Devices: {u.activeDeviceCount} (And: {u.androidDeviceCount}, Web: {u.webDeviceCount})
+                        {u.targetExam ? ` · Exam: ${u.targetExam.slice(0, 32)}` : ''}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCampAudience('specific_user');
+                          setCampTargetUid(u.uid);
+                          setActiveTab('compose');
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[10px] font-bold cursor-pointer"
+                      >
+                        Target
+                      </button>
+                      {!u.isAllowlisted ? (
+                        <button
+                          type="button"
+                          disabled={allowlistBusyUid === u.uid}
+                          onClick={() => handleAddAllowlist(u)}
+                          className="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-300 text-[10px] font-bold flex items-center gap-1 cursor-pointer"
+                        >
+                          <UserPlus className="w-3 h-3" />
+                          <span>Allowlist</span>
+                        </button>
+                      ) : (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                          Allowlisted
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Current Allowlist */}
+            <div className="space-y-1.5 pt-2 border-t border-slate-800">
+              <div className="text-[11px] font-bold text-slate-300">
+                Current Allowlisted Test Receivers ({studio?.allowlist?.length || 0})
+              </div>
+              {!studio?.allowlist || studio.allowlist.length === 0 ? (
+                <p className="text-[11px] text-slate-500">
+                  No external test accounts allowlisted yet. Search by email or UID above to add a second test account safely.
+                </p>
+              ) : (
+                studio.allowlist.map((acc) => (
+                  <div
+                    key={acc.uid}
+                    className="flex flex-wrap items-center justify-between gap-2 bg-slate-950/70 border border-slate-800 rounded-xl px-3 py-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-bold text-slate-100">
+                        {acc.displayName}{' '}
+                        {acc.email && <span className="font-normal text-slate-400">({acc.email})</span>}
+                      </div>
+                      <div className="text-[10px] font-mono text-slate-400">
+                        UID: {acc.uid} · Devices: {acc.activeDeviceCount ?? 0} (And: {acc.androidDeviceCount ?? 0}, Web: {acc.webDeviceCount ?? 0})
+                        {acc.note ? ` · ${acc.note}` : ''}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCampAudience('specific_user');
+                          setCampTargetUid(acc.uid);
+                          setActiveTab('compose');
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-200 text-[10px] font-bold cursor-pointer"
+                      >
+                        Send Test
+                      </button>
+                      <button
+                        type="button"
+                        disabled={allowlistBusyUid === acc.uid}
+                        onClick={() => handleRemoveAllowlist(acc.uid)}
+                        className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-300 cursor-pointer"
+                        title="Remove from allowlist"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+
+          {/* Saved Drafts */}
+          <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-2.5">
+            <h3 className="text-xs font-black text-white uppercase tracking-wider">
+              Saved Drafts ({studio?.drafts?.length || 0})
+            </h3>
+            {!studio?.drafts || studio.drafts.length === 0 ? (
+              <p className="text-[11px] text-slate-500">No saved drafts.</p>
+            ) : (
+              <div className="space-y-2">
+                {studio.drafts.map((d) => (
+                  <div
+                    key={d.id}
+                    className="flex flex-wrap items-center justify-between gap-2 bg-slate-950/70 border border-slate-800 rounded-xl p-3 text-xs"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="font-bold text-white truncate">{d.title}</div>
+                      <div className="text-[11px] text-slate-400 truncate">{d.body}</div>
+                      <div className="text-[10px] font-mono text-slate-500 mt-1">
+                        {d.category} · {d.audienceType} · {d.platformFilter} · updated {formatTs(d.updatedAt)}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleLoadDraft(d)}
+                        className="px-2.5 py-1.5 rounded-lg bg-amber-500/15 border border-amber-500/35 text-amber-200 text-[11px] font-bold cursor-pointer"
+                      >
+                        Load
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleCancelDraft(d.id)}
+                        className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-rose-500/20 text-slate-300 hover:text-rose-300 text-[11px] font-bold cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
           </div>
-        )}
-      </form>
 
-      {/* Observable Results: Recent Test Sends & Open Events */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
-        <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-2.5">
-          <div className="flex items-center gap-2 text-xs font-black text-white uppercase tracking-wider">
-            <Activity className="w-4 h-4 text-amber-400" />
-            <span>Recent Admin Test Sends</span>
+          {/* Campaign History */}
+          <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-2.5">
+            <h3 className="text-xs font-black text-white uppercase tracking-wider">
+              Campaign Delivery History ({studio?.campaigns?.length || 0})
+            </h3>
+            <p className="text-[11px] text-slate-400">
+              FCM Accepted means Google FCM accepted the push request — physical device rendering is verified via real-device receipt and Open Events.
+            </p>
+            {!studio?.campaigns || studio.campaigns.length === 0 ? (
+              <p className="text-[11px] text-slate-500">No campaigns dispatched yet.</p>
+            ) : (
+              <div className="space-y-2 max-h-96 overflow-y-auto pr-1">
+                {studio.campaigns.map((c) => (
+                  <div
+                    key={c.id}
+                    className="bg-slate-950/75 border border-slate-800 rounded-xl p-3 space-y-2 text-xs"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="font-bold text-slate-100">{c.title}</div>
+                      <div className="flex items-center gap-1.5 text-[10px] font-bold">
+                        <span
+                          className={`px-1.5 py-0.5 rounded border uppercase ${
+                            c.scope === 'test'
+                              ? 'bg-sky-500/15 text-sky-300 border-sky-500/35'
+                              : 'bg-amber-500/15 text-amber-300 border-amber-500/35'
+                          }`}
+                        >
+                          {c.scope}
+                        </span>
+                        <span
+                          className={`px-1.5 py-0.5 rounded border uppercase ${
+                            c.status === 'completed'
+                              ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
+                              : 'bg-slate-800 text-slate-400 border-slate-700'
+                          }`}
+                        >
+                          {c.status}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="text-[11px] text-slate-400">{c.body}</div>
+                    <div className="text-[10px] font-mono text-slate-400">
+                      {c.audienceType} · {c.platformFilter} · {c.category} -&gt; {c.destinationPath} · {formatTs(c.sentAt || c.createdAt)}
+                    </div>
+                    <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 font-mono text-[10px]">
+                      <div className="bg-slate-900 rounded px-2 py-1">Users: {c.metrics.eligibleUsers}</div>
+                      <div className="bg-slate-900 rounded px-2 py-1">Devices: {c.metrics.eligibleDevices}</div>
+                      <div className="bg-slate-900 rounded px-2 py-1 text-emerald-300">
+                        FCM OK: {c.metrics.fcmAccepted}
+                      </div>
+                      <div className="bg-slate-900 rounded px-2 py-1 text-rose-300">
+                        Rejected: {c.metrics.fcmRejected}
+                      </div>
+                      <div className="bg-slate-900 rounded px-2 py-1 text-sky-300">
+                        Inbox: {c.metrics.inboxEntriesCreated}
+                      </div>
+                      <div className="bg-slate-900 rounded px-2 py-1 text-amber-300">
+                        Opens: {c.metrics.openEvents}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
-          {!status?.recentTestSends || status.recentTestSends.length === 0 ? (
-            <p className="text-[11px] text-slate-400">No Phase A test sends recorded yet.</p>
-          ) : (
-            <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
-              {status.recentTestSends.map((log: any) => (
-                <div
-                  key={log.id}
-                  className="bg-slate-950/70 border border-slate-800 rounded-xl p-2.5 text-[11px] space-y-1"
-                >
+        </div>
+      )}
+
+      {/* ============================================================
+          TAB 3: DIAGNOSTIC PUSH CONSOLE (PHASE A PRESERVED)
+      ============================================================ */}
+      {activeTab === 'diagnostic' && (
+        <div className="space-y-4">
+          {/* Readiness Grid */}
+          {(() => {
+            const androidConfigured = Boolean(status?.backend?.fcmReady);
+            const androidRegistered = (status?.android?.registeredAdminTestDevices || 0) > 0;
+            const androidAccepted = Boolean(
+              status?.recentTestSends?.some(
+                (s: any) => s.targetPlatform === 'android_native' && s.fcmAccepted
+              )
+            );
+            const androidOpened = Boolean(
+              status?.recentOpenEvents?.some((e: any) => e.platform === 'android_native')
+            );
+
+            const webConfigured = Boolean(
+              status?.backend?.fcmReady &&
+                localDiag?.vapidKeyConfigured &&
+                !localDiag?.vapidConflict
+            );
+            const webRegistered = (status?.web?.registeredAdminTestDevices || 0) > 0;
+            const webAccepted = Boolean(
+              status?.recentTestSends?.some(
+                (s: any) => s.targetPlatform !== 'android_native' && s.fcmAccepted
+              )
+            );
+            const webOpened = Boolean(
+              status?.recentOpenEvents?.some((e: any) => e.platform !== 'android_native')
+            );
+
+            const StagePill = ({ label, active }: { label: string; active: boolean }) => (
+              <span
+                className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
+                  active
+                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
+                    : 'bg-slate-800/80 text-slate-400 border-slate-700'
+                }`}
+              >
+                {active ? '✓ ' : '○ '}
+                {label}
+              </span>
+            );
+
+            return (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-bold text-slate-100 truncate">{log.title}</span>
+                    <div className="flex items-center gap-2 text-xs font-black text-white">
+                      <Smartphone className="w-4 h-4 text-emerald-400" />
+                      <span>Android Native Push</span>
+                    </div>
                     <span
-                      className={`text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 ${
-                        log.fcmAccepted
-                          ? 'bg-emerald-500/15 text-emerald-300'
-                          : 'bg-rose-500/15 text-rose-300'
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
+                        androidOpened
+                          ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                          : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
                       }`}
                     >
-                      {log.validateOnly
-                        ? log.fcmAccepted
-                          ? 'Validate-Only OK'
-                          : 'Validate-Only Rejected'
-                        : log.fcmAccepted
-                        ? 'FCM Accepted'
-                        : log.classification || 'Rejected'}
+                      {androidOpened ? 'Real-Device Verified' : 'Real-Device Verification Pending'}
                     </span>
                   </div>
-                  <div className="text-[10px] text-slate-400 font-mono">
-                    {log.targetPlatform} ({log.targetTokenFingerprint}) · dest: {log.destination}
-                    {log.payloadMode ? ` · ${log.payloadMode}` : ''}
-                    {log.httpStatus ? ` · HTTP ${log.httpStatus}` : ''} · {formatTs(log.createdAt)}
+                  <div className="flex flex-wrap gap-1.5">
+                    <StagePill label="Configured" active={androidConfigured} />
+                    <StagePill label="Registered" active={androidRegistered} />
+                    <StagePill label="FCM Accepted" active={androidAccepted} />
+                    <StagePill label="Notification Opened" active={androidOpened} />
                   </div>
-                  {!log.fcmAccepted && log.errorMessage && (
-                    <div className="text-[10px] text-rose-300 font-mono break-words">
-                      {log.fcmErrorCode || log.fcmStatus || 'ERROR'}: {log.errorMessage}
-                    </div>
-                  )}
-                  {Array.isArray(log.fieldViolations) && log.fieldViolations.length > 0 && (
-                    <div className="text-[10px] text-amber-300 font-mono break-words">
-                      Violations:{' '}
-                      {log.fieldViolations
-                        .map((v: any) => `${v.field}: ${v.description}`)
-                        .join('; ')}
-                    </div>
-                  )}
+                  <div className="text-[11px] text-slate-300 space-y-1 font-mono">
+                    <div>App ID: {status?.android?.applicationId || 'in.vocabclash.twa'}</div>
+                    <div>Channels: {status?.android?.channels?.length || 5} semantic channels</div>
+                    <div>FCM Auth: {status?.backend?.authMode || 'unconfigured'}</div>
+                    <div>My Android Devices: {status?.android?.registeredAdminTestDevices ?? 0}</div>
+                  </div>
                 </div>
-              ))}
-            </div>
-          )}
-        </div>
 
-        <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-2.5">
-          <div className="flex items-center gap-2 text-xs font-black text-white uppercase tracking-wider">
-            <ExternalLink className="w-4 h-4 text-emerald-400" />
-            <span>Observable Notification-Open Events</span>
-          </div>
-          {!status?.recentOpenEvents || status.recentOpenEvents.length === 0 ? (
-            <p className="text-[11px] text-slate-400">
-              Tap a delivered test notification on your phone or browser, then click Refresh to observe the open event here.
-            </p>
-          ) : (
-            <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
-              {status.recentOpenEvents.map((ev: any) => (
-                <div
-                  key={ev.id}
-                  className="bg-slate-950/70 border border-emerald-500/25 rounded-xl p-2.5 text-[11px]"
-                >
+                <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-bold text-emerald-300">
-                      Opened ({ev.launchMode})
-                    </span>
-                    <span className="text-[10px] text-slate-400 font-mono">
-                      {formatTs(ev.openedAt)}
+                    <div className="flex items-center gap-2 text-xs font-black text-white">
+                      <Globe className="w-4 h-4 text-sky-400" />
+                      <span>Web / PWA Push</span>
+                    </div>
+                    <span
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
+                        localDiag?.vapidConflict
+                          ? 'bg-rose-500/15 text-rose-300 border-rose-500/35'
+                          : webOpened
+                          ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                          : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                      }`}
+                    >
+                      {localDiag?.vapidConflict
+                        ? 'VAPID Conflict Warning'
+                        : webOpened
+                        ? 'Real-Device Verified'
+                        : 'Real-Device Verification Pending'}
                     </span>
                   </div>
-                  <div className="text-[10px] text-slate-300 font-mono mt-1">
-                    {ev.platform} · dest: {ev.destination} · id: {String(ev.testSendId || ev.notificationId).slice(0, 18)}
+                  <div className="flex flex-wrap gap-1.5">
+                    <StagePill label="Configured" active={webConfigured} />
+                    <StagePill label="Registered" active={webRegistered} />
+                    <StagePill label="FCM Accepted" active={webAccepted} />
+                    <StagePill label="Notification Opened" active={webOpened} />
+                  </div>
+                  <div className="text-[11px] text-slate-300 space-y-1 font-mono">
+                    <div>Browser: {localDiag?.browserLabel || 'Unknown'} [{localDiag?.platform || 'unknown'}]</div>
+                    <div>VAPID: {localDiag?.vapidKeyConfigured ? localDiag.vapidSource : 'Missing'}</div>
+                    <div>Canonical SW (/sw.js): {localDiag?.serviceWorkerActive ? 'Active' : 'Inactive / Native'}</div>
+                    <div>
+                      Live PushSubscription:{' '}
+                      {localDiag?.hasLivePushSubscription
+                        ? `Active (${localDiag.pushEndpointHost || 'push service'})`
+                        : 'Not active in this browser session'}
+                    </div>
+                    <div>My Stored Web Devices: {status?.web?.registeredAdminTestDevices ?? 0}</div>
                   </div>
                 </div>
+              </div>
+            );
+          })()}
+
+          {/* Register This Device & Single-Device Selector */}
+          <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-xs font-black text-white uppercase tracking-wider">
+                My Registered Admin Devices
+              </h3>
+              <button
+                type="button"
+                disabled={isRegisteringSelf}
+                onClick={handleRegisterThisDevice}
+                className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-slate-950 font-black text-xs transition cursor-pointer"
+              >
+                {isRegisteringSelf ? 'Registering…' : 'Register This Device'}
+              </button>
+            </div>
+            {registerFeedback && (
+              <p
+                className={`text-[11px] rounded-xl px-3 py-2 border ${
+                  registerFeedback.ok
+                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                    : 'bg-amber-500/10 border-amber-500/30 text-amber-300'
+                }`}
+              >
+                {registerFeedback.text}
+              </p>
+            )}
+            <div className="space-y-2">
+              {(status?.myTestDevices || []).map((dev) => (
+                <label
+                  key={dev.installationId}
+                  className={`flex items-center gap-3 p-3 rounded-xl border cursor-pointer ${
+                    dev.installationId === selectedInstallationId
+                      ? 'bg-amber-500/10 border-amber-400/50'
+                      : 'bg-slate-950/60 border-slate-800'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="diagDevice"
+                    checked={dev.installationId === selectedInstallationId}
+                    onChange={() => setSelectedInstallationId(dev.installationId)}
+                    className="accent-amber-500"
+                  />
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-slate-100">
+                      {dev.deviceLabel}{' '}
+                      <span className="font-mono text-[10px] text-amber-300">[{dev.platform}]</span>
+                    </div>
+                    <div className="text-[10px] text-slate-400 font-mono">
+                      Token: {dev.tokenFingerprint} · Seen: {formatTs(dev.lastSeenAt)}
+                    </div>
+                  </div>
+                </label>
               ))}
             </div>
-          )}
+          </div>
+
+          {/* Single-Device Diagnostic Payload Isolation Form */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              dispatchDiagnosticTest(false);
+            }}
+            className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3"
+          >
+            <h3 className="text-xs font-black text-white uppercase tracking-wider">
+              Single-Device Diagnostic Probe (Full / Minimal / Validate-Only)
+            </h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <input
+                type="text"
+                maxLength={100}
+                value={diagTitle}
+                onChange={(e) => setDiagTitle(e.target.value)}
+                className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                placeholder="Diagnostic title…"
+              />
+              <select
+                value={diagDestination}
+                onChange={(e) => setDiagDestination(e.target.value)}
+                className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+              >
+                {destinations.map((d) => (
+                  <option key={d.key} value={d.key}>
+                    {d.label} ({d.path})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <textarea
+              rows={2}
+              maxLength={300}
+              value={diagBody}
+              onChange={(e) => setDiagBody(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+            />
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <select
+                value={payloadMode}
+                onChange={(e) => setPayloadMode(e.target.value === 'minimal' ? 'minimal' : 'full')}
+                className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+              >
+                <option value="full">Full Platform Payload</option>
+                <option value="minimal">Minimal Payload</option>
+              </select>
+              <button
+                type="button"
+                disabled={isValidatingDiag || isSendingDiag || !selectedInstallationId}
+                onClick={() => dispatchDiagnosticTest(true)}
+                className="py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 font-bold text-xs cursor-pointer disabled:opacity-50"
+              >
+                {isValidatingDiag ? 'Validating…' : 'Validate Only (Dry Run)'}
+              </button>
+              <button
+                type="submit"
+                disabled={isSendingDiag || isValidatingDiag || !selectedInstallationId}
+                className="py-2 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs cursor-pointer disabled:opacity-50"
+              >
+                {isSendingDiag ? 'Sending…' : 'Send Diagnostic Test'}
+              </button>
+            </div>
+
+            {diagResult && (
+              <div
+                className={`rounded-xl p-3 border text-xs space-y-1.5 ${
+                  diagResult.fcmAccepted
+                    ? 'bg-emerald-500/10 border-emerald-500/35 text-emerald-200'
+                    : 'bg-rose-500/10 border-rose-500/35 text-rose-200'
+                }`}
+              >
+                <div className="font-bold">
+                  {diagResult.fcmAccepted
+                    ? diagResult.validateOnly
+                      ? 'FCM Validate-Only Passed'
+                      : 'FCM HTTP v1 Accepted'
+                    : `FCM Rejected (${diagResult.classification || diagResult.fcmErrorCode || 'error'})`}
+                </div>
+                {diagResult.error && <div className="text-[11px]">{diagResult.error}</div>}
+                {diagResult.deliveryNote && <div className="text-[11px]">{diagResult.deliveryNote}</div>}
+                {diagResult.fieldViolations && diagResult.fieldViolations.length > 0 && (
+                  <div className="font-mono text-[10px] bg-slate-950/80 rounded p-2">
+                    {diagResult.fieldViolations.map((v, i) => (
+                      <div key={i}>
+                        {v.field}: {v.description}
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {diagResult.isolationDiagnostic && (
+                  <div className="text-[10px] bg-slate-950/80 rounded p-2 text-amber-200">
+                    Probe: {diagResult.isolationDiagnostic.diagnosis}
+                  </div>
+                )}
+              </div>
+            )}
+          </form>
+
+          {/* Recent Test Sends & Open Events */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+            <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-2">
+              <div className="flex items-center gap-2 text-xs font-black text-white uppercase">
+                <Activity className="w-4 h-4 text-amber-400" />
+                <span>Recent Diagnostic Sends</span>
+              </div>
+              <div className="space-y-1.5 max-h-56 overflow-y-auto">
+                {(status?.recentTestSends || []).map((log: any) => (
+                  <div key={log.id} className="bg-slate-950/70 border border-slate-800 rounded-xl p-2 text-[11px]">
+                    <div className="flex justify-between gap-2">
+                      <span className="font-bold text-slate-100 truncate">{log.title}</span>
+                      <span className={log.fcmAccepted ? 'text-emerald-300' : 'text-rose-300'}>
+                        {log.fcmAccepted ? 'Accepted' : log.classification || 'Rejected'}
+                      </span>
+                    </div>
+                    <div className="text-[10px] font-mono text-slate-400">
+                      {log.targetPlatform} ({log.targetTokenFingerprint}) · {formatTs(log.createdAt)}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-2">
+              <div className="flex items-center gap-2 text-xs font-black text-white uppercase">
+                <ExternalLink className="w-4 h-4 text-emerald-400" />
+                <span>Observable Open Events</span>
+              </div>
+              <div className="space-y-1.5 max-h-56 overflow-y-auto">
+                {(status?.recentOpenEvents || []).map((ev: any) => (
+                  <div key={ev.id} className="bg-slate-950/70 border border-emerald-500/25 rounded-xl p-2 text-[11px]">
+                    <div className="flex justify-between gap-2">
+                      <span className="font-bold text-emerald-300">Opened ({ev.launchMode})</span>
+                      <span className="text-[10px] font-mono text-slate-400">{formatTs(ev.openedAt)}</span>
+                    </div>
+                    <div className="text-[10px] font-mono text-slate-300">
+                      {ev.platform} · dest: {ev.destination}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
         </div>
-      </div>
+      )}
+
+      {/* Final Broadcast / Test Send Confirmation Modal */}
+      {showConfirmModal && (
+        <div
+          className="fixed inset-0 z-[60] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => !campBusy && setShowConfirmModal(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-slate-900 border border-amber-500/50 rounded-3xl p-5 shadow-2xl space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-black text-white flex items-center gap-2">
+                <ShieldAlert className="w-4 h-4 text-amber-400" />
+                <span>
+                  Confirm {audiencePreview?.scope === 'broadcast' ? 'Production Broadcast' : 'Audited Test Send'}
+                </span>
+              </h3>
+              <button
+                type="button"
+                disabled={campBusy}
+                onClick={() => setShowConfirmModal(false)}
+                className="w-7 h-7 rounded-lg bg-slate-800 text-slate-300 flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="bg-slate-950 border border-slate-800 rounded-2xl p-3.5 space-y-1.5 text-xs">
+              <div className="font-bold text-white">{campTitle}</div>
+              <div className="text-slate-300">{campBody}</div>
+              <div className="pt-2 border-t border-slate-800 font-mono text-[10px] text-slate-400 space-y-1">
+                <div>Category: {selectedCategoryObj?.label || campCategory}</div>
+                <div>Destination: {selectedDestinationObj?.label} ({selectedDestinationObj?.path})</div>
+                <div>Audience: {selectedAudienceSpec?.label || campAudience} ({effectivePlatform})</div>
+                <div>
+                  Estimate: <strong className="text-white">{audiencePreview?.eligibleUsers ?? '—'} users</strong> ·{' '}
+                  <strong className="text-emerald-300">{audiencePreview?.pushEligibleDevices ?? '—'} push devices</strong>
+                </div>
+                <div>Idempotency Key: {pendingIdempotencyKey}</div>
+              </div>
+            </div>
+
+            <p className="text-[11px] text-slate-400 leading-relaxed">
+              Each eligible user receives strictly one persistent in-app inbox notification, and push is sent to their active eligible devices.
+            </p>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={campBusy}
+                onClick={() => setShowConfirmModal(false)}
+                className="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={campBusy}
+                onClick={executeConfirmedSend}
+                className="flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-slate-950 text-xs font-black cursor-pointer"
+              >
+                {campBusy ? 'Dispatching…' : 'Confirm & Send Now'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 
@@ -778,7 +1783,7 @@ export const AdminNotificationSender: React.FC<AdminNotificationSenderProps> = (
       >
         <div
           onClick={(e) => e.stopPropagation()}
-          className="w-full max-w-4xl bg-slate-950 border border-slate-800 rounded-3xl p-4 sm:p-6 shadow-2xl my-4"
+          className="w-full max-w-5xl bg-slate-950 border border-slate-800 rounded-3xl p-4 sm:p-6 shadow-2xl my-4"
         >
           {content}
         </div>
