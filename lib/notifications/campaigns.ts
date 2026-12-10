@@ -18,15 +18,18 @@ import {
   getOwnedActiveDeviceForTestSend,
   getUserNotificationPreferences,
   isUidInTestAllowlist,
-  listAllActiveRegistrations,
+  listAllRegistrationsRaw,
   listAllUserDeliveryStatsMap,
   listAllUserPreferencesMap,
   listAllUserProfilesMap,
-  listUserActiveStoredDevices,
+  listTestAllowlist,
   recordCampaignAuditLog,
   recordUserNonEssentialPush,
   saveNotificationCampaign,
   upsertUserInboxEntry,
+  type CampaignDeviceDispatchSummary,
+  type CampaignDiagnostics,
+  type ExtractedUserProfile,
   type NotificationCampaignRecord,
   type StoredDeviceRegistration,
 } from './store.js';
@@ -45,11 +48,17 @@ export interface CampaignAudiencePlan {
   globalOutboundPaused: boolean;
   allowedWhilePaused: boolean;
   blockedReason: string | null;
+  totalKnownRegisteredUsers: number;
+  totalKnownRegistrations: number;
   eligibleUsers: number;
   eligibleDevices: number;
   pushEligibleDevices: number;
   suppressedOptOut: number;
   suppressedQuietOrCap: number;
+  excludedUsersByReason: Record<string, number>;
+  excludedDevicesByReason: Record<string, number>;
+  diagnosticMode: boolean;
+  zeroSendReason: string | null;
   platformBreakdown: {
     android: number;
     web: number;
@@ -69,11 +78,17 @@ export interface CampaignAudiencePreview {
   globalOutboundPaused: boolean;
   allowedWhilePaused: boolean;
   blockedReason: string | null;
+  totalKnownRegisteredUsers: number;
+  totalKnownRegistrations: number;
   eligibleUsers: number;
   eligibleDevices: number;
   pushEligibleDevices: number;
   suppressedOptOut: number;
   suppressedQuietOrCap: number;
+  excludedUsersByReason: Record<string, number>;
+  excludedDevicesByReason: Record<string, number>;
+  diagnosticMode: boolean;
+  zeroSendReason: string | null;
   platformBreakdown: {
     android: number;
     web: number;
@@ -113,6 +128,110 @@ export function normalizePlatformFilter(raw: unknown): PlatformFilter {
   return 'both';
 }
 
+function addReasonCount(map: Record<string, number>, reason: string, count = 1): void {
+  if (count <= 0) return;
+  map[reason] = (map[reason] || 0) + count;
+}
+
+function isValidActiveRegistration(reg: StoredDeviceRegistration): boolean {
+  return (
+    reg.isActive === true &&
+    typeof reg.uid === 'string' &&
+    reg.uid.length > 0 &&
+    typeof reg.token === 'string' &&
+    reg.token.length >= 20
+  );
+}
+
+function classifyInactiveDeviceReason(reg: StoredDeviceRegistration): string {
+  const reason = String(reg.invalidatedReason || '');
+  if (reason === 'user_disabled_device') return 'user_disabled_device';
+  if (
+    reason === 'unregistered_token' ||
+    reason === 'invalid_registration_token' ||
+    reason === 'sender_id_mismatch'
+  ) {
+    return 'invalidated_or_unregistered';
+  }
+  return 'logged_out_or_inactive';
+}
+
+function computeRegistrySnapshot(allRegs: StoredDeviceRegistration[]): {
+  totalKnownRegisteredUsers: number;
+  totalKnownRegistrations: number;
+  activeByUid: Map<string, StoredDeviceRegistration[]>;
+  inactiveByUid: Map<string, StoredDeviceRegistration[]>;
+} {
+  const activeByUid = new Map<string, StoredDeviceRegistration[]>();
+  const inactiveByUid = new Map<string, StoredDeviceRegistration[]>();
+
+  for (const reg of allRegs) {
+    if (isValidActiveRegistration(reg)) {
+      const uid = reg.uid!;
+      const list = activeByUid.get(uid) || [];
+      list.push(reg);
+      activeByUid.set(uid, list);
+    } else if (typeof reg.uid === 'string' && reg.uid.length > 0) {
+      const list = inactiveByUid.get(reg.uid) || [];
+      list.push(reg);
+      inactiveByUid.set(reg.uid, list);
+    }
+  }
+
+  return {
+    totalKnownRegisteredUsers: activeByUid.size,
+    totalKnownRegistrations: allRegs.length,
+    activeByUid,
+    inactiveByUid,
+  };
+}
+
+function buildZeroSendReason(params: {
+  pushEligibleDevices: number;
+  blockedReason: string | null;
+  excludedUsersByReason: Record<string, number>;
+  excludedDevicesByReason: Record<string, number>;
+  audienceType: AudienceType;
+  platformFilter: PlatformFilter;
+}): string | null {
+  if (params.pushEligibleDevices > 0) return null;
+  if (params.blockedReason) return params.blockedReason;
+
+  const parts: string[] = [];
+  const u = params.excludedUsersByReason;
+  const d = params.excludedDevicesByReason;
+
+  if (u.master_disabled) parts.push(`${u.master_disabled} user(s) disabled all notifications`);
+  if (u.category_opted_out) parts.push(`${u.category_opted_out} user(s) opted out of this category`);
+  if (u.quiet_hours) parts.push(`${u.quiet_hours} user(s) in quiet hours (10 PM–7 AM IST)`);
+  if (u.daily_cap_reached) parts.push(`${u.daily_cap_reached} user(s) reached daily frequency cap`);
+  if (u.weekly_cap_reached) parts.push(`${u.weekly_cap_reached} user(s) reached weekly frequency cap`);
+  if (u.frequency_important_only) {
+    parts.push(`${u.frequency_important_only} user(s) set frequency to Important Updates Only`);
+  }
+  if (d.user_disabled_device) parts.push(`${d.user_disabled_device} device(s) disabled by user`);
+  if (d.invalidated_or_unregistered) {
+    parts.push(`${d.invalidated_or_unregistered} device(s) had invalidated/unregistered tokens`);
+  }
+  if (d.platform_filter_mismatch) {
+    parts.push(`${d.platform_filter_mismatch} active device(s) excluded by platform filter (${params.platformFilter})`);
+  }
+  if (u.no_active_registered_device) {
+    parts.push(
+      `${u.no_active_registered_device} targeted user(s) have no active registered push device (open VocabClash on target device and tap Enable Reminders on This Device)`
+    );
+  }
+
+  if (parts.length > 0) {
+    return `0 push-eligible devices: ${parts.join('; ')}.`;
+  }
+
+  if (params.audienceType === 'allowlisted_test_users') {
+    return '0 push-eligible devices across allowlisted test accounts. Verify each test account has enabled reminders on at least one device.';
+  }
+  return '0 push-eligible devices matched this audience, platform filter, and preference policy.';
+}
+
 /**
  * Pure server-side audience resolution & anti-spam evaluation.
  * Never fabricates exam preferences or activity data.
@@ -139,24 +258,40 @@ export async function resolveCampaignAudience(
 
   const effectivePlatformFilter: PlatformFilter =
     audienceSpec.forcedPlatformFilter || params.platformFilter || 'both';
-  const systemConfig = await getGlobalSystemConfig(accessToken);
+
+  const [systemConfig, allRegsRaw] = await Promise.all([
+    getGlobalSystemConfig(accessToken),
+    listAllRegistrationsRaw(accessToken, 2500).catch(() => []),
+  ]);
+  const registry = computeRegistrySnapshot(allRegsRaw);
+
+  const excludedUsersByReason: Record<string, number> = {};
+  const excludedDevicesByReason: Record<string, number> = {};
 
   // 1. Single selected admin test device
   if (params.audienceType === 'my_test_device') {
+    const diagnosticMode = params.bypassQuietAndCapsForAdminTest !== false;
     const installId = (params.targetInstallationId || '').trim();
     if (!installId) {
+      const blockedReason = 'Select one of your registered admin test devices first.';
       return {
         audienceType: params.audienceType,
         scope: 'test',
         platformFilter: effectivePlatformFilter,
         globalOutboundPaused: systemConfig.globalOutboundPaused,
         allowedWhilePaused: true,
-        blockedReason: 'Select one of your registered admin test devices first.',
+        blockedReason,
+        totalKnownRegisteredUsers: registry.totalKnownRegisteredUsers,
+        totalKnownRegistrations: registry.totalKnownRegistrations,
         eligibleUsers: 0,
         eligibleDevices: 0,
         pushEligibleDevices: 0,
         suppressedOptOut: 0,
         suppressedQuietOrCap: 0,
+        excludedUsersByReason,
+        excludedDevicesByReason,
+        diagnosticMode,
+        zeroSendReason: blockedReason,
         platformBreakdown: { android: 0, web: 0 },
         inboxRecipientUids: [],
         pushTargets: [],
@@ -169,19 +304,27 @@ export async function resolveCampaignAudience(
       params.adminUid
     );
     if (!ownedDevice) {
+      addReasonCount(excludedDevicesByReason, 'selected_device_inactive_or_unowned');
+      const blockedReason =
+        'Selected test device is not active or does not belong to your verified admin account.';
       return {
         audienceType: params.audienceType,
         scope: 'test',
         platformFilter: effectivePlatformFilter,
         globalOutboundPaused: systemConfig.globalOutboundPaused,
         allowedWhilePaused: true,
-        blockedReason:
-          'Selected test device is not active or does not belong to your verified admin account.',
+        blockedReason,
+        totalKnownRegisteredUsers: registry.totalKnownRegisteredUsers,
+        totalKnownRegistrations: registry.totalKnownRegistrations,
         eligibleUsers: 0,
         eligibleDevices: 0,
         pushEligibleDevices: 0,
         suppressedOptOut: 0,
         suppressedQuietOrCap: 0,
+        excludedUsersByReason,
+        excludedDevicesByReason,
+        diagnosticMode,
+        zeroSendReason: blockedReason,
         platformBreakdown: { android: 0, web: 0 },
         inboxRecipientUids: [],
         pushTargets: [],
@@ -197,13 +340,23 @@ export async function resolveCampaignAudience(
       category: params.category,
       recentNonEssentialPushTimestamps: [],
       nowMs,
-      bypassQuietAndCapsForAdminTest: params.bypassQuietAndCapsForAdminTest !== false,
+      bypassQuietAndCapsForAdminTest: diagnosticMode,
     });
 
     const matchesPlatform = deviceMatchesPlatformFilter(
       ownedDevice.platform,
       effectivePlatformFilter
     );
+    if (!matchesPlatform) {
+      addReasonCount(excludedDevicesByReason, 'platform_filter_mismatch');
+    }
+    if (evalResult.suppressionReason) {
+      addReasonCount(excludedUsersByReason, evalResult.suppressionReason);
+      if (matchesPlatform) {
+        addReasonCount(excludedDevicesByReason, evalResult.suppressionReason);
+      }
+    }
+
     const pushTargets =
       evalResult.pushAllowed && matchesPlatform
         ? [{ uid: params.adminUid, device: ownedDevice, recentTimestamps: [] }]
@@ -217,6 +370,8 @@ export async function resolveCampaignAudience(
       globalOutboundPaused: systemConfig.globalOutboundPaused,
       allowedWhilePaused: true,
       blockedReason: null,
+      totalKnownRegisteredUsers: registry.totalKnownRegisteredUsers,
+      totalKnownRegistrations: registry.totalKnownRegistrations,
       eligibleUsers: inboxRecipientUids.length,
       eligibleDevices: matchesPlatform ? 1 : 0,
       pushEligibleDevices: pushTargets.length,
@@ -232,6 +387,17 @@ export async function resolveCampaignAudience(
         evalResult.suppressionReason === 'frequency_important_only'
           ? 1
           : 0,
+      excludedUsersByReason,
+      excludedDevicesByReason,
+      diagnosticMode,
+      zeroSendReason: buildZeroSendReason({
+        pushEligibleDevices: pushTargets.length,
+        blockedReason: null,
+        excludedUsersByReason,
+        excludedDevicesByReason,
+        audienceType: params.audienceType,
+        platformFilter: effectivePlatformFilter,
+      }),
       platformBreakdown: {
         android: pushTargets.filter((t) => t.device.platform === 'android_native').length,
         web: pushTargets.filter((t) => t.device.platform !== 'android_native').length,
@@ -243,21 +409,48 @@ export async function resolveCampaignAudience(
 
   // 2. All registered active devices owned by the verified admin
   if (params.audienceType === 'all_admin_devices') {
-    const [rawDevices, prefs] = await Promise.all([
-      listUserActiveStoredDevices(accessToken, params.adminUid),
-      getUserNotificationPreferences(accessToken, params.adminUid),
-    ]);
-    const filtered = deduplicateDevices(
-      rawDevices.filter((d) => deviceMatchesPlatformFilter(d.platform, effectivePlatformFilter))
+    const diagnosticMode = params.bypassQuietAndCapsForAdminTest !== false;
+    const rawActive = registry.activeByUid.get(params.adminUid) || [];
+    const rawInactive = registry.inactiveByUid.get(params.adminUid) || [];
+    const prefs = (await getUserNotificationPreferences(
+      accessToken,
+      params.adminUid
+    )) as Partial<UserNotificationPrefsRecord>;
+
+    for (const inact of rawInactive) {
+      addReasonCount(excludedDevicesByReason, classifyInactiveDeviceReason(inact));
+    }
+
+    const dedupedActive = deduplicateDevices(rawActive);
+    const dedupDropped = rawActive.length - dedupedActive.length;
+    if (dedupDropped > 0) {
+      addReasonCount(excludedDevicesByReason, 'duplicate_token_deduped', dedupDropped);
+    }
+
+    const filtered = dedupedActive.filter((d) =>
+      deviceMatchesPlatformFilter(d.platform, effectivePlatformFilter)
     );
+    const platformExcluded = dedupedActive.length - filtered.length;
+    if (platformExcluded > 0) {
+      addReasonCount(excludedDevicesByReason, 'platform_filter_mismatch', platformExcluded);
+    }
 
     const evalResult = evaluateAntiSpamPolicy({
-      prefs: prefs as Partial<UserNotificationPrefsRecord>,
+      prefs,
       category: params.category,
       recentNonEssentialPushTimestamps: [],
       nowMs,
-      bypassQuietAndCapsForAdminTest: params.bypassQuietAndCapsForAdminTest !== false,
+      bypassQuietAndCapsForAdminTest: diagnosticMode,
     });
+
+    if (evalResult.suppressionReason) {
+      addReasonCount(excludedUsersByReason, evalResult.suppressionReason);
+      if (filtered.length > 0) {
+        addReasonCount(excludedDevicesByReason, evalResult.suppressionReason, filtered.length);
+      }
+    } else if (filtered.length === 0) {
+      addReasonCount(excludedUsersByReason, 'no_active_registered_device');
+    }
 
     const inboxRecipientUids = evalResult.inboxAllowed ? [params.adminUid] : [];
     const pushTargets = evalResult.pushAllowed
@@ -271,6 +464,8 @@ export async function resolveCampaignAudience(
       globalOutboundPaused: systemConfig.globalOutboundPaused,
       allowedWhilePaused: true,
       blockedReason: null,
+      totalKnownRegisteredUsers: registry.totalKnownRegisteredUsers,
+      totalKnownRegistrations: registry.totalKnownRegistrations,
       eligibleUsers: inboxRecipientUids.length,
       eligibleDevices: filtered.length,
       pushEligibleDevices: pushTargets.length,
@@ -286,6 +481,17 @@ export async function resolveCampaignAudience(
         evalResult.suppressionReason === 'frequency_important_only'
           ? 1
           : 0,
+      excludedUsersByReason,
+      excludedDevicesByReason,
+      diagnosticMode,
+      zeroSendReason: buildZeroSendReason({
+        pushEligibleDevices: pushTargets.length,
+        blockedReason: null,
+        excludedUsersByReason,
+        excludedDevicesByReason,
+        audienceType: params.audienceType,
+        platformFilter: effectivePlatformFilter,
+      }),
       platformBreakdown: {
         android: pushTargets.filter((t) => t.device.platform === 'android_native').length,
         web: pushTargets.filter((t) => t.device.platform !== 'android_native').length,
@@ -295,22 +501,177 @@ export async function resolveCampaignAudience(
     };
   }
 
-  // 3. Specific selected user UID (allowlisted test accounts or admin work while paused; others require broadcasts active)
+  // 3. All Allowlisted Test Accounts (works while globalOutboundPaused === true; never touches non-allowlisted users)
+  if (params.audienceType === 'allowlisted_test_users') {
+    const diagnosticMode = params.bypassQuietAndCapsForAdminTest !== false;
+    const [allowlist, prefsMap, deliveryStatsMap] = await Promise.all([
+      listTestAllowlist(accessToken),
+      listAllUserPreferencesMap(accessToken, 2500),
+      listAllUserDeliveryStatsMap(accessToken, 2500),
+    ]);
+
+    if (allowlist.length === 0) {
+      const blockedReason =
+        'No test accounts are currently in the Test Account Allowlist. Add a test receiver account in the History & Allowlist tab first.';
+      return {
+        audienceType: params.audienceType,
+        scope: 'test',
+        platformFilter: effectivePlatformFilter,
+        globalOutboundPaused: systemConfig.globalOutboundPaused,
+        allowedWhilePaused: true,
+        blockedReason,
+        totalKnownRegisteredUsers: registry.totalKnownRegisteredUsers,
+        totalKnownRegistrations: registry.totalKnownRegistrations,
+        eligibleUsers: 0,
+        eligibleDevices: 0,
+        pushEligibleDevices: 0,
+        suppressedOptOut: 0,
+        suppressedQuietOrCap: 0,
+        excludedUsersByReason,
+        excludedDevicesByReason,
+        diagnosticMode,
+        zeroSendReason: blockedReason,
+        platformBreakdown: { android: 0, web: 0 },
+        inboxRecipientUids: [],
+        pushTargets: [],
+      };
+    }
+
+    const inboxRecipientUids: string[] = [];
+    const pushTargets: Array<{
+      uid: string;
+      device: StoredDeviceRegistration;
+      recentTimestamps: number[];
+    }> = [];
+    let eligibleDevices = 0;
+    let suppressedOptOut = 0;
+    let suppressedQuietOrCap = 0;
+
+    for (const acc of allowlist) {
+      const uid = acc.uid;
+      const rawActive = registry.activeByUid.get(uid) || [];
+      const rawInactive = registry.inactiveByUid.get(uid) || [];
+      for (const inact of rawInactive) {
+        addReasonCount(excludedDevicesByReason, classifyInactiveDeviceReason(inact));
+      }
+
+      const dedupedActive = deduplicateDevices(rawActive);
+      const dedupDropped = rawActive.length - dedupedActive.length;
+      if (dedupDropped > 0) {
+        addReasonCount(excludedDevicesByReason, 'duplicate_token_deduped', dedupDropped);
+      }
+
+      const filtered = dedupedActive.filter((d) =>
+        deviceMatchesPlatformFilter(d.platform, effectivePlatformFilter)
+      );
+      const platformExcluded = dedupedActive.length - filtered.length;
+      if (platformExcluded > 0) {
+        addReasonCount(excludedDevicesByReason, 'platform_filter_mismatch', platformExcluded);
+      }
+
+      const prefs = (prefsMap.get(uid) || null) as Partial<UserNotificationPrefsRecord> | null;
+      const recentTimestamps = deliveryStatsMap.get(uid) || [];
+
+      const evalResult = evaluateAntiSpamPolicy({
+        prefs,
+        category: params.category,
+        recentNonEssentialPushTimestamps: recentTimestamps,
+        nowMs,
+        bypassQuietAndCapsForAdminTest: diagnosticMode,
+      });
+
+      if (
+        evalResult.suppressionReason === 'master_disabled' ||
+        evalResult.suppressionReason === 'category_opted_out'
+      ) {
+        suppressedOptOut += 1;
+        addReasonCount(excludedUsersByReason, evalResult.suppressionReason);
+        if (filtered.length > 0) {
+          addReasonCount(excludedDevicesByReason, evalResult.suppressionReason, filtered.length);
+        }
+      } else if (
+        evalResult.suppressionReason === 'quiet_hours' ||
+        evalResult.suppressionReason === 'daily_cap_reached' ||
+        evalResult.suppressionReason === 'weekly_cap_reached' ||
+        evalResult.suppressionReason === 'frequency_important_only'
+      ) {
+        suppressedQuietOrCap += 1;
+        addReasonCount(excludedUsersByReason, evalResult.suppressionReason);
+        if (filtered.length > 0) {
+          addReasonCount(excludedDevicesByReason, evalResult.suppressionReason, filtered.length);
+        }
+      } else if (filtered.length === 0) {
+        addReasonCount(excludedUsersByReason, 'no_active_registered_device');
+      }
+
+      if (evalResult.inboxAllowed) {
+        inboxRecipientUids.push(uid);
+        eligibleDevices += filtered.length;
+      }
+      if (evalResult.pushAllowed) {
+        for (const device of filtered) {
+          pushTargets.push({ uid, device, recentTimestamps });
+        }
+      }
+    }
+
+    return {
+      audienceType: params.audienceType,
+      scope: 'test',
+      platformFilter: effectivePlatformFilter,
+      globalOutboundPaused: systemConfig.globalOutboundPaused,
+      allowedWhilePaused: true,
+      blockedReason: null,
+      totalKnownRegisteredUsers: registry.totalKnownRegisteredUsers,
+      totalKnownRegistrations: registry.totalKnownRegistrations,
+      eligibleUsers: inboxRecipientUids.length,
+      eligibleDevices,
+      pushEligibleDevices: pushTargets.length,
+      suppressedOptOut,
+      suppressedQuietOrCap,
+      excludedUsersByReason,
+      excludedDevicesByReason,
+      diagnosticMode,
+      zeroSendReason: buildZeroSendReason({
+        pushEligibleDevices: pushTargets.length,
+        blockedReason: null,
+        excludedUsersByReason,
+        excludedDevicesByReason,
+        audienceType: params.audienceType,
+        platformFilter: effectivePlatformFilter,
+      }),
+      platformBreakdown: {
+        android: pushTargets.filter((t) => t.device.platform === 'android_native').length,
+        web: pushTargets.filter((t) => t.device.platform !== 'android_native').length,
+      },
+      inboxRecipientUids,
+      pushTargets,
+    };
+  }
+
+  // 4. Specific selected user UID (allowlisted test accounts or admin work while paused; others require broadcasts active)
   if (params.audienceType === 'specific_user') {
     const targetUid = (params.targetUid || '').trim();
     if (!targetUid) {
+      const blockedReason = 'Select a specific user UID first.';
       return {
         audienceType: params.audienceType,
         scope: 'test',
         platformFilter: effectivePlatformFilter,
         globalOutboundPaused: systemConfig.globalOutboundPaused,
         allowedWhilePaused: false,
-        blockedReason: 'Select a specific user UID first.',
+        blockedReason,
+        totalKnownRegisteredUsers: registry.totalKnownRegisteredUsers,
+        totalKnownRegistrations: registry.totalKnownRegistrations,
         eligibleUsers: 0,
         eligibleDevices: 0,
         pushEligibleDevices: 0,
         suppressedOptOut: 0,
         suppressedQuietOrCap: 0,
+        excludedUsersByReason,
+        excludedDevicesByReason,
+        diagnosticMode: false,
+        zeroSendReason: blockedReason,
         platformBreakdown: { android: 0, web: 0 },
         inboxRecipientUids: [],
         pushTargets: [],
@@ -321,31 +682,56 @@ export async function resolveCampaignAudience(
     const isAllowlisted = isAdminSelf || (await isUidInTestAllowlist(accessToken, targetUid));
     const scope: 'test' | 'broadcast' = isAllowlisted ? 'test' : 'broadcast';
     const allowedWhilePaused = isAllowlisted;
+    const diagnosticMode = isAllowlisted && params.bypassQuietAndCapsForAdminTest !== false;
 
     const blockedReason =
       systemConfig.globalOutboundPaused && !allowedWhilePaused
         ? 'Global outbound broadcasts are PAUSED. Add this account to the Test Account Allowlist to run audited cross-account tests while broadcasts remain paused.'
         : null;
 
-    const [rawDevices, prefs, statsMap] = await Promise.all([
-      listUserActiveStoredDevices(accessToken, targetUid),
+    const [prefs, statsMap] = await Promise.all([
       getUserNotificationPreferences(accessToken, targetUid),
       listAllUserDeliveryStatsMap(accessToken, 500),
     ]);
     const recentTimestamps = statsMap.get(targetUid) || [];
-    const filtered = deduplicateDevices(
-      rawDevices.filter((d) => deviceMatchesPlatformFilter(d.platform, effectivePlatformFilter))
-    );
+    const rawActive = registry.activeByUid.get(targetUid) || [];
+    const rawInactive = registry.inactiveByUid.get(targetUid) || [];
 
-    // Only allow quiet-hour / cap bypass for explicitly allowlisted test accounts when requested
+    for (const inact of rawInactive) {
+      addReasonCount(excludedDevicesByReason, classifyInactiveDeviceReason(inact));
+    }
+
+    const dedupedActive = deduplicateDevices(rawActive);
+    const dedupDropped = rawActive.length - dedupedActive.length;
+    if (dedupDropped > 0) {
+      addReasonCount(excludedDevicesByReason, 'duplicate_token_deduped', dedupDropped);
+    }
+
+    const filtered = dedupedActive.filter((d) =>
+      deviceMatchesPlatformFilter(d.platform, effectivePlatformFilter)
+    );
+    const platformExcluded = dedupedActive.length - filtered.length;
+    if (platformExcluded > 0) {
+      addReasonCount(excludedDevicesByReason, 'platform_filter_mismatch', platformExcluded);
+    }
+
+    // Only allow quiet-hour / cap diagnostic bypass for explicitly allowlisted test accounts (never general users)
     const evalResult = evaluateAntiSpamPolicy({
       prefs: prefs as Partial<UserNotificationPrefsRecord>,
       category: params.category,
       recentNonEssentialPushTimestamps: recentTimestamps,
       nowMs,
-      bypassQuietAndCapsForAdminTest:
-        isAllowlisted && params.bypassQuietAndCapsForAdminTest === true,
+      bypassQuietAndCapsForAdminTest: diagnosticMode,
     });
+
+    if (evalResult.suppressionReason) {
+      addReasonCount(excludedUsersByReason, evalResult.suppressionReason);
+      if (filtered.length > 0) {
+        addReasonCount(excludedDevicesByReason, evalResult.suppressionReason, filtered.length);
+      }
+    } else if (filtered.length === 0) {
+      addReasonCount(excludedUsersByReason, 'no_active_registered_device');
+    }
 
     const inboxRecipientUids = evalResult.inboxAllowed ? [targetUid] : [];
     const pushTargets = evalResult.pushAllowed
@@ -359,6 +745,8 @@ export async function resolveCampaignAudience(
       globalOutboundPaused: systemConfig.globalOutboundPaused,
       allowedWhilePaused,
       blockedReason,
+      totalKnownRegisteredUsers: registry.totalKnownRegisteredUsers,
+      totalKnownRegistrations: registry.totalKnownRegistrations,
       eligibleUsers: inboxRecipientUids.length,
       eligibleDevices: filtered.length,
       pushEligibleDevices: pushTargets.length,
@@ -374,6 +762,17 @@ export async function resolveCampaignAudience(
         evalResult.suppressionReason === 'frequency_important_only'
           ? 1
           : 0,
+      excludedUsersByReason,
+      excludedDevicesByReason,
+      diagnosticMode,
+      zeroSendReason: buildZeroSendReason({
+        pushEligibleDevices: pushTargets.length,
+        blockedReason,
+        excludedUsersByReason,
+        excludedDevicesByReason,
+        audienceType: params.audienceType,
+        platformFilter: effectivePlatformFilter,
+      }),
       platformBreakdown: {
         android: pushTargets.filter((t) => t.device.platform === 'android_native').length,
         web: pushTargets.filter((t) => t.device.platform !== 'android_native').length,
@@ -383,28 +782,31 @@ export async function resolveCampaignAudience(
     };
   }
 
-  // 4. General broadcast audiences (strictly blocked when globalOutboundPaused === true; never bypass anti-spam)
-  const [allRegistrations, profilesMap, prefsMap, deliveryStatsMap] = await Promise.all([
-    listAllActiveRegistrations(accessToken, 2500),
-    listAllUserProfilesMap(accessToken, 2500),
+  // 5. General broadcast audiences (strictly blocked when globalOutboundPaused === true; never bypass anti-spam)
+  // Skip scanning the `users` collection for platform-only audiences (`all_android`, `all_web`) to keep serverless fast.
+  const needsUserProfiles =
+    params.audienceType !== 'all_android' && params.audienceType !== 'all_web';
+
+  const [profilesMap, prefsMap, deliveryStatsMap] = await Promise.all([
+    needsUserProfiles
+      ? listAllUserProfilesMap(accessToken, 2500)
+      : Promise.resolve(new Map<string, ExtractedUserProfile>()),
     listAllUserPreferencesMap(accessToken, 2500),
     listAllUserDeliveryStatsMap(accessToken, 2500),
   ]);
 
-  // Group all active registrations by UID
-  const devicesByUid = new Map<string, StoredDeviceRegistration[]>();
-  for (const reg of allRegistrations) {
-    if (!reg.uid) continue;
-    const list = devicesByUid.get(reg.uid) || [];
-    list.push(reg);
-    devicesByUid.set(reg.uid, list);
+  // Count globally inactive registrations for diagnostics
+  for (const reg of allRegsRaw) {
+    if (!isValidActiveRegistration(reg)) {
+      addReasonCount(excludedDevicesByReason, classifyInactiveDeviceReason(reg));
+    }
   }
 
-  // Union of known user UIDs across profiles, preferences, and active device registrations
+  // Union of known user UIDs across profiles (when loaded), preferences, and active device registrations
   const candidateUids = new Set<string>();
   for (const uid of profilesMap.keys()) candidateUids.add(uid);
   for (const uid of prefsMap.keys()) candidateUids.add(uid);
-  for (const uid of devicesByUid.keys()) candidateUids.add(uid);
+  for (const uid of registry.activeByUid.keys()) candidateUids.add(uid);
 
   const inboxRecipientUids: string[] = [];
   const pushTargets: Array<{
@@ -419,7 +821,13 @@ export async function resolveCampaignAudience(
 
   for (const uid of candidateUids) {
     const profile = profilesMap.get(uid) || null;
-    const uidDevicesAll = deduplicateDevices(devicesByUid.get(uid) || []);
+    const rawActive = registry.activeByUid.get(uid) || [];
+    const uidDevicesAll = deduplicateDevices(rawActive);
+    const dedupDropped = rawActive.length - uidDevicesAll.length;
+    if (dedupDropped > 0) {
+      addReasonCount(excludedDevicesByReason, 'duplicate_token_deduped', dedupDropped);
+    }
+
     const hasActiveAndroid = uidDevicesAll.some((d) => d.platform === 'android_native');
     const hasActiveWeb = uidDevicesAll.some((d) => d.platform !== 'android_native');
 
@@ -430,13 +838,24 @@ export async function resolveCampaignAudience(
       hasActiveWeb,
       nowMs
     );
-    if (!matchesSegment) continue;
+    if (!matchesSegment) {
+      addReasonCount(excludedUsersByReason, 'segment_mismatch');
+      if (uidDevicesAll.length > 0) {
+        addReasonCount(excludedDevicesByReason, 'segment_mismatch', uidDevicesAll.length);
+      }
+      continue;
+    }
 
     // Platform filter enforcement for platform-specific sends
     const platformMatchingDevices = uidDevicesAll.filter((d) =>
       deviceMatchesPlatformFilter(d.platform, effectivePlatformFilter)
     );
+    const platformExcluded = uidDevicesAll.length - platformMatchingDevices.length;
+    if (platformExcluded > 0) {
+      addReasonCount(excludedDevicesByReason, 'platform_filter_mismatch', platformExcluded);
+    }
     if (effectivePlatformFilter !== 'both' && platformMatchingDevices.length === 0) {
+      addReasonCount(excludedUsersByReason, 'platform_filter_mismatch');
       continue;
     }
 
@@ -456,6 +875,14 @@ export async function resolveCampaignAudience(
       evalResult.suppressionReason === 'category_opted_out'
     ) {
       suppressedOptOut += 1;
+      addReasonCount(excludedUsersByReason, evalResult.suppressionReason);
+      if (platformMatchingDevices.length > 0) {
+        addReasonCount(
+          excludedDevicesByReason,
+          evalResult.suppressionReason,
+          platformMatchingDevices.length
+        );
+      }
     } else if (
       evalResult.suppressionReason === 'quiet_hours' ||
       evalResult.suppressionReason === 'daily_cap_reached' ||
@@ -463,6 +890,16 @@ export async function resolveCampaignAudience(
       evalResult.suppressionReason === 'frequency_important_only'
     ) {
       suppressedQuietOrCap += 1;
+      addReasonCount(excludedUsersByReason, evalResult.suppressionReason);
+      if (platformMatchingDevices.length > 0) {
+        addReasonCount(
+          excludedDevicesByReason,
+          evalResult.suppressionReason,
+          platformMatchingDevices.length
+        );
+      }
+    } else if (platformMatchingDevices.length === 0) {
+      addReasonCount(excludedUsersByReason, 'no_active_registered_device');
     }
 
     if (evalResult.inboxAllowed) {
@@ -478,7 +915,7 @@ export async function resolveCampaignAudience(
   }
 
   const blockedReason = systemConfig.globalOutboundPaused
-    ? 'Global outbound broadcasts are currently PAUSED. Use My Selected Test Device, All My Registered Admin Devices, or an allowlisted Specific User for safe testing, or explicitly resume broadcasts when ready.'
+    ? 'Global outbound broadcasts are currently PAUSED. Use My Selected Test Device, All My Registered Admin Devices, All Allowlisted Test Accounts, or an allowlisted Specific User for safe testing, or explicitly resume broadcasts when ready.'
     : null;
 
   return {
@@ -488,11 +925,24 @@ export async function resolveCampaignAudience(
     globalOutboundPaused: systemConfig.globalOutboundPaused,
     allowedWhilePaused: false,
     blockedReason,
+    totalKnownRegisteredUsers: registry.totalKnownRegisteredUsers,
+    totalKnownRegistrations: registry.totalKnownRegistrations,
     eligibleUsers: inboxRecipientUids.length,
     eligibleDevices,
     pushEligibleDevices: pushTargets.length,
     suppressedOptOut,
     suppressedQuietOrCap,
+    excludedUsersByReason,
+    excludedDevicesByReason,
+    diagnosticMode: false,
+    zeroSendReason: buildZeroSendReason({
+      pushEligibleDevices: pushTargets.length,
+      blockedReason,
+      excludedUsersByReason,
+      excludedDevicesByReason,
+      audienceType: params.audienceType,
+      platformFilter: effectivePlatformFilter,
+    }),
     platformBreakdown: {
       android: pushTargets.filter((t) => t.device.platform === 'android_native').length,
       web: pushTargets.filter((t) => t.device.platform !== 'android_native').length,
@@ -510,11 +960,17 @@ export function toPublicAudiencePreview(plan: CampaignAudiencePlan): CampaignAud
     globalOutboundPaused: plan.globalOutboundPaused,
     allowedWhilePaused: plan.allowedWhilePaused,
     blockedReason: plan.blockedReason,
+    totalKnownRegisteredUsers: plan.totalKnownRegisteredUsers,
+    totalKnownRegistrations: plan.totalKnownRegistrations,
     eligibleUsers: plan.eligibleUsers,
     eligibleDevices: plan.eligibleDevices,
     pushEligibleDevices: plan.pushEligibleDevices,
     suppressedOptOut: plan.suppressedOptOut,
     suppressedQuietOrCap: plan.suppressedQuietOrCap,
+    excludedUsersByReason: plan.excludedUsersByReason,
+    excludedDevicesByReason: plan.excludedDevicesByReason,
+    diagnosticMode: plan.diagnosticMode,
+    zeroSendReason: plan.zeroSendReason,
     platformBreakdown: plan.platformBreakdown,
   };
 }
@@ -524,9 +980,10 @@ export function toPublicAudiencePreview(plan: CampaignAudiencePlan): CampaignAud
  * - Enforces globalOutboundPaused fail-closed for general broadcasts
  * - Enforces idempotencyKey deduplication to prevent accidental double-broadcasts
  * - Creates strictly ONE persistent in-app inbox entry per eligible user
- * - Dispatches FCM HTTP v1 pushes to all deduplicated push-eligible devices
+ * - Dispatches FCM HTTP v1 pushes to all deduplicated push-eligible devices (awaited before returning)
  * - Deactivates permanently unregistered tokens only on confirmed FCM permanent errors
- * - Records full sanitized metrics + immutable admin audit log
+ * - NEVER consumes normal production anti-spam quotas during audited test sends
+ * - Records full sanitized diagnostics, metrics + immutable admin audit log
  */
 export async function executeCampaignDispatch(
   accessToken: string,
@@ -645,7 +1102,8 @@ export async function executeCampaignDispatch(
       throw new CampaignDispatchError(
         400,
         'NO_ELIGIBLE_RECIPIENTS',
-        'No eligible recipients matched this audience and category preference (check opt-outs, quiet hours, or registered devices).'
+        plan.zeroSendReason ||
+          'No eligible recipients matched this audience and category preference (check opt-outs, quiet hours, or registered devices).'
       );
     }
 
@@ -717,11 +1175,13 @@ export async function executeCampaignDispatch(
       }
     });
 
-    // 6. Dispatch FCM HTTP v1 notifications to every deduplicated push-eligible device
+    // 6. Dispatch FCM HTTP v1 notifications independently to EVERY deduplicated push-eligible device
+    // (Awaited fully before serverless function returns so Vercel never drops in-flight sends)
     let fcmAccepted = 0;
     let fcmRejected = 0;
     let invalidRegistrations = 0;
     const sampleErrors: NonNullable<NotificationCampaignRecord['sampleErrors']> = [];
+    const deviceDispatches: CampaignDeviceDispatchSummary[] = [];
     const uidsWithAcceptedPush = new Map<string, number[]>();
 
     await runInBatches(plan.pushTargets, 10, async (target) => {
@@ -745,6 +1205,18 @@ export async function executeCampaignDispatch(
           runMinimalIsolationProbe: false,
         }
       );
+
+      if (deviceDispatches.length < 25) {
+        deviceDispatches.push({
+          deviceLabel: target.device.deviceLabel || target.device.platform,
+          platform: target.device.platform,
+          tokenFingerprint: target.device.tokenFingerprint,
+          status: fcmResult.fcmAccepted ? 'fcm_accepted' : 'fcm_rejected',
+          httpStatus: fcmResult.httpStatus,
+          classification: fcmResult.classification,
+          errorMessage: fcmResult.fcmAccepted ? null : (fcmResult.errorMessage || 'FCM rejected message'),
+        });
+      }
 
       if (fcmResult.fcmAccepted) {
         fcmAccepted += 1;
@@ -773,13 +1245,41 @@ export async function executeCampaignDispatch(
       }
     });
 
-    // 7. Record anti-spam frequency ledger once per UID (non-essential categories only)
-    if (!catSpec.isEssential && uidsWithAcceptedPush.size > 0) {
+    // 7. Record anti-spam frequency ledger ONLY for normal production broadcasts (non-essential categories).
+    // Audited test/diagnostic sends MUST NOT consume normal educational campaign quotas.
+    if (plan.scope === 'broadcast' && !catSpec.isEssential && uidsWithAcceptedPush.size > 0) {
       const acceptedEntries = Array.from(uidsWithAcceptedPush.entries());
       await runInBatches(acceptedEntries, 15, async ([uid, existingTs]) => {
         await recordUserNonEssentialPush(accessToken, uid, now, existingTs).catch(() => {});
       });
     }
+
+    // Compute final zero-send explanation if 0 pushes were accepted by FCM
+    let finalZeroSendReason: string | null = null;
+    if (fcmAccepted === 0) {
+      if (plan.pushTargets.length === 0) {
+        finalZeroSendReason =
+          plan.zeroSendReason ||
+          '0 push-eligible devices were matched after applying targeting, platform filters, and user preferences.';
+      } else {
+        const firstErr = sampleErrors[0];
+        finalZeroSendReason = firstErr
+          ? `All ${fcmRejected} FCM push attempt(s) were rejected by Google FCM (first error: HTTP ${firstErr.httpStatus} ${firstErr.classification} — ${firstErr.errorMessage}).`
+          : `All ${fcmRejected} FCM push attempt(s) were rejected by Google FCM.`;
+      }
+    }
+
+    const diagnostics: CampaignDiagnostics = {
+      totalKnownRegisteredUsers: plan.totalKnownRegisteredUsers,
+      totalKnownRegistrations: plan.totalKnownRegistrations,
+      fcmAttempted: plan.pushTargets.length,
+      platformBreakdown: plan.platformBreakdown,
+      excludedUsersByReason: plan.excludedUsersByReason,
+      excludedDevicesByReason: plan.excludedDevicesByReason,
+      diagnosticMode: plan.diagnosticMode,
+      zeroSendReason: finalZeroSendReason,
+      deviceDispatches,
+    };
 
     // 8. Finalize campaign record & immutable audit log
     const completedRecord: NotificationCampaignRecord = {
@@ -798,6 +1298,7 @@ export async function executeCampaignDispatch(
         inboxEntriesCreated,
         openEvents: 0,
       },
+      diagnostics,
       sampleErrors,
     };
 
@@ -815,15 +1316,13 @@ export async function executeCampaignDispatch(
       fcmRejected,
       inboxEntriesCreated,
       globalOutboundPaused: plan.globalOutboundPaused,
-      detail: `${catSpec.label} -> ${destSpec.label} (${plan.platformFilter})`,
+      detail: `${catSpec.label} -> ${destSpec.label} (${plan.platformFilter})${finalZeroSendReason ? ` | 0-push: ${finalZeroSendReason.slice(0, 120)}` : ''}`,
     }).catch(() => {});
 
     const deliveryNote =
       fcmAccepted > 0
-        ? `FCM HTTP v1 accepted ${fcmAccepted}/${plan.pushEligibleDevices} device request(s) and created ${inboxEntriesCreated} in-app inbox item(s). Note: FCM acceptance confirms Google queued the message, not physical rendering on the device — verify on target devices and inspect Open Events.`
-        : inboxEntriesCreated > 0
-        ? `Created ${inboxEntriesCreated} in-app inbox item(s). No push requests were accepted by FCM (${fcmRejected} rejected, ${plan.pushEligibleDevices} push-eligible).`
-        : 'Campaign completed with 0 accepted pushes.';
+        ? `FCM HTTP v1 accepted ${fcmAccepted}/${plan.pushEligibleDevices} device request(s) and created ${inboxEntriesCreated} in-app inbox item(s). Note: FCM acceptance confirms Google queued the message, NOT confirmed physical display on the device — verify on target devices and inspect Open Events.`
+        : `WARNING — 0 push notifications were accepted by FCM (${plan.pushTargets.length} attempted, ${fcmRejected} rejected; ${inboxEntriesCreated} in-app inbox item(s) created). ${finalZeroSendReason || ''}`;
 
     return {
       deduplicated: false,

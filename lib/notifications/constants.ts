@@ -132,6 +132,7 @@ export function resolveCampaignCategory(raw: unknown): NotificationCategorySpec 
 export type AudienceType =
   | 'my_test_device'
   | 'all_admin_devices'
+  | 'allowlisted_test_users'
   | 'specific_user'
   | 'all_opted_in'
   | 'all_android'
@@ -163,6 +164,12 @@ export const AUDIENCE_SPECS: Record<AudienceType, AudienceSpec> = {
     key: 'all_admin_devices',
     label: 'All My Registered Admin Devices',
     description: 'All active Android and web devices registered to your admin account',
+    scope: 'test',
+  },
+  allowlisted_test_users: {
+    key: 'allowlisted_test_users',
+    label: 'All Allowlisted Test Accounts',
+    description: 'All explicitly allowlisted normal test accounts (works safely while production broadcasts are paused)',
     scope: 'test',
   },
   specific_user: {

@@ -337,19 +337,22 @@ export async function upsertDeviceRegistration(
     permissionStatus: string;
     appVersion: string;
     timezone: string;
+    autoSync?: boolean;
   }
 ): Promise<SanitizedDeviceRegistration> {
   const now = Date.now();
   const tokenHash = hashToken(params.token);
   const tokenFingerprint = maskTokenFingerprint(params.token);
 
-  // 0. Enforce strict installation ownership: another user cannot overwrite an active installation with a different token
+  // 0. Enforce strict installation ownership: another user cannot overwrite an ACTIVE installation owned by someone else with a different token.
+  // Inactive/logged-out installations can be safely reclaimed.
   const existing = await fsGetDoc(
     accessToken,
     `notification_registrations/${encodeURIComponent(params.installationId)}`
   );
   if (
     existing &&
+    existing.isActive === true &&
     existing.uid &&
     existing.uid !== params.uid &&
     existing.tokenHash !== tokenHash
@@ -358,6 +361,14 @@ export async function upsertDeviceRegistration(
       'Forbidden: This installationId is currently owned by another account.'
     );
   }
+
+  // Respect per-device user pause during silent background auto-sync so reloading never overrides explicit device disable
+  const preserveUserDisabled =
+    params.autoSync === true &&
+    existing &&
+    existing.uid === params.uid &&
+    existing.isActive === false &&
+    existing.invalidatedReason === 'user_disabled_device';
 
   // 1. Deactivate/unbind any OTHER installation currently holding the exact same tokenHash
   try {
@@ -404,8 +415,8 @@ export async function upsertDeviceRegistration(
     permissionStatus: params.permissionStatus,
     appVersion: params.appVersion,
     timezone: params.timezone,
-    isActive: true,
-    invalidatedReason: null,
+    isActive: preserveUserDisabled ? false : true,
+    invalidatedReason: preserveUserDisabled ? 'user_disabled_device' : null,
     lastSeenAt: now,
     createdAt: typeof existing?.createdAt === 'number' ? existing.createdAt : now,
     updatedAt: now,
@@ -896,7 +907,8 @@ async function fsDeleteDoc(accessToken: string, docPath: string): Promise<void> 
 async function fsListCollection(
   accessToken: string,
   collectionId: string,
-  maxDocs = 1500
+  maxDocs = 1500,
+  maskFieldPaths?: string[]
 ): Promise<Array<Record<string, any>>> {
   const results: Array<Record<string, any>> = [];
   let pageToken = '';
@@ -905,6 +917,11 @@ async function fsListCollection(
     const pageSize = Math.min(300, maxDocs - results.length);
     const params = new URLSearchParams({ pageSize: String(pageSize) });
     if (pageToken) params.set('pageToken', pageToken);
+    if (Array.isArray(maskFieldPaths)) {
+      for (const fp of maskFieldPaths) {
+        params.append('mask.fieldPaths', fp);
+      }
+    }
 
     const res = await fetch(`${FIRESTORE_BASE_URL}/${collectionId}?${params.toString()}`, {
       method: 'GET',
@@ -1172,6 +1189,18 @@ function extractRealUserProfile(doc: Record<string, any>): ExtractedUserProfile 
   return { uid, email, displayName, targetExam, lastActivityAt };
 }
 
+const USER_PROFILE_MASK_FIELDS = [
+  'uid',
+  'email',
+  'displayName',
+  'player.name',
+  'player.email',
+  'player.targetExam',
+  'targetExam',
+  'streak.lastActiveTimestamp',
+  'updatedAt',
+];
+
 export async function lookupUserProfiles(
   accessToken: string,
   queryText: string
@@ -1186,8 +1215,8 @@ export async function lookupUserProfiles(
     if (profile) return [profile];
   }
 
-  // 2. Scan users collection for case-insensitive email / name / uid match
-  const allUsers = await fsListCollection(accessToken, 'users', 1000);
+  // 2. Masked scan of users collection for case-insensitive email / name / uid match
+  const allUsers = await fsListCollection(accessToken, 'users', 1000, USER_PROFILE_MASK_FIELDS);
   const lower = clean.toLowerCase();
   const matches: ExtractedUserProfile[] = [];
   for (const doc of allUsers) {
@@ -1205,11 +1234,19 @@ export async function lookupUserProfiles(
   return matches;
 }
 
-export async function listAllActiveRegistrations(
+export async function listAllRegistrationsRaw(
   accessToken: string,
-  maxDocs = 2000
+  maxDocs = 2500
 ): Promise<StoredDeviceRegistration[]> {
   const docs = await fsListCollection(accessToken, 'notification_registrations', maxDocs);
+  return docs.filter((d) => typeof d.installationId === 'string') as StoredDeviceRegistration[];
+}
+
+export async function listAllActiveRegistrations(
+  accessToken: string,
+  maxDocs = 2500
+): Promise<StoredDeviceRegistration[]> {
+  const docs = await listAllRegistrationsRaw(accessToken, maxDocs);
   return docs.filter(
     (d) =>
       d.isActive === true &&
@@ -1217,14 +1254,105 @@ export async function listAllActiveRegistrations(
       d.uid.length > 0 &&
       typeof d.token === 'string' &&
       d.token.length >= 20
-  ) as StoredDeviceRegistration[];
+  );
+}
+
+export interface RegistryDiagnosticsSummary {
+  totalKnownRegisteredUsers: number;
+  totalUsersWithAnyRegistration: number;
+  totalKnownRegistrations: number;
+  activeRegistrations: {
+    total: number;
+    android: number;
+    web: number;
+  };
+  inactiveRegistrations: {
+    total: number;
+    userDisabled: number;
+    invalidated: number;
+    loggedOutOrOther: number;
+  };
+  allowlistedTestAccounts: number;
+  legacyPushTokensCount: number | null;
+}
+
+/**
+ * Returns sanitized registry counts across notification_registrations + allowlist,
+ * plus a read-only count of legacy push_tokens (never migrated or used for sending).
+ */
+export async function getRegistryDiagnosticsSummary(
+  accessToken: string
+): Promise<RegistryDiagnosticsSummary> {
+  const [allRegs, allowlist, legacyDocs] = await Promise.all([
+    listAllRegistrationsRaw(accessToken, 2500).catch(() => []),
+    listTestAllowlist(accessToken).catch(() => []),
+    fsListCollection(accessToken, 'push_tokens', 500, ['updatedAt']).catch(() => null),
+  ]);
+
+  const activeUsers = new Set<string>();
+  const allUsers = new Set<string>();
+  let activeAndroid = 0;
+  let activeWeb = 0;
+  let userDisabled = 0;
+  let invalidated = 0;
+  let loggedOutOrOther = 0;
+
+  for (const reg of allRegs) {
+    if (typeof reg.uid === 'string' && reg.uid) {
+      allUsers.add(reg.uid);
+    }
+    const isValidActive =
+      reg.isActive === true &&
+      typeof reg.uid === 'string' &&
+      reg.uid.length > 0 &&
+      typeof reg.token === 'string' &&
+      reg.token.length >= 20;
+
+    if (isValidActive) {
+      activeUsers.add(reg.uid!);
+      if (reg.platform === 'android_native') activeAndroid += 1;
+      else activeWeb += 1;
+    } else {
+      const reason = String(reg.invalidatedReason || '');
+      if (reason === 'user_disabled_device') {
+        userDisabled += 1;
+      } else if (
+        reason === 'unregistered_token' ||
+        reason === 'invalid_registration_token' ||
+        reason === 'sender_id_mismatch'
+      ) {
+        invalidated += 1;
+      } else {
+        loggedOutOrOther += 1;
+      }
+    }
+  }
+
+  return {
+    totalKnownRegisteredUsers: activeUsers.size,
+    totalUsersWithAnyRegistration: allUsers.size,
+    totalKnownRegistrations: allRegs.length,
+    activeRegistrations: {
+      total: activeAndroid + activeWeb,
+      android: activeAndroid,
+      web: activeWeb,
+    },
+    inactiveRegistrations: {
+      total: userDisabled + invalidated + loggedOutOrOther,
+      userDisabled,
+      invalidated,
+      loggedOutOrOther,
+    },
+    allowlistedTestAccounts: allowlist.length,
+    legacyPushTokensCount: Array.isArray(legacyDocs) ? legacyDocs.length : null,
+  };
 }
 
 export async function listAllUserProfilesMap(
   accessToken: string,
-  maxDocs = 2000
+  maxDocs = 2500
 ): Promise<Map<string, ExtractedUserProfile>> {
-  const docs = await fsListCollection(accessToken, 'users', maxDocs);
+  const docs = await fsListCollection(accessToken, 'users', maxDocs, USER_PROFILE_MASK_FIELDS);
   const map = new Map<string, ExtractedUserProfile>();
   for (const doc of docs) {
     const profile = extractRealUserProfile(doc);
@@ -1456,6 +1584,31 @@ export async function markAllInboxRead(accessToken: string, uid: string): Promis
 
 // ---- Campaigns, Drafts & Metrics (notification_campaigns) ----
 
+export interface CampaignDeviceDispatchSummary {
+  deviceLabel: string;
+  platform: string;
+  tokenFingerprint: string;
+  status: 'fcm_accepted' | 'fcm_rejected';
+  httpStatus: number;
+  classification: string;
+  errorMessage: string | null;
+}
+
+export interface CampaignDiagnostics {
+  totalKnownRegisteredUsers: number;
+  totalKnownRegistrations: number;
+  fcmAttempted: number;
+  platformBreakdown: {
+    android: number;
+    web: number;
+  };
+  excludedUsersByReason: Record<string, number>;
+  excludedDevicesByReason: Record<string, number>;
+  diagnosticMode: boolean;
+  zeroSendReason: string | null;
+  deviceDispatches: CampaignDeviceDispatchSummary[];
+}
+
 export interface NotificationCampaignRecord {
   id: string;
   status: 'draft' | 'sending' | 'completed' | 'cancelled';
@@ -1487,6 +1640,7 @@ export interface NotificationCampaignRecord {
     inboxEntriesCreated: number;
     openEvents: number;
   };
+  diagnostics?: CampaignDiagnostics;
   sampleErrors?: Array<{
     platform: string;
     tokenFingerprint: string;

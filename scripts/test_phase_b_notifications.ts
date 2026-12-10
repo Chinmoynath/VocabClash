@@ -18,10 +18,13 @@ import {
   CampaignDispatchError,
 } from '../lib/notifications/campaigns.js';
 import {
+  getRegistryDiagnosticsSummary,
   listUserInbox,
   markInboxEntryRead,
   setDeviceEnabledByOwner,
+  upsertDeviceRegistration,
 } from '../lib/notifications/store.js';
+import { applyNotificationCors } from '../lib/notifications/handlers.js';
 
 let passed = 0;
 function test(name: string, fn: () => void | Promise<void>) {
@@ -188,9 +191,9 @@ function createMockFetchHarness() {
 async function runAll() {
   console.log('Running Phase B Notification System Verification Tests...\n');
 
-  await test('1. Constants define 7 categories mapped 1:1 to preference keys, 11 audiences, and 7 templates', () => {
+  await test('1. Constants define 7 categories mapped 1:1 to preference keys, 12 audiences, and 7 templates', () => {
     assert.equal(Object.keys(NOTIFICATION_CATEGORIES).length, 7);
-    assert.equal(Object.keys(AUDIENCE_SPECS).length, 11);
+    assert.equal(Object.keys(AUDIENCE_SPECS).length, 12);
     assert.equal(NOTIFICATION_TEMPLATES.length, 7);
     const prefKeys = new Set(Object.values(NOTIFICATION_CATEGORIES).map((c) => c.preferenceKey));
     assert.equal(prefKeys.size, 7);
@@ -708,6 +711,159 @@ async function runAll() {
           ),
         (err: any) => err instanceof CampaignDispatchError && err.code === 'GLOBAL_OUTBOUND_PAUSED'
       );
+    });
+
+    await test('13. Test-mode sends NEVER consume normal educational campaign frequency quotas', async () => {
+      // Test A sent a non-essential daily_challenge test campaign to admin_uid earlier;
+      // verify notification_user_delivery_stats/admin_uid was NOT written!
+      assert.equal(harness.docs.has('notification_user_delivery_stats/admin_uid'), false);
+    });
+
+    await test('14. allowlisted_test_users targets all allowlisted accounts while paused & reports sanitized diagnostics (no raw tokens)', async () => {
+      harness.fcmCalls.length = 0;
+      const res = await executeCampaignDispatch(
+        'mock_access_token',
+        { uid: 'admin_uid', email: 'nathchinmoy777@gmail.com' },
+        {
+          idempotencyKey: 'idem_allowlist_group_001',
+          title: 'Allowlist Group Test',
+          body: 'Reaches active devices on allowlisted accounts only.',
+          category: 'daily_challenge',
+          destination: 'daily_challenge',
+          audienceType: 'allowlisted_test_users',
+          platformFilter: 'both',
+          confirmed: true,
+        }
+      );
+      assert.equal(res.campaign.scope, 'test');
+      assert.equal(res.campaign.metrics.fcmAccepted, 1); // test_user_dev2 is active; test_user_dev1 was disabled in Test 10
+      assert.equal(harness.fcmCalls.length, 1);
+      assert.equal(res.campaign.diagnostics?.excludedDevicesByReason.user_disabled_device, 1);
+      assert.equal(res.campaign.diagnostics?.fcmAttempted, 1);
+      assert.equal(res.campaign.diagnostics?.deviceDispatches.length, 1);
+      // Confirm raw token NEVER appears in serialized campaign record
+      const serialized = JSON.stringify(res.campaign);
+      assert.ok(!serialized.includes('fcm_token_test_user_dev2_12345678901234567'));
+      // Confirm test send did not consume test_user_uid production quota
+      assert.equal(harness.docs.has('notification_user_delivery_stats/test_user_uid'), false);
+    });
+
+    await test('15. autoSync preserves user_disabled_device pause while explicit register re-enables; inactive installationId can be reclaimed', async () => {
+      // test_user_dev1 is currently user_disabled_device for test_user_uid
+      const autoSynced = await upsertDeviceRegistration('mock_access_token', {
+        installationId: 'test_user_dev1',
+        uid: 'test_user_uid',
+        platform: 'web_chrome',
+        token: 'fcm_token_test_user_dev1_refreshed_1234567890',
+        deviceLabel: 'Test Phone',
+        permissionStatus: 'granted',
+        appVersion: 'phase-b',
+        timezone: 'Asia/Kolkata',
+        autoSync: true,
+      });
+      assert.equal(autoSynced.isActive, false);
+      assert.equal(autoSynced.invalidatedReason, 'user_disabled_device');
+
+      // Explicit user click (autoSync: false) re-enables cleanly
+      const explicit = await upsertDeviceRegistration('mock_access_token', {
+        installationId: 'test_user_dev1',
+        uid: 'test_user_uid',
+        platform: 'web_chrome',
+        token: 'fcm_token_test_user_dev1_refreshed_1234567890',
+        deviceLabel: 'Test Phone',
+        permissionStatus: 'granted',
+        appVersion: 'phase-b',
+        timezone: 'Asia/Kolkata',
+        autoSync: false,
+      });
+      assert.equal(explicit.isActive, true);
+
+      // Inactive logged-out installation can be safely reclaimed by another user without 403
+      harness.seedDoc('notification_registrations/logged_out_inst', {
+        installationId: 'logged_out_inst',
+        uid: 'old_user',
+        platform: 'web_chrome',
+        token: 'old_token_12345678901234567890123456',
+        tokenHash: 'old_hash',
+        tokenFingerprint: '…3456',
+        deviceLabel: 'Old',
+        permissionStatus: 'granted',
+        appVersion: 'phase-b',
+        timezone: 'Asia/Kolkata',
+        isActive: false,
+        invalidatedReason: 'user_logout',
+        lastSeenAt: 1000,
+        createdAt: 1000,
+        updatedAt: 1000,
+      });
+      const reclaimed = await upsertDeviceRegistration('mock_access_token', {
+        installationId: 'logged_out_inst',
+        uid: 'new_user',
+        platform: 'web_chrome',
+        token: 'new_token_12345678901234567890123456',
+        deviceLabel: 'New',
+        permissionStatus: 'granted',
+        appVersion: 'phase-b',
+        timezone: 'Asia/Kolkata',
+      });
+      assert.equal(reclaimed.isActive, true);
+    });
+
+    await test('16. Registry diagnostics summary reports accurate live counts without migrating legacy push_tokens', async () => {
+      harness.seedDoc('push_tokens/legacy_doc_1', { updatedAt: 12345 });
+      const summary = await getRegistryDiagnosticsSummary('mock_access_token');
+      assert.ok(summary.totalKnownRegisteredUsers >= 3);
+      assert.ok(summary.activeRegistrations.android >= 1);
+      assert.ok(summary.activeRegistrations.web >= 3);
+      assert.equal(summary.allowlistedTestAccounts, 1);
+      assert.equal(summary.legacyPushTokensCount, 1);
+    });
+
+    await test('17. Strict CORS allowlist supports Capacitor Android (https://localhost) and blocks untrusted origins', () => {
+      const makeMockRes = () => {
+        const headers: Record<string, string> = {};
+        let statusCode = 0;
+        let ended = false;
+        return {
+          headers,
+          get statusCode() {
+            return statusCode;
+          },
+          get ended() {
+            return ended;
+          },
+          setHeader(k: string, v: string) {
+            headers[k] = v;
+          },
+          status(code: number) {
+            statusCode = code;
+            return {
+              end() {
+                ended = true;
+              },
+            };
+          },
+        };
+      };
+
+      // Capacitor Android preflight allowed
+      const resAndroid = makeMockRes();
+      const handled = applyNotificationCors(
+        { method: 'OPTIONS', headers: { origin: 'https://localhost' } },
+        resAndroid
+      );
+      assert.equal(handled, true);
+      assert.equal(resAndroid.statusCode, 204);
+      assert.equal(resAndroid.headers['Access-Control-Allow-Origin'], 'https://localhost');
+
+      // Untrusted origin receives NO Access-Control-Allow-Origin (never wildcard '*')
+      const resEvil = makeMockRes();
+      applyNotificationCors(
+        { method: 'POST', headers: { origin: 'https://evil.example.com' } },
+        resEvil
+      );
+      assert.equal(resEvil.headers['Access-Control-Allow-Origin'], undefined);
+      assert.equal(resEvil.headers['Vary'], 'Origin');
     });
   } finally {
     globalThis.fetch = originalFetch;

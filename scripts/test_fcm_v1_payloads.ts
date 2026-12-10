@@ -101,7 +101,7 @@ async function run() {
     assert.equal(serialized.message.android.priority, 'HIGH');
     assert.equal(serialized.message.android.ttl, '3600s');
     assert.equal(serialized.message.android.notification.channel_id, 'revision_reminders');
-    assert.equal(serialized.message.android.notification.click_action, 'FCM_PLUGIN_ACTIVITY');
+    assert.equal(serialized.message.android.notification.click_action, undefined);
     assert.equal(serialized.message.android.notification.color, '#f59e0b');
     assert.equal((serialized.message.android.notification as any).channelId, undefined);
     assert.equal((serialized.message.android.notification as any).clickAction, undefined);

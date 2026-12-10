@@ -1,5 +1,5 @@
 // VocabClash Canonical Service Worker (PWA Offline Caching + FCM Web Push)
-const CACHE_NAME = 'vocabclash-v2.11';
+const CACHE_NAME = 'vocabclash-v2.12';
 const OFFLINE_FALLBACK_URL = '/';
 
 const PRECACHE_ASSETS = [
@@ -156,7 +156,11 @@ self.addEventListener('fetch', (event) => {
   );
 });
 
-// 4. REAL FCM WEB PUSH HANDLER (Single coordinated display — no hardcoded dummy alerts)
+// 4. REAL FCM WEB PUSH HANDLER
+// Strictly honors userVisibleOnly: true by always calling showNotification()
+// (prevents Safari WebKit silent-push subscription revocation and guarantees
+// real OS notifications arrive on Mac/Mobile even when a tab is open), while
+// also notifying active windows to live-refresh the persistent inbox.
 self.addEventListener('push', (event) => {
   if (!event.data) {
     return;
@@ -166,17 +170,27 @@ self.addEventListener('push', (event) => {
   try {
     payload = event.data.json();
   } catch {
-    return;
+    try {
+      const text = event.data.text();
+      if (text) {
+        payload = { notification: { title: 'VocabClash', body: text } };
+      }
+    } catch {
+      return;
+    }
   }
 
   if (!payload || typeof payload !== 'object') {
     return;
   }
 
-  const notificationObj = payload.notification || {};
+  const notificationObj =
+    payload.notification ||
+    (payload.webpush && payload.webpush.notification) ||
+    {};
   const dataObj = payload.data || {};
-  const title = (notificationObj.title || dataObj.title || '').trim();
-  const body = (notificationObj.body || dataObj.body || '').trim();
+  const title = String(notificationObj.title || dataObj.title || '').trim();
+  const body = String(notificationObj.body || dataObj.body || '').trim();
 
   if (!title || !body) {
     return;
@@ -194,45 +208,43 @@ self.addEventListener('push', (event) => {
   const category = String(dataObj.category || 'important_updates');
 
   event.waitUntil(
-    self.clients
-      .matchAll({ type: 'window', includeUncontrolled: true })
-      .then((clientList) => {
-        const focusedClient = clientList.find(
-          (c) => c.visibilityState === 'visible' && 'focused' in c && c.focused
-        );
-
-        // If a VocabClash tab is actively focused, delegate to in-app foreground toast (prevents duplicate alerts)
-        if (focusedClient) {
-          focusedClient.postMessage({
-            type: 'VOCABCLASH_PUSH_FOREGROUND',
-            payload: {
-              notificationId,
-              testSendId,
-              title,
-              body,
-              category,
-              destination,
-              url: targetUrl,
-            },
-          });
-          return;
-        }
-
-        return self.registration.showNotification(title, {
-          body,
-          icon: notificationObj.icon || '/icon-192.png',
-          badge: '/icon-192.png',
-          tag: notificationId,
-          renotify: false,
-          data: {
-            url: targetUrl,
-            notificationId,
-            testSendId,
-            destination,
-            category,
-          },
-        });
-      })
+    Promise.all([
+      self.registration.showNotification(title, {
+        body,
+        icon: notificationObj.icon || '/icon-192.png',
+        badge: notificationObj.badge || '/icon-192.png',
+        tag: notificationId,
+        renotify: false,
+        data: {
+          url: targetUrl,
+          notificationId,
+          testSendId,
+          destination,
+          category,
+        },
+      }),
+      self.clients
+        .matchAll({ type: 'window', includeUncontrolled: true })
+        .then((clientList) => {
+          for (const client of clientList) {
+            if (client.url && client.url.startsWith(self.location.origin)) {
+              client.postMessage({
+                type: 'VOCABCLASH_PUSH_FOREGROUND',
+                payload: {
+                  notificationId,
+                  testSendId,
+                  title,
+                  body,
+                  category,
+                  destination,
+                  url: targetUrl,
+                },
+              });
+            }
+          }
+        })
+        .catch(() => {}),
+    ])
   );
 });
 

@@ -223,6 +223,7 @@ export type CampaignCategoryKey =
 export type AudienceType =
   | 'my_test_device'
   | 'all_admin_devices'
+  | 'allowlisted_test_users'
   | 'specific_user'
   | 'all_opted_in'
   | 'all_android'
@@ -299,6 +300,50 @@ export interface LookupUserResult {
   webDeviceCount: number;
 }
 
+export interface RegistryDiagnosticsSummary {
+  totalKnownRegisteredUsers: number;
+  totalUsersWithAnyRegistration: number;
+  totalKnownRegistrations: number;
+  activeRegistrations: {
+    total: number;
+    android: number;
+    web: number;
+  };
+  inactiveRegistrations: {
+    total: number;
+    userDisabled: number;
+    invalidated: number;
+    loggedOutOrOther: number;
+  };
+  allowlistedTestAccounts: number;
+  legacyPushTokensCount: number | null;
+}
+
+export interface CampaignDeviceDispatchSummary {
+  deviceLabel: string;
+  platform: string;
+  tokenFingerprint: string;
+  status: 'fcm_accepted' | 'fcm_rejected';
+  httpStatus: number;
+  classification: string;
+  errorMessage: string | null;
+}
+
+export interface CampaignDiagnostics {
+  totalKnownRegisteredUsers: number;
+  totalKnownRegistrations: number;
+  fcmAttempted: number;
+  platformBreakdown: {
+    android: number;
+    web: number;
+  };
+  excludedUsersByReason: Record<string, number>;
+  excludedDevicesByReason: Record<string, number>;
+  diagnosticMode: boolean;
+  zeroSendReason: string | null;
+  deviceDispatches: CampaignDeviceDispatchSummary[];
+}
+
 export interface AudiencePreviewResult {
   audienceType: AudienceType;
   scope: 'test' | 'broadcast';
@@ -306,11 +351,17 @@ export interface AudiencePreviewResult {
   globalOutboundPaused: boolean;
   allowedWhilePaused: boolean;
   blockedReason: string | null;
+  totalKnownRegisteredUsers?: number;
+  totalKnownRegistrations?: number;
   eligibleUsers: number;
   eligibleDevices: number;
   pushEligibleDevices: number;
   suppressedOptOut: number;
   suppressedQuietOrCap: number;
+  excludedUsersByReason?: Record<string, number>;
+  excludedDevicesByReason?: Record<string, number>;
+  diagnosticMode?: boolean;
+  zeroSendReason?: string | null;
   platformBreakdown: {
     android: number;
     web: number;
@@ -348,6 +399,7 @@ export interface NotificationCampaignItem {
     inboxEntriesCreated: number;
     openEvents: number;
   };
+  diagnostics?: CampaignDiagnostics;
   sampleErrors?: Array<{
     platform: string;
     tokenFingerprint: string;
@@ -362,6 +414,7 @@ export interface AdminCampaignStudioData {
   adminEmail?: string;
   globalOutboundPaused: boolean;
   systemConfigSource: 'firestore' | 'fail_closed_default';
+  registrySummary?: RegistryDiagnosticsSummary;
   categories: CampaignCategoryOption[];
   audiences: AudienceOption[];
   destinations: Array<{

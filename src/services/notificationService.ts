@@ -38,6 +38,13 @@ import type {
   UserRegisteredDevice,
 } from '../types/notifications';
 
+const NOTIFICATION_API_BASE_URL = 'https://www.vocabclash.in';
+
+function resolveNotificationApiUrl(path: string): string {
+  const normalized = path.startsWith('/') ? path : `/${path}`;
+  return isNativeCapacitor() ? `${NOTIFICATION_API_BASE_URL}${normalized}` : normalized;
+}
+
 const STORAGE_KEYS = {
   INSTALLATION_ID: 'vocabclash_notif_installation_id_v1',
   READ_STATE: 'vocabclash_notif_read_state_v2',
@@ -47,6 +54,7 @@ const STORAGE_KEYS = {
   REGISTERED_FINGERPRINT: 'vocabclash_notif_token_fp_v1',
   REGISTERED_UID: 'vocabclash_notif_registered_uid_v1',
   PENDING_UNREGISTERS: 'vocabclash_notif_pending_unregisters_v1',
+  USER_DISABLED_DEVICE: 'vocabclash_notif_user_disabled_v1',
 };
 
 const PROMPT_DISMISS_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
@@ -280,6 +288,10 @@ class VocabClashNotificationService {
   private practiceCompletedForPrompt = false;
   private isLearningSessionBusy = false;
   private authHydrated = false;
+  private pendingNativeToken: string | null = null;
+  private nativeRegisterAutoSync = true;
+  private nativeRegistrationWaiters: Array<(ok: boolean) => void> = [];
+  private swRetryScheduled = false;
 
   private readState: NotificationReadState;
   private preferences: NotificationPreferences;
@@ -334,6 +346,9 @@ class VocabClashNotificationService {
     // 4. If user is already signed in AND permission is already granted, silently refresh registration
     if (uid) {
       this.flushPendingUnregisters().catch(() => {});
+      if (this.pendingNativeToken) {
+        this.registerTokenWithBackend(this.pendingNativeToken, 'android_native', 'granted', true).catch(() => {});
+      }
       this.syncRegistrationIfAlreadyGranted().catch(() => {});
       this.pullPreferencesFromBackend().catch(() => {});
       this.loadInbox(true).catch(() => {});
@@ -348,52 +363,7 @@ class VocabClashNotificationService {
     this.emitSnapshot();
   }
 
-  public async setActiveUser(nextUid: string | null): Promise<void> {
-    const prev = this.currentUid;
-    if (prev === nextUid) return;
-
-    // Safe logout / account switching: disassociate installation from previous user immediately
-    if (prev && prev !== nextUid) {
-      await this.unregisterCurrentDeviceOnAccountChange('account_switch_or_logout', prev);
-      this.rotateInstallationId();
-      this.sessionReceivedItems = [];
-      this.persistentInboxItems = [];
-      this.persistentInboxUnreadCount = 0;
-      this.inboxHasMore = false;
-      this.inboxNextCursor = null;
-      this.inboxLoaded = false;
-      this.foregroundBanner = null;
-      this.registeredTokenFingerprint = null;
-      try {
-        localStorage.removeItem(STORAGE_KEYS.REGISTERED_FINGERPRINT);
-        localStorage.removeItem(STORAGE_KEYS.REGISTERED_UID);
-      } catch {
-        // ignore
-      }
-    }
-
-    this.previousUid = prev;
-    this.currentUid = nextUid;
-
-    if (nextUid) {
-      this.flushPendingUnregisters().catch(() => {});
-      this.syncRegistrationIfAlreadyGranted().catch(() => {});
-      this.pullPreferencesFromBackend().catch(() => {});
-      this.loadInbox(true).catch(() => {});
-    }
-
-    this.emitSnapshot();
-  }
-
-  /**
-   * Call immediately BEFORE Firebase signOut() while the outgoing user's ID token is still valid,
-   * ensuring the server unbinds this installation from the outgoing account cleanly.
-   * If offline or the request fails, queues a retry and rotates installationId immediately so
-   * a subsequent user signing into the same device never inherits the prior installationId.
-   */
-  public async prepareForLogout(): Promise<void> {
-    const outgoingUid = this.currentUid || auth.currentUser?.uid || null;
-    await this.unregisterCurrentDeviceOnAccountChange('user_logout', outgoingUid);
+  private clearLocalSessionStateForAccountChange(): void {
     this.rotateInstallationId();
     this.sessionReceivedItems = [];
     this.persistentInboxItems = [];
@@ -406,10 +376,61 @@ class VocabClashNotificationService {
     try {
       localStorage.removeItem(STORAGE_KEYS.REGISTERED_FINGERPRINT);
       localStorage.removeItem(STORAGE_KEYS.REGISTERED_UID);
+      localStorage.removeItem(STORAGE_KEYS.USER_DISABLED_DEVICE);
     } catch {
       // ignore
     }
+  }
+
+  public async setActiveUser(nextUid: string | null): Promise<void> {
+    const prev = this.currentUid;
+    if (prev === nextUid) return;
+
+    // Safe logout / account switching: capture outgoing installationId & rotate synchronously BEFORE awaiting network
+    if (prev && prev !== nextUid) {
+      const outgoingInstallationId = this.installationId;
+      this.clearLocalSessionStateForAccountChange();
+      this.previousUid = prev;
+      this.currentUid = nextUid;
+      this.emitSnapshot();
+      await this.unregisterDeviceInstallation(
+        outgoingInstallationId,
+        'account_switch_or_logout',
+        prev
+      );
+    } else {
+      this.previousUid = prev;
+      this.currentUid = nextUid;
+    }
+
+    if (nextUid) {
+      this.flushPendingUnregisters().catch(() => {});
+      if (this.pendingNativeToken) {
+        this.registerTokenWithBackend(this.pendingNativeToken, 'android_native', 'granted', true).catch(() => {});
+      }
+      this.syncRegistrationIfAlreadyGranted().catch(() => {});
+      this.pullPreferencesFromBackend().catch(() => {});
+      this.loadInbox(true).catch(() => {});
+    }
+
     this.emitSnapshot();
+  }
+
+  /**
+   * Call immediately BEFORE Firebase signOut() while the outgoing user's ID token is still valid,
+   * ensuring the server unbinds this installation from the outgoing account cleanly.
+   * Synchronously clears currentUid and rotates installationId BEFORE awaiting the network call so:
+   *  - A 600ms logout timeout race can never leave the old installationId in localStorage
+   *  - Subsequent auth.signOut() -> setActiveUser(null) will not double-unregister or double-rotate
+   */
+  public async prepareForLogout(): Promise<void> {
+    const outgoingUid = this.currentUid || auth.currentUser?.uid || null;
+    const outgoingInstallationId = this.installationId;
+    this.previousUid = outgoingUid;
+    this.currentUid = null;
+    this.clearLocalSessionStateForAccountChange();
+    this.emitSnapshot();
+    await this.unregisterDeviceInstallation(outgoingInstallationId, 'user_logout', outgoingUid);
   }
 
   private rotateInstallationId(): void {
@@ -693,7 +714,7 @@ class VocabClashNotificationService {
       if (!reset && this.inboxNextCursor) {
         params.set('cursor', String(this.inboxNextCursor));
       }
-      const res = await fetch(`/api/notifications/inbox?${params.toString()}`, {
+      const res = await fetch(resolveNotificationApiUrl(`/api/notifications/inbox?${params.toString()}`), {
         method: 'GET',
         headers: { Authorization: `Bearer ${idToken}` },
       });
@@ -740,7 +761,7 @@ class VocabClashNotificationService {
     const user = auth.currentUser;
     if (!user) return;
     const idToken = await user.getIdToken();
-    await fetch('/api/notifications/inbox', {
+    await fetch(resolveNotificationApiUrl('/api/notifications/inbox'), {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${idToken}`,
@@ -754,7 +775,7 @@ class VocabClashNotificationService {
     const user = auth.currentUser;
     if (!user) return;
     const idToken = await user.getIdToken();
-    await fetch('/api/notifications/inbox', {
+    await fetch(resolveNotificationApiUrl('/api/notifications/inbox'), {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${idToken}`,
@@ -850,7 +871,20 @@ class VocabClashNotificationService {
 
     await PushNotifications.addListener('registration', (token: Token) => {
       if (token?.value && token.value.length >= 20) {
-        this.registerTokenWithBackend(token.value, 'android_native', 'granted').catch(() => {});
+        this.pendingNativeToken = token.value;
+        const autoSync = this.nativeRegisterAutoSync;
+        this.nativeRegisterAutoSync = true;
+        if (auth.currentUser) {
+          this.registerTokenWithBackend(token.value, 'android_native', 'granted', autoSync)
+            .then((ok) => {
+              const waiters = this.nativeRegistrationWaiters.splice(0);
+              waiters.forEach((resolve) => resolve(ok));
+            })
+            .catch(() => {
+              const waiters = this.nativeRegistrationWaiters.splice(0);
+              waiters.forEach((resolve) => resolve(false));
+            });
+        }
       }
     });
 
@@ -859,6 +893,8 @@ class VocabClashNotificationService {
         typeof err?.error === 'string'
           ? err.error
           : 'Android FCM registration error (verify google-services.json matches in.vocabclash.twa).';
+      const waiters = this.nativeRegistrationWaiters.splice(0);
+      waiters.forEach((resolve) => resolve(false));
       this.emitSnapshot();
     });
 
@@ -898,6 +934,7 @@ class VocabClashNotificationService {
           platform: 'android_native',
           receivedAt: Date.now(),
         };
+        this.loadInbox(true).catch(() => {});
         this.emitSnapshot();
       }
     );
@@ -956,15 +993,18 @@ class VocabClashNotificationService {
           ...this.sessionReceivedItems.filter((x) => x.id !== notificationId),
         ].slice(0, 20);
 
-        this.foregroundBanner = {
-          notificationId,
-          testSendId,
-          title: String(p.title || ''),
-          body: String(p.body || ''),
-          destination,
-          platform: detectNotificationPlatform(),
-          receivedAt: Date.now(),
-        };
+        if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+          this.foregroundBanner = {
+            notificationId,
+            testSendId,
+            title: String(p.title || ''),
+            body: String(p.body || ''),
+            destination,
+            platform: detectNotificationPlatform(),
+            receivedAt: Date.now(),
+          };
+        }
+        this.loadInbox(true).catch(() => {});
         this.emitSnapshot();
       } else if (msg.type === 'VOCABCLASH_NOTIFICATION_CLICK' && msg.payload) {
         const p = msg.payload;
@@ -1023,11 +1063,23 @@ class VocabClashNotificationService {
     }
   }
 
+  private isDeviceLocallyDisabledByUser(): boolean {
+    try {
+      return localStorage.getItem(STORAGE_KEYS.USER_DISABLED_DEVICE) === '1';
+    } catch {
+      return false;
+    }
+  }
+
   private async syncRegistrationIfAlreadyGranted(): Promise<void> {
     if (!auth.currentUser) return;
+    // Respect explicit user per-device disable so reloading never silently re-enables a paused device
+    if (this.isDeviceLocallyDisabledByUser()) return;
+
     if (isAndroidCapacitor() && Capacitor.isPluginAvailable('PushNotifications')) {
       const perm = await PushNotifications.checkPermissions();
       if (perm.receive === 'granted') {
+        this.nativeRegisterAutoSync = true;
         await PushNotifications.register();
       }
       return;
@@ -1036,7 +1088,16 @@ class VocabClashNotificationService {
     if (isWebBrowser() && !getWebPushUnsupportedReason()) {
       const vapid = resolveVapidConfig();
       if (typeof Notification !== 'undefined' && Notification.permission === 'granted' && vapid.isConfigured) {
-        await this.obtainAndRegisterWebToken();
+        const ok = await this.obtainAndRegisterWebToken(false);
+        if (!ok && !this.swRetryScheduled && typeof window !== 'undefined') {
+          // One delayed retry in case /sw.js was still activating on initial load
+          this.swRetryScheduled = true;
+          setTimeout(() => {
+            if (auth.currentUser && !this.isDeviceLocallyDisabledByUser()) {
+              this.obtainAndRegisterWebToken(false).catch(() => {});
+            }
+          }, 2500);
+        }
       }
     }
   }
@@ -1057,6 +1118,13 @@ class VocabClashNotificationService {
         permissionStatus: 'prompt',
         message: 'Sign in to VocabClash first so notifications can be safely bound to your account.',
       };
+    }
+
+    // Explicit user action clears any prior per-device pause flag
+    try {
+      localStorage.removeItem(STORAGE_KEYS.USER_DISABLED_DEVICE);
+    } catch {
+      // ignore
     }
 
     // 1. Native Android flow
@@ -1084,13 +1152,49 @@ class VocabClashNotificationService {
           };
         }
 
+        // Wait for native FCM token callback + backend Firestore persistence confirmation
+        this.nativeRegisterAutoSync = false;
+        const persistencePromise = new Promise<boolean>((resolve) => {
+          let settled = false;
+          const done = (ok: boolean) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            resolve(ok);
+          };
+          this.nativeRegistrationWaiters.push(done);
+          const timer = setTimeout(async () => {
+            if (this.pendingNativeToken) {
+              const fallbackOk = await this.registerTokenWithBackend(
+                this.pendingNativeToken,
+                'android_native',
+                'granted',
+                false
+              ).catch(() => false);
+              done(fallbackOk);
+            } else {
+              done(false);
+            }
+          }, 6500);
+        });
+
         await PushNotifications.register();
+        const persisted = await persistencePromise;
         this.emitSnapshot();
-        return {
-          success: true,
-          permissionStatus: 'granted',
-          message: 'Android push permission granted! Registering device with FCM...',
-        };
+
+        return persisted
+          ? {
+              success: true,
+              permissionStatus: 'granted',
+              message: 'Android push notifications enabled and device registered with VocabClash!',
+            }
+          : {
+              success: false,
+              permissionStatus: 'granted',
+              message:
+                this.lastRegistrationError ||
+                'Android permission granted, but FCM token registration did not complete (verify google-services.json and network connection).',
+            };
       } catch (err: any) {
         this.lastRegistrationError = err?.message || 'Android push registration failed.';
         this.emitSnapshot();
@@ -1261,7 +1365,12 @@ class VocabClashNotificationService {
         return false;
       }
 
-      return await this.registerTokenWithBackend(token, detectNotificationPlatform(), 'granted');
+      return await this.registerTokenWithBackend(
+        token,
+        detectNotificationPlatform(),
+        'granted',
+        !userInitiated
+      );
     } catch (err: any) {
       this.lastRegistrationError = err?.message || 'Web FCM token acquisition failed.';
       return false;
@@ -1271,14 +1380,26 @@ class VocabClashNotificationService {
   private async registerTokenWithBackend(
     token: string,
     platform: NotificationPlatform,
-    permissionStatus: string
+    permissionStatus: string,
+    autoSync = false,
+    allowOwnershipRetry = true
   ): Promise<boolean> {
     const user = auth.currentUser;
     if (!user) return false;
 
+    // Prevent installationId collision if a different user signed in without a clean logout
+    try {
+      const prevRegisteredUid = localStorage.getItem(STORAGE_KEYS.REGISTERED_UID);
+      if (prevRegisteredUid && prevRegisteredUid !== user.uid) {
+        this.rotateInstallationId();
+      }
+    } catch {
+      // ignore
+    }
+
     try {
       const idToken = await user.getIdToken();
-      const res = await fetch('/api/notifications/register-device', {
+      const res = await fetch(resolveNotificationApiUrl('/api/notifications/register-device'), {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${idToken}`,
@@ -1292,6 +1413,7 @@ class VocabClashNotificationService {
           permissionStatus,
           appVersion: 'phase-b',
           timezone: getUserTimezone(),
+          autoSync,
         }),
       });
 
@@ -1301,6 +1423,12 @@ class VocabClashNotificationService {
         data = rawText ? JSON.parse(rawText) : {};
       } catch {
         data = {};
+      }
+
+      // If another account still owns this stale installationId, rotate once and retry cleanly
+      if (res.status === 403 && allowOwnershipRetry) {
+        this.rotateInstallationId();
+        return this.registerTokenWithBackend(token, platform, permissionStatus, autoSync, false);
       }
 
       if (!res.ok || !data?.success) {
@@ -1316,18 +1444,25 @@ class VocabClashNotificationService {
         return false;
       }
 
-      this.registeredTokenFingerprint = data?.registration?.tokenFingerprint || null;
+      const isActiveOnServer = data?.registration?.isActive !== false;
+      this.registeredTokenFingerprint = isActiveOnServer
+        ? data?.registration?.tokenFingerprint || null
+        : null;
       this.lastRegistrationError = null;
       try {
-        if (this.registeredTokenFingerprint) {
+        if (isActiveOnServer && this.registeredTokenFingerprint) {
           localStorage.setItem(STORAGE_KEYS.REGISTERED_FINGERPRINT, this.registeredTokenFingerprint);
+          localStorage.removeItem(STORAGE_KEYS.USER_DISABLED_DEVICE);
+        } else if (data?.registration?.invalidatedReason === 'user_disabled_device') {
+          localStorage.setItem(STORAGE_KEYS.USER_DISABLED_DEVICE, '1');
+          localStorage.removeItem(STORAGE_KEYS.REGISTERED_FINGERPRINT);
         }
         localStorage.setItem(STORAGE_KEYS.REGISTERED_UID, user.uid);
       } catch {
         // ignore
       }
       this.emitSnapshot();
-      return true;
+      return isActiveOnServer;
     } catch (err: any) {
       this.lastRegistrationError = err?.message || 'Network error registering device.';
       this.emitSnapshot();
@@ -1368,7 +1503,7 @@ class VocabClashNotificationService {
           continue;
         }
         try {
-          const res = await fetch('/api/notifications/unregister-device', {
+          const res = await fetch(resolveNotificationApiUrl('/api/notifications/unregister-device'), {
             method: 'POST',
             headers: {
               Authorization: `Bearer ${idToken}`,
@@ -1397,11 +1532,11 @@ class VocabClashNotificationService {
     }
   }
 
-  private async unregisterCurrentDeviceOnAccountChange(
+  private async unregisterDeviceInstallation(
+    installationToUnbind: string,
     reason: string,
     outgoingUid: string | null
   ): Promise<void> {
-    const installationToUnbind = this.installationId;
     const user = auth.currentUser;
     if (!user) {
       if (outgoingUid) {
@@ -1411,7 +1546,7 @@ class VocabClashNotificationService {
     }
     try {
       const idToken = await user.getIdToken();
-      const res = await fetch('/api/notifications/unregister-device', {
+      const res = await fetch(resolveNotificationApiUrl('/api/notifications/unregister-device'), {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${idToken}`,
@@ -1441,7 +1576,7 @@ class VocabClashNotificationService {
     if (!user) return;
     try {
       const idToken = await user.getIdToken();
-      await fetch('/api/notifications/events/open', {
+      await fetch(resolveNotificationApiUrl('/api/notifications/events/open'), {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${idToken}`,
@@ -1466,7 +1601,7 @@ class VocabClashNotificationService {
     if (!user) return;
     try {
       const idToken = await user.getIdToken();
-      const res = await fetch('/api/notifications/preferences', {
+      const res = await fetch(resolveNotificationApiUrl('/api/notifications/preferences'), {
         method: 'GET',
         headers: { Authorization: `Bearer ${idToken}` },
       });
@@ -1510,7 +1645,7 @@ class VocabClashNotificationService {
     if (!user) return;
     try {
       const idToken = await user.getIdToken();
-      await fetch('/api/notifications/preferences', {
+      await fetch(resolveNotificationApiUrl('/api/notifications/preferences'), {
         method: 'PUT',
         headers: {
           Authorization: `Bearer ${idToken}`,
@@ -1622,7 +1757,7 @@ class VocabClashNotificationService {
     }
 
     const idToken = await user.getIdToken();
-    const res = await fetch('/api/admin/notifications/status', {
+    const res = await fetch(resolveNotificationApiUrl('/api/admin/notifications/status'), {
       method: 'GET',
       headers: { Authorization: `Bearer ${idToken}` },
     });
@@ -1648,7 +1783,7 @@ class VocabClashNotificationService {
 
     const idToken = await user.getIdToken();
     const clientRequestId = `req_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
-    const res = await fetch('/api/admin/notifications/test-send', {
+    const res = await fetch(resolveNotificationApiUrl('/api/admin/notifications/test-send'), {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${idToken}`,
@@ -1667,7 +1802,7 @@ class VocabClashNotificationService {
     if (!user) return [];
     try {
       const idToken = await user.getIdToken();
-      const res = await fetch('/api/notifications/devices', {
+      const res = await fetch(resolveNotificationApiUrl('/api/notifications/devices'), {
         method: 'GET',
         headers: { Authorization: `Bearer ${idToken}` },
       });
@@ -1687,7 +1822,7 @@ class VocabClashNotificationService {
     if (!user) return { success: false, error: 'Sign in required.' };
     try {
       const idToken = await user.getIdToken();
-      const res = await fetch('/api/notifications/devices', {
+      const res = await fetch(resolveNotificationApiUrl('/api/notifications/devices'), {
         method: 'PATCH',
         headers: {
           Authorization: `Bearer ${idToken}`,
@@ -1705,6 +1840,7 @@ class VocabClashNotificationService {
           this.registeredTokenFingerprint = null;
           try {
             localStorage.removeItem(STORAGE_KEYS.REGISTERED_FINGERPRINT);
+            localStorage.setItem(STORAGE_KEYS.USER_DISABLED_DEVICE, '1');
           } catch {
             // ignore
           }
@@ -1712,6 +1848,7 @@ class VocabClashNotificationService {
           this.registeredTokenFingerprint = data.device.tokenFingerprint;
           try {
             localStorage.setItem(STORAGE_KEYS.REGISTERED_FINGERPRINT, data.device.tokenFingerprint);
+            localStorage.removeItem(STORAGE_KEYS.USER_DISABLED_DEVICE);
           } catch {
             // ignore
           }
@@ -1731,7 +1868,7 @@ class VocabClashNotificationService {
       throw new Error('Sign in with your verified administrator account.');
     }
     const idToken = await user.getIdToken();
-    const res = await fetch('/api/admin/notifications/campaigns', {
+    const res = await fetch(resolveNotificationApiUrl('/api/admin/notifications/campaigns'), {
       method: 'GET',
       headers: { Authorization: `Bearer ${idToken}` },
     });
@@ -1748,7 +1885,7 @@ class VocabClashNotificationService {
       throw new Error('Sign in with your verified administrator account.');
     }
     const idToken = await user.getIdToken();
-    const res = await fetch('/api/admin/notifications/campaigns', {
+    const res = await fetch(resolveNotificationApiUrl('/api/admin/notifications/campaigns'), {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${idToken}`,

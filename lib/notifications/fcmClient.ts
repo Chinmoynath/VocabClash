@@ -103,7 +103,7 @@ export interface FcmV1RequestBody {
         color: string;
         tag: string;
         sound: string;
-        click_action: string;
+        click_action?: string;
       };
     };
     webpush?: {
@@ -268,7 +268,6 @@ export function buildAndroidFcmPayload(
           color: '#f59e0b',
           tag: String(payload.notificationId || '').trim(),
           sound: 'default',
-          click_action: 'FCM_PLUGIN_ACTIVITY',
         },
       },
     },

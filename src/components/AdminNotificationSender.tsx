@@ -22,6 +22,9 @@ import {
   Sparkles,
   Wrench,
   Eye,
+  ChevronDown,
+  ChevronUp,
+  AlertTriangle,
 } from 'lucide-react';
 import { notificationService } from '../services/notificationService';
 import type {
@@ -71,6 +74,165 @@ function generateIdempotencyKey(): string {
   return `idem_${Date.now().toString(36)}_${rand}`;
 }
 
+const EXCLUSION_REASON_LABELS: Record<string, string> = {
+  master_disabled: 'Master notifications disabled',
+  category_opted_out: 'Opted out of category',
+  quiet_hours: 'Quiet hours (10 PM–7 AM IST)',
+  daily_cap_reached: 'Daily push cap reached',
+  weekly_cap_reached: 'Weekly push cap reached',
+  frequency_important_only: 'Frequency set to Important Only',
+  no_active_registered_device: 'No active registered push device',
+  segment_mismatch: 'Outside audience segment',
+  platform_filter_mismatch: 'Filtered out by platform',
+  user_disabled_device: 'Device paused by user',
+  invalidated_or_unregistered: 'Token invalidated / unregistered',
+  logged_out_or_inactive: 'Logged out / inactive registration',
+  duplicate_token_deduped: 'Duplicate token deduplicated',
+  selected_device_inactive_or_unowned: 'Selected device inactive or unowned',
+};
+
+function formatReasonLabel(key: string): string {
+  return EXCLUSION_REASON_LABELS[key] || key.replace(/_/g, ' ');
+}
+
+const CampaignDiagnosticDetails: React.FC<{ campaign: NotificationCampaignItem }> = ({ campaign }) => {
+  const diag = campaign.diagnostics;
+  const fcmAttempted = diag?.fcmAttempted ?? campaign.metrics.fcmAccepted + campaign.metrics.fcmRejected;
+  const excludedUsers = Object.entries(diag?.excludedUsersByReason || {}).filter(([, v]) => v > 0);
+  const excludedDevices = Object.entries(diag?.excludedDevicesByReason || {}).filter(([, v]) => v > 0);
+  const zeroReason =
+    diag?.zeroSendReason ||
+    (campaign.metrics.fcmAccepted === 0
+      ? '0 push requests were accepted by Google FCM. Inspect exclusions and per-device responses below.'
+      : null);
+
+  return (
+    <div className="bg-slate-950/90 border border-slate-800 rounded-xl p-3 space-y-2.5 text-[11px]">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
+        <div className="font-black text-slate-200 uppercase tracking-wider text-[10px]">
+          Sanitized Production Diagnostic Report
+        </div>
+        <span className="font-mono text-[10px] text-slate-400">
+          ID: {campaign.id}
+        </span>
+      </div>
+
+      {zeroReason && (
+        <div className="bg-amber-500/15 border border-amber-500/45 rounded-lg px-2.5 py-2 text-amber-200 flex items-start gap-2">
+          <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
+          <span>
+            <strong>Why 0 Pushes Were Accepted:</strong> {zeroReason}
+          </span>
+        </div>
+      )}
+
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 font-mono text-[10px]">
+        <div className="bg-slate-900 rounded px-2 py-1.5">
+          <div className="text-slate-500">Requested Audience</div>
+          <div className="text-slate-100 font-bold">{campaign.audienceType} ({campaign.platformFilter})</div>
+        </div>
+        <div className="bg-slate-900 rounded px-2 py-1.5">
+          <div className="text-slate-500">Known Users / Regs</div>
+          <div className="text-slate-100 font-bold">
+            {diag ? `${diag.totalKnownRegisteredUsers} users / ${diag.totalKnownRegistrations} regs` : 'Legacy record'}
+          </div>
+        </div>
+        <div className="bg-slate-900 rounded px-2 py-1.5">
+          <div className="text-slate-500">Eligible Users / Devices</div>
+          <div className="text-slate-100 font-bold">
+            {campaign.metrics.eligibleUsers} u / {campaign.metrics.eligibleDevices} d ({campaign.metrics.pushEligibleDevices} push)
+          </div>
+        </div>
+        <div className="bg-slate-900 rounded px-2 py-1.5">
+          <div className="text-slate-500">Platform Breakdown</div>
+          <div className="text-slate-100 font-bold">
+            {diag
+              ? `Android: ${diag.platformBreakdown.android} · Web: ${diag.platformBreakdown.web}`
+              : campaign.platformFilter}
+          </div>
+        </div>
+        <div className="bg-slate-900 rounded px-2 py-1.5">
+          <div className="text-slate-500">FCM Attempted</div>
+          <div className="text-white font-bold">{fcmAttempted}</div>
+        </div>
+        <div className="bg-slate-900 rounded px-2 py-1.5">
+          <div className="text-slate-500">FCM Accepted (Queued)</div>
+          <div className={campaign.metrics.fcmAccepted > 0 ? 'text-emerald-300 font-bold' : 'text-amber-300 font-bold'}>
+            {campaign.metrics.fcmAccepted}
+          </div>
+        </div>
+        <div className="bg-slate-900 rounded px-2 py-1.5">
+          <div className="text-slate-500">FCM Rejected / Invalid</div>
+          <div className="text-rose-300 font-bold">
+            {campaign.metrics.fcmRejected} / {campaign.metrics.invalidRegistrations} cleaned
+          </div>
+        </div>
+        <div className="bg-slate-900 rounded px-2 py-1.5">
+          <div className="text-slate-500">Inbox Created / Opens</div>
+          <div className="text-sky-300 font-bold">
+            {campaign.metrics.inboxEntriesCreated} / {campaign.metrics.openEvents} opens
+          </div>
+        </div>
+      </div>
+
+      {(excludedUsers.length > 0 || excludedDevices.length > 0) && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[10px]">
+          <div className="bg-slate-900/80 border border-slate-800 rounded-lg p-2 space-y-1">
+            <div className="font-bold text-slate-300 uppercase">Excluded Users by Reason</div>
+            {excludedUsers.length === 0 ? (
+              <div className="text-slate-500">None</div>
+            ) : (
+              excludedUsers.map(([reason, count]) => (
+                <div key={reason} className="flex justify-between font-mono text-slate-300">
+                  <span>{formatReasonLabel(reason)}</span>
+                  <span className="text-amber-300 font-bold">{count}</span>
+                </div>
+              ))
+            )}
+          </div>
+          <div className="bg-slate-900/80 border border-slate-800 rounded-lg p-2 space-y-1">
+            <div className="font-bold text-slate-300 uppercase">Excluded Devices by Reason</div>
+            {excludedDevices.length === 0 ? (
+              <div className="text-slate-500">None</div>
+            ) : (
+              excludedDevices.map(([reason, count]) => (
+                <div key={reason} className="flex justify-between font-mono text-slate-300">
+                  <span>{formatReasonLabel(reason)}</span>
+                  <span className="text-amber-300 font-bold">{count}</span>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+
+      {diag?.deviceDispatches && diag.deviceDispatches.length > 0 && (
+        <div className="bg-slate-900/80 border border-slate-800 rounded-lg p-2 space-y-1 font-mono text-[10px]">
+          <div className="font-bold text-slate-300 uppercase">
+            Per-Device FCM Dispatch Results (Sanitized — No Raw Tokens)
+          </div>
+          {diag.deviceDispatches.map((d, idx) => (
+            <div key={idx} className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/70 pt-1">
+              <span className="text-slate-200">
+                {d.deviceLabel} [{d.platform}] ({d.tokenFingerprint})
+              </span>
+              <span className={d.status === 'fcm_accepted' ? 'text-emerald-300 font-bold' : 'text-rose-300 font-bold'}>
+                {d.status === 'fcm_accepted'
+                  ? `FCM Accepted (HTTP ${d.httpStatus})`
+                  : `FCM Rejected (HTTP ${d.httpStatus} ${d.classification}${d.errorMessage ? `: ${d.errorMessage}` : ''})`}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="text-[10px] text-slate-500">
+        Note: FCM Accepted confirms Google queued the push request — it is NOT confirmed physical device display. Confirm display on target devices and via Open Events.
+      </div>
+    </div>
+  );
+};
+
 export const AdminNotificationSender: React.FC<AdminNotificationSenderProps> = ({
   isModal = false,
   onClose,
@@ -108,10 +270,12 @@ export const AdminNotificationSender: React.FC<AdminNotificationSenderProps> = (
   const [draftSaving, setDraftSaving] = useState(false);
   const [studioFeedback, setStudioFeedback] = useState<{
     ok: boolean;
+    warning?: boolean;
     title: string;
     detail: string;
     campaign?: NotificationCampaignItem;
   } | null>(null);
+  const [expandedDiagCampaignId, setExpandedDiagCampaignId] = useState<string | null>(null);
 
   // ---- Global Pause Toggle State ----
   const [showResumeConfirm, setShowResumeConfirm] = useState(false);
@@ -225,7 +389,10 @@ export const AdminNotificationSender: React.FC<AdminNotificationSenderProps> = (
   ]);
 
   const isTestScopeAudience = (aud: AudienceType) =>
-    aud === 'my_test_device' || aud === 'all_admin_devices' || aud === 'specific_user';
+    aud === 'my_test_device' ||
+    aud === 'all_admin_devices' ||
+    aud === 'allowlisted_test_users' ||
+    aud === 'specific_user';
 
   const selectedAudienceSpec = studio?.audiences?.find((a) => a.key === campAudience) || null;
   const effectivePlatform: PlatformFilter =
@@ -350,13 +517,17 @@ export const AdminNotificationSender: React.FC<AdminNotificationSenderProps> = (
       if (res.success && res.campaign) {
         setEditingDraftId(null);
         setPendingIdempotencyKey(generateIdempotencyKey());
+        const zeroAccepted = !res.deduplicated && res.campaign.metrics.fcmAccepted === 0;
         setStudioFeedback({
-          ok: true,
+          ok: !zeroAccepted,
+          warning: zeroAccepted,
           title: res.deduplicated
             ? 'Duplicate Prevented (Already Sent)'
+            : zeroAccepted
+            ? '0 Push Notifications Accepted by FCM'
             : res.campaign.scope === 'test'
-            ? 'Test Campaign Completed'
-            : 'Broadcast Campaign Completed',
+            ? 'Test Campaign Dispatched (FCM Accepted)'
+            : 'Broadcast Campaign Dispatched (FCM Accepted)',
           detail:
             res.deliveryNote ||
             `FCM accepted ${res.campaign.metrics.fcmAccepted} request(s); created ${res.campaign.metrics.inboxEntriesCreated} inbox item(s).`,
@@ -641,6 +812,56 @@ export const AdminNotificationSender: React.FC<AdminNotificationSenderProps> = (
         <div className="bg-rose-500/10 border border-rose-500/35 rounded-2xl p-3.5 text-xs text-rose-200 flex items-start gap-2.5">
           <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
           <span>{loadError}</span>
+        </div>
+      )}
+
+      {/* Live Production Registry Diagnostic Summary */}
+      {studio?.registrySummary && (
+        <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-[11px] font-black text-slate-200 uppercase tracking-wider flex items-center gap-1.5">
+              <Activity className="w-3.5 h-3.5 text-sky-400" />
+              <span>Live Firestore Device Registry (Sanitized Production Counts)</span>
+            </div>
+            <span className="text-[10px] font-mono text-slate-400">
+              Allowlisted Test Accounts: <strong className="text-emerald-300">{studio.registrySummary.allowlistedTestAccounts}</strong>
+              {studio.registrySummary.legacyPushTokensCount !== null
+                ? ` · Legacy push_tokens (read-only, unused): ${studio.registrySummary.legacyPushTokensCount}`
+                : ''}
+            </span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 font-mono text-[10px]">
+            <div className="bg-slate-950/80 border border-slate-800 rounded-xl px-2.5 py-2">
+              <div className="text-slate-400">Active Reg Users</div>
+              <div className="text-sm font-black text-white">
+                {studio.registrySummary.totalKnownRegisteredUsers}
+              </div>
+            </div>
+            <div className="bg-slate-950/80 border border-slate-800 rounded-xl px-2.5 py-2">
+              <div className="text-slate-400">Active Devices</div>
+              <div className="text-sm font-black text-emerald-400">
+                {studio.registrySummary.activeRegistrations.total}
+              </div>
+            </div>
+            <div className="bg-slate-950/80 border border-slate-800 rounded-xl px-2.5 py-2">
+              <div className="text-slate-400">Android / Web</div>
+              <div className="text-sm font-black text-sky-300">
+                {studio.registrySummary.activeRegistrations.android} / {studio.registrySummary.activeRegistrations.web}
+              </div>
+            </div>
+            <div className="bg-slate-950/80 border border-slate-800 rounded-xl px-2.5 py-2">
+              <div className="text-slate-400">Inactive Regs</div>
+              <div className="text-sm font-black text-amber-300">
+                {studio.registrySummary.inactiveRegistrations.total}
+              </div>
+            </div>
+            <div className="bg-slate-950/80 border border-slate-800 rounded-xl px-2.5 py-2">
+              <div className="text-slate-400">Disabled / Invalid</div>
+              <div className="text-xs font-bold text-slate-200 mt-0.5">
+                {studio.registrySummary.inactiveRegistrations.userDisabled} paused · {studio.registrySummary.inactiveRegistrations.invalidated} invalid
+              </div>
+            </div>
+          </div>
         </div>
       )}
 
@@ -1041,6 +1262,12 @@ export const AdminNotificationSender: React.FC<AdminNotificationSenderProps> = (
                         {audiencePreview.platformBreakdown.android} · Web:{' '}
                         {audiencePreview.platformBreakdown.web})
                       </div>
+                      {typeof audiencePreview.totalKnownRegisteredUsers === 'number' && (
+                        <div>
+                          Registry Totals: {audiencePreview.totalKnownRegisteredUsers} active user(s) ·{' '}
+                          {audiencePreview.totalKnownRegistrations ?? 0} total registration(s)
+                        </div>
+                      )}
                       <div>Suppressed (Opt-Out): {audiencePreview.suppressedOptOut}</div>
                       <div>Suppressed (Quiet Hours / Cap): {audiencePreview.suppressedQuietOrCap}</div>
                       <div>
@@ -1048,10 +1275,37 @@ export const AdminNotificationSender: React.FC<AdminNotificationSenderProps> = (
                         <span className="text-amber-300 uppercase font-bold">
                           {audiencePreview.scope}
                         </span>
+                        {audiencePreview.diagnosticMode ? ' (diagnostic test mode)' : ''}
                       </div>
                     </div>
 
-                    {audiencePreview.blockedReason && (
+                    {audiencePreview.zeroSendReason && (
+                      <div className="text-[11px] text-rose-200 bg-rose-500/15 border border-rose-500/40 rounded-xl px-3 py-2 leading-relaxed flex items-start gap-2">
+                        <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                        <span>{audiencePreview.zeroSendReason}</span>
+                      </div>
+                    )}
+
+                    {(Object.keys(audiencePreview.excludedUsersByReason || {}).length > 0 ||
+                      Object.keys(audiencePreview.excludedDevicesByReason || {}).length > 0) && (
+                      <div className="bg-slate-950/70 border border-slate-800 rounded-xl px-3 py-2 space-y-1 text-[10px] font-mono text-slate-300">
+                        <div className="font-bold text-slate-400 uppercase">Exclusion Breakdown</div>
+                        {Object.entries(audiencePreview.excludedUsersByReason || {}).map(([k, v]) => (
+                          <div key={`u-${k}`} className="flex justify-between">
+                            <span>User: {formatReasonLabel(k)}</span>
+                            <span className="text-amber-300 font-bold">{v}</span>
+                          </div>
+                        ))}
+                        {Object.entries(audiencePreview.excludedDevicesByReason || {}).map(([k, v]) => (
+                          <div key={`d-${k}`} className="flex justify-between">
+                            <span>Device: {formatReasonLabel(k)}</span>
+                            <span className="text-amber-300 font-bold">{v}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {audiencePreview.blockedReason && !audiencePreview.zeroSendReason && (
                       <div className="text-[11px] text-amber-200 bg-amber-500/10 border border-amber-500/35 rounded-xl px-3 py-2 leading-relaxed">
                         {audiencePreview.blockedReason}
                       </div>
@@ -1068,17 +1322,21 @@ export const AdminNotificationSender: React.FC<AdminNotificationSenderProps> = (
             </div>
           </div>
 
-          {/* Dispatch Outcome Banner */}
+          {/* Dispatch Outcome Banner + Full Production Diagnostic Panel */}
           {studioFeedback && (
             <div
-              className={`rounded-2xl p-4 border space-y-2 text-xs ${
-                studioFeedback.ok
+              className={`rounded-2xl p-4 border space-y-3 text-xs ${
+                studioFeedback.warning
+                  ? 'bg-amber-500/15 border-amber-500/45 text-amber-100'
+                  : studioFeedback.ok
                   ? 'bg-emerald-500/10 border-emerald-500/35 text-emerald-100'
                   : 'bg-rose-500/10 border-rose-500/35 text-rose-100'
               }`}
             >
               <div className="flex items-center gap-2 font-black">
-                {studioFeedback.ok ? (
+                {studioFeedback.warning ? (
+                  <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+                ) : studioFeedback.ok ? (
                   <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
                 ) : (
                   <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
@@ -1087,35 +1345,8 @@ export const AdminNotificationSender: React.FC<AdminNotificationSenderProps> = (
               </div>
               <p className="text-[11px] leading-relaxed">{studioFeedback.detail}</p>
               {studioFeedback.campaign && (
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-1 font-mono text-[10px]">
-                  <div className="bg-slate-950/70 rounded-lg px-2 py-1.5">
-                    Inbox Created: <strong>{studioFeedback.campaign.metrics.inboxEntriesCreated}</strong>
-                  </div>
-                  <div className="bg-slate-950/70 rounded-lg px-2 py-1.5">
-                    FCM Accepted: <strong className="text-emerald-300">{studioFeedback.campaign.metrics.fcmAccepted}</strong>
-                  </div>
-                  <div className="bg-slate-950/70 rounded-lg px-2 py-1.5">
-                    FCM Rejected: <strong className="text-rose-300">{studioFeedback.campaign.metrics.fcmRejected}</strong>
-                  </div>
-                  <div className="bg-slate-950/70 rounded-lg px-2 py-1.5">
-                    Invalid Cleaned: <strong>{studioFeedback.campaign.metrics.invalidRegistrations}</strong>
-                  </div>
-                  <div className="bg-slate-950/70 rounded-lg px-2 py-1.5">
-                    Campaign ID: <strong>{studioFeedback.campaign.id.slice(0, 14)}…</strong>
-                  </div>
-                </div>
+                <CampaignDiagnosticDetails campaign={studioFeedback.campaign} />
               )}
-              {studioFeedback.campaign?.sampleErrors &&
-                studioFeedback.campaign.sampleErrors.length > 0 && (
-                  <div className="bg-slate-950/80 border border-rose-500/30 rounded-xl p-2.5 space-y-1 font-mono text-[10px] text-rose-200">
-                    <div className="font-bold uppercase text-rose-300">Sample Rejected Device Responses</div>
-                    {studioFeedback.campaign.sampleErrors.map((e, i) => (
-                      <div key={i}>
-                        [{e.platform} {e.tokenFingerprint}] HTTP {e.httpStatus} {e.classification}: {e.errorMessage}
-                      </div>
-                    ))}
-                  </div>
-                )}
             </div>
           )}
         </div>
@@ -1321,57 +1552,78 @@ export const AdminNotificationSender: React.FC<AdminNotificationSenderProps> = (
             {!studio?.campaigns || studio.campaigns.length === 0 ? (
               <p className="text-[11px] text-slate-500">No campaigns dispatched yet.</p>
             ) : (
-              <div className="space-y-2 max-h-96 overflow-y-auto pr-1">
-                {studio.campaigns.map((c) => (
-                  <div
-                    key={c.id}
-                    className="bg-slate-950/75 border border-slate-800 rounded-xl p-3 space-y-2 text-xs"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="font-bold text-slate-100">{c.title}</div>
-                      <div className="flex items-center gap-1.5 text-[10px] font-bold">
-                        <span
-                          className={`px-1.5 py-0.5 rounded border uppercase ${
-                            c.scope === 'test'
-                              ? 'bg-sky-500/15 text-sky-300 border-sky-500/35'
-                              : 'bg-amber-500/15 text-amber-300 border-amber-500/35'
+              <div className="space-y-2 max-h-[34rem] overflow-y-auto pr-1">
+                {studio.campaigns.map((c) => {
+                  const isExpanded = expandedDiagCampaignId === c.id;
+                  const zeroPushes = c.status === 'completed' && c.metrics.fcmAccepted === 0;
+                  return (
+                    <div
+                      key={c.id}
+                      className={`bg-slate-950/75 border rounded-xl p-3 space-y-2 text-xs ${
+                        zeroPushes ? 'border-amber-500/40' : 'border-slate-800'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="font-bold text-slate-100">{c.title}</div>
+                        <div className="flex items-center gap-1.5 text-[10px] font-bold">
+                          <span
+                            className={`px-1.5 py-0.5 rounded border uppercase ${
+                              c.scope === 'test'
+                                ? 'bg-sky-500/15 text-sky-300 border-sky-500/35'
+                                : 'bg-amber-500/15 text-amber-300 border-amber-500/35'
+                            }`}
+                          >
+                            {c.scope}
+                          </span>
+                          <span
+                            className={`px-1.5 py-0.5 rounded border uppercase ${
+                              zeroPushes
+                                ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
+                                : c.status === 'completed'
+                                ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
+                                : 'bg-slate-800 text-slate-400 border-slate-700'
+                            }`}
+                          >
+                            {zeroPushes ? '0 pushes accepted' : c.status}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setExpandedDiagCampaignId(isExpanded ? null : c.id)}
+                            className="px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 flex items-center gap-1 cursor-pointer"
+                          >
+                            <span>Diagnostics</span>
+                            {isExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                          </button>
+                        </div>
+                      </div>
+                      <div className="text-[11px] text-slate-400">{c.body}</div>
+                      <div className="text-[10px] font-mono text-slate-400">
+                        {c.audienceType} · {c.platformFilter} · {c.category} -&gt; {c.destinationPath} · {formatTs(c.sentAt || c.createdAt)}
+                      </div>
+                      <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 font-mono text-[10px]">
+                        <div className="bg-slate-900 rounded px-2 py-1">Users: {c.metrics.eligibleUsers}</div>
+                        <div className="bg-slate-900 rounded px-2 py-1">Devices: {c.metrics.eligibleDevices}</div>
+                        <div
+                          className={`bg-slate-900 rounded px-2 py-1 ${
+                            c.metrics.fcmAccepted > 0 ? 'text-emerald-300' : 'text-amber-300'
                           }`}
                         >
-                          {c.scope}
-                        </span>
-                        <span
-                          className={`px-1.5 py-0.5 rounded border uppercase ${
-                            c.status === 'completed'
-                              ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
-                              : 'bg-slate-800 text-slate-400 border-slate-700'
-                          }`}
-                        >
-                          {c.status}
-                        </span>
+                          FCM OK: {c.metrics.fcmAccepted}
+                        </div>
+                        <div className="bg-slate-900 rounded px-2 py-1 text-rose-300">
+                          Rejected: {c.metrics.fcmRejected}
+                        </div>
+                        <div className="bg-slate-900 rounded px-2 py-1 text-sky-300">
+                          Inbox: {c.metrics.inboxEntriesCreated}
+                        </div>
+                        <div className="bg-slate-900 rounded px-2 py-1 text-amber-300">
+                          Opens: {c.metrics.openEvents}
+                        </div>
                       </div>
+                      {isExpanded && <CampaignDiagnosticDetails campaign={c} />}
                     </div>
-                    <div className="text-[11px] text-slate-400">{c.body}</div>
-                    <div className="text-[10px] font-mono text-slate-400">
-                      {c.audienceType} · {c.platformFilter} · {c.category} -&gt; {c.destinationPath} · {formatTs(c.sentAt || c.createdAt)}
-                    </div>
-                    <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 font-mono text-[10px]">
-                      <div className="bg-slate-900 rounded px-2 py-1">Users: {c.metrics.eligibleUsers}</div>
-                      <div className="bg-slate-900 rounded px-2 py-1">Devices: {c.metrics.eligibleDevices}</div>
-                      <div className="bg-slate-900 rounded px-2 py-1 text-emerald-300">
-                        FCM OK: {c.metrics.fcmAccepted}
-                      </div>
-                      <div className="bg-slate-900 rounded px-2 py-1 text-rose-300">
-                        Rejected: {c.metrics.fcmRejected}
-                      </div>
-                      <div className="bg-slate-900 rounded px-2 py-1 text-sky-300">
-                        Inbox: {c.metrics.inboxEntriesCreated}
-                      </div>
-                      <div className="bg-slate-900 rounded px-2 py-1 text-amber-300">
-                        Opens: {c.metrics.openEvents}
-                      </div>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>

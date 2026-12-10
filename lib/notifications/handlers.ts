@@ -29,6 +29,7 @@ import {
   getGlobalSystemConfig,
   getNotificationCampaign,
   getOwnedActiveDeviceForTestSend,
+  getRegistryDiagnosticsSummary,
   getUserNotificationPreferences,
   incrementCampaignOpenCount,
   listNotificationCampaigns,
@@ -70,6 +71,44 @@ function checkRateLimit(key: string, maxRequests: number, windowMs: number): boo
   prev.push(now);
   rateBuckets.set(key, prev);
   return true;
+}
+
+const ALLOWED_NOTIFICATION_ORIGINS = new Set([
+  'https://www.vocabclash.in',
+  'https://vocabclash.in',
+  'https://localhost',
+  'capacitor://localhost',
+  'http://localhost',
+  'http://localhost:3000',
+]);
+
+/**
+ * Applies strict origin-allowlisted CORS headers required by the native Capacitor Android WebView
+ * (origin `https://localhost`) and production web origins. Never uses wildcard `*` on auth routes.
+ * Returns `true` when an OPTIONS preflight request has been answered and the handler should exit.
+ */
+export function applyNotificationCors(req: any, res: any): boolean {
+  const rawOrigin =
+    typeof req?.headers?.origin === 'string'
+      ? req.headers.origin.trim()
+      : typeof req?.headers?.Origin === 'string'
+      ? req.headers.Origin.trim()
+      : '';
+
+  res.setHeader('Vary', 'Origin');
+  if (rawOrigin && ALLOWED_NOTIFICATION_ORIGINS.has(rawOrigin)) {
+    res.setHeader('Access-Control-Allow-Origin', rawOrigin);
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+    res.setHeader('Access-Control-Max-Age', '86400');
+  }
+
+  if (req?.method === 'OPTIONS') {
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(204).end();
+    return true;
+  }
+  return false;
 }
 
 function sendJson(res: any, status: number, body: Record<string, any>) {
@@ -136,6 +175,7 @@ function sanitizeShortText(raw: unknown, maxLen: number): string {
 }
 
 export async function handleRegisterDevice(req: any, res: any) {
+  if (applyNotificationCors(req, res)) return;
   if (req.method !== 'POST') {
     return sendJson(res, 405, { success: false, error: 'Method Not Allowed' });
   }
@@ -202,6 +242,7 @@ export async function handleRegisterDevice(req: any, res: any) {
       permissionStatus,
       appVersion,
       timezone,
+      autoSync: body.autoSync === true,
     });
 
     return sendJson(res, 200, {
@@ -222,6 +263,7 @@ export async function handleRegisterDevice(req: any, res: any) {
 }
 
 export async function handleUnregisterDevice(req: any, res: any) {
+  if (applyNotificationCors(req, res)) return;
   if (req.method !== 'POST') {
     return sendJson(res, 405, { success: false, error: 'Method Not Allowed' });
   }
@@ -268,6 +310,7 @@ export async function handleUnregisterDevice(req: any, res: any) {
 }
 
 export async function handlePreferences(req: any, res: any) {
+  if (applyNotificationCors(req, res)) return;
   if (req.method !== 'GET' && req.method !== 'PUT') {
     return sendJson(res, 405, { success: false, error: 'Method Not Allowed' });
   }
@@ -315,6 +358,7 @@ export async function handlePreferences(req: any, res: any) {
 }
 
 export async function handleRecordOpenEvent(req: any, res: any) {
+  if (applyNotificationCors(req, res)) return;
   if (req.method !== 'POST') {
     return sendJson(res, 405, { success: false, error: 'Method Not Allowed' });
   }
@@ -378,6 +422,7 @@ export async function handleRecordOpenEvent(req: any, res: any) {
 }
 
 export async function handleAdminGetStatus(req: any, res: any) {
+  if (applyNotificationCors(req, res)) return;
   if (req.method !== 'GET') {
     return sendJson(res, 405, { success: false, error: 'Method Not Allowed' });
   }
@@ -443,6 +488,7 @@ export async function handleAdminGetStatus(req: any, res: any) {
 }
 
 export async function handleAdminTestSend(req: any, res: any) {
+  if (applyNotificationCors(req, res)) return;
   if (req.method !== 'POST') {
     return sendJson(res, 405, { success: false, error: 'Method Not Allowed' });
   }
@@ -651,6 +697,7 @@ export async function handleAdminTestSend(req: any, res: any) {
 // ============================================================================
 
 export async function handleUserInbox(req: any, res: any) {
+  if (applyNotificationCors(req, res)) return;
   if (req.method !== 'GET' && req.method !== 'POST') {
     return sendJson(res, 405, { success: false, error: 'Method Not Allowed' });
   }
@@ -726,6 +773,7 @@ export async function handleUserInbox(req: any, res: any) {
 }
 
 export async function handleUserDevices(req: any, res: any) {
+  if (applyNotificationCors(req, res)) return;
   if (req.method !== 'GET' && req.method !== 'PATCH') {
     return sendJson(res, 405, { success: false, error: 'Method Not Allowed' });
   }
@@ -788,6 +836,7 @@ export async function handleUserDevices(req: any, res: any) {
 }
 
 export async function handleAdminCampaigns(req: any, res: any) {
+  if (applyNotificationCors(req, res)) return;
   if (req.method !== 'GET' && req.method !== 'POST') {
     return sendJson(res, 405, { success: false, error: 'Method Not Allowed' });
   }
@@ -819,12 +868,14 @@ export async function handleAdminCampaigns(req: any, res: any) {
 
   try {
     if (req.method === 'GET') {
-      const [systemConfig, myTestDevices, allowlistRaw, allCampaigns] = await Promise.all([
-        getGlobalSystemConfig(googleAuth.accessToken),
-        listUserActiveDevices(googleAuth.accessToken, admin.uid),
-        listTestAllowlist(googleAuth.accessToken),
-        listNotificationCampaigns(googleAuth.accessToken, 50),
-      ]);
+      const [systemConfig, myTestDevices, allowlistRaw, allCampaigns, registrySummary] =
+        await Promise.all([
+          getGlobalSystemConfig(googleAuth.accessToken),
+          listUserActiveDevices(googleAuth.accessToken, admin.uid),
+          listTestAllowlist(googleAuth.accessToken),
+          listNotificationCampaigns(googleAuth.accessToken, 50),
+          getRegistryDiagnosticsSummary(googleAuth.accessToken),
+        ]);
 
       // Attach sanitized active device counts to each allowlisted test account
       const allowlist = await Promise.all(
@@ -849,6 +900,7 @@ export async function handleAdminCampaigns(req: any, res: any) {
         adminEmail: admin.email,
         globalOutboundPaused: systemConfig.globalOutboundPaused,
         systemConfigSource: systemConfig.source,
+        registrySummary,
         categories: Object.values(NOTIFICATION_CATEGORIES),
         audiences: Object.values(AUDIENCE_SPECS),
         destinations: Object.values(VALIDATED_DESTINATIONS),
@@ -877,7 +929,10 @@ export async function handleAdminCampaigns(req: any, res: any) {
         platformFilter: normalizePlatformFilter(body.platformFilter),
         targetInstallationId: sanitizeId(body.targetInstallationId, 96) || null,
         targetUid: sanitizeId(body.targetUid, 128) || null,
-        bypassQuietAndCapsForAdminTest: body.bypassQuietAndCapsForAdminTest === true,
+        bypassQuietAndCapsForAdminTest:
+          typeof body.bypassQuietAndCapsForAdminTest === 'boolean'
+            ? body.bypassQuietAndCapsForAdminTest
+            : undefined,
       });
       return sendJson(res, 200, {
         success: true,
@@ -1002,7 +1057,10 @@ export async function handleAdminCampaigns(req: any, res: any) {
           platformFilter: sanitizeShortText(body.platformFilter, 16) || 'both',
           targetInstallationId: sanitizeId(body.targetInstallationId, 96) || null,
           targetUid: sanitizeId(body.targetUid, 128) || null,
-          bypassQuietAndCapsForAdminTest: body.bypassQuietAndCapsForAdminTest === true,
+          bypassQuietAndCapsForAdminTest:
+            typeof body.bypassQuietAndCapsForAdminTest === 'boolean'
+              ? body.bypassQuietAndCapsForAdminTest
+              : undefined,
           confirmed: body.confirmed === true,
         }
       );
