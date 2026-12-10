@@ -224,9 +224,12 @@ export function extractSynonymAntonymTarget(question: Question, rawCorrect: stri
     }
   }
 
-  // Check conceptKey (e.g. "synonyms_astonished" or "antonyms_succumb" or "astonished")
+  // Check conceptKey (e.g. "word:public" or "synonyms_astonished" or "antonyms_succumb" or "astonished")
   if (typeof question.conceptKey === 'string' && question.conceptKey.trim()) {
-    const key = question.conceptKey.trim();
+    const key = question.conceptKey
+      .trim()
+      .replace(/^(?:word|concept|term|idiom|ows)\s*:\s*/i, '')
+      .trim();
     const parts = key.split('_').filter(p => p && !['synonyms', 'antonyms', 'ows', 'idioms'].includes(p.toLowerCase()));
     if (parts.length > 0) {
       const derived = parts.join(' ').trim();

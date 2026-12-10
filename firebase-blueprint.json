@@ -12,11 +12,37 @@
         "player": { "type": "object", "description": "Player in-game rank, level, and stats" },
         "subscription": { "type": "object", "description": "User subscription plan details" },
         "streak": { "type": "object", "description": "Daily attendance and study streak record" },
-        "savedWords": { "type": "array", "description": "Vocabulary mistakes and revision vault" },
+        "savedWords": { "type": "array", "description": "Vocabulary mistakes and revision vault compatibility slice" },
+        "vaultChunkCount": { "type": "number", "description": "Number of overflow vault chunk documents stored in vault_chunks" },
+        "vaultTotalCount": { "type": "number", "description": "Total count of items in the user's Mistake Vault" },
         "practiceFilters": { "type": "object", "description": "Saved PYQ endless drill exam and category filter preferences" },
         "updatedAt": { "type": "number", "description": "Epoch timestamp of last update" }
       },
       "required": ["uid", "updatedAt"]
+    },
+    "UserVaultStateDoc": {
+      "title": "UserVaultStateDoc",
+      "description": "Canonical per-user Mistake Vault & Revision state isolated from root user profile overwrites",
+      "type": "object",
+      "properties": {
+        "items": { "type": "array", "description": "Compacted SavedWord items stored inline up to document size budget" },
+        "tombstones": { "type": "array", "description": "Recent explicit removal tombstones for cross-device deletion sync" },
+        "totalCount": { "type": "number", "description": "Total Mistake Vault item count" },
+        "chunkCount": { "type": "number", "description": "Number of overflow chunks in vault_chunks subcollection" },
+        "updatedAt": { "type": "number", "description": "Epoch timestamp of last update" }
+      },
+      "required": ["items", "totalCount", "chunkCount", "updatedAt"]
+    },
+    "UserVaultChunkDoc": {
+      "title": "UserVaultChunkDoc",
+      "description": "Overflow chunk document for large user Mistake Vault collections",
+      "type": "object",
+      "properties": {
+        "index": { "type": "number", "description": "Zero-based chunk index" },
+        "items": { "type": "array", "description": "Array of compacted SavedWord records in this chunk" },
+        "updatedAt": { "type": "number", "description": "Epoch timestamp of last update" }
+      },
+      "required": ["index", "items", "updatedAt"]
     },
     "MatchQueueTicket": {
       "title": "MatchQueueTicket",
@@ -378,6 +404,14 @@
     "/users/{userId}": {
       "schema": "UserProfile",
       "description": "Private user profile and synchronization state"
+    },
+    "/users/{userId}/vault_state/{stateId}": {
+      "schema": "UserVaultStateDoc",
+      "description": "Canonical per-user Mistake Vault state and removal tombstones protected from legacy root overwrites"
+    },
+    "/users/{userId}/vault_chunks/{chunkId}": {
+      "schema": "UserVaultChunkDoc",
+      "description": "Overflow Mistake Vault chunk documents for large user collections"
     },
     "/leaderboard_users/{userId}": {
       "schema": "LeaderboardUserDoc",

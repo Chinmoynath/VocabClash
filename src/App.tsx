@@ -54,13 +54,29 @@ import {
   toggleSaveInVault,
   removeVaultItem
 } from './utils/vaultManager';
+import {
+  clearLocalVaultForSignOut,
+  clearVaultRemovalTombstone,
+  computeVaultSignature,
+  getVaultPrimaryStorageKey,
+  getVaultTombstonesStorageKey,
+  mergeTombstones,
+  mergeVaultLists,
+  readLocalVaultCache,
+  readVaultTombstones,
+  recordVaultRemovalTombstone,
+  writeLocalVaultCache,
+  writeVaultTombstones
+} from './utils/vaultSyncUtils';
 import { 
   auth, 
   saveUserDataToFirestore, 
+  saveVaultToFirestore,
   saveUserProfileFieldsToFirestore,
   fetchUserDataFromFirestore,
   fetchUserDataWithStatus,
   subscribeToUserCloudData,
+  testFirestoreConnection,
   checkRedirectAuthResult,
   getPendingRegistrationDisplayName,
   setPendingRegistrationDisplayName,
@@ -201,10 +217,7 @@ export function getSubscriptionStorageKey(userId?: string | null): string {
 }
 
 export function getVaultStorageKey(userId?: string | null): string {
-  if (!userId || userId === 'default_user' || userId.startsWith('guest_')) {
-    return 'vocabclash_vault_v3_guest';
-  }
-  return `vocabclash_vault_v3_${userId}`;
+  return getVaultPrimaryStorageKey(userId);
 }
 
 export interface HeaderVisualCache {
@@ -426,24 +439,32 @@ export function clearUserDataOnSignOut(specificUid?: string | null) {
     localStorage.removeItem(STORAGE_KEY_STREAK_BONUS_CLAIMED_DATE);
     localStorage.removeItem('vocabclash_study_vip_promo_v1_guest');
     cleanupLegacyUnscopedPlayerStorage();
+    // Clear guest/legacy vault keys only; preserve UID-scoped vault v3/backup/tombstones
+    // (mirroring streak v3 behavior) so transient auth nulls or re-logins never wipe local recovery.
+    clearLocalVaultForSignOut(null);
 
     if (specificUid) {
       localStorage.removeItem(getPlayerStorageKey(specificUid));
       localStorage.removeItem(getSubscriptionStorageKey(specificUid));
-      localStorage.removeItem(getVaultStorageKey(specificUid));
       localStorage.removeItem(getHeaderCacheKey(specificUid));
       localStorage.removeItem(`vocabclash:user:${specificUid}:stats`);
-      localStorage.removeItem(`vocabclash_cloud_backup_${specificUid}`);
     }
 
-    // Clean up session-specific keys while preserving user's own UID-scoped streak cache
+    // Clean up session-specific keys while preserving user's own UID-scoped streak & vault caches
     const keysToRemove: string[] = [];
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
       if (k) {
         if (specificUid && k.includes(specificUid)) {
-          // Keep UID-scoped streak cache intact on logout for future re-login
-          if (!k.startsWith('vocabclash_streak_state_v3_') && !k.startsWith('vocabclash_streak_bonus_v3_')) {
+          // Keep UID-scoped streak & vault caches intact on logout/transient auth null for future re-login
+          if (
+            !k.startsWith('vocabclash_streak_state_v3_') &&
+            !k.startsWith('vocabclash_streak_bonus_v3_') &&
+            !k.startsWith('vocabclash_vault_v3_') &&
+            !k.startsWith('vocabclash_vault_backup_v1_') &&
+            !k.startsWith('vocabclash_vault_tombstones_v1_') &&
+            !k.startsWith('vocabclash_cloud_backup_')
+          ) {
             keysToRemove.push(k);
           }
         } else if (!specificUid && (
@@ -646,19 +667,22 @@ export default function App() {
   const playerRef = useRef<PlayerProfile>(player);
   playerRef.current = player;
 
-  // Saved words (Mistake vault)
+  // Saved words (Mistake vault) — restored from UID-scoped v3 cache, backup, or legacy v2
   const [savedWords, setSavedWords] = useState<SavedWord[]>(() => {
     if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem(STORAGE_KEY_VAULT);
-      if (saved) {
-        try {
-          const parsed = JSON.parse(saved);
-          return sanitizeVaultList(parsed);
-        } catch { /* ignore */ }
-      }
+      const lastActiveUid = localStorage.getItem('vocabclash_last_active_user_uid');
+      return readLocalVaultCache(lastActiveUid, { includeGuestFallback: false });
     }
     return [];
   });
+  const savedWordsRef = useRef<SavedWord[]>(savedWords);
+  savedWordsRef.current = savedWords;
+  const [vaultHydratedUid, setVaultHydratedUid] = useState<string | null>(null);
+  const vaultHydratedUidRef = useRef<string | null>(null);
+  const vaultExplicitMutationRef = useRef<boolean>(false);
+  const vaultDirtyRef = useRef<boolean>(false);
+  const vaultSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const vaultRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // VIP / Premium Subscription state
   const [subscription, setSubscription] = useState<UserSubscription>(() => {
@@ -672,6 +696,8 @@ export default function App() {
     }
     return INITIAL_SUBSCRIPTION;
   });
+  const subscriptionRef = useRef<UserSubscription>(subscription);
+  subscriptionRef.current = subscription;
 
   // Explicit subscription entitlement hydration guard:
   // Starts FALSE when app/auth session begins and entitlement has not yet resolved from cloud/billing.
@@ -702,6 +728,8 @@ export default function App() {
 
   // Daily Streak state (evaluates day difference and resets to 0 if 1 day missed)
   const [streak, setStreak] = useState<DailyStreakState>(() => getInitialStreak());
+  const streakRef = useRef<DailyStreakState>(streak);
+  streakRef.current = streak;
   // Hydration ownership guard: tracks exactly which UID owns the current in-memory streak state
   const [streakHydratedUid, setStreakHydratedUid] = useState<string | null>(null);
   const streakHydratedUidRef = useRef<string | null>(null);
@@ -1260,6 +1288,9 @@ export default function App() {
   });
 
   useEffect(() => {
+    // Validate Firestore connection on boot
+    testFirestoreConnection().catch(() => {});
+
     // Check if coming back from Google redirect auth
     checkRedirectAuthResult().catch(err => {
       console.warn('Redirect auth check completed:', err);
@@ -1284,6 +1315,12 @@ export default function App() {
           setSubscription({ ...INITIAL_SUBSCRIPTION });
           subscriptionHydratedRef.current = false;
           setSubscriptionHydrated(false);
+          savedWordsRef.current = [];
+          setSavedWords([]);
+          vaultHydratedUidRef.current = null;
+          setVaultHydratedUid(null);
+          vaultExplicitMutationRef.current = false;
+          vaultDirtyRef.current = false;
           setIsProfileReady(false);
         }
         if (typeof window !== 'undefined') {
@@ -1312,17 +1349,26 @@ export default function App() {
         setDailyTargetAuthUid(user.uid);
         setUserStatsAuthUid(user.uid);
 
-        // IMMEDIATE STREAK ACCOUNT ISOLATION:
-        // Invalidate previous user's streak ownership so old state is never saved under user.uid
+        // IMMEDIATE STREAK & VAULT ACCOUNT ISOLATION:
+        // Invalidate previous user's streak/vault ownership so old state is never saved under user.uid
         setStreakHydratedUid(null);
         streakHydratedUidRef.current = null;
-        // Synchronously load user.uid's own local streak cache (or fresh streak if none exists)
+        setVaultHydratedUid(null);
+        vaultHydratedUidRef.current = null;
+        // Synchronously load user.uid's own local streak & vault cache
         const hasExplicitLocalStreak = typeof window !== 'undefined' && Boolean(localStorage.getItem(getStreakStorageKey(user.uid)));
         const userPreloadStreak = getInitialStreak(user.uid);
         setStreak(userPreloadStreak);
         if (hasExplicitLocalStreak && activeAuthUidRef.current === user.uid) {
           streakHydratedUidRef.current = user.uid;
           setStreakHydratedUid(user.uid);
+        }
+        const preloadedLocalVault = isSwitchingUser
+          ? []
+          : readLocalVaultCache(user.uid, { includeGuestFallback: true });
+        if (preloadedLocalVault.length > 0 && activeAuthUidRef.current === user.uid) {
+          savedWordsRef.current = preloadedLocalVault;
+          setSavedWords(preloadedLocalVault);
         }
 
         // FAST VISUAL RESTORATION & IMMEDIATE SYNCHRONOUS HYDRATION:
@@ -1417,7 +1463,7 @@ export default function App() {
           }
 
           // Try to load existing cloud data for this user with explicit status distinction
-          const fetchResult = await fetchUserDataWithStatus(user.uid, 4500);
+          const fetchResult = await fetchUserDataWithStatus(user.uid, 8000);
 
           // ACTIVE-UID GUARD: Verify that this UID is STILL the currently active authenticated user!
           // If the user switched accounts while the request was in flight, reject the result completely.
@@ -1535,9 +1581,37 @@ export default function App() {
             const userLocalStreak = getInitialStreak(user.uid);
             const mergedStreak = mergeStreakStates(userLocalStreak, cloudData.streak, getTodayDateString(), user.email, user.uid);
 
-            if (cloudData.savedWords && cloudData.savedWords.length > 0) {
-              const sanitizedCloud = sanitizeVaultList(cloudData.savedWords);
-              setSavedWords(sanitizedCloud);
+            // Merge cloud Mistake Vault with any local cached/unsynced items & removal tombstones
+            const userTombstones = mergeTombstones(
+              readVaultTombstones(user.uid),
+              cloudData.vaultTombstones || []
+            );
+            writeVaultTombstones(user.uid, userTombstones);
+            const localVaultForUser = isSwitchingUser
+              ? []
+              : mergeVaultLists(
+                  readLocalVaultCache(user.uid, { includeGuestFallback: true }),
+                  savedWordsRef.current,
+                  userTombstones
+                );
+            const cloudVaultForUser = Array.isArray(cloudData.savedWords)
+              ? sanitizeVaultList(cloudData.savedWords)
+              : [];
+            const mergedVault = mergeVaultLists(localVaultForUser, cloudVaultForUser, userTombstones);
+            const hasVaultDiff =
+              computeVaultSignature(mergedVault) !== computeVaultSignature(cloudVaultForUser) ||
+              Boolean(cloudData.vaultNeedsHealing);
+
+            if (activeAuthUidRef.current === user.uid) {
+              savedWordsRef.current = mergedVault;
+              setSavedWords(mergedVault);
+              vaultHydratedUidRef.current = user.uid;
+              setVaultHydratedUid(user.uid);
+              vaultDirtyRef.current = hasVaultDiff;
+              writeLocalVaultCache(user.uid, mergedVault, {
+                explicitEmpty: mergedVault.length === 0,
+                clearLegacy: true,
+              });
             }
             if (cloudData.dailyTarget) {
               const todayStr = getTodayDateString();
@@ -1581,17 +1655,41 @@ export default function App() {
 
             // Asynchronously write clean repaired data back to Firestore in background without blocking UI (only if active)
             if (activeAuthUidRef.current === user.uid) {
+              if (hasVaultDiff) {
+                saveVaultToFirestore(user.uid, mergedVault, userTombstones, user, {
+                  explicitVaultMutation: vaultExplicitMutationRef.current,
+                })
+                  .then(() => {
+                    if (activeAuthUidRef.current === user.uid) {
+                      vaultDirtyRef.current = false;
+                    }
+                  })
+                  .catch(() => {
+                    vaultDirtyRef.current = true;
+                  });
+              }
               saveUserDataToFirestore(
                 user.uid,
                 { 
                   player: resolvedPlayer, 
                   subscription: resolvedSub, 
                   streak: mergedStreak, 
-                  savedWords: (cloudData.savedWords && cloudData.savedWords.length > 0) ? cloudData.savedWords : savedWords,
+                  savedWords: mergedVault,
                   dailyTarget: cloudData.dailyTarget || getDailyTargetState(user.uid),
                 },
-                user
-              ).catch((err) => console.warn('Background sync notice:', err));
+                user,
+                {
+                  vaultHydrated: true,
+                  explicitVaultMutation: vaultExplicitMutationRef.current,
+                  tombstones: userTombstones,
+                }
+              )
+                .then(() => {
+                  if (activeAuthUidRef.current === user.uid) {
+                    vaultDirtyRef.current = false;
+                  }
+                })
+                .catch((err) => console.warn('Background sync notice:', err));
               syncUserToLeaderboard(resolvedPlayer, user.uid).catch((err) => console.warn('Leaderboard sync notice:', err));
             }
           } else if (fetchResult.status === 'NOT_FOUND') {
@@ -1694,17 +1792,35 @@ export default function App() {
             subscriptionHydratedRef.current = true;
             setSubscriptionHydrated(true);
 
+            const initialUserVault = mergeVaultLists(
+              isSwitchingUser ? [] : readLocalVaultCache(user.uid, { includeGuestFallback: isGenuineGuest }),
+              isSwitchingUser ? [] : savedWordsRef.current,
+              readVaultTombstones(user.uid)
+            );
             if (activeAuthUidRef.current === user.uid) {
+              savedWordsRef.current = initialUserVault;
+              setSavedWords(initialUserVault);
+              vaultHydratedUidRef.current = user.uid;
+              setVaultHydratedUid(user.uid);
+              writeLocalVaultCache(user.uid, initialUserVault, {
+                explicitEmpty: initialUserVault.length === 0,
+                clearLegacy: true,
+              });
+            }
+
+            if (activeAuthUidRef.current === user.uid) {
+              const userTombstones = readVaultTombstones(user.uid);
               saveUserDataToFirestore(
                 user.uid,
                 { 
                   player: newPlayer, 
                   ...(manualEntitlement ? { subscription: manualEntitlement } : {}),
                   streak: freshUserStreak, 
-                  savedWords, 
+                  savedWords: initialUserVault, 
                   dailyTarget: getDailyTargetState(user.uid),
                 },
-                user
+                user,
+                { vaultHydrated: true, tombstones: userTombstones }
               ).catch((err) => console.warn('Initial save notice:', err));
               if (userHistory.length > 0) {
                 backfillDailyChallengesToCanonicalFirestore(user.uid, userHistory).catch(() => {});
@@ -1714,7 +1830,7 @@ export default function App() {
           } else {
             // fetchResult.status === 'ERROR_OR_TIMEOUT'
             // Timeout, network failure, or Firestore error.
-            // CRITICAL SAFETY RULE: NEVER overwrite cloud data with default values (0 LP / Level 1)!
+            // CRITICAL SAFETY RULE: NEVER overwrite cloud data with default values (0 LP / Level 1 / [])!
             console.warn(`[Sync] Cloud profile fetch timed out or failed for ${user.uid} (${fetchResult.status}). Preserving authenticated UI state without cloud overwrite.`);
             
             const manualEntitlement = resolveManualEntitlement(user.uid, user.email);
@@ -1723,6 +1839,24 @@ export default function App() {
             }
             subscriptionHydratedRef.current = true;
             setSubscriptionHydrated(true);
+
+            // Preserve any cached local/backup vault items during transient network timeout
+            const fallbackTombstones = readVaultTombstones(user.uid);
+            const fallbackVault = mergeVaultLists(
+              mergeVaultLists(
+                isSwitchingUser ? [] : readLocalVaultCache(user.uid, { includeGuestFallback: true }),
+                isSwitchingUser ? [] : savedWordsRef.current,
+                fallbackTombstones
+              ),
+              Array.isArray(cloudData?.savedWords) ? cloudData.savedWords : [],
+              fallbackTombstones
+            );
+            if (fallbackVault.length > 0 && activeAuthUidRef.current === user.uid) {
+              savedWordsRef.current = fallbackVault;
+              setSavedWords(fallbackVault);
+              vaultDirtyRef.current = true;
+              writeLocalVaultCache(user.uid, fallbackVault);
+            }
 
             // If user had local player cache with positive progress, keep it active
             if (localPlayer && typeof localPlayer.rankPoints === 'number' && localPlayer.rankPoints > 0) {
@@ -1741,9 +1875,51 @@ export default function App() {
               streakHydratedUidRef.current = user.uid;
               setStreakHydratedUid(user.uid);
             }
-            // Do NOT call saveUserDataToFirestore here.
-            // Do NOT sign the user out.
-            // When connection recovers or app resumes, safe background hydration will reconcile.
+            // Schedule an automatic recovery fetch so vaultHydratedUidRef recovers cleanly as soon as network responds
+            setTimeout(() => {
+              if (activeAuthUidRef.current !== user.uid || vaultHydratedUidRef.current === user.uid) return;
+              fetchUserDataWithStatus(user.uid, 8000)
+                .then((retryRes) => {
+                  if (activeAuthUidRef.current !== user.uid) return;
+                  if (retryRes.status === 'FOUND' && retryRes.data) {
+                    const retryTombstones = mergeTombstones(
+                      readVaultTombstones(user.uid),
+                      retryRes.data.vaultTombstones || []
+                    );
+                    writeVaultTombstones(user.uid, retryTombstones);
+                    const localCur = mergeVaultLists(
+                      readLocalVaultCache(user.uid, { includeGuestFallback: true }),
+                      savedWordsRef.current,
+                      retryTombstones
+                    );
+                    const cloudCur = Array.isArray(retryRes.data.savedWords) ? retryRes.data.savedWords : [];
+                    const reconciled = mergeVaultLists(localCur, cloudCur, retryTombstones);
+                    vaultHydratedUidRef.current = user.uid;
+                    setVaultHydratedUid(user.uid);
+                    savedWordsRef.current = reconciled;
+                    setSavedWords(reconciled);
+                    writeLocalVaultCache(user.uid, reconciled, {
+                      explicitEmpty: reconciled.length === 0,
+                      clearLegacy: true,
+                    });
+                    if (
+                      computeVaultSignature(reconciled) !== computeVaultSignature(cloudCur) ||
+                      retryRes.data.vaultNeedsHealing
+                    ) {
+                      saveVaultToFirestore(user.uid, reconciled, retryTombstones, user, {
+                        explicitVaultMutation: vaultExplicitMutationRef.current,
+                      })
+                        .then(() => {
+                          vaultDirtyRef.current = false;
+                        })
+                        .catch(() => {
+                          vaultDirtyRef.current = true;
+                        });
+                    }
+                  }
+                })
+                .catch(() => {});
+            }, 4000);
           }
         } catch (error) {
           if (activeAuthUidRef.current === user.uid) {
@@ -1766,6 +1942,10 @@ export default function App() {
         isReconcilingPlayBillingRef.current = false;
         setStreakHydratedUid(null);
         streakHydratedUidRef.current = null;
+        setVaultHydratedUid(null);
+        vaultHydratedUidRef.current = null;
+        vaultExplicitMutationRef.current = false;
+        vaultDirtyRef.current = false;
         const signingOutUid = previousUserUidRef.current || (typeof window !== 'undefined' ? localStorage.getItem('vocabclash_last_active_user_uid') : null);
         if (signingOutUid) {
           clearUserDataOnSignOut(signingOutUid);
@@ -1777,6 +1957,7 @@ export default function App() {
         setSubscription({ ...INITIAL_SUBSCRIPTION });
         subscriptionHydratedRef.current = true;
         setSubscriptionHydrated(true);
+        savedWordsRef.current = [];
         setSavedWords([]);
         setStreak(getInitialStreak('guest'));
         setActiveStreakUser(null);
@@ -1827,15 +2008,22 @@ export default function App() {
     } catch {}
   }, [player, currentUser]);
 
+  // Persist vault to localStorage ONLY once hydration ownership is established (or in confirmed guest mode)
   useEffect(() => {
-    try {
-      const key = getVaultStorageKey(currentUser?.uid);
-      localStorage.setItem(key, JSON.stringify(savedWords));
-      if (currentUser?.uid) {
-        localStorage.removeItem(STORAGE_KEY_VAULT);
+    savedWordsRef.current = savedWords;
+    if (currentUser?.uid) {
+      if (vaultHydratedUidRef.current === currentUser.uid) {
+        writeLocalVaultCache(currentUser.uid, savedWords, {
+          explicitEmpty: vaultExplicitMutationRef.current && savedWords.length === 0,
+          clearLegacy: true,
+        });
       }
-    } catch {}
-  }, [savedWords, currentUser]);
+    } else if (!isAuthResolving) {
+      writeLocalVaultCache(null, savedWords, {
+        explicitEmpty: vaultExplicitMutationRef.current && savedWords.length === 0,
+      });
+    }
+  }, [savedWords, currentUser, vaultHydratedUid, isAuthResolving]);
 
   useEffect(() => {
     try {
@@ -1863,25 +2051,35 @@ export default function App() {
   useEffect(() => {
     if (currentUser && sessionLoaded && !isSyncing && activeAuthUidRef.current === currentUser.uid && streakHydratedUidRef.current === currentUser.uid) {
       const timer = setTimeout(() => {
-        // ACTIVE-UID & OWNERSHIP GUARD: Never write stale or unhydrated streak to Firestore
+        // ACTIVE-UID & OWNERSHIP GUARD: Never write stale or unhydrated streak/vault to Firestore
         if (activeAuthUidRef.current !== currentUser.uid || streakHydratedUidRef.current !== currentUser.uid) {
           return;
         }
+        const canWriteVault = vaultHydratedUidRef.current === currentUser.uid;
         saveUserDataToFirestore(
           currentUser.uid,
           { 
             player, 
             subscription, 
             streak, 
-            savedWords, 
+            savedWords: savedWordsRef.current, 
             dailyTarget: getDailyTargetState(currentUser.uid),
           },
-          currentUser
-        ).catch(() => {});
+          currentUser,
+          {
+            vaultHydrated: canWriteVault,
+            explicitVaultMutation: vaultExplicitMutationRef.current,
+            tombstones: readVaultTombstones(currentUser.uid),
+          }
+        ).then(() => {
+          if (canWriteVault) {
+            vaultDirtyRef.current = false;
+          }
+        }).catch(() => {});
       }, 1000);
       return () => clearTimeout(timer);
     }
-  }, [player, subscription, streak, savedWords, currentUser, sessionLoaded, isSyncing, streakHydratedUid]);
+  }, [player, subscription, streak, savedWords, currentUser, sessionLoaded, isSyncing, streakHydratedUid, vaultHydratedUid]);
 
   // Real-time listener for instant cross-device sync (phone <-> laptop / multi-device)
   useEffect(() => {
@@ -1904,6 +2102,44 @@ export default function App() {
         } catch {}
         if (cloudSub.isPremium) {
           setShowHouseAdModal(false);
+        }
+      }
+      if (Array.isArray(cloudData.savedWords) && activeAuthUidRef.current === listenerUid) {
+        const tombstones = mergeTombstones(
+          readVaultTombstones(listenerUid),
+          cloudData.vaultTombstones || []
+        );
+        writeVaultTombstones(listenerUid, tombstones);
+        const baseLocal = vaultHydratedUidRef.current === listenerUid
+          ? savedWordsRef.current
+          : readLocalVaultCache(listenerUid);
+        const mergedVault = mergeVaultLists(baseLocal, cloudData.savedWords, tombstones);
+        vaultHydratedUidRef.current = listenerUid;
+        setVaultHydratedUid(listenerUid);
+        const changed = computeVaultSignature(mergedVault) !== computeVaultSignature(savedWordsRef.current);
+        if (changed) {
+          savedWordsRef.current = mergedVault;
+          setSavedWords(mergedVault);
+          writeLocalVaultCache(listenerUid, mergedVault, {
+            explicitEmpty: mergedVault.length === 0,
+            clearLegacy: true,
+          });
+        }
+        if (
+          cloudData.vaultNeedsHealing ||
+          computeVaultSignature(mergedVault) !== computeVaultSignature(cloudData.savedWords)
+        ) {
+          saveVaultToFirestore(listenerUid, mergedVault, tombstones, currentUser, {
+            explicitVaultMutation: vaultExplicitMutationRef.current,
+          })
+            .then(() => {
+              if (activeAuthUidRef.current === listenerUid) {
+                vaultDirtyRef.current = false;
+              }
+            })
+            .catch(() => {
+              vaultDirtyRef.current = true;
+            });
         }
       }
       if (cloudData.streak) {
@@ -2099,23 +2335,117 @@ export default function App() {
               setShowHouseAdModal(false);
             }
           }
+
+          if (Array.isArray(freshCloud.savedWords) && activeAuthUidRef.current === currentUser.uid) {
+            const tombstones = mergeTombstones(
+              readVaultTombstones(currentUser.uid),
+              freshCloud.vaultTombstones || []
+            );
+            writeVaultTombstones(currentUser.uid, tombstones);
+            const localVault = mergeVaultLists(
+              readLocalVaultCache(currentUser.uid),
+              savedWordsRef.current,
+              tombstones
+            );
+            const mergedVault = mergeVaultLists(localVault, freshCloud.savedWords, tombstones);
+            vaultHydratedUidRef.current = currentUser.uid;
+            setVaultHydratedUid(currentUser.uid);
+            savedWordsRef.current = mergedVault;
+            setSavedWords(mergedVault);
+            writeLocalVaultCache(currentUser.uid, mergedVault, {
+              explicitEmpty: mergedVault.length === 0,
+              clearLegacy: true,
+            });
+            const needsPush =
+              vaultDirtyRef.current ||
+              Boolean(freshCloud.vaultNeedsHealing) ||
+              computeVaultSignature(mergedVault) !== computeVaultSignature(freshCloud.savedWords);
+            if (needsPush) {
+              saveVaultToFirestore(currentUser.uid, mergedVault, tombstones, currentUser, {
+                explicitVaultMutation: vaultExplicitMutationRef.current,
+              })
+                .then(() => {
+                  vaultDirtyRef.current = false;
+                })
+                .catch(() => {
+                  vaultDirtyRef.current = true;
+                });
+            }
+          }
         }
       } catch (err) {
         console.warn('[Sync] Reconcile notice:', err);
       }
     };
 
+    const flushPendingVaultOnBackground = () => {
+      if (
+        !currentUser?.uid ||
+        activeAuthUidRef.current !== currentUser.uid ||
+        !vaultDirtyRef.current ||
+        vaultHydratedUidRef.current !== currentUser.uid
+      ) {
+        return;
+      }
+      const tombstones = readVaultTombstones(currentUser.uid);
+      saveVaultToFirestore(currentUser.uid, savedWordsRef.current, tombstones, currentUser, {
+        explicitVaultMutation: vaultExplicitMutationRef.current,
+      })
+        .then(() => {
+          vaultDirtyRef.current = false;
+        })
+        .catch(() => {});
+      saveUserDataToFirestore(
+        currentUser.uid,
+        {
+          player: playerRef.current,
+          subscription: subscriptionRef.current,
+          streak: streakRef.current,
+          savedWords: savedWordsRef.current,
+          dailyTarget: getDailyTargetState(currentUser.uid),
+        },
+        currentUser,
+        {
+          vaultHydrated: true,
+          explicitVaultMutation: vaultExplicitMutationRef.current,
+          tombstones,
+        }
+      )
+        .then(() => {
+          vaultDirtyRef.current = false;
+        })
+        .catch(() => {});
+    };
+
     // 1. Web visibilitychange
     const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
+      if (document.visibilityState === 'hidden') {
+        flushPendingVaultOnBackground();
+      } else if (document.visibilityState === 'visible') {
         performReconcile();
       }
     };
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
-    // 2. Window focus
+    // 2. Window focus, pagehide, and cross-tab localStorage sync
     const handleFocus = () => performReconcile();
+    const handlePageHide = () => flushPendingVaultOnBackground();
+    const handleStorageSync = (e: StorageEvent) => {
+      if (!e.key || activeAuthUidRef.current !== currentUser.uid) return;
+      const expectedPrimary = getVaultPrimaryStorageKey(currentUser.uid);
+      const expectedTombstone = getVaultTombstonesStorageKey(currentUser.uid);
+      if (e.key !== expectedPrimary && e.key !== expectedTombstone) return;
+      const tombstones = readVaultTombstones(currentUser.uid);
+      const syncedLocal = readLocalVaultCache(currentUser.uid);
+      const merged = mergeVaultLists(savedWordsRef.current, syncedLocal, tombstones);
+      if (computeVaultSignature(merged) !== computeVaultSignature(savedWordsRef.current)) {
+        savedWordsRef.current = merged;
+        setSavedWords(merged);
+      }
+    };
     window.addEventListener('focus', handleFocus);
+    window.addEventListener('pagehide', handlePageHide);
+    window.addEventListener('storage', handleStorageSync);
 
     // 3. Online event
     const handleOnline = () => performReconcile(true);
@@ -2127,6 +2457,8 @@ export default function App() {
       const listenerPromise = CapApp.addListener('appStateChange', (state) => {
         if (state.isActive) {
           performReconcile();
+        } else {
+          flushPendingVaultOnBackground();
         }
       });
       listenerPromise.then(handle => {
@@ -2137,12 +2469,70 @@ export default function App() {
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('focus', handleFocus);
+      window.removeEventListener('pagehide', handlePageHide);
+      window.removeEventListener('storage', handleStorageSync);
       window.removeEventListener('online', handleOnline);
       if (removeCapacitorListener) {
         removeCapacitorListener();
       }
     };
   }, [currentUser?.uid]);
+
+  // Immediately flush pending changes & refresh cloud vault whenever user opens Mistake Vault tab
+  useEffect(() => {
+    if (currentTab !== 'mistakes' || !currentUser?.uid || currentUser.uid === 'default_user') return;
+    const uid = currentUser.uid;
+    if (activeAuthUidRef.current !== uid) return;
+
+    const tombstones = readVaultTombstones(uid);
+    if (vaultDirtyRef.current && vaultHydratedUidRef.current === uid) {
+      saveVaultToFirestore(uid, savedWordsRef.current, tombstones, currentUser, {
+        explicitVaultMutation: vaultExplicitMutationRef.current,
+      })
+        .then(() => {
+          vaultDirtyRef.current = false;
+        })
+        .catch(() => {});
+    }
+
+    fetchUserDataWithStatus(uid, 8000)
+      .then((res) => {
+        if (activeAuthUidRef.current !== uid) return;
+        if (res.status === 'FOUND' && res.data && Array.isArray(res.data.savedWords)) {
+          const mergedTombstones = mergeTombstones(readVaultTombstones(uid), res.data.vaultTombstones || []);
+          writeVaultTombstones(uid, mergedTombstones);
+          const localCur = mergeVaultLists(
+            readLocalVaultCache(uid),
+            savedWordsRef.current,
+            mergedTombstones
+          );
+          const merged = mergeVaultLists(localCur, res.data.savedWords, mergedTombstones);
+          vaultHydratedUidRef.current = uid;
+          setVaultHydratedUid(uid);
+          if (computeVaultSignature(merged) !== computeVaultSignature(savedWordsRef.current)) {
+            savedWordsRef.current = merged;
+            setSavedWords(merged);
+            writeLocalVaultCache(uid, merged, {
+              explicitEmpty: merged.length === 0,
+              clearLegacy: true,
+            });
+          }
+          if (
+            res.data.vaultNeedsHealing ||
+            computeVaultSignature(merged) !== computeVaultSignature(res.data.savedWords)
+          ) {
+            saveVaultToFirestore(uid, merged, mergedTombstones, currentUser, {
+              explicitVaultMutation: vaultExplicitMutationRef.current,
+            })
+              .then(() => {
+                vaultDirtyRef.current = false;
+              })
+              .catch(() => {});
+          }
+        }
+      })
+      .catch(() => {});
+  }, [currentTab, currentUser?.uid]);
 
   // Native Android Google Play ownership reconciliation:
   // Runs ONCE per authenticated login/session initialization on Android Capacitor devices only.
@@ -2284,8 +2674,12 @@ export default function App() {
     try {
       await saveUserDataToFirestore(
         currentUser.uid,
-        { player, subscription, streak, savedWords },
-        currentUser
+        { player, subscription, streak, savedWords: savedWordsRef.current },
+        currentUser,
+        {
+          vaultHydrated: vaultHydratedUidRef.current === currentUser.uid,
+          explicitVaultMutation: vaultExplicitMutationRef.current,
+        }
       );
     } catch {}
     setTimeout(() => {
@@ -2346,11 +2740,19 @@ export default function App() {
     setIsSyncing(false);
     const userToSignOut = currentUser;
     const wasStreakHydratedForUser = !!userToSignOut && streakHydratedUidRef.current === userToSignOut.uid;
+    const wasVaultHydratedForUser = !!userToSignOut && vaultHydratedUidRef.current === userToSignOut.uid;
+    const vaultSnapshotToSave = wasVaultHydratedForUser ? savedWordsRef.current : undefined;
+    const wasExplicitVaultMutation = vaultExplicitMutationRef.current;
+
     activeAuthUidRef.current = null;
     reconciledGooglePlayUidRef.current = null;
     isReconcilingPlayBillingRef.current = false;
     setStreakHydratedUid(null);
     streakHydratedUidRef.current = null;
+    setVaultHydratedUid(null);
+    vaultHydratedUidRef.current = null;
+    vaultExplicitMutationRef.current = false;
+    vaultDirtyRef.current = false;
 
     // Immediately clear active user's identity from UI so their avatar/name vanishes instantly
     setIsProfileReady(true);
@@ -2358,6 +2760,7 @@ export default function App() {
     setSubscription({ ...INITIAL_SUBSCRIPTION });
     subscriptionHydratedRef.current = true;
     setSubscriptionHydrated(true);
+    savedWordsRef.current = [];
     setSavedWords([]);
     setStreak(getInitialStreak('guest'));
     setActiveStreakUser(null);
@@ -2383,8 +2786,17 @@ export default function App() {
         Promise.race([
           saveUserDataToFirestore(
             userToSignOut.uid,
-            { player, streak: userStreakToSave, savedWords, dailyTarget: currentDailyTarget },
-            userToSignOut
+            {
+              player,
+              streak: userStreakToSave,
+              ...(wasVaultHydratedForUser ? { savedWords: vaultSnapshotToSave } : {}),
+              dailyTarget: currentDailyTarget,
+            },
+            userToSignOut,
+            {
+              vaultHydrated: wasVaultHydratedForUser,
+              explicitVaultMutation: wasExplicitVaultMutation,
+            }
           ),
           new Promise(r => setTimeout(r, 600))
         ]).catch(() => {});
@@ -2704,17 +3116,21 @@ export default function App() {
             player, 
             subscription, 
             streak: updatedStreak, 
-            savedWords,
+            savedWords: savedWordsRef.current,
             dailyTarget: getDailyTargetState(currentUser.uid),
           },
-          currentUser
+          currentUser,
+          {
+            vaultHydrated: vaultHydratedUidRef.current === currentUser.uid,
+            explicitVaultMutation: vaultExplicitMutationRef.current,
+          }
         ).catch((err) => console.warn('[Streak Firestore Sync Notice]:', err));
       }
       return updatedStreak;
     });
     // Also track towards user's daily question target
     recordQuestionSolvedForDailyTarget(1, currentUser?.uid);
-  }, [currentUser, player, subscription, savedWords]);
+  }, [currentUser, player, subscription]);
 
   // Global question solved listener: fires whenever a question is answered anywhere in the app
   useEffect(() => {
@@ -2742,8 +3158,12 @@ export default function App() {
       if (currentUser) {
         saveUserDataToFirestore(
           currentUser.uid,
-          { player: updated, subscription, streak, savedWords },
-          currentUser
+          { player: updated, subscription, streak, savedWords: savedWordsRef.current },
+          currentUser,
+          {
+            vaultHydrated: vaultHydratedUidRef.current === currentUser.uid,
+            explicitVaultMutation: vaultExplicitMutationRef.current,
+          }
         ).catch(err => console.warn('Instant cloud save after reward LP failed:', err));
       }
       return updated;
@@ -2922,8 +3342,12 @@ export default function App() {
     if (currentUser) {
       saveUserDataToFirestore(
         currentUser.uid,
-        { player: updatedPlayer, subscription, streak, savedWords },
-        currentUser
+        { player: updatedPlayer, subscription, streak, savedWords: savedWordsRef.current },
+        currentUser,
+        {
+          vaultHydrated: vaultHydratedUidRef.current === currentUser.uid,
+          explicitVaultMutation: vaultExplicitMutationRef.current,
+        }
       ).catch(err => console.warn('Instant cloud save after match completion failed:', err));
     }
 
@@ -2968,31 +3392,139 @@ export default function App() {
     }
   };
 
+  // Synchronously persist any vault change to state, localStorage, and fast canonical cloud flush with retry
+  const commitVaultMutation = (nextVault: SavedWord[]) => {
+    savedWordsRef.current = nextVault;
+    setSavedWords(nextVault);
+    vaultExplicitMutationRef.current = true;
+    vaultDirtyRef.current = true;
+
+    const uid = currentUser?.uid || null;
+    if (uid) {
+      writeLocalVaultCache(uid, nextVault, {
+        explicitEmpty: nextVault.length === 0,
+        clearLegacy: true,
+      });
+    } else {
+      writeLocalVaultCache(null, nextVault, {
+        explicitEmpty: nextVault.length === 0,
+      });
+    }
+
+    if (uid && uid !== 'default_user' && activeAuthUidRef.current === uid) {
+      if (vaultSyncTimerRef.current) {
+        clearTimeout(vaultSyncTimerRef.current);
+      }
+      if (vaultRetryTimerRef.current) {
+        clearTimeout(vaultRetryTimerRef.current);
+      }
+
+      const pushVaultNow = () => {
+        if (activeAuthUidRef.current !== uid) return;
+        const tombstones = readVaultTombstones(uid);
+        if (vaultHydratedUidRef.current === uid) {
+          saveVaultToFirestore(uid, savedWordsRef.current, tombstones, currentUser, {
+            explicitVaultMutation: true,
+          })
+            .then(() => {
+              if (activeAuthUidRef.current === uid) {
+                vaultDirtyRef.current = false;
+              }
+            })
+            .catch(() => {
+              vaultDirtyRef.current = true;
+              // Retry once after transient network error
+              if (vaultRetryTimerRef.current) clearTimeout(vaultRetryTimerRef.current);
+              vaultRetryTimerRef.current = setTimeout(() => {
+                if (activeAuthUidRef.current !== uid || !vaultDirtyRef.current) return;
+                saveVaultToFirestore(uid, savedWordsRef.current, readVaultTombstones(uid), currentUser, {
+                  explicitVaultMutation: true,
+                })
+                  .then(() => {
+                    if (activeAuthUidRef.current === uid) {
+                      vaultDirtyRef.current = false;
+                    }
+                  })
+                  .catch(() => {});
+              }, 3500);
+            });
+        } else {
+          // If startup fetch previously timed out, hydrate-merge safely and immediately push local items
+          fetchUserDataWithStatus(uid, 8000)
+            .then((res) => {
+              if (activeAuthUidRef.current !== uid) return;
+              if (res.status === 'FOUND' && res.data) {
+                const mergedTombstones = mergeTombstones(readVaultTombstones(uid), res.data.vaultTombstones || []);
+                writeVaultTombstones(uid, mergedTombstones);
+                const cloudCur = Array.isArray(res.data.savedWords) ? res.data.savedWords : [];
+                const merged = mergeVaultLists(savedWordsRef.current, cloudCur, mergedTombstones);
+                vaultHydratedUidRef.current = uid;
+                setVaultHydratedUid(uid);
+                savedWordsRef.current = merged;
+                setSavedWords(merged);
+                writeLocalVaultCache(uid, merged, {
+                  explicitEmpty: merged.length === 0,
+                  clearLegacy: true,
+                });
+                saveVaultToFirestore(uid, merged, mergedTombstones, currentUser, {
+                  explicitVaultMutation: true,
+                })
+                  .then(() => {
+                    vaultDirtyRef.current = false;
+                  })
+                  .catch(() => {});
+              }
+            })
+            .catch(() => {});
+        }
+      };
+
+      vaultSyncTimerRef.current = setTimeout(pushVaultNow, 150);
+    }
+  };
+
   // Record question mistake in vault (does NOT mark as Saved/Bookmarked)
   const handleRecordMistake = (q: Question) => {
-    setSavedWords(prev => recordMistakeInVault(prev, q));
+    if (!q?.id) return;
+    clearVaultRemovalTombstone(currentUser?.uid, q.id, 'mistakes');
+    const nextVault = recordMistakeInVault(savedWordsRef.current, q);
+    commitVaultMutation(nextVault);
   };
 
   // Explicit user bookmark/save action (toggles Saved status independently of Mistakes)
   const handleBookmarkQuestion = (q: Question) => {
     soundManager.playTap();
-    setSavedWords(prev => toggleSaveInVault(prev, q).updatedVault);
+    if (!q?.id) return;
+    const { updatedVault, isNowSaved } = toggleSaveInVault(savedWordsRef.current, q);
+    if (isNowSaved) {
+      clearVaultRemovalTombstone(currentUser?.uid, q.id, 'saved_by_me');
+    } else {
+      recordVaultRemovalTombstone(currentUser?.uid, q.id, 'saved_by_me');
+    }
+    commitVaultMutation(updatedVault);
   };
 
   // Toggle user Saved status from MistakeVault or other views
   const handleToggleUserSaved = (questionId: string, question?: Question) => {
     soundManager.playTap();
-    setSavedWords(prev => {
-      const targetQ = question || prev.find(item => item.question.id === questionId)?.question;
-      if (!targetQ) return prev;
-      return toggleSaveInVault(prev, targetQ).updatedVault;
-    });
+    const targetQ = question || savedWordsRef.current.find(item => item.question.id === questionId)?.question;
+    if (!targetQ) return;
+    const { updatedVault, isNowSaved } = toggleSaveInVault(savedWordsRef.current, targetQ);
+    if (isNowSaved) {
+      clearVaultRemovalTombstone(currentUser?.uid, targetQ.id, 'saved_by_me');
+    } else {
+      recordVaultRemovalTombstone(currentUser?.uid, targetQ.id, 'saved_by_me');
+    }
+    commitVaultMutation(updatedVault);
   };
 
   // Remove word according to active scope (mistakes only, saved only, or all)
   const handleRemoveSavedWord = (questionId: string, scope?: 'all' | 'saved_by_me' | 'mistakes') => {
     soundManager.playTap();
-    setSavedWords(prev => removeVaultItem(prev, questionId, scope));
+    if (!questionId) return;
+    recordVaultRemovalTombstone(currentUser?.uid, questionId, scope || 'all');
+    const nextVault = removeVaultItem(savedWordsRef.current, questionId, scope);
+    commitVaultMutation(nextVault);
   };
 
   const handleOpenAiTutor = (q: Question) => {
@@ -3102,8 +3634,12 @@ export default function App() {
       if (currentUser) {
         saveUserDataToFirestore(
           currentUser.uid,
-          { player: updatedPlayer, subscription, streak, savedWords },
-          currentUser
+          { player: updatedPlayer, subscription, streak, savedWords: savedWordsRef.current },
+          currentUser,
+          {
+            vaultHydrated: vaultHydratedUidRef.current === currentUser.uid,
+            explicitVaultMutation: vaultExplicitMutationRef.current,
+          }
         ).catch(err => console.warn('Instant cloud save after match forfeit failed:', err));
       }
 
@@ -3170,11 +3706,18 @@ export default function App() {
 
     if (currentUser) {
       setIsSyncing(true);
-      await saveUserDataToFirestore(
-        currentUser.uid,
-        { player: cleanPlayer, subscription, streak, savedWords },
-        currentUser
-      );
+      try {
+        await saveUserDataToFirestore(
+          currentUser.uid,
+          { player: cleanPlayer, subscription, streak, savedWords: savedWordsRef.current },
+          currentUser,
+          {
+            vaultHydrated: vaultHydratedUidRef.current === currentUser.uid,
+            explicitVaultMutation: vaultExplicitMutationRef.current,
+            tombstones: readVaultTombstones(currentUser.uid),
+          }
+        );
+      } catch {}
       setIsSyncing(false);
     }
   };
@@ -3242,8 +3785,12 @@ export default function App() {
       if (currentUser) {
         saveUserDataToFirestore(
           currentUser.uid,
-          { player: updated, subscription, streak, savedWords },
-          currentUser
+          { player: updated, subscription, streak, savedWords: savedWordsRef.current },
+          currentUser,
+          {
+            vaultHydrated: vaultHydratedUidRef.current === currentUser.uid,
+            explicitVaultMutation: vaultExplicitMutationRef.current,
+          }
         ).catch(err => console.warn('Cloud save after PYQ score update failed:', err));
       }
       return updated;

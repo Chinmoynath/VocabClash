@@ -45,6 +45,7 @@ import {
   orderBy,
   limit,
   documentId,
+  writeBatch,
   DocumentSnapshot
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
@@ -64,6 +65,18 @@ import {
 import { PlayerProfile, UserSubscription, DailyStreakState, SavedWord, QuestionCategory, ExamType } from '../types';
 import { DailyTargetState } from '../utils/dailyTargetManager';
 import { validateProperEmail } from '../utils/emailValidator';
+import {
+  VaultRemovalTombstone,
+  compactVaultForCloud,
+  computeVaultSignature,
+  estimateUtf8Bytes,
+  mergeTombstones,
+  mergeVaultLists,
+  sanitizeTombstones,
+  sanitizeVaultList,
+  selectInlineVaultSlice,
+  splitVaultIntoChunks,
+} from '../utils/vaultSyncUtils';
 
 // Suppress internal Firestore connection retry & offline warnings
 try {
@@ -284,6 +297,10 @@ export interface UserCloudData {
   subscription: UserSubscription;
   streak: DailyStreakState;
   savedWords: SavedWord[];
+  vaultChunkCount?: number;
+  vaultTotalCount?: number;
+  vaultTombstones?: VaultRemovalTombstone[];
+  vaultNeedsHealing?: boolean;
   dailyChallengeHistory?: any[];
   practiceFilters?: {
     category: QuestionCategory | 'mixed';
@@ -854,15 +871,242 @@ export async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, fal
   }
 }
 
-// In-memory write tracking to prevent write stream flooding
+// In-memory write tracking & per-UID serialization queue to prevent out-of-order overwrites
 const lastSavedPayloadMap = new Map<string, string>();
-let isWritingUserData = false;
+const userWriteQueueMap = new Map<string, Promise<void>>();
+
+function enqueueUserWrite<T>(uid: string, task: () => Promise<T>): Promise<T> {
+  const previous = userWriteQueueMap.get(uid) || Promise.resolve();
+  const next = previous.catch(() => {}).then(task);
+  const settled = next.then(
+    () => {},
+    () => {}
+  );
+  userWriteQueueMap.set(uid, settled);
+  return next;
+}
 
 // Canonical latest cloud profile tracker to prevent stale local cache overwrites
 export const latestCloudLPMap = new Map<string, { rankPoints: number; matchesPlayed: number; matchesWon: number }>();
 export const latestCloudStreakMap = new Map<string, { currentStreak: number; longestStreak: number; lastActiveDate: string; lastActiveTimestamp: number }>();
 export const latestCloudSubscriptionMap = new Map<string, UserSubscription>();
 export const latestCloudDailyChallengeMap = new Map<string, DailyChallengeAttempt[]>();
+export const latestCloudVaultMap = new Map<string, SavedWord[]>();
+export const latestCloudTombstonesMap = new Map<string, VaultRemovalTombstone[]>();
+
+export interface SaveUserDataOptions {
+  /**
+   * When false, `savedWords` is omitted from the merge write so an unhydrated
+   * session never wipes the user's cloud Mistake Vault.
+   */
+  vaultHydrated?: boolean;
+  /**
+   * True only when the user explicitly clicked Save/Remove/Clear in this flow.
+   */
+  explicitVaultMutation?: boolean;
+  /**
+   * Local removal tombstones to synchronize across devices.
+   */
+  tombstones?: VaultRemovalTombstone[];
+}
+
+const MAX_INLINE_VAULT_BYTES = 340_000;
+
+async function syncVaultOverflowChunks(
+  uid: string,
+  chunks: SavedWord[][],
+  hadPriorChunks: boolean = false
+): Promise<void> {
+  if (chunks.length === 0 && !hadPriorChunks) return;
+  const chunksCol = collection(db, 'users', uid, 'vault_chunks');
+  const batch = writeBatch(db);
+  let hasOps = false;
+
+  chunks.forEach((items, index) => {
+    const chunkRef = doc(chunksCol, `chunk_${index}`);
+    batch.set(chunkRef, {
+      index,
+      items: sanitizeForFirestore(items),
+      updatedAt: Date.now(),
+    });
+    hasOps = true;
+  });
+
+  // Remove any obsolete trailing chunk docs if vault shrank
+  try {
+    const existingSnap = await withTimeout(getDocs(query(chunksCol, limit(30))), 4000, null);
+    if (existingSnap && !existingSnap.empty) {
+      existingSnap.forEach((docSnap) => {
+        const match = /^chunk_(\d+)$/.exec(docSnap.id);
+        if (match) {
+          const idx = Number(match[1]);
+          if (idx >= chunks.length) {
+            batch.delete(docSnap.ref);
+            hasOps = true;
+          }
+        }
+      });
+    }
+  } catch {
+    // non-fatal cleanup notice
+  }
+
+  if (hasOps) {
+    await withStrictTimeout(batch.commit(), 10000, 'syncVaultOverflowChunks');
+  }
+}
+
+async function fetchVaultOverflowChunks(uid: string): Promise<SavedWord[]> {
+  try {
+    const chunksCol = collection(db, 'users', uid, 'vault_chunks');
+    const snap = await withTimeout(getDocs(query(chunksCol, limit(30))), 6000, null);
+    if (!snap || snap.empty) return [];
+    const collected: SavedWord[] = [];
+    const docsSorted = [...snap.docs].sort((a, b) => {
+      const aIdx = Number((a.data()?.index ?? a.id.replace('chunk_', '')) || 0);
+      const bIdx = Number((b.data()?.index ?? b.id.replace('chunk_', '')) || 0);
+      return aIdx - bIdx;
+    });
+    for (const d of docsSorted) {
+      const chunkData = d.data();
+      if (chunkData && Array.isArray(chunkData.items)) {
+        collected.push(...sanitizeVaultList(chunkData.items));
+      }
+    }
+    return collected;
+  } catch (err) {
+    console.warn('[Sync] Failed to fetch vault overflow chunks:', err);
+    return [];
+  }
+}
+
+async function writeCanonicalVaultState(
+  uid: string,
+  compactedVault: SavedWord[],
+  inlineSlice: SavedWord[],
+  overflowChunks: SavedWord[][],
+  tombstones: VaultRemovalTombstone[]
+): Promise<void> {
+  const vaultStateRef = doc(db, 'users', uid, 'vault_state', 'main');
+  const hadPriorChunks = overflowChunks.length === 0 && (latestCloudVaultMap.get(uid)?.length || 0) > 100;
+  if (overflowChunks.length > 0 || hadPriorChunks) {
+    await syncVaultOverflowChunks(uid, overflowChunks, hadPriorChunks);
+  }
+  const canonicalPayload = sanitizeForFirestore({
+    items: inlineSlice,
+    tombstones: sanitizeTombstones(tombstones),
+    totalCount: compactedVault.length,
+    chunkCount: overflowChunks.length,
+    updatedAt: Date.now(),
+  });
+  await withStrictTimeout(
+    setDoc(vaultStateRef, canonicalPayload, { merge: true }),
+    10000,
+    'writeCanonicalVaultState'
+  );
+}
+
+/**
+ * Dedicated fast vault persistence helper:
+ * Writes to canonical `users/{uid}/vault_state/main` (+ `vault_chunks`) AND mirrors
+ * inline compatibility slice onto `users/{uid}`. Rejects on failure so callers retry.
+ */
+export async function saveVaultToFirestore(
+  uid: string,
+  vault: SavedWord[],
+  tombstones: VaultRemovalTombstone[] = [],
+  _currentUser?: FirebaseUser | null,
+  options?: { explicitVaultMutation?: boolean }
+): Promise<void> {
+  if (!uid || uid === 'default_user' || uid.startsWith('guest_')) return;
+  if (isFirestoreQuotaExhausted()) {
+    throw new Error('Firestore quota circuit breaker active');
+  }
+
+  return enqueueUserWrite(uid, async () => {
+    const path = `users/${uid}/vault_state/main`;
+    try {
+      let compactedVault = compactVaultForCloud(vault || []);
+      const knownCloudVault = latestCloudVaultMap.get(uid);
+      const mergedTombstones = mergeTombstones(
+        tombstones,
+        latestCloudTombstonesMap.get(uid) || []
+      );
+
+      if (
+        compactedVault.length === 0 &&
+        !options?.explicitVaultMutation &&
+        knownCloudVault &&
+        knownCloudVault.length > 0
+      ) {
+        console.warn(
+          `[Sync] Prevented accidental Mistake Vault wipe in saveVaultToFirestore for ${uid}: preserving ${knownCloudVault.length} cloud items`
+        );
+        compactedVault = compactVaultForCloud(knownCloudVault);
+      }
+
+      const totalVaultBytes = estimateUtf8Bytes(compactedVault);
+      const overflowChunks =
+        totalVaultBytes > MAX_INLINE_VAULT_BYTES
+          ? splitVaultIntoChunks(compactedVault)
+          : [];
+      const inlineSlice =
+        overflowChunks.length > 0
+          ? selectInlineVaultSlice(compactedVault, MAX_INLINE_VAULT_BYTES)
+          : compactedVault;
+
+      // Update local cloud snapshot backup synchronously first
+      if (typeof window !== 'undefined') {
+        try {
+          const backupKey = `vocabclash_cloud_backup_${uid}`;
+          const prevRaw = localStorage.getItem(backupKey);
+          const prevObj = prevRaw ? JSON.parse(prevRaw) : {};
+          localStorage.setItem(
+            backupKey,
+            JSON.stringify({
+              ...prevObj,
+              savedWords: compactedVault,
+              vaultChunkCount: overflowChunks.length,
+              vaultTotalCount: compactedVault.length,
+              vaultTombstones: mergedTombstones,
+            })
+          );
+        } catch {
+          // storage full
+        }
+      }
+
+      // 1. Write canonical isolated vault_state/main (+ overflow chunks)
+      await writeCanonicalVaultState(
+        uid,
+        compactedVault,
+        inlineSlice,
+        overflowChunks,
+        mergedTombstones
+      );
+
+      // 2. Write root users/{uid} compatibility mirror
+      const userDocRef = doc(db, 'users', uid);
+      const mirrorPayload = sanitizeForFirestore({
+        savedWords: inlineSlice,
+        vaultChunkCount: overflowChunks.length,
+        vaultTotalCount: compactedVault.length,
+        updatedAt: Date.now(),
+      });
+      await withStrictTimeout(
+        setDoc(userDocRef, mirrorPayload, { merge: true }),
+        10000,
+        'saveVaultMirror'
+      );
+
+      latestCloudVaultMap.set(uid, compactedVault);
+      latestCloudTombstonesMap.set(uid, mergedTombstones);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, path);
+      throw err;
+    }
+  });
+}
 
 // Save complete user state to Firestore (decoupled from Daily Challenge history so unrelated
 // profile, streak, PYQ practice, and auto-saves never overwrite or bloat Daily Challenge fields)
@@ -872,7 +1116,7 @@ export async function saveUserDataToFirestore(
     player: PlayerProfile;
     subscription?: UserSubscription;
     streak: DailyStreakState;
-    savedWords: SavedWord[];
+    savedWords?: SavedWord[];
     dailyChallengeHistory?: any[];
     practiceFilters?: {
       category: QuestionCategory | 'mixed';
@@ -880,144 +1124,224 @@ export async function saveUserDataToFirestore(
     };
     dailyTarget?: DailyTargetState | null;
   },
-  currentUser?: FirebaseUser | null
+  currentUser?: FirebaseUser | null,
+  options?: SaveUserDataOptions
 ): Promise<void> {
-  if (!uid) return;
-  const path = `users/${uid}`;
-  
-  try {
-    const rawPayload: Record<string, any> = {
-      uid,
-      email: currentUser?.email || data.player.email || null,
-      displayName: currentUser?.displayName || data.player.name || null,
-      photoURL: currentUser?.photoURL || data.player.photoURL || null,
-      player: {
-        ...data.player,
-        photoURL: currentUser?.photoURL || data.player.photoURL || null,
+  if (!uid || uid === 'default_user' || uid.startsWith('guest_')) return;
+
+  return enqueueUserWrite(uid, async () => {
+    const path = `users/${uid}`;
+    try {
+      const rawPayload: Record<string, any> = {
+        uid,
         email: currentUser?.email || data.player.email || null,
+        displayName: currentUser?.displayName || data.player.name || null,
+        photoURL: currentUser?.photoURL || data.player.photoURL || null,
+        player: {
+          ...data.player,
+          photoURL: currentUser?.photoURL || data.player.photoURL || null,
+          email: currentUser?.email || data.player.email || null,
+          practiceFilters: data.practiceFilters || data.player.practiceFilters || null,
+        },
+        streak: data.streak || null,
         practiceFilters: data.practiceFilters || data.player.practiceFilters || null,
-      },
-      streak: data.streak || null,
-      savedWords: data.savedWords || [],
-      practiceFilters: data.practiceFilters || data.player.practiceFilters || null,
-      dailyTarget: data.dailyTarget || null,
-      updatedAt: Date.now(),
-    };
+        dailyTarget: data.dailyTarget || null,
+        updatedAt: Date.now(),
+      };
 
-    // Only include subscription field if explicitly provided and actively premium
-    // CRITICAL: A client must NEVER write isPremium: false to Firestore just because client time passed or local state expired.
-    if (data.subscription !== undefined) {
-      const knownSub = latestCloudSubscriptionMap.get(uid);
-      const isKnownSubActive = Boolean(knownSub?.isPremium && (knownSub.planId === 'lifetime' || knownSub.purchaseType === 'one_time' || !knownSub.expiresAt || knownSub.expiresAt > Date.now()));
+      const shouldWriteVault = options?.vaultHydrated !== false && data.savedWords !== undefined;
+      let fullCompactedVaultForBackup: SavedWord[] | null = null;
+      let overflowChunksToWrite: SavedWord[][] = [];
+      let inlineVaultForWrite: SavedWord[] = [];
+      const mergedTombstones = mergeTombstones(
+        options?.tombstones || [],
+        latestCloudTombstonesMap.get(uid) || []
+      );
 
-      // ANTI-DOWNGRADE SAFEGUARD: Never overwrite an active cloud subscription with a local free state
-      if (!data.subscription?.isPremium && isKnownSubActive && knownSub) {
-        console.log(`[Sync] Preserving active cloud subscription for ${uid} against local free state overwrite.`);
-        rawPayload.subscription = knownSub;
-      } else if (data.subscription?.isPremium) {
-        rawPayload.subscription = {
-          isPremium: true,
-          planId: data.subscription?.planId || null,
-          planName: data.subscription?.planName || null,
-          subscribedAt: data.subscription?.subscribedAt || null,
-          renewalDate: data.subscription?.renewalDate || null,
-          autoRenew: Boolean(data.subscription?.autoRenew),
-          provider: data.subscription?.provider || null,
-          purchaseToken: data.subscription?.purchaseToken || null,
-          orderId: data.subscription?.orderId || null,
-          purchaseType: data.subscription?.purchaseType || null,
-          expiresAt: data.subscription?.expiresAt || null,
-          verifiedAt: data.subscription?.verifiedAt || null,
-        };
-      }
-    }
-    
-    const cleanPayload = sanitizeForFirestore(rawPayload);
+      if (shouldWriteVault) {
+        let compactedVault = compactVaultForCloud(data.savedWords || []);
+        const knownCloudVault = latestCloudVaultMap.get(uid);
 
-    // ANTI-CONFLICT SAFEGUARD: Stale local free state must NEVER downgrade a known active cloud VIP entitlement!
-    const knownSub = latestCloudSubscriptionMap.get(uid);
-    if (knownSub && knownSub.isPremium && cleanPayload.subscription && !cleanPayload.subscription.isPremium) {
-      console.log(`[Sync] Prevented accidental subscription downgrade for ${uid}: preserving known active cloud VIP (${knownSub.planName || knownSub.planId})`);
-      cleanPayload.subscription = knownSub;
-    }
+        // ANTI-WIPE SAFEGUARD: Unhydrated/stale empty array must NEVER wipe a known non-empty cloud vault
+        if (
+          compactedVault.length === 0 &&
+          !options?.explicitVaultMutation &&
+          knownCloudVault &&
+          knownCloudVault.length > 0
+        ) {
+          console.warn(`[Sync] Prevented accidental Mistake Vault wipe for ${uid}: preserving ${knownCloudVault.length} cloud items`);
+          compactedVault = compactVaultForCloud(knownCloudVault);
+        }
 
-    // ANTI-CONFLICT SAFEGUARD: Stale local cache must NEVER overwrite a higher cloud LP
-    const knownCloud = latestCloudLPMap.get(uid);
-    if (knownCloud && cleanPayload.player) {
-      if (typeof cleanPayload.player.rankPoints === 'number' && cleanPayload.player.rankPoints < knownCloud.rankPoints) {
-        console.log(`[Sync] Prevented stale LP overwrite: incoming local ${cleanPayload.player.rankPoints} < known cloud ${knownCloud.rankPoints}`);
-        cleanPayload.player.rankPoints = knownCloud.rankPoints;
-      }
-      cleanPayload.player.matchesPlayed = Math.max(cleanPayload.player.matchesPlayed || 0, knownCloud.matchesPlayed || 0);
-      cleanPayload.player.matchesWon = Math.max(cleanPayload.player.matchesWon || 0, knownCloud.matchesWon || 0);
-    }
-
-    // ANTI-CONFLICT SAFEGUARD: Stale local cache must NEVER overwrite a legitimate cloud streak with 0
-    const knownStreak = latestCloudStreakMap.get(uid);
-    if (knownStreak && cleanPayload.streak) {
-      if ((cleanPayload.streak.currentStreak || 0) === 0 && knownStreak.currentStreak > 0) {
-        const today = new Date().toISOString().split('T')[0];
-        const lastActive = knownStreak.lastActiveDate || today;
-        const diffDays = Math.round((new Date(today + 'T00:00:00').getTime() - new Date(lastActive + 'T00:00:00').getTime()) / (1000 * 60 * 60 * 24));
-        if (diffDays <= 1) {
-          console.log(`[Sync] Prevented accidental streak wipe for ${uid}: preserving known cloud streak ${knownStreak.currentStreak}`);
-          cleanPayload.streak.currentStreak = knownStreak.currentStreak;
-          cleanPayload.streak.longestStreak = Math.max(cleanPayload.streak.longestStreak || 0, knownStreak.longestStreak);
-          cleanPayload.streak.lastActiveDate = knownStreak.lastActiveDate;
-          cleanPayload.streak.lastActiveTimestamp = Math.max(cleanPayload.streak.lastActiveTimestamp || 0, knownStreak.lastActiveTimestamp);
+        fullCompactedVaultForBackup = compactedVault;
+        const totalVaultBytes = estimateUtf8Bytes(compactedVault);
+        if (totalVaultBytes > MAX_INLINE_VAULT_BYTES) {
+          overflowChunksToWrite = splitVaultIntoChunks(compactedVault);
+          inlineVaultForWrite = selectInlineVaultSlice(compactedVault, MAX_INLINE_VAULT_BYTES);
+          rawPayload.savedWords = inlineVaultForWrite;
+          rawPayload.vaultChunkCount = overflowChunksToWrite.length;
+          rawPayload.vaultTotalCount = compactedVault.length;
+        } else {
+          inlineVaultForWrite = compactedVault;
+          rawPayload.savedWords = compactedVault;
+          rawPayload.vaultChunkCount = 0;
+          rawPayload.vaultTotalCount = compactedVault.length;
         }
       }
-    }
-    
-    // Always keep a clean client-side snapshot backup
-    if (typeof window !== 'undefined') {
-      try {
-        localStorage.setItem(`vocabclash_cloud_backup_${uid}`, JSON.stringify(cleanPayload));
-      } catch { /* storage full */ }
-    }
 
-    // Check if Firestore quota is currently exhausted
-    if (isFirestoreQuotaExhausted()) {
-      return; // Local backup is safe, avoid triggering Firestore SDK retry loops
-    }
+      // Only include subscription field if explicitly provided and actively premium
+      // CRITICAL: A client must NEVER write isPremium: false to Firestore just because client time passed or local state expired.
+      if (data.subscription !== undefined) {
+        const knownSub = latestCloudSubscriptionMap.get(uid);
+        const isKnownSubActive = Boolean(knownSub?.isPremium && (knownSub.planId === 'lifetime' || knownSub.purchaseType === 'one_time' || !knownSub.expiresAt || knownSub.expiresAt > Date.now()));
 
-    // Check if substantial payload (ignoring exact updatedAt timestamp) has actually changed
-    const comparablePayload = { ...cleanPayload, updatedAt: 0 };
-    const serialized = JSON.stringify(comparablePayload);
-    const lastSaved = lastSavedPayloadMap.get(uid);
-    if (lastSaved === serialized) {
-      return; // Skip duplicate identical write
-    }
+        // ANTI-DOWNGRADE SAFEGUARD: Never overwrite an active cloud subscription with a local free state
+        if (!data.subscription?.isPremium && isKnownSubActive && knownSub) {
+          console.log(`[Sync] Preserving active cloud subscription for ${uid} against local free state overwrite.`);
+          rawPayload.subscription = knownSub;
+        } else if (data.subscription?.isPremium) {
+          rawPayload.subscription = {
+            isPremium: true,
+            planId: data.subscription?.planId || null,
+            planName: data.subscription?.planName || null,
+            subscribedAt: data.subscription?.subscribedAt || null,
+            renewalDate: data.subscription?.renewalDate || null,
+            autoRenew: Boolean(data.subscription?.autoRenew),
+            provider: data.subscription?.provider || null,
+            purchaseToken: data.subscription?.purchaseToken || null,
+            orderId: data.subscription?.orderId || null,
+            purchaseType: data.subscription?.purchaseType || null,
+            expiresAt: data.subscription?.expiresAt || null,
+            verifiedAt: data.subscription?.verifiedAt || null,
+          };
+        }
+      }
 
-    if (isWritingUserData) {
-      // If a write is currently in-flight, continue without queuing deep lag
-      await new Promise(r => setTimeout(r, 100));
-    }
+      const cleanPayload = sanitizeForFirestore(rawPayload);
 
-    isWritingUserData = true;
-    const userDocRef = doc(db, 'users', uid);
-    await withTimeout(setDoc(userDocRef, cleanPayload, { merge: true }), 2500, undefined);
-    lastSavedPayloadMap.set(uid, serialized);
-    if (cleanPayload.player && typeof cleanPayload.player.rankPoints === 'number') {
-      latestCloudLPMap.set(uid, {
-        rankPoints: cleanPayload.player.rankPoints,
-        matchesPlayed: cleanPayload.player.matchesPlayed || 0,
-        matchesWon: cleanPayload.player.matchesWon || 0,
-      });
+      // ANTI-CONFLICT SAFEGUARD: Stale local free state must NEVER downgrade a known active cloud VIP entitlement!
+      const knownSub = latestCloudSubscriptionMap.get(uid);
+      if (knownSub && knownSub.isPremium && cleanPayload.subscription && !cleanPayload.subscription.isPremium) {
+        console.log(`[Sync] Prevented accidental subscription downgrade for ${uid}: preserving known active cloud VIP (${knownSub.planName || knownSub.planId})`);
+        cleanPayload.subscription = knownSub;
+      }
+
+      // ANTI-CONFLICT SAFEGUARD: Stale local cache must NEVER overwrite a higher cloud LP
+      const knownCloud = latestCloudLPMap.get(uid);
+      if (knownCloud && cleanPayload.player) {
+        if (typeof cleanPayload.player.rankPoints === 'number' && cleanPayload.player.rankPoints < knownCloud.rankPoints) {
+          console.log(`[Sync] Prevented stale LP overwrite: incoming local ${cleanPayload.player.rankPoints} < known cloud ${knownCloud.rankPoints}`);
+          cleanPayload.player.rankPoints = knownCloud.rankPoints;
+        }
+        cleanPayload.player.matchesPlayed = Math.max(cleanPayload.player.matchesPlayed || 0, knownCloud.matchesPlayed || 0);
+        cleanPayload.player.matchesWon = Math.max(cleanPayload.player.matchesWon || 0, knownCloud.matchesWon || 0);
+      }
+
+      // ANTI-CONFLICT SAFEGUARD: Stale local cache must NEVER overwrite a legitimate cloud streak with 0
+      const knownStreak = latestCloudStreakMap.get(uid);
+      if (knownStreak && cleanPayload.streak) {
+        if ((cleanPayload.streak.currentStreak || 0) === 0 && knownStreak.currentStreak > 0) {
+          const today = new Date().toISOString().split('T')[0];
+          const lastActive = knownStreak.lastActiveDate || today;
+          const diffDays = Math.round((new Date(today + 'T00:00:00').getTime() - new Date(lastActive + 'T00:00:00').getTime()) / (1000 * 60 * 60 * 24));
+          if (diffDays <= 1) {
+            console.log(`[Sync] Prevented accidental streak wipe for ${uid}: preserving known cloud streak ${knownStreak.currentStreak}`);
+            cleanPayload.streak.currentStreak = knownStreak.currentStreak;
+            cleanPayload.streak.longestStreak = Math.max(cleanPayload.streak.longestStreak || 0, knownStreak.longestStreak);
+            cleanPayload.streak.lastActiveDate = knownStreak.lastActiveDate;
+            cleanPayload.streak.lastActiveTimestamp = Math.max(cleanPayload.streak.lastActiveTimestamp || 0, knownStreak.lastActiveTimestamp);
+          }
+        }
+      }
+
+      // Always keep a clean client-side snapshot backup (preserving existing savedWords if omitted here)
+      if (typeof window !== 'undefined') {
+        try {
+          const backupKey = `vocabclash_cloud_backup_${uid}`;
+          let mergedBackup: Record<string, any> = cleanPayload;
+          if (!shouldWriteVault) {
+            const prevRaw = localStorage.getItem(backupKey);
+            const prevObj = prevRaw ? JSON.parse(prevRaw) : null;
+            if (prevObj && Array.isArray(prevObj.savedWords)) {
+              mergedBackup = { ...cleanPayload, savedWords: prevObj.savedWords };
+            }
+          } else if (fullCompactedVaultForBackup !== null) {
+            mergedBackup = {
+              ...cleanPayload,
+              savedWords: fullCompactedVaultForBackup,
+              vaultTombstones: mergedTombstones,
+            };
+          }
+          localStorage.setItem(backupKey, JSON.stringify(mergedBackup));
+        } catch { /* storage full */ }
+      }
+
+      // Check if Firestore quota is currently exhausted
+      if (isFirestoreQuotaExhausted()) {
+        if (shouldWriteVault) {
+          throw new Error('Firestore quota circuit breaker active');
+        }
+        return;
+      }
+
+      // Check if substantial payload (ignoring exact updatedAt timestamp) has actually changed
+      const comparablePayload = {
+        ...cleanPayload,
+        ...(fullCompactedVaultForBackup !== null ? { savedWords: fullCompactedVaultForBackup } : {}),
+        updatedAt: 0,
+      };
+      const serialized = JSON.stringify(comparablePayload);
+      const lastSaved = lastSavedPayloadMap.get(uid);
+      if (lastSaved === serialized) {
+        return; // Skip duplicate identical write
+      }
+
+      const userDocRef = doc(db, 'users', uid);
+
+      // Write canonical isolated vault_state/main (+ overflow chunks) BEFORE updating root mirror
+      if (shouldWriteVault && fullCompactedVaultForBackup !== null) {
+        await writeCanonicalVaultState(
+          uid,
+          fullCompactedVaultForBackup,
+          inlineVaultForWrite,
+          overflowChunksToWrite,
+          mergedTombstones
+        );
+      }
+
+      // Use strict timeout so timed-out writes NEVER falsely update lastSavedPayloadMap
+      await withStrictTimeout(
+        setDoc(userDocRef, cleanPayload, { merge: true }),
+        10000,
+        'saveUserDataToFirestore'
+      );
+
+      lastSavedPayloadMap.set(uid, serialized);
+
+      if (fullCompactedVaultForBackup !== null) {
+        latestCloudVaultMap.set(uid, fullCompactedVaultForBackup);
+        latestCloudTombstonesMap.set(uid, mergedTombstones);
+      }
+      if (cleanPayload.player && typeof cleanPayload.player.rankPoints === 'number') {
+        latestCloudLPMap.set(uid, {
+          rankPoints: cleanPayload.player.rankPoints,
+          matchesPlayed: cleanPayload.player.matchesPlayed || 0,
+          matchesWon: cleanPayload.player.matchesWon || 0,
+        });
+      }
+      if (cleanPayload.streak && typeof cleanPayload.streak.currentStreak === 'number') {
+        latestCloudStreakMap.set(uid, {
+          currentStreak: cleanPayload.streak.currentStreak,
+          longestStreak: cleanPayload.streak.longestStreak || 0,
+          lastActiveDate: cleanPayload.streak.lastActiveDate || '',
+          lastActiveTimestamp: cleanPayload.streak.lastActiveTimestamp || 0,
+        });
+      }
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, path);
+      throw err;
     }
-    if (cleanPayload.streak && typeof cleanPayload.streak.currentStreak === 'number') {
-      latestCloudStreakMap.set(uid, {
-        currentStreak: cleanPayload.streak.currentStreak,
-        longestStreak: cleanPayload.streak.longestStreak || 0,
-        lastActiveDate: cleanPayload.streak.lastActiveDate || '',
-        lastActiveTimestamp: cleanPayload.streak.lastActiveTimestamp || 0,
-      });
-    }
-  } catch (err) {
-    handleFirestoreError(err, OperationType.WRITE, path);
-  } finally {
-    isWritingUserData = false;
-  }
+  });
 }
 
 /**
@@ -1445,7 +1769,7 @@ export interface ProfileFetchResult {
  */
 export async function fetchUserDataWithStatus(
   uid: string,
-  timeoutMs: number = 4500
+  timeoutMs: number = 8000
 ): Promise<ProfileFetchResult> {
   if (!uid) return { status: 'ERROR_OR_TIMEOUT', data: null };
   const path = `users/${uid}`;
@@ -1459,14 +1783,20 @@ export async function fetchUserDataWithStatus(
     }
 
     const userDocRef = doc(db, 'users', uid);
+    const vaultStateRef = doc(db, 'users', uid, 'vault_state', 'main');
     const TIMEOUT_TOKEN = Symbol('FETCH_TIMEOUT');
 
     let docSnapResult: any;
+    let vaultStateSnap: DocumentSnapshot | null = null;
     try {
+      const vaultStatePromise = getDoc(vaultStateRef).catch(() => null);
       docSnapResult = await Promise.race([
         getDoc(userDocRef),
         new Promise(resolve => setTimeout(() => resolve(TIMEOUT_TOKEN), timeoutMs))
       ]);
+      if (docSnapResult !== TIMEOUT_TOKEN) {
+        vaultStateSnap = await withTimeout(vaultStatePromise, 4000, null);
+      }
     } catch (getDocErr) {
       console.warn(`[Firestore] getDoc failed with error for ${uid}:`, getDocErr);
       return { status: 'ERROR_OR_TIMEOUT', data: null, error: getDocErr };
@@ -1509,13 +1839,50 @@ export async function fetchUserDataWithStatus(
         }
       } catch {}
 
+      // Rehydrate full Mistake Vault from ALL cloud sources:
+      // 1) canonical `users/{uid}/vault_state/main`
+      // 2) legacy/compatibility `users/{uid}.savedWords`
+      // 3) overflow `users/{uid}/vault_chunks`
+      const rootVault = Array.isArray(data.savedWords) ? sanitizeVaultList(data.savedWords) : [];
+      const vaultStateData = vaultStateSnap && vaultStateSnap.exists() ? (vaultStateSnap.data() as Record<string, any>) : null;
+      const canonicalVault = vaultStateData && Array.isArray(vaultStateData.items)
+        ? sanitizeVaultList(vaultStateData.items)
+        : [];
+      const cloudTombstones = sanitizeTombstones(vaultStateData?.tombstones);
+      const expectedChunkCount = Math.max(
+        Number(data.vaultChunkCount || 0),
+        Number(vaultStateData?.chunkCount || 0)
+      );
+
+      let chunkItems: SavedWord[] = [];
+      if (expectedChunkCount > 0) {
+        chunkItems = await fetchVaultOverflowChunks(uid);
+      }
+
+      let resolvedCloudVault = mergeVaultLists(rootVault, canonicalVault, cloudTombstones);
+      if (chunkItems.length > 0) {
+        resolvedCloudVault = mergeVaultLists(resolvedCloudVault, chunkItems, cloudTombstones);
+      }
+
+      // Detect if canonical `vault_state/main` needs migration/creation OR root doc was clobbered by an old client
+      const rootSig = computeVaultSignature(rootVault);
+      const resolvedSig = computeVaultSignature(resolvedCloudVault);
+      const rootWasClobbered = resolvedCloudVault.length > 0 && rootSig !== resolvedSig && expectedChunkCount === 0;
+      const canonicalMissing = !vaultStateSnap?.exists() && resolvedCloudVault.length > 0;
+      data.vaultNeedsHealing = rootWasClobbered || canonicalMissing;
+      data.vaultTombstones = cloudTombstones;
+      data.savedWords = resolvedCloudVault;
+
+      latestCloudVaultMap.set(uid, resolvedCloudVault);
+      latestCloudTombstonesMap.set(uid, cloudTombstones);
+
       if (data.player && typeof data.player.rankPoints === 'number') {
         latestCloudLPMap.set(uid, {
           rankPoints: data.player.rankPoints,
           matchesPlayed: data.player.matchesPlayed || 0,
           matchesWon: data.player.matchesWon || 0,
         });
-        console.log(`[Sync] Fetched authoritative cloud profile for ${uid}: LP=${data.player.rankPoints}`);
+        console.log(`[Sync] Fetched authoritative cloud profile for ${uid}: LP=${data.player.rankPoints}, Vault=${resolvedCloudVault.length} (root=${rootVault.length}, canonical=${canonicalVault.length})`);
       }
       if (data.subscription) {
         latestCloudSubscriptionMap.set(uid, data.subscription);
@@ -1538,6 +1905,14 @@ export async function fetchUserDataWithStatus(
 
     // 3. Positively confirmed that document does NOT exist in Firestore
     if (docSnap && !docSnap.exists()) {
+      // Check if canonical vault_state/main exists even without root doc
+      if (vaultStateSnap && vaultStateSnap.exists()) {
+        const vaultStateData = vaultStateSnap.data() as Record<string, any>;
+        const canonicalVault = Array.isArray(vaultStateData.items) ? sanitizeVaultList(vaultStateData.items) : [];
+        const cloudTombstones = sanitizeTombstones(vaultStateData.tombstones);
+        latestCloudVaultMap.set(uid, canonicalVault);
+        latestCloudTombstonesMap.set(uid, cloudTombstones);
+      }
       console.log(`[Sync] Positively confirmed: User doc for ${uid} does NOT exist (docSnap.exists() === false)`);
       return { status: 'NOT_FOUND', data: null };
     }
@@ -1558,15 +1933,15 @@ export async function fetchUserDataWithStatus(
 }
 
 // Fetch user state from Firestore (backward-compatible wrapper returning UserCloudData | null)
-export async function fetchUserDataFromFirestore(uid: string, timeoutMs: number = 4500): Promise<UserCloudData | null> {
+export async function fetchUserDataFromFirestore(uid: string, timeoutMs: number = 8000): Promise<UserCloudData | null> {
   const result = await fetchUserDataWithStatus(uid, timeoutMs);
   return result.data;
 }
 
 /**
  * Real-time listener for cross-device synchronization.
- * When a user solves a question on mobile/desktop, the cloud update is instantly
- * pushed to all other active devices without needing a manual refresh.
+ * Subscribes to BOTH `users/{uid}` and canonical `users/{uid}/vault_state/main`
+ * so updates on any device sync instantly AND stale root writes can never wipe the vault.
  */
 export function subscribeToUserCloudData(
   uid: string,
@@ -1577,7 +1952,9 @@ export function subscribeToUserCloudData(
   }
   try {
     const userDocRef = doc(db, 'users', uid);
-    const unsubscribe = onSnapshot(
+    const vaultStateRef = doc(db, 'users', uid, 'vault_state', 'main');
+
+    const unsubRoot = onSnapshot(
       userDocRef,
       (docSnap) => {
         // ACTIVE-UID GUARD: Stale callback rejection if account changed or logged out while queued
@@ -1606,6 +1983,29 @@ export function subscribeToUserCloudData(
           if (data.subscription) {
             latestCloudSubscriptionMap.set(uid, data.subscription);
           }
+
+          const knownTombstones = latestCloudTombstonesMap.get(uid) || [];
+          const knownVault = latestCloudVaultMap.get(uid) || [];
+
+          if (Array.isArray(data.savedWords)) {
+            const sanitizedSnapVault = sanitizeVaultList(data.savedWords);
+            // Anti-clobber: even if root savedWords shrank or came from an older build without tombstones,
+            // merge with canonical knownVault honoring tombstones rather than wiping!
+            const combinedVault = mergeVaultLists(sanitizedSnapVault, knownVault, knownTombstones);
+            const rootLostItems =
+              combinedVault.length > sanitizedSnapVault.length &&
+              (!data.vaultChunkCount || data.vaultChunkCount === 0);
+            if (rootLostItems) {
+              data.vaultNeedsHealing = true;
+            }
+            data.savedWords = combinedVault;
+            data.vaultTombstones = knownTombstones;
+            latestCloudVaultMap.set(uid, combinedVault);
+          } else if (knownVault.length > 0) {
+            data.savedWords = knownVault;
+            data.vaultTombstones = knownTombstones;
+          }
+
           const extractedDaily = extractDailyChallengesFromRootDoc(data as Record<string, any>);
           const knownDaily = dailyChallengeCoordinator.getKnownHistory(uid);
           const knownCanonical = dailyChallengeCoordinator.getKnownCanonicalDates(uid);
@@ -1626,7 +2026,51 @@ export function subscribeToUserCloudData(
         console.warn('[User Cloud Listener Notice]:', err);
       }
     );
-    return unsubscribe;
+
+    const unsubVaultState = onSnapshot(
+      vaultStateRef,
+      async (vaultSnap) => {
+        const currentActiveUid = authInstance?.currentUser?.uid;
+        if (!currentActiveUid || currentActiveUid !== uid) {
+          return;
+        }
+        if (!vaultSnap.exists()) return;
+        const rawState = vaultSnap.data() as Record<string, any>;
+        const stateItems = Array.isArray(rawState.items) ? sanitizeVaultList(rawState.items) : [];
+        const cloudTombstones = mergeTombstones(
+          latestCloudTombstonesMap.get(uid) || [],
+          sanitizeTombstones(rawState.tombstones)
+        );
+        latestCloudTombstonesMap.set(uid, cloudTombstones);
+
+        let allItems = stateItems;
+        if (Number(rawState.chunkCount || 0) > 0) {
+          const chunkItems = await fetchVaultOverflowChunks(uid);
+          if (authInstance?.currentUser?.uid !== uid) return;
+          if (chunkItems.length > 0) {
+            allItems = mergeVaultLists(stateItems, chunkItems, cloudTombstones);
+          }
+        }
+
+        // Apply incoming tombstones to knownVault cleanly
+        const merged = mergeVaultLists(allItems, latestCloudVaultMap.get(uid) || [], cloudTombstones);
+        latestCloudVaultMap.set(uid, merged);
+
+        onUpdate({
+          uid,
+          savedWords: merged,
+          vaultTombstones: cloudTombstones,
+        } as UserCloudData);
+      },
+      (err) => {
+        console.warn('[Vault State Listener Notice]:', err);
+      }
+    );
+
+    return () => {
+      unsubRoot();
+      unsubVaultState();
+    };
   } catch (err) {
     console.warn('[User Cloud Listener Setup]:', err);
     return () => {};
@@ -1639,10 +2083,15 @@ export async function deleteUserAccountAndData(
   password?: string
 ): Promise<{ success: boolean; requiresReauth?: boolean; error?: string }> {
   try {
-    // 1. Delete Firestore user document
+    // 1. Delete Firestore user document and canonical vault state
     try {
       const userDocRef = doc(db, 'users', currentUser.uid);
-      await deleteDoc(userDocRef);
+      const vaultStateRef = doc(db, 'users', currentUser.uid, 'vault_state', 'main');
+      await Promise.allSettled([deleteDoc(vaultStateRef), deleteDoc(userDocRef)]);
+      try {
+        const { clearLocalVaultForSignOut } = await import('../utils/vaultSyncUtils');
+        clearLocalVaultForSignOut(currentUser.uid);
+      } catch {}
     } catch (dbErr) {
       console.warn("Notice deleting user doc:", dbErr);
     }
