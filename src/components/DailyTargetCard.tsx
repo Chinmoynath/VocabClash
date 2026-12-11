@@ -1,30 +1,29 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  Target, 
-  Clock, 
-  Flame, 
-  Sparkles, 
-  CheckCircle2, 
-  Settings2, 
-  ChevronRight, 
-  Gift, 
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import {
+  Target,
+  CheckCircle2,
+  Settings2,
+  ArrowRight,
+  Gift,
   X,
   Sliders,
   Zap,
-  Gauge,
-  Trophy,
-  Activity
+  Sparkles,
 } from 'lucide-react';
-import { 
-  getDailyTargetState, 
-  saveDailyTargetConfig, 
-  claimDailyTargetReward, 
+import {
+  getDailyTargetState,
+  saveDailyTargetConfig,
+  claimDailyTargetReward,
   getTimeUntilMidnight,
   MIN_DAILY_TARGET,
   MAX_DAILY_TARGET,
-  DEFAULT_DAILY_TARGET,
-  DailyTargetState
+  DailyTargetState,
 } from '../utils/dailyTargetManager';
+import {
+  JOURNEY_PATH_D,
+  JOURNEY_TOTAL_LENGTH,
+  computeMilestoneProgress,
+} from '../utils/dailyMilestoneUtils';
 import { soundManager } from '../utils/audio';
 
 interface DailyTargetCardProps {
@@ -33,18 +32,35 @@ interface DailyTargetCardProps {
   onRewardLP: (lpDelta: number, reason: string) => void;
 }
 
+function formatCompactCountdown(): string {
+  const { hours, minutes, seconds } = getTimeUntilMidnight();
+  if (hours > 0) {
+    return `${hours}h ${String(minutes).padStart(2, '0')}m`;
+  }
+  return `${minutes}m ${String(seconds).padStart(2, '0')}s`;
+}
+
 export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
   onStartMatchmaking,
   onNavigateTab,
   onRewardLP,
 }) => {
   const [state, setState] = useState<DailyTargetState>(() => getDailyTargetState());
-  const [timeLeft, setTimeLeft] = useState<string>(() => getTimeUntilMidnight().formatted);
+  const [timeLeft, setTimeLeft] = useState<string>(() => formatCompactCountdown());
   const [showSettings, setShowSettings] = useState<boolean>(false);
   const [customTargetInput, setCustomTargetInput] = useState<number>(() => state.targetQuestions);
   const [claimToast, setClaimToast] = useState<{ message: string; lp: number } | null>(null);
+  const [showCelebrationBurst, setShowCelebrationBurst] = useState<boolean>(false);
 
-  // Sync state on updates
+  // Guard against double-claiming on rapid taps or re-renders
+  const isClaimingRef = useRef<boolean>(false);
+  // Track previous completion status to fire one-shot celebration animation only on transition
+  const prevCompletedRef = useRef<boolean>(state.questionsSolvedToday >= state.targetQuestions);
+  const celebratedDateRef = useRef<string | null>(null);
+  // Track which milestone values were previously reached for crisp checkmark entrance animation
+  const prevSolvedRef = useRef<number>(state.questionsSolvedToday);
+
+  // Sync state on external updates (question solved, auth switch, cloud hydration)
   useEffect(() => {
     const handleUpdate = (e: Event) => {
       const customEvent = e as CustomEvent<DailyTargetState>;
@@ -65,12 +81,12 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
   // Countdown timer to midnight & active midnight reset detector
   useEffect(() => {
     const interval = setInterval(() => {
-      const remaining = getTimeUntilMidnight();
-      setTimeLeft(remaining.formatted);
+      setTimeLeft(formatCompactCountdown());
 
-      // Check if midnight passed and date has transitioned
       const fresh = getDailyTargetState();
       if (fresh.date !== state.date) {
+        isClaimingRef.current = false;
+        celebratedDateRef.current = null;
         setState(fresh);
         setCustomTargetInput(fresh.targetQuestions);
       }
@@ -78,28 +94,51 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
     return () => clearInterval(interval);
   }, [state.date]);
 
-  const solved = state.questionsSolvedToday;
-  const target = state.targetQuestions;
-  const isCompleted = solved >= target;
-  const isClaimed = state.isRewardClaimed;
-  const displaySolved = isCompleted ? target : Math.min(solved, target);
-  const percentage = Math.min(100, Math.round((solved / target) * 100));
-  const remaining = Math.max(0, target - solved);
+  const snapshot = useMemo(
+    () => computeMilestoneProgress(state.questionsSolvedToday, state.targetQuestions),
+    [state.questionsSolvedToday, state.targetQuestions]
+  );
 
+  const { solved, target, isCompleted, percentage, pathRatio, milestones, indicatorPoint, showBetweenIndicator } =
+    snapshot;
+  const isClaimed = state.isRewardClaimed;
   const potentialRewardLP = 50 + Math.floor((target / 10) * 5);
+  const strokeDashoffset = JOURNEY_TOTAL_LENGTH * (1 - pathRatio);
+
+  // Trigger a one-shot tasteful golden celebration when crossing into completed state
+  useEffect(() => {
+    if (isCompleted && !prevCompletedRef.current && celebratedDateRef.current !== state.date) {
+      celebratedDateRef.current = state.date;
+      setShowCelebrationBurst(true);
+      const timer = setTimeout(() => setShowCelebrationBurst(false), 1100);
+      prevCompletedRef.current = true;
+      prevSolvedRef.current = solved;
+      return () => clearTimeout(timer);
+    }
+    prevCompletedRef.current = isCompleted;
+    prevSolvedRef.current = solved;
+  }, [isCompleted, solved, state.date]);
 
   const handleClaim = () => {
+    if (isClaimingRef.current || isClaimed || !isCompleted) return;
+    isClaimingRef.current = true;
     soundManager.playTap();
-    const result = claimDailyTargetReward();
-    if (result.success) {
-      soundManager.playVictory();
-      setState(result.state);
-      onRewardLP(result.rewardLP, `Daily Target of ${target} Questions Completed`);
-      setClaimToast({
-        message: `🎯 SPEEDOMETER TARGET HIT! +${result.rewardLP} LP Claimed!`,
-        lp: result.rewardLP,
-      });
-      setTimeout(() => setClaimToast(null), 3200);
+    try {
+      const result = claimDailyTargetReward();
+      if (result.success) {
+        soundManager.playVictory();
+        setState(result.state);
+        setShowCelebrationBurst(true);
+        setTimeout(() => setShowCelebrationBurst(false), 1100);
+        onRewardLP(result.rewardLP, `Daily Target of ${target} Questions Completed`);
+        setClaimToast({
+          message: `Daily Target Completed! +${result.rewardLP} LP added`,
+          lp: result.rewardLP,
+        });
+        setTimeout(() => setClaimToast(null), 3200);
+      }
+    } finally {
+      isClaimingRef.current = false;
     }
   };
 
@@ -121,146 +160,114 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
     }
   };
 
-  // Speedometer Geometry
-  const arcRadius = 90;
-  const centerCX = 130;
-  const centerCY = 120;
-  const arcLength = Math.PI * arcRadius; // ≈ 282.74
-  const strokeOffset = arcLength * (1 - Math.min(1, Math.max(0, percentage / 100)));
-
-  // Needle angle: -90° (at 0%) to +90° (at 100%)
-  const needleAngle = -90 + (Math.min(100, Math.max(0, percentage)) / 100) * 180;
-
-  // Tip indicator coordinates
-  const tipAngleRad = (180 - (Math.min(100, Math.max(0, percentage)) / 100) * 180) * (Math.PI / 180);
-  const tipX = centerCX + arcRadius * Math.cos(tipAngleRad);
-  const tipY = centerCY - arcRadius * Math.sin(tipAngleRad);
-
-  // Speed zone categorization
-  const getVelocityStatus = () => {
-    if (isCompleted) {
-      return {
-        label: 'MAX SPEED • GOAL CRUSHED!',
-        badgeClass: 'bg-emerald-950/90 text-emerald-300 border-emerald-400/60 shadow-emerald-500/20',
-        icon: <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-      };
-    }
-    if (percentage >= 80) {
-      return {
-        label: `TURBO BOOST • ${percentage}% PACE`,
-        badgeClass: 'bg-orange-950/90 text-orange-300 border-orange-500/60 shadow-orange-500/25 animate-pulse',
-        icon: <Flame className="w-3.5 h-3.5 text-orange-400 fill-orange-400" />
-      };
-    }
-    if (percentage >= 40) {
-      return {
-        label: `HIGH VELOCITY • ${percentage}% SPEED`,
-        badgeClass: 'bg-amber-950/80 text-amber-300 border-amber-500/50 shadow-amber-500/20',
-        icon: <Zap className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
-      };
-    }
-    if (percentage > 0) {
-      return {
-        label: `ACCELERATING • ${percentage}%`,
-        badgeClass: 'bg-cyan-950/80 text-[#00C4EE] border-[#00C4EE]/50 shadow-cyan-500/20',
-        icon: <Activity className="w-3.5 h-3.5 text-[#00C4EE]" />
-      };
-    }
-    return {
-      label: 'IDLE AT 0 MPH • TAP TO ACCELERATE',
-      badgeClass: 'bg-slate-850 text-slate-300 border-slate-700',
-      icon: <Gauge className="w-3.5 h-3.5 text-[#00C4EE]" />
-    };
-  };
-
-  const velocityInfo = getVelocityStatus();
+  const finalMilestone = milestones[milestones.length - 1];
 
   return (
-    <div 
-      id="daily-target-speedometer-card"
-      className="bg-gradient-to-b from-[#0b1322] via-[#0d1629] to-[#0a0f1d] border border-cyan-500/25 rounded-2xl p-3 sm:p-4 shadow-xl relative overflow-hidden space-y-3 transition-all"
+    <div
+      id="daily-target-journey-card"
+      className={`relative overflow-hidden rounded-2xl p-3.5 sm:p-4 shadow-lg space-y-2.5 transition-colors border ${
+        isCompleted
+          ? 'bg-gradient-to-b from-[#0b1524] via-[#0e1a2b] to-[#0a121f] border-amber-500/35'
+          : 'bg-gradient-to-b from-[#0b1322] via-[#0e1729] to-[#0a101e] border-slate-800/90 hover:border-cyan-500/30'
+      }`}
     >
-      {/* Background ambient lighting glows: Cyan aura on left, Amber aura on right */}
-      <div className="absolute -top-10 -left-10 w-36 h-36 bg-[#00C4EE]/10 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute -bottom-10 -right-10 w-36 h-36 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
+      {/* Subtle ambient depth without visual clutter */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-12 -left-12 h-28 w-28 rounded-full bg-cyan-500/8 blur-2xl"
+      />
+      <div
+        aria-hidden="true"
+        className={`pointer-events-none absolute -top-10 -right-10 h-28 w-28 rounded-full blur-2xl transition-opacity duration-500 ${
+          isCompleted ? 'bg-amber-400/16 opacity-100' : 'bg-amber-500/8 opacity-75'
+        }`}
+      />
 
-      {/* Floating Claim Toast */}
+      {/* Floating Claim Confirmation Toast */}
       {claimToast && (
-        <div className="fixed top-14 left-1/2 -translate-x-1/2 z-50 bg-gradient-to-r from-[#00C4EE] via-amber-400 to-orange-500 text-slate-950 font-black px-4 py-2 rounded-full shadow-2xl text-xs flex items-center gap-2 border border-cyan-200 animate-bounce">
-          <Sparkles className="w-4 h-4 fill-slate-950" />
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed top-14 left-1/2 -translate-x-1/2 z-50 bg-gradient-to-r from-cyan-400 via-amber-400 to-amber-500 text-slate-950 font-bold px-4 py-2 rounded-full shadow-xl text-xs flex items-center gap-2 border border-amber-200 animate-fadeIn"
+        >
+          <Sparkles className="w-3.5 h-3.5 fill-slate-950 shrink-0" />
           <span>{claimToast.message}</span>
         </div>
       )}
 
-      {/* Top Header Bar */}
+      {/* 1. Compact Header Row: Target Icon + Heading + Reset Countdown | Customization Button */}
       <div className="flex items-center justify-between gap-2 relative z-10">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="p-1.5 bg-gradient-to-br from-[#00C4EE]/20 to-amber-500/20 border border-[#00C4EE]/40 rounded-xl text-[#00C4EE] shrink-0 shadow-sm">
-            <Gauge className="w-4 h-4" />
+          <div
+            className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 border transition-colors ${
+              isCompleted
+                ? 'bg-amber-500/12 border-amber-400/35 text-amber-400'
+                : 'bg-cyan-500/12 border-cyan-500/25 text-cyan-400'
+            }`}
+          >
+            <Target className="w-4 h-4" />
           </div>
-          <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider text-slate-100 flex items-center gap-1.5">
-                <span>Daily Target</span>
-                <span className="text-[10px] text-[#00C4EE] font-mono font-bold tracking-normal uppercase bg-[#00C4EE]/10 border border-[#00C4EE]/30 px-1.5 py-0.5 rounded-md">
-                  Speedometer
-                </span>
-              </h3>
-            </div>
-            <p className="text-[10px] text-slate-400 font-medium truncate mt-0.5 flex items-center gap-1.5">
-              <Clock className="w-3 h-3 text-[#00C4EE] shrink-0" />
-              <span>Resets in <b className="text-cyan-300 font-mono">{timeLeft}</b></span>
+          <div className="min-w-0">
+            <h3 className="text-xs sm:text-[13px] font-bold uppercase tracking-wider text-slate-100 leading-tight truncate">
+              Daily Target
+            </h3>
+            <p className="text-[11px] text-slate-400 font-medium tabular-nums leading-tight mt-0.5 truncate">
+              Resets in {timeLeft}
             </p>
           </div>
         </div>
 
-        {/* Goal Preset / Edit Pill: styled with the vibrant Electric Cyan matching user's image */}
         <button
+          type="button"
           onClick={() => {
             soundManager.playTap();
-            setShowSettings(!showSettings);
+            setShowSettings((prev) => !prev);
           }}
-          className={`px-3 py-1 rounded-full text-xs font-black flex items-center gap-1.5 transition-all shrink-0 active:scale-95 shadow-sm ${
+          className={`px-2.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all shrink-0 active:scale-95 cursor-pointer whitespace-nowrap border ${
             showSettings
-              ? 'bg-amber-400 text-slate-950 border border-amber-300'
-              : 'bg-[#00C4EE] hover:bg-[#38d4f5] text-slate-950 border border-cyan-200 shadow-[#00C4EE]/30'
+              ? 'bg-cyan-500 text-slate-950 border-cyan-300'
+              : 'bg-cyan-500/12 hover:bg-cyan-500/20 text-cyan-300 border-cyan-500/30'
           }`}
-          title="Adjust Daily Target (20 to 500 questions)"
+          title="Customize Daily Target (20 to 500 questions)"
+          aria-expanded={showSettings}
         >
-          <Sliders className="w-3 h-3 text-slate-950" />
-          <span>{target} Qs</span>
+          <Sliders className="w-3.5 h-3.5 shrink-0" />
+          <span className="tabular-nums">{target} Qs</span>
         </button>
       </div>
 
-      {/* Collapsible Settings Drawer */}
+      {/* Collapsible Target Customization Drawer (preserves exact existing controls & limits) */}
       {showSettings && (
-        <div className="bg-slate-950/90 border border-[#00C4EE]/40 rounded-xl p-3 space-y-2.5 animate-fadeIn relative z-20 shadow-lg">
-          <div className="flex items-center justify-between">
+        <div className="bg-slate-950/90 border border-cyan-500/35 rounded-xl p-3 space-y-2.5 animate-fadeIn relative z-20 shadow-lg">
+          <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
-              <Settings2 className="w-3.5 h-3.5 text-[#00C4EE]" />
-              Set Your Daily Goal Speed:
+              <Settings2 className="w-3.5 h-3.5 text-cyan-400" />
+              Customize Daily Target
             </span>
             <button
+              type="button"
               onClick={() => setShowSettings(false)}
-              className="text-slate-400 hover:text-slate-200 p-1 rounded-lg"
+              className="text-slate-400 hover:text-slate-200 p-1 rounded-lg cursor-pointer"
+              aria-label="Close target settings"
             >
               <X className="w-3.5 h-3.5" />
             </button>
           </div>
 
           {/* Quick Preset Buttons */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
-            {[20, 30, 50, 100, 200, 300, 500].map(val => (
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar text-xs">
+            {[20, 30, 50, 100, 200, 300, 500].map((val) => (
               <button
+                type="button"
                 key={val}
                 onClick={() => {
                   setCustomTargetInput(val);
                   handleSaveSettings(val);
                 }}
-                className={`px-2.5 py-1 rounded-lg border text-xs font-black transition-all shrink-0 active:scale-95 ${
+                className={`px-2.5 py-1 rounded-lg border text-xs font-bold transition-all shrink-0 active:scale-95 cursor-pointer whitespace-nowrap tabular-nums ${
                   target === val
-                    ? 'bg-[#00C4EE] text-slate-950 border-cyan-200 shadow-sm shadow-cyan-400/40'
-                    : 'bg-slate-850 hover:bg-slate-800 text-slate-300 border-slate-700'
+                    ? 'bg-cyan-500 text-slate-950 border-cyan-300'
+                    : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border-slate-700'
                 }`}
               >
                 {val === 30 ? '30 (Default)' : val}
@@ -268,8 +275,8 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
             ))}
           </div>
 
-          {/* Slider & Input */}
-          <div className="flex items-center gap-3 pt-1">
+          {/* Range Slider & Numeric Input */}
+          <div className="flex items-center gap-2.5 pt-0.5">
             <input
               type="range"
               min={MIN_DAILY_TARGET}
@@ -277,20 +284,23 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
               step={5}
               value={customTargetInput}
               onChange={(e) => setCustomTargetInput(Number(e.target.value))}
-              className="flex-1 accent-[#00C4EE] h-2 bg-slate-800 rounded-lg cursor-pointer"
+              className="flex-1 accent-cyan-400 h-2 bg-slate-800 rounded-lg cursor-pointer"
+              aria-label="Daily question target slider"
             />
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 shrink-0">
               <input
                 type="number"
                 min={MIN_DAILY_TARGET}
                 max={MAX_DAILY_TARGET}
                 value={customTargetInput}
                 onChange={(e) => setCustomTargetInput(Number(e.target.value))}
-                className="w-16 bg-slate-900 border border-slate-700 text-[#00C4EE] font-bold text-xs p-1.5 rounded-lg text-center font-mono"
+                className="w-16 bg-slate-900 border border-slate-700 text-cyan-300 font-bold text-xs p-1.5 rounded-lg text-center font-mono tabular-nums"
+                aria-label="Custom daily question target"
               />
               <button
+                type="button"
                 onClick={() => handleSaveSettings()}
-                className="bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-black text-xs px-3 py-1.5 rounded-lg transition-all"
+                className="bg-cyan-500 hover:bg-cyan-400 active:scale-95 text-slate-950 font-bold text-xs px-3 py-1.5 rounded-lg transition-all cursor-pointer"
               >
                 Save
               </button>
@@ -299,245 +309,367 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
         </div>
       )}
 
-      {/* THE SPEEDOMETER INSTRUMENT CLUSTER */}
-      <div className="relative flex flex-col items-center justify-center pt-1 pb-1">
-        <div className="w-full max-w-[280px] sm:max-w-[310px] mx-auto relative select-none">
-          <svg
-            viewBox="0 0 260 145"
-            className="w-full h-auto overflow-visible filter drop-shadow-md"
+      {/* 2. Compact Progress Summary Row: "20 / 30 questions" | "67%" */}
+      <div className="flex items-baseline justify-between gap-2 relative z-10 px-0.5">
+        <div className="flex items-baseline gap-1.5 min-w-0">
+          <span
+            className={`text-2xl sm:text-[26px] font-extrabold tabular-nums tracking-tight leading-none ${
+              isCompleted ? 'text-amber-300' : 'text-cyan-400'
+            }`}
           >
-            <defs>
-              {/* Dynamic Speedometer Arc Gradient: Electric Cyan (user pic) -> Yellow -> Orange -> Flame Red */}
-              <linearGradient id="speedoTrackGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-                <stop offset="0%" stopColor="#00C4EE" />
-                <stop offset="35%" stopColor="#38BDF8" />
-                <stop offset="65%" stopColor="#FACC15" />
-                <stop offset="85%" stopColor="#FB923C" />
-                <stop offset="100%" stopColor="#EA580C" />
-              </linearGradient>
+            {solved}
+          </span>
+          <span className="text-xs sm:text-[13px] font-medium text-slate-400 tabular-nums truncate">
+            / {target} questions
+          </span>
+        </div>
 
-              {/* Needle Taper Gradient */}
-              <linearGradient id="speedoNeedleGrad" x1="0%" y1="100%" x2="0%" y2="0%">
-                <stop offset="0%" stopColor="#00C4EE" />
-                <stop offset="50%" stopColor="#FACC15" />
-                <stop offset="100%" stopColor="#EA580C" />
-              </linearGradient>
+        <span
+          className={`text-xs sm:text-sm font-bold tabular-nums shrink-0 ${
+            isCompleted ? 'text-emerald-400' : 'text-amber-400'
+          }`}
+        >
+          {percentage}%
+        </span>
+      </div>
 
-              {/* Glowing effects */}
-              <filter id="arcGlow" x="-20%" y="-20%" width="140%" height="140%">
-                <feGaussianBlur stdDeviation="3.5" result="blur" />
-                <feComposite in="SourceGraphic" in2="blur" operator="over" />
-              </filter>
-              <filter id="dotGlow" x="-50%" y="-50%" width="200%" height="200%">
-                <feGaussianBlur stdDeviation="2.5" result="blur" />
-                <feComposite in="SourceGraphic" in2="blur" operator="over" />
-              </filter>
-            </defs>
+      {/* 3. Responsive Curved Milestone Journey SVG */}
+      <div className="relative z-10 w-full">
+        <svg
+          viewBox="0 0 400 126"
+          className="w-full h-auto max-h-[124px] sm:max-h-[132px] overflow-visible select-none"
+          role="img"
+          aria-label={`Daily milestone journey: ${solved} of ${target} questions completed (${percentage}%)`}
+        >
+          <defs>
+            <linearGradient id="journeyCompletedGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#0891b2" />
+              <stop offset="60%" stopColor="#06b6d4" />
+              <stop offset="100%" stopColor={isCompleted ? '#fbbf24' : '#22d3ee'} />
+            </linearGradient>
 
-            {/* Outer Subtle Dash Track */}
-            <path
-              d="M 32 120 A 98 98 0 0 1 228 120"
-              fill="none"
-              stroke="#1e293b"
-              strokeWidth="1.5"
-              strokeDasharray="3 4"
-              strokeOpacity="0.7"
-            />
+            <linearGradient id="journeyTrophyRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#fde68a" />
+              <stop offset="50%" stopColor="#f59e0b" />
+              <stop offset="100%" stopColor="#d97706" />
+            </linearGradient>
 
-            {/* Background Dark Arc Track */}
-            <path
-              d="M 40 120 A 90 90 0 0 1 220 120"
-              fill="none"
-              stroke="#131e33"
-              strokeWidth="13"
-              strokeLinecap="round"
-            />
+            <filter id="journeySoftGlow" x="-30%" y="-30%" width="160%" height="160%">
+              <feGaussianBlur stdDeviation="2.8" result="blur" />
+              <feComposite in="SourceGraphic" in2="blur" operator="over" />
+            </filter>
 
-            {/* Active Speed Progress Arc */}
-            <path
-              d="M 40 120 A 90 90 0 0 1 220 120"
-              fill="none"
-              stroke="url(#speedoTrackGrad)"
-              strokeWidth="13"
-              strokeLinecap="round"
-              strokeDasharray={arcLength}
-              strokeDashoffset={strokeOffset}
-              filter={percentage > 0 ? "url(#arcGlow)" : undefined}
-              className="transition-all duration-700 ease-out"
-            />
+            <filter id="journeyGoldGlow" x="-40%" y="-40%" width="180%" height="180%">
+              <feGaussianBlur stdDeviation="3.4" result="blur" />
+              <feComposite in="SourceGraphic" in2="blur" operator="over" />
+            </filter>
+          </defs>
 
-            {/* Speedometer Radial Ticks */}
-            {[0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map((tickPct) => {
-              const isMajor = tickPct % 25 === 0 || tickPct === 0 || tickPct === 50 || tickPct === 100;
-              const angleRad = (180 - (tickPct / 100) * 180) * (Math.PI / 180);
-              const outerR = 78;
-              const innerR = isMajor ? 67 : 72;
-              const x1 = centerCX + innerR * Math.cos(angleRad);
-              const y1 = centerCY - innerR * Math.sin(angleRad);
-              const x2 = centerCX + outerR * Math.cos(angleRad);
-              const y2 = centerCY - outerR * Math.sin(angleRad);
-              const isPassed = tickPct <= percentage;
-              const tickColor = tickPct <= 35 ? '#00C4EE' : tickPct <= 75 ? '#FACC15' : '#FB923C';
+          {/* Remaining Path Track (Muted Dark Slate) */}
+          <path
+            d={JOURNEY_PATH_D}
+            fill="none"
+            stroke="#1e293b"
+            strokeWidth="8.5"
+            strokeLinecap="round"
+          />
 
-              return (
-                <line
-                  key={tickPct}
-                  x1={x1}
-                  y1={y1}
-                  x2={x2}
-                  y2={y2}
-                  stroke={isPassed ? tickColor : '#334155'}
-                  strokeWidth={isMajor ? 2.5 : 1.5}
-                  strokeOpacity={isPassed ? 1 : 0.4}
-                />
-              );
-            })}
+          {/* Completed Path Fill (Vibrant Cyan/Teal, smoothly animated along curve) */}
+          <path
+            d={JOURNEY_PATH_D}
+            fill="none"
+            stroke="url(#journeyCompletedGrad)"
+            strokeWidth="8.5"
+            strokeLinecap="round"
+            strokeDasharray={JOURNEY_TOTAL_LENGTH}
+            strokeDashoffset={strokeDashoffset}
+            filter={pathRatio > 0 ? 'url(#journeySoftGlow)' : undefined}
+            className="journey-path-transition transition-[stroke-dashoffset] duration-700 ease-out"
+          />
 
-            {/* Speedometer Labels at 0, 50%, MAX */}
-            <text x="50" y="112" fill="#00C4EE" fontSize="9" fontWeight="900" textAnchor="middle" opacity="0.85">0</text>
-            <text x="130" y="44" fill="#FACC15" fontSize="9" fontWeight="900" textAnchor="middle" opacity="0.9">50%</text>
-            <text x="210" y="112" fill="#FB923C" fontSize="8.5" fontWeight="900" textAnchor="middle" opacity="0.85">MAX</text>
-
-            {/* Glowing Leading Indicator Dot on the Arc */}
-            {percentage > 0 && (
-              <g>
-                <circle
-                  cx={tipX}
-                  cy={tipY}
-                  r="5.5"
-                  fill="#FFFFFF"
-                  filter="url(#dotGlow)"
-                />
-                <circle
-                  cx={tipX}
-                  cy={tipY}
-                  r="3.5"
-                  fill={percentage >= 80 ? '#FB923C' : percentage >= 40 ? '#FACC15' : '#00C4EE'}
-                />
-              </g>
-            )}
-
-            {/* Rotating Speedometer Needle */}
-            <g
-              style={{
-                transform: `rotate(${needleAngle}deg)`,
-                transformOrigin: `${centerCX}px ${centerCY}px`,
-                transition: 'transform 0.8s cubic-bezier(0.34, 1.56, 0.64, 1)'
-              }}
+          {/* Reward LP Callout positioned cleanly above the final golden trophy */}
+          {finalMilestone && (
+            <text
+              x={finalMilestone.x}
+              y={Math.max(18, finalMilestone.y - 29)}
+              textAnchor="middle"
+              fill={isCompleted ? '#fde047' : '#fbbf24'}
+              fontSize="13.5"
+              fontWeight="800"
+              style={{ fontVariantNumeric: 'tabular-nums' }}
             >
-              {/* Needle Blade */}
-              <polygon
-                points={`${centerCX - 2.5},${centerCY} ${centerCX - 0.5},48 ${centerCX + 0.5},48 ${centerCX + 2.5},${centerCY} ${centerCX},${centerCY + 7}`}
-                fill="url(#speedoNeedleGrad)"
-                filter="url(#arcGlow)"
+              +{potentialRewardLP} LP
+            </text>
+          )}
+
+          {/* Moving Current Progress Indicator when between milestones */}
+          {showBetweenIndicator && (
+            <g transform={`translate(${indicatorPoint.x}, ${indicatorPoint.y})`}>
+              <circle
+                r="10.5"
+                fill="#22d3ee"
+                opacity="0.24"
+                className="journey-pulse"
               />
-              {/* Needle Tip Accent */}
-              <circle cx={centerCX} cy="48" r="2.5" fill="#FFFFFF" />
+              <circle
+                r="6"
+                fill="#0891b2"
+                stroke="#cffafe"
+                strokeWidth="2"
+                filter="url(#journeySoftGlow)"
+              />
+              <circle r="2.2" fill="#ffffff" />
             </g>
+          )}
 
-            {/* Center Speedometer Hub */}
-            <circle
-              cx={centerCX}
-              cy={centerCY}
-              r="13"
-              fill="#0b1322"
-              stroke="#00C4EE"
-              strokeWidth="2.5"
-            />
-            <circle
-              cx={centerCX}
-              cy={centerCY}
-              r="6.5"
-              fill="#F59E0B"
-            />
-            <circle
-              cx={centerCX}
-              cy={centerCY}
-              r="2.5"
-              fill="#FFFFFF"
-            />
-          </svg>
+          {/* Dynamic Milestone Checkpoints */}
+          {milestones.map((m) => {
+            const justReached = m.reached && (m.isStart ? prevSolvedRef.current === 0 : prevSolvedRef.current < m.value);
 
-          {/* Central Digital Readout (Nested cleanly beneath the hub) */}
-          <div className="flex flex-col items-center justify-center -mt-3 sm:-mt-4 relative z-10">
-            <div className="flex items-baseline gap-1">
-              <span className="text-3xl sm:text-4xl font-black font-mono tracking-tight bg-gradient-to-r from-[#00C4EE] via-amber-300 to-orange-400 bg-clip-text text-transparent drop-shadow-sm">
-                {displaySolved}
-              </span>
-              <span className="text-slate-400 font-mono text-xs sm:text-sm font-bold">
-                / {target} Qs
-              </span>
-            </div>
+            if (m.isFinal) {
+              return (
+                <g key={`milestone-${m.value}`}>
+                  {/* Subtle golden completion celebration halo */}
+                  {isCompleted && (
+                    <>
+                      <circle
+                        cx={m.x}
+                        cy={m.y}
+                        r="23"
+                        fill="#f59e0b"
+                        opacity="0.14"
+                      />
+                      {showCelebrationBurst && (
+                        <g transform={`translate(${m.x}, ${m.y})`} className="journey-spark-burst">
+                          <circle r="25" fill="none" stroke="#fde047" strokeWidth="2" strokeDasharray="4 6" />
+                        </g>
+                      )}
+                    </>
+                  )}
 
-            {/* Dynamic Velocity Status Badge */}
-            <div className={`mt-1 text-[10px] sm:text-[11px] font-extrabold px-3 py-0.5 rounded-full border shadow-sm flex items-center gap-1.5 transition-all whitespace-nowrap ${velocityInfo.badgeClass}`}>
-              {velocityInfo.icon}
-              <span>{velocityInfo.label}</span>
-            </div>
+                  {/* Final Trophy Medallion */}
+                  <g
+                    transform={`translate(${m.x}, ${m.y})`}
+                    className={isCompleted ? 'journey-celebrate' : undefined}
+                  >
+                    <circle
+                      r="17.5"
+                      fill={isCompleted ? '#451a03' : '#141923'}
+                      stroke={isCompleted ? 'url(#journeyTrophyRingGrad)' : '#d97706'}
+                      strokeWidth={isCompleted ? '2.8' : '2.2'}
+                      filter={isCompleted ? 'url(#journeyGoldGlow)' : undefined}
+                    />
+
+                    {/* Crisp Vector Trophy Glyph */}
+                    <g
+                      fill="none"
+                      stroke={isCompleted ? '#fde047' : '#f59e0b'}
+                      strokeWidth="1.9"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      transform="translate(-9, -9.5) scale(0.76)"
+                    >
+                      <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" />
+                      <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" />
+                      <path d="M4 22h16" />
+                      <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22" />
+                      <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" />
+                      <path
+                        d="M18 2H6v7a6 6 0 0 0 12 0V2Z"
+                        fill={isCompleted ? 'rgba(253, 224, 71, 0.22)' : 'none'}
+                      />
+                    </g>
+
+                    {/* Completed checkmark badge on final trophy once achieved */}
+                    {isCompleted && (
+                      <g transform="translate(12, 12)" className="journey-milestone-pop">
+                        <circle r="6.5" fill="#10b981" stroke="#0b1524" strokeWidth="1.8" />
+                        <path
+                          d="M -2.6 0.2 L -0.7 2.2 L 2.8 -1.8"
+                          fill="none"
+                          stroke="#ffffff"
+                          strokeWidth="1.8"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </g>
+                    )}
+                  </g>
+
+                  <text
+                    x={m.x}
+                    y={m.labelY}
+                    textAnchor="middle"
+                    fill={isCompleted ? '#fde68a' : '#94a3b8'}
+                    fontSize="11.5"
+                    fontWeight="700"
+                    style={{ fontVariantNumeric: 'tabular-nums' }}
+                  >
+                    {m.label}
+                  </text>
+                </g>
+              );
+            }
+
+            // Standard Start / Intermediate Milestone Checkpoint
+            return (
+              <g key={`milestone-${m.value}`}>
+                {/* Active outer glow halo when current checkpoint */}
+                {m.isCurrentCheckpoint && (
+                  <>
+                    <circle
+                      cx={m.x}
+                      cy={m.y}
+                      r="19"
+                      fill="#22d3ee"
+                      opacity="0.16"
+                      className="journey-pulse"
+                    />
+                    <circle
+                      cx={m.x}
+                      cy={m.y}
+                      r="15.5"
+                      fill="none"
+                      stroke="#67e8f9"
+                      strokeWidth="1.2"
+                      opacity="0.45"
+                    />
+                  </>
+                )}
+
+                {m.reached ? (
+                  /* Completed Checkpoint: Glowing Cyan Circle with Checkmark */
+                  <g
+                    transform={`translate(${m.x}, ${m.y})`}
+                    className={justReached ? 'journey-milestone-pop' : undefined}
+                  >
+                    <circle
+                      r="12.5"
+                      fill="#0891b2"
+                      stroke={m.isCurrentCheckpoint ? '#a5f3fc' : '#22d3ee'}
+                      strokeWidth={m.isCurrentCheckpoint ? '2.4' : '2'}
+                      filter="url(#journeySoftGlow)"
+                    />
+                    <path
+                      d="M -4.4 0.4 L -1.2 3.6 L 4.8 -3"
+                      fill="none"
+                      stroke="#ffffff"
+                      strokeWidth="2.3"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </g>
+                ) : m.isStart && solved === 0 ? (
+                  /* Starting Point at 0% (Active ready state — NOT falsely marked complete) */
+                  <g transform={`translate(${m.x}, ${m.y})`}>
+                    <circle
+                      r="12.5"
+                      fill="#0f172a"
+                      stroke="#22d3ee"
+                      strokeWidth="2.2"
+                    />
+                    <circle r="4" fill="#22d3ee" />
+                  </g>
+                ) : (
+                  /* Incomplete Checkpoint: Subtle Muted Outlined Circle */
+                  <g transform={`translate(${m.x}, ${m.y})`}>
+                    <circle
+                      r="11.5"
+                      fill="#0f172a"
+                      stroke="#334155"
+                      strokeWidth="2"
+                    />
+                    <circle r="3" fill="#334155" />
+                  </g>
+                )}
+
+                <text
+                  x={m.x}
+                  y={m.labelY}
+                  textAnchor="middle"
+                  fill={m.reached || m.isCurrentCheckpoint ? '#cbd5e1' : '#64748b'}
+                  fontSize="11.5"
+                  fontWeight={m.reached || m.isCurrentCheckpoint ? '700' : '600'}
+                  style={{ fontVariantNumeric: 'tabular-nums' }}
+                >
+                  {m.label}
+                </text>
+              </g>
+            );
+          })}
+        </svg>
+      </div>
+
+      {/* 4. Motivational Status Line */}
+      <div className="relative z-10 text-center px-1">
+        {isCompleted ? (
+          <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 text-xs">
+            <span className="font-bold text-amber-300 inline-flex items-center gap-1">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <span>Daily Target Completed!</span>
+            </span>
+            <span aria-hidden="true" className="text-slate-600">·</span>
+            <span className={`font-semibold tabular-nums ${isClaimed ? 'text-emerald-400' : 'text-amber-400'}`}>
+              {isClaimed ? `+${potentialRewardLP} LP earned` : `+${potentialRewardLP} LP ready`}
+            </span>
+            {snapshot.exceededBy > 0 && (
+              <>
+                <span aria-hidden="true" className="text-slate-600">·</span>
+                <span className="text-cyan-300 font-medium tabular-nums">
+                  +{snapshot.exceededBy} extra Qs
+                </span>
+              </>
+            )}
           </div>
-        </div>
+        ) : (
+          <p className="text-xs font-semibold text-cyan-300/95 leading-snug">
+            {snapshot.motivationalText}
+          </p>
+        )}
       </div>
 
-      {/* 3 Telemetry Metrics (Optimized responsive 3-column mobile layout) */}
-      <div className="grid grid-cols-3 gap-2 bg-slate-950/70 border border-slate-800/80 rounded-xl p-2.5 relative z-10 text-center">
-        {/* Metric 1: Velocity */}
-        <div className="flex flex-col items-center justify-center">
-          <span className="text-[10px] text-slate-400 font-bold uppercase flex items-center gap-1">
-            <Activity className="w-2.5 h-2.5 text-[#00C4EE]" />
-            Velocity
-          </span>
-          <span className="text-xs sm:text-sm font-mono font-black text-[#00C4EE] mt-0.5">
-            {percentage}%
-          </span>
-        </div>
-
-        {/* Metric 2: Remaining to Target */}
-        <div className="flex flex-col items-center justify-center border-x border-slate-800/80 px-1">
-          <span className="text-[10px] text-slate-400 font-bold uppercase flex items-center gap-1">
-            <Target className="w-2.5 h-2.5 text-amber-400" />
-            To Redline
-          </span>
-          <span className="text-xs sm:text-sm font-mono font-black text-amber-400 mt-0.5">
-            {isCompleted ? 'Complete ✓' : `${remaining} Qs`}
-          </span>
-        </div>
-
-        {/* Metric 3: Bounty LP */}
-        <div className="flex flex-col items-center justify-center">
-          <span className="text-[10px] text-slate-400 font-bold uppercase flex items-center gap-1">
-            <Trophy className="w-2.5 h-2.5 text-orange-400" />
-            Bounty
-          </span>
-          <span className="text-xs sm:text-sm font-mono font-black text-orange-400 mt-0.5">
-            +{potentialRewardLP} LP
-          </span>
-        </div>
-      </div>
-
-      {/* Action Footer: Practice Now or Claim Bounty */}
-      <div className="pt-0.5 relative z-10">
-        {isClaimed ? (
-          <div className="w-full bg-emerald-950/60 border border-emerald-600/50 text-emerald-300 font-extrabold text-xs sm:text-sm py-2.5 px-4 rounded-xl flex items-center justify-center gap-2 shadow-sm">
-            <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-            <span>Target Reward Claimed ✓ Next Gauge Unlocks Tomorrow</span>
+      {/* 5. Clean Action Footer */}
+      <div className="relative z-10 pt-0.5">
+        {isCompleted && !isClaimed ? (
+          <div className="flex flex-col sm:flex-row items-stretch gap-2">
+            <button
+              type="button"
+              onClick={handleClaim}
+              id="claim-daily-target-reward-btn"
+              className="flex-1 min-h-[42px] bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 active:scale-[0.99] text-slate-950 font-bold text-xs sm:text-sm py-2.5 px-4 rounded-xl shadow-sm shadow-amber-500/20 flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap"
+            >
+              <Gift className="w-4 h-4 shrink-0" />
+              <span>Claim +{potentialRewardLP} LP</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleQuickAction}
+              className="flex-1 min-h-[42px] bg-cyan-500/14 hover:bg-cyan-500/22 active:scale-[0.99] text-cyan-200 border border-cyan-500/35 font-bold text-xs sm:text-sm py-2.5 px-4 rounded-xl flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap"
+            >
+              <Zap className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+              <span>Keep Practising</span>
+              <ArrowRight className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+            </button>
           </div>
         ) : isCompleted ? (
           <button
-            onClick={handleClaim}
-            id="claim-daily-target-reward-btn"
-            className="w-full bg-gradient-to-r from-[#00C4EE] via-amber-400 to-orange-500 hover:from-[#38d4f5] hover:to-orange-400 active:scale-98 text-slate-950 font-black text-xs sm:text-sm py-3 px-4 rounded-xl shadow-lg shadow-orange-500/30 flex items-center justify-center gap-2 border border-amber-200 animate-pulse transition-all"
+            type="button"
+            onClick={handleQuickAction}
+            className="w-full min-h-[42px] bg-gradient-to-r from-cyan-600/90 to-teal-600/90 hover:from-cyan-500 hover:to-teal-500 active:scale-[0.99] text-white font-bold text-xs sm:text-sm py-2.5 px-4 rounded-xl shadow-sm shadow-cyan-950/40 border border-cyan-400/25 flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap"
           >
-            <Gift className="w-4 h-4 fill-slate-950" />
-            <span>CLAIM +{potentialRewardLP} LP TARGET BOUNTY</span>
+            <Zap className="w-4 h-4 text-cyan-200 shrink-0" />
+            <span>Keep Practising</span>
+            <ArrowRight className="w-4 h-4 shrink-0" />
           </button>
         ) : (
           <button
+            type="button"
             onClick={handleQuickAction}
-            className="w-full bg-gradient-to-r from-[#00C4EE] via-cyan-400 to-amber-400 hover:from-[#38d4f5] hover:to-amber-300 active:scale-98 text-slate-950 font-black text-xs sm:text-sm py-2.5 sm:py-3 px-4 rounded-xl border border-cyan-200 shadow-md shadow-cyan-500/25 flex items-center justify-center gap-2 transition-all"
+            className="w-full min-h-[42px] bg-gradient-to-r from-cyan-500 to-teal-500 hover:from-cyan-400 hover:to-teal-400 active:scale-[0.99] text-slate-950 font-bold text-xs sm:text-sm py-2.5 px-4 rounded-xl shadow-sm shadow-cyan-500/20 flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap"
           >
-            <Zap className="w-4 h-4 fill-slate-950 text-slate-950" />
-            <span>ACCELERATE NOW • PRACTICE QUESTIONS</span>
-            <ChevronRight className="w-4 h-4" />
+            <Zap className="w-4 h-4 shrink-0" />
+            <span>Continue Practice</span>
+            <ArrowRight className="w-4 h-4 shrink-0" />
           </button>
         )}
       </div>

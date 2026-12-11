@@ -62,6 +62,12 @@ import {
   DailyChallengeFetchResult,
   DailyChallengeTransactionContext,
 } from './dailyChallengePersistenceCore';
+import {
+  buildDailyChallengeReviewId,
+  DailyChallengeReviewRecord,
+  isValidChallengeDateString,
+  normalizeDailyChallengeReviewRecord,
+} from '../utils/dailyChallengeReviewUtils';
 import { PlayerProfile, UserSubscription, DailyStreakState, SavedWord, QuestionCategory, ExamType } from '../types';
 import { DailyTargetState } from '../utils/dailyTargetManager';
 import { validateProperEmail } from '../utils/emailValidator';
@@ -170,12 +176,20 @@ export function createGoogleProvider(): GoogleAuthProvider {
 
 export const googleProvider = createGoogleProvider();
 
-// Initialize standard Firestore instance with applet database ID (as required by SKILL.md)
+// Initialize Firestore with auto-detected long polling fallback (prevents Safari/iframe/proxy WebChannel write hangs)
 let dbInstance: ReturnType<typeof getFirestore>;
 try {
-  dbInstance = getFirestore(app, firebaseConfig.firestoreDatabaseId || undefined);
+  dbInstance = initializeFirestore(
+    app,
+    { experimentalAutoDetectLongPolling: true },
+    firebaseConfig.firestoreDatabaseId || undefined
+  );
 } catch {
-  dbInstance = getFirestore(app);
+  try {
+    dbInstance = getFirestore(app, firebaseConfig.firestoreDatabaseId || undefined);
+  } catch {
+    dbInstance = getFirestore(app);
+  }
 }
 
 export const db = dbInstance;
@@ -235,15 +249,19 @@ export interface FirestoreErrorInfo {
 
 export function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null) {
   const errMsg = error instanceof Error ? error.message : String(error);
+  const lowerMsg = errMsg.toLowerCase();
   const isQuota = 
     errMsg.includes('resource-exhausted') || 
     errMsg.includes('Quota limit exceeded') || 
     errMsg.includes('Quota exceeded') ||
     errMsg.includes('Free daily write units');
-  const isOffline = 
-    errMsg.includes('client is offline') || 
-    errMsg.includes('unavailable') || 
-    errMsg.includes('Could not reach Cloud Firestore backend');
+  const isOfflineOrTransient = 
+    lowerMsg.includes('client is offline') || 
+    lowerMsg.includes('unavailable') || 
+    lowerMsg.includes('could not reach cloud firestore backend') ||
+    lowerMsg.includes('timed out') ||
+    lowerMsg.includes('deadline-exceeded') ||
+    lowerMsg.includes('network');
 
   if (isQuota) {
     markFirestoreQuotaExhausted();
@@ -267,20 +285,18 @@ export function handleFirestoreError(error: unknown, operationType: OperationTyp
     path
   };
 
-  if (!isQuota && !isOffline) {
+  if (!isQuota && !isOfflineOrTransient) {
     console.error('Firestore Error: ', JSON.stringify(errInfo));
-  } else if (isOffline) {
-    console.warn(`[Firestore Offline Cache] Operating in offline mode for ${operationType} on ${path || 'doc'}`);
+  } else if (isOfflineOrTransient) {
+    console.warn(`[Firestore Transient / Offline] Deferred ${operationType} on ${path || 'doc'}: ${errMsg}`);
   }
   return errInfo;
 }
 
-// Initial connection test
+// Initial connection test (warms up Firestore transport on boot and checks offline config)
 export async function testFirestoreConnection(): Promise<void> {
   try {
-    if (auth.currentUser) {
-      await getDocFromServer(doc(db, 'users', auth.currentUser.uid));
-    }
+    await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
     if (error instanceof Error && error.message.includes('the client is offline')) {
       console.warn('Firestore client is currently offline or connecting...');
@@ -873,6 +889,7 @@ export async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, fal
 
 // In-memory write tracking & per-UID serialization queue to prevent out-of-order overwrites
 const lastSavedPayloadMap = new Map<string, string>();
+const lastSavedVaultSigMap = new Map<string, string>();
 const userWriteQueueMap = new Map<string, Promise<void>>();
 
 function enqueueUserWrite<T>(uid: string, task: () => Promise<T>): Promise<T> {
@@ -1001,7 +1018,7 @@ async function writeCanonicalVaultState(
   });
   await withStrictTimeout(
     setDoc(vaultStateRef, canonicalPayload, { merge: true }),
-    10000,
+    15000,
     'writeCanonicalVaultState'
   );
 }
@@ -1095,12 +1112,13 @@ export async function saveVaultToFirestore(
       });
       await withStrictTimeout(
         setDoc(userDocRef, mirrorPayload, { merge: true }),
-        10000,
+        15000,
         'saveVaultMirror'
       );
 
       latestCloudVaultMap.set(uid, compactedVault);
       latestCloudTombstonesMap.set(uid, mergedTombstones);
+      lastSavedVaultSigMap.set(uid, computeVaultSignature(compactedVault));
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, path);
       throw err;
@@ -1149,7 +1167,7 @@ export async function saveUserDataToFirestore(
         updatedAt: Date.now(),
       };
 
-      const shouldWriteVault = options?.vaultHydrated !== false && data.savedWords !== undefined;
+      const shouldInspectVault = options?.vaultHydrated !== false && data.savedWords !== undefined;
       let fullCompactedVaultForBackup: SavedWord[] | null = null;
       let overflowChunksToWrite: SavedWord[][] = [];
       let inlineVaultForWrite: SavedWord[] = [];
@@ -1157,8 +1175,9 @@ export async function saveUserDataToFirestore(
         options?.tombstones || [],
         latestCloudTombstonesMap.get(uid) || []
       );
+      let shouldWriteVault = false;
 
-      if (shouldWriteVault) {
+      if (shouldInspectVault) {
         let compactedVault = compactVaultForCloud(data.savedWords || []);
         const knownCloudVault = latestCloudVaultMap.get(uid);
 
@@ -1173,19 +1192,25 @@ export async function saveUserDataToFirestore(
           compactedVault = compactVaultForCloud(knownCloudVault);
         }
 
-        fullCompactedVaultForBackup = compactedVault;
-        const totalVaultBytes = estimateUtf8Bytes(compactedVault);
-        if (totalVaultBytes > MAX_INLINE_VAULT_BYTES) {
-          overflowChunksToWrite = splitVaultIntoChunks(compactedVault);
-          inlineVaultForWrite = selectInlineVaultSlice(compactedVault, MAX_INLINE_VAULT_BYTES);
-          rawPayload.savedWords = inlineVaultForWrite;
-          rawPayload.vaultChunkCount = overflowChunksToWrite.length;
-          rawPayload.vaultTotalCount = compactedVault.length;
-        } else {
-          inlineVaultForWrite = compactedVault;
-          rawPayload.savedWords = compactedVault;
-          rawPayload.vaultChunkCount = 0;
-          rawPayload.vaultTotalCount = compactedVault.length;
+        const incomingVaultSig = computeVaultSignature(compactedVault);
+        const alreadySyncedVault = lastSavedVaultSigMap.get(uid) === incomingVaultSig;
+
+        if (!alreadySyncedVault) {
+          shouldWriteVault = true;
+          fullCompactedVaultForBackup = compactedVault;
+          const totalVaultBytes = estimateUtf8Bytes(compactedVault);
+          if (totalVaultBytes > MAX_INLINE_VAULT_BYTES) {
+            overflowChunksToWrite = splitVaultIntoChunks(compactedVault);
+            inlineVaultForWrite = selectInlineVaultSlice(compactedVault, MAX_INLINE_VAULT_BYTES);
+            rawPayload.savedWords = inlineVaultForWrite;
+            rawPayload.vaultChunkCount = overflowChunksToWrite.length;
+            rawPayload.vaultTotalCount = compactedVault.length;
+          } else {
+            inlineVaultForWrite = compactedVault;
+            rawPayload.savedWords = compactedVault;
+            rawPayload.vaultChunkCount = 0;
+            rawPayload.vaultTotalCount = compactedVault.length;
+          }
         }
       }
 
@@ -1263,7 +1288,11 @@ export async function saveUserDataToFirestore(
             const prevRaw = localStorage.getItem(backupKey);
             const prevObj = prevRaw ? JSON.parse(prevRaw) : null;
             if (prevObj && Array.isArray(prevObj.savedWords)) {
-              mergedBackup = { ...cleanPayload, savedWords: prevObj.savedWords };
+              mergedBackup = {
+                ...cleanPayload,
+                savedWords: prevObj.savedWords,
+                ...(Array.isArray(prevObj.vaultTombstones) ? { vaultTombstones: prevObj.vaultTombstones } : {}),
+              };
             }
           } else if (fullCompactedVaultForBackup !== null) {
             mergedBackup = {
@@ -1312,7 +1341,7 @@ export async function saveUserDataToFirestore(
       // Use strict timeout so timed-out writes NEVER falsely update lastSavedPayloadMap
       await withStrictTimeout(
         setDoc(userDocRef, cleanPayload, { merge: true }),
-        10000,
+        15000,
         'saveUserDataToFirestore'
       );
 
@@ -1321,6 +1350,7 @@ export async function saveUserDataToFirestore(
       if (fullCompactedVaultForBackup !== null) {
         latestCloudVaultMap.set(uid, fullCompactedVaultForBackup);
         latestCloudTombstonesMap.set(uid, mergedTombstones);
+        lastSavedVaultSigMap.set(uid, computeVaultSignature(fullCompactedVaultForBackup));
       }
       if (cleanPayload.player && typeof cleanPayload.player.rankPoints === 'number') {
         latestCloudLPMap.set(uid, {
@@ -1531,6 +1561,10 @@ const dailyChallengeCoordinator = createDailyChallengeCoordinator(
               const ref = doc(db, 'users', uid, 'dailyChallenges', date);
               firestoreTx.set(ref, payload, { merge: true });
             },
+            setReviewDoc(reviewId, payload) {
+              const ref = doc(db, 'daily_challenge_reviews', reviewId);
+              firestoreTx.set(ref, payload);
+            },
             mergeUserRoot(uid, payload) {
               const ref = doc(db, 'users', uid);
               firestoreTx.set(ref, payload, { merge: true });
@@ -1575,30 +1609,135 @@ export function invalidateDailyChallengeReadCache(uid?: string): void {
   dailyChallengeCoordinator.invalidateCache(uid);
 }
 
+const dailyChallengeReviewCacheMap = new Map<string, DailyChallengeReviewRecord | null>();
+
 export function clearDailyChallengeFirestoreState(uid?: string): void {
   dailyChallengeCoordinator.clearUserState(uid);
   if (uid) {
     latestCloudDailyChallengeMap.delete(uid);
+    const prefix = `${uid}_`;
+    dailyChallengeReviewCacheMap.forEach((_val, key) => {
+      if (key.startsWith(prefix)) {
+        dailyChallengeReviewCacheMap.delete(key);
+      }
+    });
   } else {
     latestCloudDailyChallengeMap.clear();
+    dailyChallengeReviewCacheMap.clear();
+  }
+}
+
+export interface DailyChallengeReviewFetchResult {
+  status: 'found' | 'unavailable' | 'denied' | 'error';
+  review: DailyChallengeReviewRecord | null;
+  error?: string;
+}
+
+/**
+ * Lazy-loads an immutable Daily Challenge solution review document from
+ * `/daily_challenge_reviews/{uid}_{YYYY-MM-DD}` strictly for the authenticated owner.
+ * Firestore rules independently enforce ownership + verified completion of that date.
+ */
+export async function fetchDailyChallengeReviewFromFirestore(
+  uid: string,
+  date: string,
+  opts?: { forceRefresh?: boolean }
+): Promise<DailyChallengeReviewFetchResult> {
+  if (!uid || uid === 'default_user' || uid.startsWith('guest_') || !isValidChallengeDateString(date)) {
+    return { status: 'unavailable', review: null };
+  }
+
+  // Strict client-side ownership guard (backed by Firestore rules on server)
+  if (!auth.currentUser || auth.currentUser.uid !== uid) {
+    return { status: 'denied', review: null, error: 'Authentication mismatch' };
+  }
+
+  const reviewId = buildDailyChallengeReviewId(uid, date);
+  if (!opts?.forceRefresh && dailyChallengeReviewCacheMap.has(reviewId)) {
+    const cached = dailyChallengeReviewCacheMap.get(reviewId) ?? null;
+    return cached
+      ? { status: 'found', review: cached }
+      : { status: 'unavailable', review: null };
+  }
+
+  if (isFirestoreQuotaExhausted()) {
+    return { status: 'error', review: null, error: 'Cloud service temporarily busy. Please try again later.' };
+  }
+
+  try {
+    const ref = doc(db, 'daily_challenge_reviews', reviewId);
+    const snap = await withStrictTimeout(getDoc(ref), 8000, 'DailyChallengeReviewFetch');
+
+    if (!snap || !snap.exists()) {
+      dailyChallengeReviewCacheMap.set(reviewId, null);
+      return { status: 'unavailable', review: null };
+    }
+
+    const normalized = normalizeDailyChallengeReviewRecord({
+      ...snap.data(),
+      reviewId: snap.id,
+      date: snap.data()?.date || date,
+      uid: snap.data()?.uid || uid,
+    });
+
+    if (!normalized) {
+      dailyChallengeReviewCacheMap.set(reviewId, null);
+      return { status: 'unavailable', review: null };
+    }
+
+    dailyChallengeReviewCacheMap.set(reviewId, normalized);
+    return { status: 'found', review: normalized };
+  } catch (err: any) {
+    const code = String(err?.code || '').toLowerCase();
+    const message = String(err?.message || '');
+    if (code.includes('permission-denied') || message.toLowerCase().includes('permission')) {
+      return {
+        status: 'denied',
+        review: null,
+        error: 'Solutions are only available after you complete this Daily Challenge.',
+      };
+    }
+    console.warn(`[Daily Challenge Review] Fetch failed for ${reviewId}:`, err);
+    return {
+      status: 'error',
+      review: null,
+      error: message || 'Unable to load challenge solutions right now.',
+    };
   }
 }
 
 /**
  * Atomically commits a completed Daily Challenge attempt to canonical `users/{uid}/dailyChallenges/{YYYY-MM-DD}`,
+ * optionally writes the immutable solution review doc `daily_challenge_reviews/{uid}_{YYYY-MM-DD}` in the same transaction,
  * increments `player.rankPoints` idempotently (once per calendar day across concurrent devices & retries),
  * and updates the bounded compatibility `users/{uid}.dailyChallengeHistory` array for published Android builds.
  */
 export async function commitDailyChallengeToFirestore(
   uid: string,
-  attempt: DailyChallengeAttempt
+  attempt: DailyChallengeAttempt,
+  reviewRecord?: DailyChallengeReviewRecord | null
 ): Promise<DailyChallengeCommitResult> {
-  const result = await dailyChallengeCoordinator.commitDailyChallengeAttempt(uid, attempt);
+  const result = await dailyChallengeCoordinator.commitDailyChallengeAttempt(uid, attempt, {
+    reviewRecord: reviewRecord || null,
+  });
 
   if (result.status === 'synced' || result.status === 'already_completed') {
     const known = dailyChallengeCoordinator.getKnownHistory(uid);
     if (known.length > 0) {
       latestCloudDailyChallengeMap.set(uid, known);
+    }
+    if (
+      result.status === 'synced' &&
+      reviewRecord &&
+      reviewRecord.date === result.attempt.date
+    ) {
+      const reviewId = buildDailyChallengeReviewId(uid, result.attempt.date);
+      dailyChallengeReviewCacheMap.set(reviewId, {
+        ...reviewRecord,
+        reviewId,
+        uid,
+        rankPointsAwarded: result.attempt.rankPointsAwarded ?? result.lpAwarded,
+      });
     }
     if (typeof result.authoritativeTotalLP === 'number' && isFinite(result.authoritativeTotalLP)) {
       const existingLP = latestCloudLPMap.get(uid);
@@ -1875,6 +2014,9 @@ export async function fetchUserDataWithStatus(
 
       latestCloudVaultMap.set(uid, resolvedCloudVault);
       latestCloudTombstonesMap.set(uid, cloudTombstones);
+      if (!data.vaultNeedsHealing) {
+        lastSavedVaultSigMap.set(uid, resolvedSig);
+      }
 
       if (data.player && typeof data.player.rankPoints === 'number') {
         latestCloudLPMap.set(uid, {

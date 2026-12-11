@@ -1,0 +1,501 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User account profile, player career stats, streak, and subscription status",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Unique Firebase user ID" },
+        "email": { "type": "string", "description": "User email address" },
+        "displayName": { "type": "string", "description": "User display name" },
+        "photoURL": { "type": "string", "description": "Google avatar URL" },
+        "player": { "type": "object", "description": "Player in-game rank, level, and stats" },
+        "subscription": { "type": "object", "description": "User subscription plan details" },
+        "streak": { "type": "object", "description": "Daily attendance and study streak record" },
+        "savedWords": { "type": "array", "description": "Vocabulary mistakes and revision vault compatibility slice" },
+        "vaultChunkCount": { "type": "number", "description": "Number of overflow vault chunk documents stored in vault_chunks" },
+        "vaultTotalCount": { "type": "number", "description": "Total count of items in the user's Mistake Vault" },
+        "practiceFilters": { "type": "object", "description": "Saved PYQ endless drill exam and category filter preferences" },
+        "updatedAt": { "type": "number", "description": "Epoch timestamp of last update" }
+      },
+      "required": ["uid", "updatedAt"]
+    },
+    "UserVaultStateDoc": {
+      "title": "UserVaultStateDoc",
+      "description": "Canonical per-user Mistake Vault & Revision state isolated from root user profile overwrites",
+      "type": "object",
+      "properties": {
+        "items": { "type": "array", "description": "Compacted SavedWord items stored inline up to document size budget" },
+        "tombstones": { "type": "array", "description": "Recent explicit removal tombstones for cross-device deletion sync" },
+        "totalCount": { "type": "number", "description": "Total Mistake Vault item count" },
+        "chunkCount": { "type": "number", "description": "Number of overflow chunks in vault_chunks subcollection" },
+        "updatedAt": { "type": "number", "description": "Epoch timestamp of last update" }
+      },
+      "required": ["items", "totalCount", "chunkCount", "updatedAt"]
+    },
+    "UserVaultChunkDoc": {
+      "title": "UserVaultChunkDoc",
+      "description": "Overflow chunk document for large user Mistake Vault collections",
+      "type": "object",
+      "properties": {
+        "index": { "type": "number", "description": "Zero-based chunk index" },
+        "items": { "type": "array", "description": "Array of compacted SavedWord records in this chunk" },
+        "updatedAt": { "type": "number", "description": "Epoch timestamp of last update" }
+      },
+      "required": ["index", "items", "updatedAt"]
+    },
+    "MatchQueueTicket": {
+      "title": "MatchQueueTicket",
+      "description": "Real-time 1v1 matchmaking queue ticket with active state transitions",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Ticket ID (ticket_{userId})" },
+        "userId": { "type": "string", "description": "Player user ID" },
+        "playerName": { "type": "string", "description": "Player name" },
+        "avatar": { "type": "string", "description": "Player avatar emoji" },
+        "rankPoints": { "type": "number", "description": "Player LP rating" },
+        "targetExam": { "type": "string", "description": "Target exam" },
+        "category": { "type": "string", "description": "Selected question category" },
+        "exam": { "type": "string", "description": "Selected exam filter" },
+        "roundCount": { "type": "number", "description": "Number of questions" },
+        "status": { "type": "string", "description": "searching, matched, cancelled, or expired" },
+        "matchedRoomId": { "type": "string", "description": "ID of created match room" },
+        "matchedOpponent": { "type": "object", "description": "Opponent player profile" },
+        "questions": { "type": "array", "description": "Shared synchronized question set" },
+        "createdAt": { "type": "number", "description": "Creation timestamp in ms" },
+        "expiresAt": { "type": "number", "description": "Expiration timestamp in ms" }
+      },
+      "required": ["id", "userId", "status", "createdAt"]
+    },
+    "LiveDuelRoom": {
+      "title": "LiveDuelRoom",
+      "description": "Real-time synchronized 1v1 match document shared by both players",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Room ID" },
+        "roomId": { "type": "string", "description": "Unique match ID" },
+        "mode": { "type": "string", "description": "1v1_ranked, quick_duel, or friend_lobby" },
+        "category": { "type": "string", "description": "Category" },
+        "exam": { "type": "string", "description": "Exam" },
+        "roundCount": { "type": "number", "description": "Rounds" },
+        "player1": { "type": "object", "description": "Host player profile" },
+        "player2": { "type": "object", "description": "Challenger player profile" },
+        "questions": { "type": "array", "description": "Shared synchronized question array" },
+        "status": { "type": "string", "description": "waiting, in_progress, or completed" },
+        "currentQIndex": { "type": "number", "description": "Current active question index" },
+        "p1Score": { "type": "number", "description": "Player 1 score" },
+        "p2Score": { "type": "number", "description": "Player 2 score" },
+        "p1Combo": { "type": "number", "description": "Player 1 combo streak" },
+        "p2Combo": { "type": "number", "description": "Player 2 combo streak" },
+        "createdAt": { "type": "number", "description": "Timestamp created" },
+        "updatedAt": { "type": "number", "description": "Timestamp updated" }
+      },
+      "required": ["id", "roomId", "player1", "player2", "status", "createdAt"]
+    },
+    "FriendLobby": {
+      "title": "FriendLobby",
+      "description": "Custom private 6-digit lobby for playing 1v1 matches with friends",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "description": "6-digit numeric room code" },
+        "roomId": { "type": "string", "description": "Unique match room ID" },
+        "host": { "type": "object", "description": "Host player profile" },
+        "guest": { "type": "object", "description": "Guest player profile" },
+        "category": { "type": "string", "description": "Question category filter" },
+        "exam": { "type": "string", "description": "Target exam filter" },
+        "roundCount": { "type": "number", "description": "Number of questions in match" },
+        "status": { "type": "string", "description": "waiting, ready, starting, in_progress, cancelled, or expired" },
+        "questions": { "type": "array", "description": "Synchronized questions list" },
+        "hostReady": { "type": "boolean", "description": "Host readiness state" },
+        "guestReady": { "type": "boolean", "description": "Guest readiness state" },
+        "createdAt": { "type": "number", "description": "Creation timestamp in ms" },
+        "expiresAt": { "type": "number", "description": "Expiration timestamp in ms" },
+        "updatedAt": { "type": "number", "description": "Last updated timestamp in ms" }
+      },
+      "required": ["code", "roomId", "host", "status", "createdAt"]
+    },
+    "QuestionBankItem": {
+      "title": "QuestionBankItem",
+      "description": "Approved and published government exam PYQ item in live VocabClash Question Bank",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique question ID" },
+        "category": { "type": "string", "description": "synonyms, antonyms, ows, or idioms" },
+        "wordOrPhrase": { "type": "string", "description": "Core target word or phrase" },
+        "instruction": { "type": "string", "description": "Question instruction" },
+        "options": { "type": "array", "description": "Array of 4 options" },
+        "correctIndex": { "type": "number", "description": "0-indexed correct option" },
+        "meaning": { "type": "string", "description": "English meaning of target word/phrase" },
+        "hindiMeaning": { "type": "string", "description": "Hindi meaning of target word/phrase" },
+        "correctAnswerMeaning": { "type": "string", "description": "Separated English meaning of the correct option" },
+        "correctAnswerHindi": { "type": "string", "description": "Separated Hindi meaning of the correct option" },
+        "exampleSentence": { "type": "string", "description": "Contextual usage sentence" },
+        "mnemonic": { "type": "string", "description": "Memory trick / Hinglish hook" },
+        "rootWordInfo": { "type": "string", "description": "Etymology or origin" },
+        "explanation": { "type": "string", "description": "Solution rationale / exam note" },
+        "optionDetails": { "type": "array", "description": "Per-option English/Hindi meanings and explanations" },
+        "examHistory": { "type": "array", "description": "Array of exam appearances" },
+        "repeatCount": { "type": "number", "description": "Historical repeat count" },
+        "importanceLevel": { "type": "string", "description": "ultra-high, very-high, or high" },
+        "difficulty": { "type": "string", "description": "easy, medium, or hard" },
+        "isPYQ": { "type": "boolean", "description": "True for authentic PYQ" },
+        "verified": { "type": "boolean", "description": "True if admin-approved" },
+        "manualOverride": { "type": "boolean", "description": "True if manually edited by admin" },
+        "manuallyVerified": { "type": "boolean", "description": "True if explicitly verified by admin; protected from auto-overwrite" },
+        "manuallyVerifiedAt": { "type": "number", "description": "Epoch timestamp of manual verification" },
+        "manuallyVerifiedBy": { "type": "string", "description": "Email of verifying admin" },
+        "isHidden": { "type": "boolean", "description": "True if soft-hidden from active student drills" },
+        "hiddenAt": { "type": "number", "description": "Epoch timestamp when hidden" },
+        "hiddenBy": { "type": "string", "description": "Email of admin who hid the question" },
+        "hiddenReason": { "type": "string", "description": "Reason the question was hidden" },
+        "lastEditedAt": { "type": "number", "description": "Epoch timestamp of last admin edit" },
+        "lastEditedBy": { "type": "string", "description": "Email of last editing admin" },
+        "editVersion": { "type": "number", "description": "Monotonic optimistic concurrency edit version" },
+        "sourceBatchId": { "type": "string", "description": "ID of import batch" },
+        "createdAt": { "type": "number", "description": "Timestamp created in ms" },
+        "updatedAt": { "type": "number", "description": "Timestamp updated in ms" }
+      },
+      "required": ["id", "category", "wordOrPhrase", "options", "correctIndex"]
+    },
+    "QuestionEditHistory": {
+      "title": "QuestionEditHistory",
+      "description": "Immutable admin edit audit log entry for a PYQ question in question_bank",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique history record ID" },
+        "questionId": { "type": "string", "description": "Canonical ID of edited question" },
+        "editedByUid": { "type": "string", "description": "Firebase Auth UID of admin" },
+        "editedByEmail": { "type": "string", "description": "Verified email of admin" },
+        "editedAt": { "type": "number", "description": "Epoch timestamp of edit in ms" },
+        "action": { "type": "string", "description": "edit, hide, restore, delete, rollback, verify, or unverify" },
+        "changedFields": { "type": "array", "description": "List of field names modified in this revision" },
+        "previousValues": { "type": "object", "description": "Snapshot of previous field values before edit" },
+        "updatedValues": { "type": "object", "description": "Snapshot of updated field values after edit" },
+        "previousVersion": { "type": "number", "description": "Previous editVersion before edit" },
+        "newVersion": { "type": "number", "description": "New editVersion after edit" },
+        "note": { "type": "string", "description": "Optional admin note or reason" }
+      },
+      "required": ["id", "questionId", "editedByUid", "editedByEmail", "editedAt", "action", "changedFields"]
+    },
+    "PyqImportBatch": {
+      "title": "PyqImportBatch",
+      "description": "Metadata for an imported JSON / PDF batch of PYQ questions",
+      "type": "object",
+      "properties": {
+        "batchId": { "type": "string", "description": "Unique batch ID" },
+        "sourceFileName": { "type": "string", "description": "Original source file name" },
+        "examFamily": { "type": "string", "description": "Exam family (SSC, Banking, etc.)" },
+        "exam": { "type": "string", "description": "Exam name" },
+        "year": { "type": "number", "description": "Exam year" },
+        "tier": { "type": "string", "description": "Tier or stage" },
+        "shift": { "type": "string", "description": "Exam shift" },
+        "paper": { "type": "string", "description": "Exam paper/subject" },
+        "dateImported": { "type": "number", "description": "Import timestamp" },
+        "totalDetected": { "type": "number", "description": "Total eligible questions detected" },
+        "approvedCount": { "type": "number", "description": "Count of approved questions" },
+        "publishedCount": { "type": "number", "description": "Count of published questions" },
+        "status": { "type": "string", "description": "pending_review, completed, or discarded" },
+        "updatedAt": { "type": "number", "description": "Timestamp last updated" }
+      },
+      "required": ["batchId", "dateImported", "status"]
+    },
+    "LeaderboardUserDoc": {
+      "title": "LeaderboardUserDoc",
+      "description": "Real-time user standing, rank points (LP), target exam, and win rates for the unified All-India leaderboard",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "User UID" },
+        "uid": { "type": "string", "description": "User UID" },
+        "name": { "type": "string", "description": "Aspirant display name" },
+        "avatar": { "type": "string", "description": "Avatar emoji" },
+        "photoURL": { "type": "string", "description": "Optional profile photo" },
+        "countryCode": { "type": "string", "description": "Country code (IN)" },
+        "targetExam": { "type": "string", "description": "Target exam" },
+        "rankPoints": { "type": "number", "description": "Rank points / LP" },
+        "tierTitle": { "type": "string", "description": "Tier title" },
+        "winRate": { "type": "number", "description": "Accuracy / win rate percentage" },
+        "winStreak": { "type": "number", "description": "Current win streak" },
+        "matchesPlayed": { "type": "number", "description": "Total matches played" },
+        "matchesWon": { "type": "number", "description": "Total matches won" },
+        "updatedAt": { "type": "number", "description": "Timestamp updated in ms" }
+      },
+      "required": ["id", "uid", "name", "rankPoints", "updatedAt"]
+    },
+    "AiTutorCacheItem": {
+      "title": "AiTutorCacheItem",
+      "description": "Globally shared cached AI word explanation with root words, mnemonics, and exam traps",
+      "type": "object",
+      "properties": {
+        "word": { "type": "string", "description": "Normalized vocabulary term or phrase" },
+        "meaning": { "type": "string", "description": "English definition" },
+        "hindiMeaning": { "type": "string", "description": "Hindi meaning" },
+        "partOfSpeech": { "type": "string", "description": "Part of speech" },
+        "rootEtymology": { "type": "string", "description": "Etymology origin" },
+        "mnemonicHook": { "type": "string", "description": "Hinglish mnemonic memory hook" },
+        "examTrapTip": { "type": "string", "description": "TCS/SSC trap breakdown" },
+        "sampleUsage": { "type": "string", "description": "Sentence usage" },
+        "relatedWords": { "type": "array", "description": "List of related words" },
+        "category": { "type": "string", "description": "Category (synonyms, antonyms, etc.)" },
+        "updatedAt": { "type": "number", "description": "Timestamp cached" }
+      },
+      "required": ["word", "meaning", "mnemonicHook", "rootEtymology"]
+    },
+    "SscTop100CategoryDoc": {
+      "title": "SscTop100CategoryDoc",
+      "description": "Authoritative Top 100 most asked SSC questions pool for a category",
+      "type": "object",
+      "properties": {
+        "category": { "type": "string", "description": "synonyms, antonyms, ows, or idioms" },
+        "title": { "type": "string", "description": "Category title" },
+        "totalRanked": { "type": "number", "description": "Number of questions ranked (typically 100)" },
+        "questionIds": { "type": "array", "description": "Ordered array of top 100 question IDs" },
+        "questions": { "type": "array", "description": "Array of complete Question objects ranked 1 to 100" },
+        "lastRebuiltAt": { "type": "number", "description": "Timestamp of last ranking calculation" }
+      },
+      "required": ["category", "totalRanked", "questionIds", "lastRebuiltAt"]
+    },
+    "SscVocabFrequencyDoc": {
+      "title": "SscVocabFrequencyDoc",
+      "description": "Authoritative SSC exam frequency count for an individual vocabulary concept",
+      "type": "object",
+      "properties": {
+        "conceptKey": { "type": "string", "description": "Normalized concept word or phrase" },
+        "category": { "type": "string", "description": "Vocabulary category" },
+        "sscRepeatCount": { "type": "number", "description": "Number of appearances across SSC exams" },
+        "canonicalQuestionId": { "type": "string", "description": "Primary question ID" },
+        "lastUpdated": { "type": "number", "description": "Timestamp of last update" }
+      },
+      "required": ["conceptKey", "category", "sscRepeatCount", "lastUpdated"]
+    },
+    "SscTop100UserProgressDoc": {
+      "title": "SscTop100UserProgressDoc",
+      "description": "User progress for an SSC Top 100 category drill",
+      "type": "object",
+      "properties": {
+        "category": { "type": "string", "description": "synonyms, antonyms, ows, or idioms" },
+        "completedQuestionIds": { "type": "array", "description": "List of solved question IDs" },
+        "solvedCount": { "type": "number", "description": "Total solved count" },
+        "correctCount": { "type": "number", "description": "Total correct count" },
+        "currentQuestionIndex": { "type": "number", "description": "Current active question index" },
+        "status": { "type": "string", "description": "not_started, in_progress, or completed" },
+        "lastAttemptAt": { "type": "number", "description": "Timestamp of last attempt" }
+      },
+      "required": ["category", "completedQuestionIds", "solvedCount", "lastAttemptAt"]
+    },
+    "Article": {
+      "title": "Article",
+      "description": "Educational article, blog post, and SEO guide document for competitive exam aspirants",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique article document ID" },
+        "title": { "type": "string", "description": "Article title" },
+        "slug": { "type": "string", "description": "URL slug for routing (/articles/{slug})" },
+        "excerpt": { "type": "string", "description": "Short excerpt/summary for previews and meta descriptions" },
+        "content": { "type": "string", "description": "Semantic rich HTML content with headings, lists, tables, images, callouts" },
+        "category": { "type": "string", "description": "ssc, banking, defence, vocabulary, pyqs, strategy, or general" },
+        "tags": { "type": "array", "description": "Keyword tags for categorization and search" },
+        "featuredImage": { "type": "object", "description": "Featured header image object with url, alt, caption" },
+        "seo": { "type": "object", "description": "SEO metadata overrides (title, description, canonical)" },
+        "relatedPractice": { "type": "object", "description": "Integrated VocabClash practice CTA mapping" },
+        "status": { "type": "string", "description": "Publication status: draft or published" },
+        "publishedAt": { "type": "string", "description": "ISO timestamp of public release" },
+        "createdAt": { "type": "string", "description": "ISO timestamp of creation" },
+        "updatedAt": { "type": "string", "description": "ISO timestamp of last modification" },
+        "author": { "type": "object", "description": "Author metadata (name, email)" },
+        "readingTimeMinutes": { "type": "number", "description": "Estimated reading duration in minutes" }
+      },
+      "required": ["title", "slug", "content", "category", "status", "createdAt", "updatedAt"]
+    },
+    "MatchRecord": {
+      "title": "MatchRecord",
+      "description": "Authoritative match record linking paired players and match status",
+      "type": "object",
+      "properties": {
+        "matchId": { "type": "string", "description": "Unique match ID" },
+        "player1Uid": { "type": "string", "description": "Host player UID" },
+        "player2Uid": { "type": "string", "description": "Opponent player UID" },
+        "status": { "type": "string", "description": "in_progress or completed" },
+        "type": { "type": "string", "description": "Match type (e.g. random-human)" },
+        "createdAt": { "type": "number", "description": "Creation timestamp in ms" }
+      },
+      "required": ["matchId", "player1Uid", "player2Uid", "status", "createdAt"]
+    },
+    "BattleAnalyticsSummary": {
+      "title": "BattleAnalyticsSummary",
+      "description": "Global and daily aggregate analytics for 1v1 battle match starts, completions, mid-match dropoffs, and post-match signups",
+      "type": "object",
+      "properties": {
+        "totalMatchesStarted": { "type": "number" },
+        "totalMatchesCompleted": { "type": "number" },
+        "totalMatchesAbandoned": { "type": "number" },
+        "guestMatchesStarted": { "type": "number" },
+        "authMatchesStarted": { "type": "number" },
+        "guestMatchesCompleted": { "type": "number" },
+        "authMatchesCompleted": { "type": "number" },
+        "postMatchSignupPromptsShown": { "type": "number" },
+        "postMatchSignupsCompleted": { "type": "number" },
+        "lastUpdated": { "type": "number" }
+      }
+    },
+    "BattleAnalyticsEvent": {
+      "title": "BattleAnalyticsEvent",
+      "description": "Granular 1v1 battle lifecycle events for real-time analytics stream",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "type": { "type": "string" },
+        "matchId": { "type": "string" },
+        "timestamp": { "type": "number" },
+        "mode": { "type": "string" },
+        "isGuest": { "type": "boolean" },
+        "questionsAnswered": { "type": "number" }
+      },
+      "required": ["id", "type", "matchId", "timestamp"]
+    },
+    "AppNotificationBroadcast": {
+      "title": "AppNotificationBroadcast",
+      "description": "Admin-authored manual notification broadcast delivered to VocabClash Android and Web users",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique notification broadcast ID" },
+        "title": { "type": "string", "description": "Notification title" },
+        "body": { "type": "string", "description": "Notification message body" },
+        "category": { "type": "string", "description": "announcement, daily_challenge, exam_alert, pyq_drop, or update" },
+        "actionRoute": { "type": "string", "description": "Optional in-app navigation route (arena, daily_challenge, practice, battle, mistakes, leaderboard, premium, none)" },
+        "createdAt": { "type": "number", "description": "Epoch timestamp in ms when published" },
+        "sentBy": { "type": "string", "description": "Admin email who sent the notification" },
+        "fcmSentCount": { "type": "number", "description": "Optional count of native Android FCM devices notified" },
+        "fcmConfigured": { "type": "boolean", "description": "Whether server FCM push dispatch was configured" }
+      },
+      "required": ["id", "title", "body", "category", "createdAt", "sentBy"]
+    },
+    "PushDeviceToken": {
+      "title": "PushDeviceToken",
+      "description": "Registered FCM device token for Android background push notifications",
+      "type": "object",
+      "properties": {
+        "token": { "type": "string", "description": "FCM registration token" },
+        "uid": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "platform": { "type": "string", "description": "android, ios, or web" },
+        "appVersion": { "type": "string", "description": "Optional app version string" },
+        "createdAt": { "type": "number", "description": "Epoch timestamp in ms" },
+        "updatedAt": { "type": "number", "description": "Epoch timestamp in ms" }
+      },
+      "required": ["token", "uid", "platform", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/battle_analytics/{docId}": {
+      "schema": "BattleAnalyticsSummary",
+      "description": "Global aggregate and daily breakdown records for 1v1 battle completions, dropoffs, and post-match signups"
+    },
+    "/battle_analytics_events/{eventId}": {
+      "schema": "BattleAnalyticsEvent",
+      "description": "Recent 1v1 battle events for real-time stream"
+    },
+    "/matches/{matchId}": {
+      "schema": "MatchRecord",
+      "description": "Authoritative match records between two paired players"
+    },
+    "/ai_tutor_cache/{wordId}": {
+      "schema": "AiTutorCacheItem",
+      "description": "Global shared cache for AI Vocab Mentor vocabulary explanations"
+    },
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "Private user profile and synchronization state"
+    },
+    "/users/{userId}/vault_state/{stateId}": {
+      "schema": "UserVaultStateDoc",
+      "description": "Canonical per-user Mistake Vault state and removal tombstones protected from legacy root overwrites"
+    },
+    "/users/{userId}/vault_chunks/{chunkId}": {
+      "schema": "UserVaultChunkDoc",
+      "description": "Overflow Mistake Vault chunk documents for large user collections"
+    },
+    "/leaderboard_users/{userId}": {
+      "schema": "LeaderboardUserDoc",
+      "description": "Unified All-India leaderboard real user listings"
+    },
+    "/matchmaking_queue/{uid}": {
+      "schema": "MatchQueueTicket",
+      "description": "Authoritative real-time 1v1 matchmaking queue documents with onSnapshot listening and atomic claim transactions"
+    },
+    "/match_queue/{ticketId}": {
+      "schema": "MatchQueueTicket",
+      "description": "Real-time 1v1 matchmaking queue tickets with onSnapshot subscriptions and atomic transaction matching"
+    },
+    "/live_rooms/{roomId}": {
+      "schema": "LiveDuelRoom",
+      "description": "Shared synchronized 1v1 live duel rooms"
+    },
+    "/friend_lobbies/{lobbyCode}": {
+      "schema": "FriendLobby",
+      "description": "Private 6-digit custom rooms for 1v1 battles with friends"
+    },
+    "/friendRooms/{lobbyCode}": {
+      "schema": "FriendLobby",
+      "description": "Private 6-digit custom rooms for 1v1 battles with friends (canonical alias)"
+    },
+    "/question_bank/{questionId}": {
+      "schema": "QuestionBankItem",
+      "description": "Published and verified authentic PYQ question bank items for VocabClash"
+    },
+    "/question_edit_history/{historyId}": {
+      "schema": "QuestionEditHistory",
+      "description": "Immutable admin-only audit trail for question_bank edits, hides, restores, rollbacks, and deletes"
+    },
+    "/pyq_import_batches/{batchId}": {
+      "schema": "PyqImportBatch",
+      "description": "Admin batch ingestion logs and tracking"
+    },
+    "/ssc_top100/{category}": {
+      "schema": "SscTop100CategoryDoc",
+      "description": "Ranked Top 100 question pools for SSC categories"
+    },
+    "/ssc_vocab_frequency/{conceptKey}": {
+      "schema": "SscVocabFrequencyDoc",
+      "description": "SSC exam frequency records for unique vocabulary concepts"
+    },
+    "/users/{userId}/ssc_top100_progress/{category}": {
+      "schema": "SscTop100UserProgressDoc",
+      "description": "User progress on SSC Top 100 drills"
+    },
+    "/articles/{articleId}": {
+      "schema": "Article",
+      "description": "Public educational articles and SEO guide posts with draft and published states"
+    },
+    "/notifications/{notificationId}": {
+      "schema": "AppNotificationBroadcast",
+      "description": "Legacy admin manual notification items (preserved read-only compatible)"
+    },
+    "/push_tokens/{tokenId}": {
+      "schema": "PushDeviceToken",
+      "description": "Legacy push device tokens (server-only access; superseded by notification_registrations)"
+    },
+    "/notification_registrations/{installationId}": {
+      "schema": "NotificationRegistration",
+      "description": "Phase A multi-device installation registrations with tokenHash uniqueness and masked fingerprints (server-only)"
+    },
+    "/user_notification_preferences/{userId}": {
+      "schema": "UserNotificationPreferences",
+      "description": "Owner-scoped user notification opt-in/opt-out, quiet hours, and frequency preferences"
+    },
+    "/notification_system_config/{configId}": {
+      "schema": "NotificationSystemConfig",
+      "description": "Global notification safety configuration (globalOutboundPaused defaults to true)"
+    },
+    "/notification_logs/{logId}": {
+      "schema": "NotificationLog",
+      "description": "Existing production notification logs extended compatibly with Phase A audited test-send records (append-only)"
+    },
+    "/notification_audit_logs/{auditId}": {
+      "schema": "NotificationAuditLog",
+      "description": "Immutable admin notification action audit trail"
+    },
+    "/notification_open_events/{eventId}": {
+      "schema": "NotificationOpenEvent",
+      "description": "Observable notification-open confirmation events from Android and Web clients"
+    }
+  }
+}

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { PlayerProfile, LeaderboardUser } from '../types';
+import { PlayerProfile, LeaderboardUser, Question, SavedWord } from '../types';
 import { soundManager } from '../utils/audio';
 import { 
   Trophy, 
@@ -27,14 +27,42 @@ import { useRankStore, rankStore } from '../services/rankStore';
 interface LeaderboardViewProps {
   player: PlayerProfile;
   isPremium?: boolean;
+  savedWords?: SavedWord[];
   onLpUpdated?: () => void;
   onChallengeCompleted?: () => void;
+  onSaveMistakeToVault?: (question: Question) => void;
+  onToggleBookmarkQuestion?: (question: Question) => void;
+  onStartDueRevision?: (words: SavedWord[]) => void;
 }
 
-const LeaderboardSkeleton: React.FC<{ player: PlayerProfile; onLpUpdated?: () => void; onChallengeCompleted?: () => void }> = ({ player, onLpUpdated, onChallengeCompleted }) => (
+const LeaderboardSkeleton: React.FC<{
+  player: PlayerProfile;
+  savedWords?: SavedWord[];
+  onLpUpdated?: () => void;
+  onChallengeCompleted?: () => void;
+  onSaveMistakeToVault?: (question: Question) => void;
+  onToggleBookmarkQuestion?: (question: Question) => void;
+  onStartDueRevision?: (words: SavedWord[]) => void;
+}> = ({
+  player,
+  savedWords,
+  onLpUpdated,
+  onChallengeCompleted,
+  onSaveMistakeToVault,
+  onToggleBookmarkQuestion,
+  onStartDueRevision,
+}) => (
   <div className="p-3.5 sm:p-5 lg:p-6 space-y-4 pb-8 max-w-5xl mx-auto w-full animate-pulse">
     {/* Daily Challenge Card */}
-    <DailyChallengeCard player={player} onLpUpdated={onLpUpdated} onChallengeCompleted={onChallengeCompleted} />
+    <DailyChallengeCard
+      player={player}
+      savedWords={savedWords}
+      onLpUpdated={onLpUpdated}
+      onChallengeCompleted={onChallengeCompleted}
+      onSaveMistakeToVault={onSaveMistakeToVault}
+      onToggleBookmarkQuestion={onToggleBookmarkQuestion}
+      onStartDueRevision={onStartDueRevision}
+    />
 
     {/* Top Standings Banner Skeleton */}
     <div className="bg-slate-850/80 border border-slate-800 rounded-2xl p-3.5 space-y-2.5">
@@ -79,7 +107,16 @@ const LeaderboardSkeleton: React.FC<{ player: PlayerProfile; onLpUpdated?: () =>
   </div>
 );
 
-export const LeaderboardView: React.FC<LeaderboardViewProps> = ({ player, isPremium = false, onLpUpdated, onChallengeCompleted }) => {
+export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
+  player,
+  isPremium = false,
+  savedWords = [],
+  onLpUpdated,
+  onChallengeCompleted,
+  onSaveMistakeToVault,
+  onToggleBookmarkQuestion,
+  onStartDueRevision,
+}) => {
   const [activeTab, setActiveTab] = useState<'leaderboard' | 'tiers'>('leaderboard');
 
   // Read instant in-memory data from global rankStore
@@ -130,13 +167,31 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({ player, isPrem
 
   // Show loading skeleton strictly on true cold first load before any data/cache exists
   if (isLoading) {
-    return <LeaderboardSkeleton player={player} onLpUpdated={onLpUpdated} onChallengeCompleted={onChallengeCompleted} />;
+    return (
+      <LeaderboardSkeleton
+        player={player}
+        savedWords={savedWords}
+        onLpUpdated={onLpUpdated}
+        onChallengeCompleted={onChallengeCompleted}
+        onSaveMistakeToVault={onSaveMistakeToVault}
+        onToggleBookmarkQuestion={onToggleBookmarkQuestion}
+        onStartDueRevision={onStartDueRevision}
+      />
+    );
   }
 
   return (
     <div className="p-3.5 sm:p-5 lg:p-6 space-y-4 pb-8 max-w-5xl mx-auto w-full">
       {/* Daily Challenge Card at top of ranks */}
-      <DailyChallengeCard player={player} onLpUpdated={onLpUpdated} onChallengeCompleted={onChallengeCompleted} />
+      <DailyChallengeCard
+        player={player}
+        savedWords={savedWords}
+        onLpUpdated={onLpUpdated}
+        onChallengeCompleted={onChallengeCompleted}
+        onSaveMistakeToVault={onSaveMistakeToVault}
+        onToggleBookmarkQuestion={onToggleBookmarkQuestion}
+        onStartDueRevision={onStartDueRevision}
+      />
 
       {/* Top Standings Banner */}
       <div className="bg-slate-850/80 border border-slate-800 rounded-2xl p-3.5 space-y-2.5">

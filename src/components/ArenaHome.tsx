@@ -18,7 +18,7 @@ import {
   LogIn,
   BookOpen
 } from 'lucide-react';
-import { PlayerProfile, QuestionCategory, ExamType, UserSubscription, DailyStreakState } from '../types';
+import { PlayerProfile, Question, QuestionCategory, ExamType, UserSubscription, DailyStreakState } from '../types';
 import { soundManager } from '../utils/audio';
 import { ADS_ENABLED } from '../utils/adManager';
 import { User as FirebaseUser } from 'firebase/auth';
@@ -28,6 +28,7 @@ import { DailyTargetCard } from './DailyTargetCard';
 import { CadreRankCard } from './CadreRankCard';
 import { DailyCommandCenterCard } from './DailyCommandCenterCard';
 import { OneVsOneArenaCard } from './OneVsOneArenaCard';
+import { DailyChallengeCard } from './DailyChallengeCard';
 // import { SscTop100Section } from './SscTop100Section'; // Temporarily hidden; will bring back later
 import { SscTop100Category } from '../data/sscTop100';
 import { 
@@ -65,6 +66,10 @@ interface ArenaHomeProps {
   onTriggerTestAd: () => void;
   onStartSscTop100Drill?: (category: SscTop100Category, resumeIndex?: number) => void;
   onStartDueRevision?: (dueWords: SavedWord[]) => void;
+  onSaveMistakeToVault?: (question: Question) => void;
+  onToggleBookmarkQuestion?: (question: Question) => void;
+  onDailyChallengeLpUpdated?: () => void;
+  onDailyChallengeCompleted?: () => void;
 }
 
 export const ArenaHome: React.FC<ArenaHomeProps> = ({
@@ -94,6 +99,10 @@ export const ArenaHome: React.FC<ArenaHomeProps> = ({
   onTriggerTestAd,
   onStartSscTop100Drill,
   onStartDueRevision,
+  onSaveMistakeToVault,
+  onToggleBookmarkQuestion,
+  onDailyChallengeLpUpdated,
+  onDailyChallengeCompleted,
 }) => {
   // Current selected exam family
   const activeFamily = normalizeFilterToFamily(selectedExam);
@@ -211,7 +220,7 @@ export const ArenaHome: React.FC<ArenaHomeProps> = ({
             />
 
             {/* Secondary Quick Modes Grid */}
-            <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
+            <div className="grid grid-cols-2 gap-2.5">
               {/* Play Online Quick Blitz */}
               <button
                 onClick={() => {
@@ -251,26 +260,19 @@ export const ArenaHome: React.FC<ArenaHomeProps> = ({
                   <div className="text-[9px] text-sky-400/80 truncate">Custom Lobby</div>
                 </div>
               </button>
+            </div>
 
-              {/* Daily 20-Round PYQ Sprint */}
-              <button
-                onClick={() => {
-                  soundManager.playTap();
-                  onStartMatchmaking('daily_challenge');
-                }}
-                className="bg-gradient-to-br from-indigo-950/60 to-purple-950/60 hover:opacity-95 active:scale-[0.97] border border-indigo-700/60 p-2.5 sm:p-3 rounded-xl text-left transition-all flex flex-col justify-between cursor-pointer"
-              >
-                <div className="flex items-center justify-between w-full">
-                  <span className="text-base sm:text-lg">🔥</span>
-                  <span className="text-[9px] bg-indigo-900/90 text-indigo-200 font-bold px-1 py-0.5 rounded border border-indigo-600/50">
-                    +100 Bonus
-                  </span>
-                </div>
-                <div className="mt-2">
-                  <div className="font-bold text-xs text-indigo-100 truncate">Daily Sprint</div>
-                  <div className="text-[9px] text-indigo-300/80 truncate">20 PYQs</div>
-                </div>
-              </button>
+            {/* Daily Challenge Card (replaces Daily Sprint in 1v1 Arena, synced with Ranks page) */}
+            <div className="pt-1">
+              <DailyChallengeCard
+                player={player}
+                savedWords={savedWords}
+                onLpUpdated={onDailyChallengeLpUpdated}
+                onChallengeCompleted={onDailyChallengeCompleted}
+                onSaveMistakeToVault={onSaveMistakeToVault}
+                onToggleBookmarkQuestion={onToggleBookmarkQuestion}
+                onStartDueRevision={onStartDueRevision}
+              />
             </div>
           </div>
 

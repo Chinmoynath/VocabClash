@@ -1653,7 +1653,7 @@ export default function App() {
               window.dispatchEvent(new CustomEvent('daily-target-updated'));
             }
 
-            // Asynchronously write clean repaired data back to Firestore in background without blocking UI (only if active)
+            // Asynchronously write clean repaired data back to Firestore only when cloud actually differs
             if (activeAuthUidRef.current === user.uid) {
               if (hasVaultDiff) {
                 saveVaultToFirestore(user.uid, mergedVault, userTombstones, user, {
@@ -1668,29 +1668,43 @@ export default function App() {
                     vaultDirtyRef.current = true;
                   });
               }
-              saveUserDataToFirestore(
-                user.uid,
-                { 
-                  player: resolvedPlayer, 
-                  subscription: resolvedSub, 
-                  streak: mergedStreak, 
-                  savedWords: mergedVault,
-                  dailyTarget: cloudData.dailyTarget || getDailyTargetState(user.uid),
-                },
-                user,
-                {
-                  vaultHydrated: true,
-                  explicitVaultMutation: vaultExplicitMutationRef.current,
-                  tombstones: userTombstones,
-                }
-              )
-                .then(() => {
-                  if (activeAuthUidRef.current === user.uid) {
-                    vaultDirtyRef.current = false;
+
+              const needsProfileOrStreakSync =
+                wasRepaired ||
+                cloudP.targetExam !== resolvedTargetExam ||
+                resolvedPlayer.rankPoints !== (cloudP.rankPoints ?? 0) ||
+                mergedStreak.currentStreak !== (cloudData.streak?.currentStreak ?? 0) ||
+                mergedStreak.longestStreak !== (cloudData.streak?.longestStreak ?? 0) ||
+                mergedStreak.lastActiveDate !== (cloudData.streak?.lastActiveDate ?? '') ||
+                (!cloudData.subscription && resolvedSub.isPremium);
+
+              if (needsProfileOrStreakSync) {
+                saveUserDataToFirestore(
+                  user.uid,
+                  { 
+                    player: resolvedPlayer, 
+                    subscription: resolvedSub, 
+                    streak: mergedStreak, 
+                    savedWords: mergedVault,
+                    dailyTarget: cloudData.dailyTarget || getDailyTargetState(user.uid),
+                  },
+                  user,
+                  {
+                    vaultHydrated: true,
+                    explicitVaultMutation: false,
+                    tombstones: userTombstones,
                   }
-                })
-                .catch((err) => console.warn('Background sync notice:', err));
-              syncUserToLeaderboard(resolvedPlayer, user.uid).catch((err) => console.warn('Leaderboard sync notice:', err));
+                )
+                  .then(() => {
+                    if (activeAuthUidRef.current === user.uid) {
+                      vaultDirtyRef.current = false;
+                    }
+                  })
+                  .catch((err) => console.warn('Background sync notice:', err));
+              }
+              if (wasRepaired || cloudP.targetExam !== resolvedTargetExam) {
+                syncUserToLeaderboard(resolvedPlayer, user.uid).catch((err) => console.warn('Leaderboard sync notice:', err));
+              }
             }
           } else if (fetchResult.status === 'NOT_FOUND') {
             // CRITICAL SAFETY GUARD:
@@ -2392,27 +2406,9 @@ export default function App() {
         explicitVaultMutation: vaultExplicitMutationRef.current,
       })
         .then(() => {
-          vaultDirtyRef.current = false;
-        })
-        .catch(() => {});
-      saveUserDataToFirestore(
-        currentUser.uid,
-        {
-          player: playerRef.current,
-          subscription: subscriptionRef.current,
-          streak: streakRef.current,
-          savedWords: savedWordsRef.current,
-          dailyTarget: getDailyTargetState(currentUser.uid),
-        },
-        currentUser,
-        {
-          vaultHydrated: true,
-          explicitVaultMutation: vaultExplicitMutationRef.current,
-          tombstones,
-        }
-      )
-        .then(() => {
-          vaultDirtyRef.current = false;
+          if (activeAuthUidRef.current === currentUser.uid) {
+            vaultDirtyRef.current = false;
+          }
         })
         .catch(() => {});
     };
@@ -3098,7 +3094,7 @@ export default function App() {
   };
 
   // Automatic streak tracking: solving at least 1 question daily advances or starts the streak
-  // Immediately persists to both local storage and cloud database to sync with all devices!
+  // Persisted to local storage immediately; synced to cloud via debounced session state effect
   const handleRecordQuestionSolved = useCallback(() => {
     setStreak(prev => {
       const { updatedStreak } = recordDailyQuestionSolved(prev, getTodayDateString(), currentUser?.uid);
@@ -3109,28 +3105,11 @@ export default function App() {
       } else {
         saveStreakState(updatedStreak, null);
       }
-      if (currentUser && currentUser.uid !== 'default_user') {
-        saveUserDataToFirestore(
-          currentUser.uid,
-          { 
-            player, 
-            subscription, 
-            streak: updatedStreak, 
-            savedWords: savedWordsRef.current,
-            dailyTarget: getDailyTargetState(currentUser.uid),
-          },
-          currentUser,
-          {
-            vaultHydrated: vaultHydratedUidRef.current === currentUser.uid,
-            explicitVaultMutation: vaultExplicitMutationRef.current,
-          }
-        ).catch((err) => console.warn('[Streak Firestore Sync Notice]:', err));
-      }
       return updatedStreak;
     });
     // Also track towards user's daily question target
     recordQuestionSolvedForDailyTarget(1, currentUser?.uid);
-  }, [currentUser, player, subscription]);
+  }, [currentUser]);
 
   // Global question solved listener: fires whenever a question is answered anywhere in the app
   useEffect(() => {
@@ -3149,24 +3128,12 @@ export default function App() {
       const newLP = Math.max(100, prev.rankPoints + lpDelta);
       const newTier = getTierFromLP(newLP);
       const newTierTitle = getTierTitle(newTier);
-      const updated: PlayerProfile = {
+      return {
         ...prev,
         rankPoints: newLP,
         tier: newTier,
         tierTitle: newTierTitle,
       };
-      if (currentUser) {
-        saveUserDataToFirestore(
-          currentUser.uid,
-          { player: updated, subscription, streak, savedWords: savedWordsRef.current },
-          currentUser,
-          {
-            vaultHydrated: vaultHydratedUidRef.current === currentUser.uid,
-            explicitVaultMutation: vaultExplicitMutationRef.current,
-          }
-        ).catch(err => console.warn('Instant cloud save after reward LP failed:', err));
-      }
-      return updated;
     });
   };
 
@@ -3778,22 +3745,10 @@ export default function App() {
     setPlayer(prev => {
       const currentScore = typeof prev.pyqScore === 'number' ? prev.pyqScore : 0;
       const newScore = Math.max(0, currentScore + delta);
-      const updated: PlayerProfile = {
+      return {
         ...prev,
         pyqScore: newScore,
       };
-      if (currentUser) {
-        saveUserDataToFirestore(
-          currentUser.uid,
-          { player: updated, subscription, streak, savedWords: savedWordsRef.current },
-          currentUser,
-          {
-            vaultHydrated: vaultHydratedUidRef.current === currentUser.uid,
-            explicitVaultMutation: vaultExplicitMutationRef.current,
-          }
-        ).catch(err => console.warn('Cloud save after PYQ score update failed:', err));
-      }
-      return updated;
     });
   };
 
@@ -4385,6 +4340,25 @@ export default function App() {
                 onTriggerTestAd={handleTriggerTestAd}
                 onStartSscTop100Drill={handleStartSscTop100Drill}
                 onStartDueRevision={handleStartDueRevision}
+                onSaveMistakeToVault={handleRecordMistake}
+                onToggleBookmarkQuestion={handleBookmarkQuestion}
+                onDailyChallengeCompleted={() => {
+                  recordDailyQuizCompleted(currentUser?.uid, subscription.isPremium);
+                  triggerAdIfDue();
+                  checkAndTriggerStudyVipPromo(600);
+                }}
+                onDailyChallengeLpUpdated={() => {
+                  if (currentUser?.uid) {
+                    fetchUserDataFromFirestore(currentUser.uid, 3000).then(fresh => {
+                      if (fresh?.player?.rankPoints && fresh.player.rankPoints !== player.rankPoints) {
+                        const newLp = Math.max(player.rankPoints, fresh.player.rankPoints);
+                        const updated = { ...player, rankPoints: newLp };
+                        setPlayer(updated);
+                        rankStore.updatePlayer(updated);
+                      }
+                    }).catch(() => {});
+                  }
+                }}
               />
             )}
 
@@ -4526,6 +4500,10 @@ export default function App() {
               <LeaderboardView
                 player={player}
                 isPremium={subscription.isPremium}
+                savedWords={savedWords}
+                onSaveMistakeToVault={handleRecordMistake}
+                onToggleBookmarkQuestion={handleBookmarkQuestion}
+                onStartDueRevision={handleStartDueRevision}
                 onChallengeCompleted={() => {
                   recordDailyQuizCompleted(currentUser?.uid, subscription.isPremium);
                   triggerAdIfDue();

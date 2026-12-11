@@ -6,6 +6,12 @@ import {
   getTodayDateString,
   normalizeDailyChallengeAttempt,
 } from '../utils/dailyChallengeHistoryUtils';
+import {
+  buildDailyChallengeId,
+  buildDailyChallengeReviewFirestorePayload,
+  buildDailyChallengeReviewId,
+  DailyChallengeReviewRecord,
+} from '../utils/dailyChallengeReviewUtils';
 
 export const DAILY_CHALLENGE_SCHEMA_VERSION = 2;
 export const DEFAULT_READ_CACHE_TTL_MS = 60_000;
@@ -45,6 +51,7 @@ export interface DailyChallengeTransactionContext {
   getCanonicalDay(uid: string, date: string): Promise<Record<string, any> | null>;
   getUserRoot(uid: string): Promise<Record<string, any> | null>;
   setCanonicalDay(uid: string, date: string, payload: Record<string, any>): void;
+  setReviewDoc?(reviewId: string, payload: Record<string, any>): void;
   mergeUserRoot(uid: string, payload: Record<string, any>): void;
 }
 
@@ -105,18 +112,26 @@ export function buildCanonicalDayPayload(
     rankPointsAwarded: number;
     userEmail?: string | null;
     nowMs: number;
+    hasQuestionReview?: boolean;
   }
 ): Record<string, any> {
+  const totalQuestions = attempt.totalQuestions ?? 20;
+  const answeredCount = attempt.answeredCount ?? totalQuestions;
+  const unansweredCount = Math.max(0, totalQuestions - answeredCount);
+  const hasReview = options.hasQuestionReview ?? attempt.hasQuestionReview;
+
   return {
     completed: true,
+    challengeId: attempt.challengeId || buildDailyChallengeId(attempt.date),
     date: attempt.date,
     timestamp: attempt.timestamp || options.nowMs,
-    totalQuestions: attempt.totalQuestions ?? 20,
-    answeredCount: attempt.answeredCount ?? attempt.totalQuestions ?? 20,
+    totalQuestions,
+    answeredCount,
     correctCount: attempt.correctCount ?? attempt.score ?? 0,
     wrongCount: attempt.wrongCount ?? 0,
+    unansweredCount,
     score: attempt.score ?? 0,
-    maxMarks: attempt.maxMarks ?? attempt.totalQuestions ?? 20,
+    maxMarks: attempt.maxMarks ?? totalQuestions,
     percentage: attempt.percentage ?? 0,
     timeTakenSeconds: attempt.timeTakenSeconds ?? 0,
     rankPointsAwarded: options.rankPointsAwarded,
@@ -126,6 +141,7 @@ export function buildCanonicalDayPayload(
     userId: uid,
     userEmail: attempt.userEmail || options.userEmail || null,
     updatedAt: options.nowMs,
+    ...(typeof hasReview === 'boolean' ? { hasQuestionReview: hasReview } : {}),
     ...(attempt.categoryBreakdown ? { categoryBreakdown: attempt.categoryBreakdown } : {}),
   };
 }
@@ -497,7 +513,7 @@ export function createDailyChallengeCoordinator(
   async function commitDailyChallengeAttempt(
     uid: string,
     rawAttempt: DailyChallengeAttempt,
-    commitOpts: { todayStr?: string } = {}
+    commitOpts: { todayStr?: string; reviewRecord?: DailyChallengeReviewRecord | null } = {}
   ): Promise<DailyChallengeCommitResult> {
     const normalized = normalizeDailyChallengeAttempt(rawAttempt);
     if (!normalized) {
@@ -595,12 +611,21 @@ export function createDailyChallengeCoordinator(
         const lpToAward = computeDailyChallengeLP(normalized.correctCount);
         const newTotalLP = Math.max(0, currentLP + lpToAward);
 
+        const validReviewRecord =
+          commitOpts.reviewRecord &&
+          commitOpts.reviewRecord.date === normalized.date &&
+          Array.isArray(commitOpts.reviewRecord.questions) &&
+          commitOpts.reviewRecord.questions.length > 0
+            ? commitOpts.reviewRecord
+            : null;
+
         const canonicalPayload = sanitize(
           buildCanonicalDayPayload(uid, normalized, {
             lpAwarded: true,
             rankPointsAwarded: lpToAward,
             userEmail: normalized.userEmail || adapter.getCurrentEmail?.() || null,
             nowMs,
+            hasQuestionReview: Boolean(validReviewRecord),
           })
         );
 
@@ -608,6 +633,7 @@ export function createDailyChallengeCoordinator(
           normalizeDailyChallengeAttempt(canonicalPayload) || {
             ...normalized,
             rankPointsAwarded: lpToAward,
+            hasQuestionReview: Boolean(validReviewRecord),
           };
 
         // Track current date as confirmed canonical for root compatibility bounding
@@ -626,6 +652,16 @@ export function createDailyChallengeCoordinator(
         // Atomic transaction writes:
         // 1. Canonical daily document: users/{uid}/dailyChallenges/{YYYY-MM-DD}
         tx.setCanonicalDay(uid, finalizedAttempt.date, canonicalPayload);
+
+        // 2. Immutable solution review document: daily_challenge_reviews/{uid}_{YYYY-MM-DD}
+        //    Written ONLY atomically on first official completion so users cannot tamper or preview solutions.
+        if (validReviewRecord && tx.setReviewDoc) {
+          const reviewId = buildDailyChallengeReviewId(uid, finalizedAttempt.date);
+          const reviewPayload = sanitize(
+            buildDailyChallengeReviewFirestorePayload(uid, validReviewRecord, lpToAward, nowMs)
+          );
+          tx.setReviewDoc(reviewId, reviewPayload);
+        }
 
         // 2. Root user document: atomic LP increment + bounded compatibility dailyChallengeHistory
         //    (does NOT write redundant `dailyChallenges` map or legacy `daily_challenges` subcollection)

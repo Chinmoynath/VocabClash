@@ -20,6 +20,7 @@ import {
   getTodayDateString, 
   formatDuration 
 } from '../services/dailyChallengeService';
+import { buildDailyChallengeReviewRecord } from '../utils/dailyChallengeReviewUtils';
 import { soundManager } from '../utils/audio';
 import { triggerGlobalQuestionSolved } from '../utils/streakManager';
 
@@ -29,6 +30,7 @@ interface DailyChallengeQuizModalProps {
   player: PlayerProfile;
   onChallengeComplete: (attempt: DailyChallengeAttempt) => void;
   onOpenReport: () => void;
+  onOpenSolutionReview?: (attempt: DailyChallengeAttempt) => void;
 }
 
 const TOTAL_TIME_SECONDS = 120; // 2 minutes
@@ -40,6 +42,7 @@ export const DailyChallengeQuizModal: React.FC<DailyChallengeQuizModalProps> = (
   player,
   onChallengeComplete,
   onOpenReport,
+  onOpenSolutionReview,
 }) => {
   const [questions, setQuestions] = useState<Question[]>([]);
   const [currentIndex, setCurrentIndex] = useState<number>(0);
@@ -47,6 +50,8 @@ export const DailyChallengeQuizModal: React.FC<DailyChallengeQuizModalProps> = (
   const [isAnswerRevealed, setIsAnswerRevealed] = useState<boolean>(false);
   const [answersLog, setAnswersLog] = useState<{ isCorrect: boolean; category: QuestionCategory }[]>([]);
   const answersLogRef = useRef<{ isCorrect: boolean; category: QuestionCategory }[]>([]);
+  const selectionsByIndexRef = useRef<Map<number, number>>(new Map());
+  const questionsRef = useRef<Question[]>([]);
   
   const [timeLeft, setTimeLeft] = useState<number>(TOTAL_TIME_SECONDS);
   const [isFinished, setIsFinished] = useState<boolean>(false);
@@ -68,6 +73,7 @@ export const DailyChallengeQuizModal: React.FC<DailyChallengeQuizModalProps> = (
     setIsAnswerRevealed(false);
     setAnswersLog([]);
     answersLogRef.current = [];
+    selectionsByIndexRef.current = new Map();
     setTimeLeft(TOTAL_TIME_SECONDS);
     setIsFinished(false);
     setFinalAttempt(null);
@@ -80,6 +86,7 @@ export const DailyChallengeQuizModal: React.FC<DailyChallengeQuizModalProps> = (
       todayStr,
       'ALL'
     );
+    questionsRef.current = pool;
     setQuestions(pool);
   }, [isOpen]);
 
@@ -129,27 +136,49 @@ export const DailyChallengeQuizModal: React.FC<DailyChallengeQuizModalProps> = (
     const correctCount = currentLog.filter(a => a.isCorrect).length;
     const answeredCount = currentLog.length;
     const wrongCount = answeredCount - correctCount;
+    const unansweredCount = Math.max(0, TOTAL_QUESTIONS_COUNT - answeredCount);
     const score = correctCount; // 1 mark per correct answer out of 20
     const maxMarks = TOTAL_QUESTIONS_COUNT;
     const percentage = Math.round((correctCount / TOTAL_QUESTIONS_COUNT) * 100 * 10) / 10;
+    const todayStr = getTodayDateString();
+    const finishedAt = Date.now();
 
     const attempt: DailyChallengeAttempt = {
-      date: getTodayDateString(),
-      timestamp: Date.now(),
+      date: todayStr,
+      challengeId: `dc_${todayStr}`,
+      timestamp: finishedAt,
       totalQuestions: TOTAL_QUESTIONS_COUNT,
       answeredCount,
       correctCount,
       wrongCount,
+      unansweredCount,
       score,
       maxMarks,
       percentage,
       timeTakenSeconds: timeSpent,
+      hasQuestionReview: questionsRef.current.length > 0,
     };
 
-    const { rankPointsGained: lp } = saveDailyChallengeAttempt(attempt, player);
-    setFinalAttempt(attempt);
+    const sessionQuestions = questionsRef.current.length > 0 ? questionsRef.current : questions;
+    const reviewRecord =
+      sessionQuestions.length > 0
+        ? buildDailyChallengeReviewRecord({
+            uid: player?.id || 'guest',
+            attempt,
+            questions: sessionQuestions,
+            selectionsByIndex: selectionsByIndexRef.current,
+            nowMs: finishedAt,
+          })
+        : null;
+
+    const { rankPointsGained: lp } = saveDailyChallengeAttempt(attempt, player, reviewRecord);
+    const enrichedAttempt: DailyChallengeAttempt = {
+      ...attempt,
+      rankPointsAwarded: lp,
+    };
+    setFinalAttempt(enrichedAttempt);
     setRankPointsGained(lp);
-    onChallengeComplete(attempt);
+    onChallengeComplete(enrichedAttempt);
 
     if (percentage >= 50) {
       soundManager.playVictory();
@@ -167,6 +196,7 @@ export const DailyChallengeQuizModal: React.FC<DailyChallengeQuizModalProps> = (
 
     setSelectedOption(index);
     setIsAnswerRevealed(true);
+    selectionsByIndexRef.current.set(currentIndex, index);
 
     // Broadcast solve so daily streak and targets update instantly across app & devices
     triggerGlobalQuestionSolved();
@@ -422,6 +452,20 @@ export const DailyChallengeQuizModal: React.FC<DailyChallengeQuizModalProps> = (
 
               {/* Action Buttons */}
               <div className="space-y-2 pt-2">
+                {onOpenSolutionReview && (
+                  <button
+                    onClick={() => {
+                      soundManager.playTap();
+                      onClose();
+                      onOpenSolutionReview(finalAttempt);
+                    }}
+                    className="w-full py-3 px-4 rounded-2xl bg-teal-500 hover:bg-teal-400 text-slate-950 font-black text-xs sm:text-sm transition-all shadow-lg shadow-teal-500/20 flex items-center justify-center gap-2"
+                  >
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>Review Solutions</span>
+                  </button>
+                )}
+
                 <button
                   onClick={() => {
                     soundManager.playTap();

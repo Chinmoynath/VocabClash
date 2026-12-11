@@ -9,7 +9,7 @@ import {
   Zap,
   FileText
 } from 'lucide-react';
-import { PlayerProfile } from '../types';
+import { PlayerProfile, Question, SavedWord } from '../types';
 import { 
   DailyChallengeAttempt, 
   getDailyChallengeHistory, 
@@ -24,15 +24,28 @@ import { soundManager } from '../utils/audio';
 
 interface DailyChallengeCardProps {
   player: PlayerProfile;
+  savedWords?: SavedWord[];
   onLpUpdated?: () => void;
   onChallengeCompleted?: () => void;
+  onSaveMistakeToVault?: (question: Question) => void;
+  onToggleBookmarkQuestion?: (question: Question) => void;
+  onStartDueRevision?: (words: SavedWord[]) => void;
 }
 
-export const DailyChallengeCard: React.FC<DailyChallengeCardProps> = ({ player, onLpUpdated, onChallengeCompleted }) => {
+export const DailyChallengeCard: React.FC<DailyChallengeCardProps> = ({
+  player,
+  savedWords = [],
+  onLpUpdated,
+  onChallengeCompleted,
+  onSaveMistakeToVault,
+  onToggleBookmarkQuestion,
+  onStartDueRevision,
+}) => {
   const [history, setHistory] = useState<DailyChallengeAttempt[]>([]);
   const [todayAttempt, setTodayAttempt] = useState<DailyChallengeAttempt | null>(null);
   const [isQuizOpen, setIsQuizOpen] = useState<boolean>(false);
   const [isReportOpen, setIsReportOpen] = useState<boolean>(false);
+  const [pendingReviewAttempt, setPendingReviewAttempt] = useState<DailyChallengeAttempt | null>(null);
   const [resetCountdown, setResetCountdown] = useState<string>('');
 
   const refreshChallengeState = () => {
@@ -318,22 +331,45 @@ export const DailyChallengeCard: React.FC<DailyChallengeCardProps> = ({ player, 
         }}
         onOpenReport={() => {
           refreshChallengeState();
+          setPendingReviewAttempt(null);
+          setIsQuizOpen(false);
+          setIsReportOpen(true);
+        }}
+        onOpenSolutionReview={(attempt) => {
+          refreshChallengeState();
+          setPendingReviewAttempt(attempt);
           setIsQuizOpen(false);
           setIsReportOpen(true);
         }}
       />
 
-      {/* Performance Report Line Graph Modal */}
+      {/* Performance Report Line Graph & Solution Review Modal */}
       <DailyChallengePerformanceModal
         isOpen={isReportOpen}
         onClose={() => {
           setIsReportOpen(false);
+          setPendingReviewAttempt(null);
           if (todayAttempt || getTodayChallengeAttempt(player?.id)) {
             onChallengeCompleted?.();
           }
         }}
         history={history}
         todayAttempt={todayAttempt}
+        userId={player?.id}
+        savedWords={savedWords}
+        onSaveMistakeToVault={onSaveMistakeToVault}
+        onToggleBookmarkQuestion={onToggleBookmarkQuestion}
+        onReviseMistakes={
+          onStartDueRevision
+            ? (words) => {
+                setIsReportOpen(false);
+                setPendingReviewAttempt(null);
+                onStartDueRevision(words);
+              }
+            : undefined
+        }
+        initialReviewAttempt={pendingReviewAttempt}
+        onInitialReviewConsumed={() => setPendingReviewAttempt(null)}
       />
     </>
   );

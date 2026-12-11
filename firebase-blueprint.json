@@ -382,6 +382,55 @@
         "updatedAt": { "type": "number", "description": "Epoch timestamp in ms" }
       },
       "required": ["token", "uid", "platform", "updatedAt"]
+    },
+    "DailyChallengeAttemptDoc": {
+      "title": "DailyChallengeAttemptDoc",
+      "description": "Canonical per-day aggregate Daily Challenge completion record for a user",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string", "description": "IST calendar date YYYY-MM-DD" },
+        "challengeId": { "type": "string", "description": "Challenge identifier dc_YYYY-MM-DD" },
+        "completed": { "type": "boolean", "description": "True when officially completed" },
+        "score": { "type": "number", "description": "Final score" },
+        "maxMarks": { "type": "number", "description": "Maximum possible marks" },
+        "correctCount": { "type": "number", "description": "Number of correct answers" },
+        "wrongCount": { "type": "number", "description": "Number of wrong answers" },
+        "answeredCount": { "type": "number", "description": "Number of answered questions" },
+        "unansweredCount": { "type": "number", "description": "Number of unanswered questions" },
+        "totalQuestions": { "type": "number", "description": "Total questions in the challenge" },
+        "percentage": { "type": "number", "description": "Accuracy percentage" },
+        "timeTakenSeconds": { "type": "number", "description": "Completion duration in seconds" },
+        "rankPointsAwarded": { "type": "number", "description": "LP awarded on first completion" },
+        "hasQuestionReview": { "type": "boolean", "description": "True when an immutable question-level solution snapshot exists" },
+        "timestamp": { "type": "number", "description": "Submission epoch timestamp in ms" }
+      },
+      "required": ["date", "completed", "score", "maxMarks", "correctCount", "wrongCount", "totalQuestions", "percentage", "timeTakenSeconds"]
+    },
+    "DailyChallengeReviewDoc": {
+      "title": "DailyChallengeReviewDoc",
+      "description": "Immutable per-question historical snapshot for Daily Challenge Solution Review (owner-only, write-once, completion-gated)",
+      "type": "object",
+      "properties": {
+        "reviewId": { "type": "string", "description": "Document ID {uid}_{YYYY-MM-DD}" },
+        "challengeId": { "type": "string", "description": "Challenge identifier dc_{YYYY-MM-DD}" },
+        "date": { "type": "string", "description": "IST calendar date YYYY-MM-DD" },
+        "uid": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "completed": { "type": "boolean", "description": "Must be true" },
+        "schemaVersion": { "type": "number", "description": "Snapshot schema version (1)" },
+        "createdAt": { "type": "number", "description": "Submission epoch timestamp in ms" },
+        "totalQuestions": { "type": "number", "description": "Total questions in the challenge" },
+        "answeredCount": { "type": "number", "description": "Number of answered questions" },
+        "correctCount": { "type": "number", "description": "Correct answers count" },
+        "wrongCount": { "type": "number", "description": "Incorrect answers count" },
+        "unansweredCount": { "type": "number", "description": "Unanswered questions count" },
+        "score": { "type": "number", "description": "Historical score" },
+        "maxMarks": { "type": "number", "description": "Historical max marks" },
+        "percentage": { "type": "number", "description": "Historical accuracy percentage" },
+        "timeTakenSeconds": { "type": "number", "description": "Completion time in seconds" },
+        "rankPointsAwarded": { "type": "number", "description": "Historical LP earned" },
+        "questions": { "type": "array", "description": "Ordered array of immutable DailyChallengeQuestionSnapshot objects preserving original options, selectedIndex, correctIndex, and outcome" }
+      },
+      "required": ["reviewId", "challengeId", "date", "uid", "completed", "schemaVersion", "createdAt", "totalQuestions", "answeredCount", "correctCount", "wrongCount", "unansweredCount", "score", "maxMarks", "percentage", "timeTakenSeconds", "rankPointsAwarded", "questions"]
     }
   },
   "firestore": {
@@ -496,6 +545,14 @@
     "/notification_open_events/{eventId}": {
       "schema": "NotificationOpenEvent",
       "description": "Observable notification-open confirmation events from Android and Web clients"
+    },
+    "/users/{userId}/dailyChallenges/{date}": {
+      "schema": "DailyChallengeAttemptDoc",
+      "description": "Canonical per-user daily challenge completion record keyed by IST date YYYY-MM-DD"
+    },
+    "/daily_challenge_reviews/{reviewId}": {
+      "schema": "DailyChallengeReviewDoc",
+      "description": "Immutable per-question Daily Challenge solution review snapshot keyed by {uid}_{YYYY-MM-DD}, lazy-loaded only on review open"
     }
   }
 }

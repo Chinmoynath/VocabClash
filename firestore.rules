@@ -175,6 +175,104 @@ service cloud.firestore {
         && (!('appVersion' in data) || (data.appVersion is string && data.appVersion.size() <= 40));
     }
 
+    function isValidDailyChallengeReviewId(reviewId) {
+      return reviewId is string
+        && reviewId.size() >= 12
+        && reviewId.size() <= 145
+        && reviewId.matches('^[a-zA-Z0-9_-]+_[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isValidDailyChallengeReviewDoc(data, reviewId) {
+      return data.keys().hasAll([
+          'reviewId',
+          'challengeId',
+          'date',
+          'uid',
+          'completed',
+          'schemaVersion',
+          'createdAt',
+          'totalQuestions',
+          'answeredCount',
+          'correctCount',
+          'wrongCount',
+          'unansweredCount',
+          'score',
+          'maxMarks',
+          'percentage',
+          'timeTakenSeconds',
+          'rankPointsAwarded',
+          'questions'
+        ])
+        && data.keys().hasOnly([
+          'reviewId',
+          'challengeId',
+          'date',
+          'uid',
+          'completed',
+          'schemaVersion',
+          'createdAt',
+          'totalQuestions',
+          'answeredCount',
+          'correctCount',
+          'wrongCount',
+          'unansweredCount',
+          'score',
+          'maxMarks',
+          'percentage',
+          'timeTakenSeconds',
+          'rankPointsAwarded',
+          'questions'
+        ])
+        && data.reviewId is string
+        && data.reviewId == reviewId
+        && data.uid is string
+        && data.uid == request.auth.uid
+        && data.date is string
+        && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && reviewId == request.auth.uid + '_' + data.date
+        && data.challengeId is string
+        && data.challengeId == 'dc_' + data.date
+        && data.completed == true
+        && data.schemaVersion is int
+        && data.schemaVersion == 1
+        && data.createdAt is number
+        && data.createdAt > 0
+        && data.totalQuestions is int
+        && data.totalQuestions >= 1
+        && data.totalQuestions <= 25
+        && data.answeredCount is int
+        && data.answeredCount >= 0
+        && data.answeredCount <= data.totalQuestions
+        && data.correctCount is int
+        && data.correctCount >= 0
+        && data.correctCount <= data.totalQuestions
+        && data.wrongCount is int
+        && data.wrongCount >= 0
+        && data.wrongCount <= data.totalQuestions
+        && data.unansweredCount is int
+        && data.unansweredCount >= 0
+        && data.unansweredCount <= data.totalQuestions
+        && data.score is number
+        && data.score >= 0
+        && data.score <= data.totalQuestions
+        && data.maxMarks is number
+        && data.maxMarks >= 1
+        && data.maxMarks <= 25
+        && data.percentage is number
+        && data.percentage >= 0
+        && data.percentage <= 100
+        && data.timeTakenSeconds is number
+        && data.timeTakenSeconds >= 0
+        && data.timeTakenSeconds <= 3600
+        && data.rankPointsAwarded is number
+        && data.rankPointsAwarded >= 0
+        && data.rankPointsAwarded <= 500
+        && data.questions is list
+        && data.questions.size() >= 1
+        && data.questions.size() <= 25
+        && data.questions[0] is map;
+    }
+
     // 1. Private User Profile Documents (Owner access only, or Admin management)
     match /users/{userId} {
       allow read, write: if isOwner(userId) || isPyqAdmin();
@@ -565,6 +663,41 @@ service cloud.firestore {
     // 25. Phase B Anti-Spam Frequency Ledger (Server-only trust boundary)
     match /notification_user_delivery_stats/{userId} {
       allow read, write: if false;
+    }
+
+    // 26. Immutable Daily Challenge Solution Reviews (Owner-only, completion-gated, write-once)
+    // Placed at top-level so /users/{userId}/{document=**} wildcard rules cannot bypass immutability or completion gates.
+    match /daily_challenge_reviews/{reviewId} {
+      // Collection scanning is forbidden; clients fetch exact {uid}_{YYYY-MM-DD} document IDs
+      allow list: if false;
+
+      // Owner can read their own completed review (or cleanly probe a missing legacy date under their own UID prefix)
+      allow get: if isAuthenticated() && isValidDailyChallengeReviewId(reviewId) && (
+        isPyqAdmin()
+        || (
+          resource == null
+          && reviewId.size() == request.auth.uid.size() + 11
+          && reviewId[0:request.auth.uid.size() + 1] == request.auth.uid + '_'
+          && reviewId[request.auth.uid.size() + 1:reviewId.size()].matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        )
+        || (
+          resource != null
+          && resource.data.uid == request.auth.uid
+          && reviewId == request.auth.uid + '_' + resource.data.date
+          && exists(/databases/$(database)/documents/users/$(request.auth.uid)/dailyChallenges/$(resource.data.date))
+          && get(/databases/$(database)/documents/users/$(request.auth.uid)/dailyChallenges/$(resource.data.date)).data.completed == true
+        )
+      );
+
+      // Write-once creation atomically bound to a completed canonical Daily Challenge record
+      allow create: if isAuthenticated()
+        && isValidDailyChallengeReviewId(reviewId)
+        && isValidDailyChallengeReviewDoc(request.resource.data, reviewId)
+        && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/dailyChallenges/$(request.resource.data.date))
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/dailyChallenges/$(request.resource.data.date)).data.completed == true;
+
+      // Historical solution snapshots are strictly immutable (prevents answer tampering or LP re-farming)
+      allow update, delete: if false;
     }
   }
 }

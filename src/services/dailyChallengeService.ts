@@ -16,13 +16,25 @@ import {
   commitDailyChallengeToFirestore,
   backfillDailyChallengesToCanonicalFirestore,
   fetchDailyChallengeWindowFromFirestore,
+  fetchDailyChallengeReviewFromFirestore,
   clearDailyChallengeFirestoreState,
   DailyChallengeCommitResult,
+  DailyChallengeReviewFetchResult,
   auth 
 } from './firebaseService';
 import { computeDailyChallengeLP } from './dailyChallengePersistenceCore';
+import {
+  DailyChallengeReviewRecord,
+  isValidChallengeDateString,
+  normalizeDailyChallengeReviewRecord,
+} from '../utils/dailyChallengeReviewUtils';
 
-export type { DailyChallengeAttempt, DailyChallengeReportStats, DailyChallengeCommitResult };
+export type {
+  DailyChallengeAttempt,
+  DailyChallengeReportStats,
+  DailyChallengeCommitResult,
+  DailyChallengeReviewFetchResult,
+};
 export { 
   getTodayDateString, 
   formatDisplayDate, 
@@ -40,6 +52,7 @@ const STORAGE_KEY_V2_PREFIX = 'vocabclash_daily_challenge_v2_';
 const STORAGE_KEY_V2_LEGACY = 'vocabclash_daily_challenge_v2';
 const OLD_STORAGE_KEY = 'vocabclash_daily_challenge_history';
 const PENDING_QUEUE_PREFIX = 'vocabclash_dc_pending_v1_';
+const REVIEW_STORAGE_PREFIX = 'vocabclash_dc_review_v1_';
 
 // Bounded retry backoff delays (ms) when canonical Firestore commit fails or times out
 const RETRY_BACKOFF_DELAYS_MS = [4000, 12000];
@@ -58,6 +71,75 @@ export function getDailyChallengeStorageKey(userId?: string | null): string {
 
 function getPendingQueueStorageKey(userId: string): string {
   return `${PENDING_QUEUE_PREFIX}${userId}`;
+}
+
+function getReviewStoragePrefixForUser(userId?: string | null): string {
+  const uid = userId || auth.currentUser?.uid;
+  if (uid && uid !== 'default_user' && !uid.startsWith('guest_')) {
+    return `${REVIEW_STORAGE_PREFIX}${uid}_`;
+  }
+  return `${REVIEW_STORAGE_PREFIX}guest_`;
+}
+
+function getReviewStorageKey(date: string, userId?: string | null): string {
+  return `${getReviewStoragePrefixForUser(userId)}${date}`;
+}
+
+export function saveLocalDailyChallengeReview(
+  review: DailyChallengeReviewRecord,
+  userId?: string | null
+): void {
+  if (typeof window === 'undefined' || !review || !isValidChallengeDateString(review.date)) return;
+  try {
+    const key = getReviewStorageKey(review.date, userId);
+    // Keep local review storage bounded to the most recent 35 days for this user
+    const prefix = getReviewStoragePrefixForUser(userId);
+    const reviewKeys: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(prefix)) reviewKeys.push(k);
+    }
+    if (reviewKeys.length >= 35) {
+      reviewKeys.sort(); // oldest YYYY-MM-DD first
+      const toPrune = reviewKeys.slice(0, Math.max(0, reviewKeys.length - 34));
+      toPrune.forEach((k) => {
+        if (k !== key) localStorage.removeItem(k);
+      });
+    }
+    localStorage.setItem(key, JSON.stringify(review));
+  } catch (err) {
+    console.warn('[Daily Challenge] Failed to cache local review:', err);
+  }
+}
+
+export function getLocalDailyChallengeReview(
+  date: string,
+  userId?: string | null
+): DailyChallengeReviewRecord | null {
+  if (typeof window === 'undefined' || !isValidChallengeDateString(date)) return null;
+  try {
+    const raw = localStorage.getItem(getReviewStorageKey(date, userId));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    const normalized = normalizeDailyChallengeReviewRecord(parsed);
+    if (!normalized) return null;
+    // Strict ownership verification on local cache
+    const effectiveUid =
+      userId && userId !== 'default_user' && !userId.startsWith('guest_')
+        ? userId
+        : auth.currentUser?.uid || null;
+    if (
+      effectiveUid &&
+      normalized.uid &&
+      normalized.uid !== 'guest' &&
+      normalized.uid !== effectiveUid
+    ) {
+      return null;
+    }
+    return normalized;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -216,6 +298,13 @@ export function clearDailyChallengeLocalCache(userId?: string | null): void {
     if (userId) {
       localStorage.removeItem(getDailyChallengeStorageKey(userId));
       localStorage.removeItem(getPendingQueueStorageKey(userId));
+      const reviewPrefix = getReviewStoragePrefixForUser(userId);
+      const userReviewKeys: string[] = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith(reviewPrefix)) userReviewKeys.push(k);
+      }
+      userReviewKeys.forEach(k => localStorage.removeItem(k));
     } else {
       localStorage.removeItem(STORAGE_KEY_V2_LEGACY);
       localStorage.removeItem(OLD_STORAGE_KEY);
@@ -223,7 +312,12 @@ export function clearDailyChallengeLocalCache(userId?: string | null): void {
       const keysToRemove: string[] = [];
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
-        if (k && (k.startsWith(STORAGE_KEY_V2_PREFIX) || k.startsWith(PENDING_QUEUE_PREFIX))) {
+        if (
+          k &&
+          (k.startsWith(STORAGE_KEY_V2_PREFIX) ||
+            k.startsWith(PENDING_QUEUE_PREFIX) ||
+            k.startsWith(REVIEW_STORAGE_PREFIX))
+        ) {
           keysToRemove.push(k);
         }
       }
@@ -274,7 +368,8 @@ export function hasCompletedTodayChallenge(userId?: string | null): boolean {
 async function persistAttemptToCanonicalWithRetry(
   uid: string,
   attempt: DailyChallengeAttempt,
-  retryIndex: number = 0
+  retryIndex: number = 0,
+  reviewRecord?: DailyChallengeReviewRecord | null
 ): Promise<DailyChallengeCommitResult> {
   const timerKey = `${uid}:${attempt.date}`;
   const existingTimer = activeRetryTimers.get(timerKey);
@@ -283,7 +378,8 @@ async function persistAttemptToCanonicalWithRetry(
     activeRetryTimers.delete(timerKey);
   }
 
-  const result = await commitDailyChallengeToFirestore(uid, attempt);
+  const effectiveReview = reviewRecord ?? getLocalDailyChallengeReview(attempt.date, uid);
+  const result = await commitDailyChallengeToFirestore(uid, attempt, effectiveReview);
 
   if (result.status === 'synced') {
     dequeuePendingAttempt(uid, attempt.date);
@@ -356,7 +452,7 @@ async function persistAttemptToCanonicalWithRetry(
       activeRetryTimers.delete(timerKey);
       // Only retry if still signed in as the same UID
       if (auth.currentUser?.uid === uid) {
-        persistAttemptToCanonicalWithRetry(uid, attempt, retryIndex + 1).catch(() => {});
+        persistAttemptToCanonicalWithRetry(uid, attempt, retryIndex + 1, effectiveReview).catch(() => {});
       }
     }, delayMs);
     activeRetryTimers.set(timerKey, timer);
@@ -391,7 +487,8 @@ export async function flushPendingDailyChallengeAttempts(uid?: string | null): P
  */
 export function saveDailyChallengeAttempt(
   attempt: DailyChallengeAttempt,
-  player?: PlayerProfile
+  player?: PlayerProfile,
+  reviewRecord?: DailyChallengeReviewRecord | null
 ): { history: DailyChallengeAttempt[]; rankPointsGained: number } {
   const effectiveUid = auth.currentUser?.uid || (player?.id && !player.id.startsWith('guest_') ? player.id : null);
   const effectiveEmail = auth.currentUser?.email || player?.email;
@@ -403,9 +500,19 @@ export function saveDailyChallengeAttempt(
   const isFirstAttemptToday = !existingTodayAttempt;
   const rankPointsGained = isFirstAttemptToday ? computeDailyChallengeLP(attempt.correctCount) : 0;
 
+  const finalizedReview: DailyChallengeReviewRecord | null =
+    isFirstAttemptToday && reviewRecord && reviewRecord.date === attempt.date && reviewRecord.questions.length > 0
+      ? {
+          ...reviewRecord,
+          uid: effectiveUid || 'guest',
+          rankPointsAwarded: rankPointsGained,
+        }
+      : null;
+
   const normalized = normalizeDailyChallengeAttempt({
     ...attempt,
     rankPointsAwarded: isFirstAttemptToday ? rankPointsGained : (existingTodayAttempt?.rankPointsAwarded || 0),
+    hasQuestionReview: finalizedReview ? true : existingTodayAttempt?.hasQuestionReview,
     userId: effectiveUid || undefined,
     userEmail: effectiveEmail || undefined,
   });
@@ -413,6 +520,7 @@ export function saveDailyChallengeAttempt(
   const finalizedAttempt: DailyChallengeAttempt = normalized || {
     ...attempt,
     rankPointsAwarded: isFirstAttemptToday ? rankPointsGained : (existingTodayAttempt?.rankPointsAwarded || 0),
+    hasQuestionReview: finalizedReview ? true : existingTodayAttempt?.hasQuestionReview,
     userId: effectiveUid || undefined,
     userEmail: effectiveEmail || undefined,
   };
@@ -421,13 +529,16 @@ export function saveDailyChallengeAttempt(
   const filteredHistory = existingHistory.filter(a => a.date !== attempt.date);
   const updatedHistory = deduplicateDailyChallengeHistory([...filteredHistory, finalizedAttempt]);
 
-  // 1. User-scoped Local Storage persistence
+  // 1. User-scoped Local Storage persistence (summary + immutable review snapshot)
   setDailyChallengeHistoryForUser(effectiveUid, updatedHistory);
+  if (finalizedReview) {
+    saveLocalDailyChallengeReview(finalizedReview, effectiveUid);
+  }
 
   // 2. Durable pending queue + Atomic Canonical Firestore Transaction (idempotent LP + cross-device safe)
   if (effectiveUid) {
     enqueuePendingAttempt(effectiveUid, finalizedAttempt);
-    persistAttemptToCanonicalWithRetry(effectiveUid, finalizedAttempt, 0).catch(err => {
+    persistAttemptToCanonicalWithRetry(effectiveUid, finalizedAttempt, 0, finalizedReview).catch(err => {
       console.warn('[Daily Challenge] Canonical commit error (retained in pending queue):', err);
     });
   }
@@ -541,6 +652,63 @@ export async function syncDailyChallengeWithBackend(
   }
 
   return localBefore;
+}
+
+/**
+ * Lazy-loads immutable question-level solution review for a single completed Daily Challenge date.
+ * Security & Integrity Guarantees:
+ * - Never exposes solutions for uncompleted challenges (verifies attempt completion locally and in Firestore rules).
+ * - Never regenerates historical questions from today's question bank or fabricates missing records.
+ * - Returns status 'unavailable' cleanly for older aggregate-only attempts that predate question-level logging.
+ */
+export async function loadDailyChallengeReview(
+  date: string,
+  completedAttempt: DailyChallengeAttempt | null | undefined,
+  userId?: string | null,
+  opts?: { forceRefresh?: boolean }
+): Promise<DailyChallengeReviewFetchResult> {
+  if (!isValidChallengeDateString(date)) {
+    return { status: 'unavailable', review: null };
+  }
+
+  // Gate 1: Must correspond to an officially completed attempt for this date
+  if (!completedAttempt || completedAttempt.date !== date) {
+    return {
+      status: 'denied',
+      review: null,
+      error: 'Complete this Daily Challenge first to unlock detailed solution review.',
+    };
+  }
+
+  const effectiveUid =
+    auth.currentUser?.uid ||
+    (userId && userId !== 'default_user' && !userId.startsWith('guest_') ? userId : null);
+
+  // Gate 2: Check user-isolated local review cache first (instant & offline-safe)
+  const localReview = getLocalDailyChallengeReview(date, effectiveUid);
+  if (localReview && !opts?.forceRefresh) {
+    return { status: 'found', review: localReview };
+  }
+
+  // Gate 3: Lazy-load authoritative immutable review document from Firestore for signed-in users
+  if (effectiveUid && auth.currentUser?.uid === effectiveUid) {
+    const cloudRes = await fetchDailyChallengeReviewFromFirestore(effectiveUid, date, opts);
+    if (cloudRes.status === 'found' && cloudRes.review) {
+      saveLocalDailyChallengeReview(cloudRes.review, effectiveUid);
+      return cloudRes;
+    }
+    // If offline/error but we have a valid local copy, serve local copy cleanly
+    if (localReview) {
+      return { status: 'found', review: localReview };
+    }
+    return cloudRes;
+  }
+
+  if (localReview) {
+    return { status: 'found', review: localReview };
+  }
+
+  return { status: 'unavailable', review: null };
 }
 
 /**

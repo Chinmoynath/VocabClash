@@ -13,6 +13,9 @@ export interface DailyChallengeAttempt {
   timeTakenSeconds: number; // Seconds spent (0-120)
   categoryBreakdown?: Record<QuestionCategory, { total: number; correct: number }>;
   rankPointsAwarded?: number;
+  challengeId?: string;
+  hasQuestionReview?: boolean;
+  unansweredCount?: number;
   userId?: string;
   userEmail?: string;
 }
@@ -293,6 +296,11 @@ export function normalizeDailyChallengeAttempt(raw: any): DailyChallengeAttempt 
       ? raw.lp
       : 0;
 
+  const unansweredCount =
+    typeof raw.unansweredCount === 'number' && isFinite(raw.unansweredCount) && raw.unansweredCount >= 0
+      ? Math.min(totalQuestions, Math.round(raw.unansweredCount))
+      : Math.max(0, totalQuestions - answeredCount);
+
   return {
     date,
     timestamp,
@@ -300,11 +308,14 @@ export function normalizeDailyChallengeAttempt(raw: any): DailyChallengeAttempt 
     answeredCount,
     correctCount,
     wrongCount,
+    unansweredCount,
     score,
     maxMarks: totalQuestions,
     percentage,
     timeTakenSeconds,
     rankPointsAwarded,
+    challengeId: typeof raw.challengeId === 'string' && raw.challengeId.trim() ? raw.challengeId.trim() : `dc_${date}`,
+    hasQuestionReview: typeof raw.hasQuestionReview === 'boolean' ? raw.hasQuestionReview : undefined,
     categoryBreakdown: raw.categoryBreakdown,
     userId: raw.userId || raw.uid,
     userEmail: raw.userEmail,
@@ -372,11 +383,12 @@ export function deduplicateDailyChallengeHistory(attempts: any[]): DailyChalleng
       map.set(normalized.date, normalized);
     } else {
       // The latest completed attempt represents the official daily challenge result;
-      // preserve awarded LP if a duplicate copy omitted it.
+      // preserve awarded LP and review availability flag if a duplicate copy omitted them.
       if (normalized.timestamp > existing.timestamp) {
         map.set(normalized.date, {
           ...normalized,
           rankPointsAwarded: normalized.rankPointsAwarded || existing.rankPointsAwarded || 0,
+          hasQuestionReview: normalized.hasQuestionReview || existing.hasQuestionReview || undefined,
         });
       } else if (normalized.timestamp === existing.timestamp) {
         const mergedLp = Math.max(normalized.rankPointsAwarded || 0, existing.rankPointsAwarded || 0);
@@ -387,12 +399,18 @@ export function deduplicateDailyChallengeHistory(attempts: any[]): DailyChalleng
         map.set(normalized.date, {
           ...preferred,
           rankPointsAwarded: mergedLp,
+          hasQuestionReview: normalized.hasQuestionReview || existing.hasQuestionReview || undefined,
         });
-      } else if (!existing.rankPointsAwarded && normalized.rankPointsAwarded) {
-        map.set(normalized.date, {
-          ...existing,
-          rankPointsAwarded: normalized.rankPointsAwarded,
-        });
+      } else {
+        const nextLp = existing.rankPointsAwarded || normalized.rankPointsAwarded || 0;
+        const nextHasReview = existing.hasQuestionReview || normalized.hasQuestionReview || undefined;
+        if (nextLp !== existing.rankPointsAwarded || nextHasReview !== existing.hasQuestionReview) {
+          map.set(normalized.date, {
+            ...existing,
+            rankPointsAwarded: nextLp,
+            hasQuestionReview: nextHasReview,
+          });
+        }
       }
     }
   }

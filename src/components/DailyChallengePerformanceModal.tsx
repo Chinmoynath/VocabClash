@@ -7,7 +7,9 @@ import {
   Minus,
   ChevronDown,
   ChevronUp,
+  ChevronRight,
 } from 'lucide-react';
+import { Question, SavedWord } from '../types';
 import {
   DailyChallengeAttempt,
   formatDisplayDate,
@@ -17,6 +19,7 @@ import {
   calculateDailyChallengeReportStats,
 } from '../services/dailyChallengeService';
 import { computeDailyChallengeChartLayout } from '../utils/dailyChallengeHistoryUtils';
+import { DailyChallengeReviewModal } from './DailyChallengeReviewModal';
 import { soundManager } from '../utils/audio';
 
 interface DailyChallengePerformanceModalProps {
@@ -24,6 +27,13 @@ interface DailyChallengePerformanceModalProps {
   onClose: () => void;
   history: DailyChallengeAttempt[];
   todayAttempt: DailyChallengeAttempt | null;
+  userId?: string | null;
+  savedWords?: SavedWord[];
+  onSaveMistakeToVault?: (question: Question) => void;
+  onToggleBookmarkQuestion?: (question: Question) => void;
+  onReviseMistakes?: (words: SavedWord[]) => void;
+  initialReviewAttempt?: DailyChallengeAttempt | null;
+  onInitialReviewConsumed?: () => void;
 }
 
 type ReportMetricTab = 'accuracy' | 'score';
@@ -35,12 +45,22 @@ export const DailyChallengePerformanceModal: React.FC<DailyChallengePerformanceM
   onClose,
   history,
   todayAttempt,
+  userId,
+  savedWords = [],
+  onSaveMistakeToVault,
+  onToggleBookmarkQuestion,
+  onReviseMistakes,
+  initialReviewAttempt = null,
+  onInitialReviewConsumed,
 }) => {
   const [activeTab, setActiveTab] = useState<ReportMetricTab>('accuracy');
   const [selectedPointIndex, setSelectedPointIndex] = useState<number | null>(null);
   const [showAllHistory, setShowAllHistory] = useState<boolean>(false);
   const [chartContainerWidth, setChartContainerWidth] = useState<number>(360);
+  const [reviewingAttempt, setReviewingAttempt] = useState<DailyChallengeAttempt | null>(null);
   const chartContainerRef = useRef<HTMLDivElement | null>(null);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const savedScrollTopRef = useRef<number>(0);
 
   // Evaluate today's IST date whenever modal opens so day rollovers stay accurate
   const todayStr = useMemo(() => getTodayDateString(), [isOpen]);
@@ -82,17 +102,42 @@ export const DailyChallengePerformanceModal: React.FC<DailyChallengePerformanceM
     ? reversedHistory
     : reversedHistory.slice(0, INITIAL_HISTORY_LIMIT);
 
-  // Reset transient selection state when modal opens
+  // Reset transient selection state when modal opens / closes
   useEffect(() => {
     if (isOpen) {
       setSelectedPointIndex(null);
       setShowAllHistory(false);
+      if (initialReviewAttempt) {
+        setReviewingAttempt(initialReviewAttempt);
+        onInitialReviewConsumed?.();
+      } else {
+        setReviewingAttempt(null);
+      }
+    } else {
+      setReviewingAttempt(null);
     }
-  }, [isOpen]);
+  }, [isOpen, initialReviewAttempt]);
 
-  // Close cleanly on Escape key
+  const handleOpenAttemptReview = (att: DailyChallengeAttempt) => {
+    soundManager.playTap();
+    if (scrollContainerRef.current) {
+      savedScrollTopRef.current = scrollContainerRef.current.scrollTop;
+    }
+    setReviewingAttempt(att);
+  };
+
+  const handleCloseAttemptReview = () => {
+    setReviewingAttempt(null);
+    requestAnimationFrame(() => {
+      if (scrollContainerRef.current) {
+        scrollContainerRef.current.scrollTop = savedScrollTopRef.current;
+      }
+    });
+  };
+
+  // Close cleanly on Escape key (only when review sub-page is not open)
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || reviewingAttempt) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         onClose();
@@ -100,7 +145,7 @@ export const DailyChallengePerformanceModal: React.FC<DailyChallengePerformanceM
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, reviewingAttempt, onClose]);
 
   // Measure actual chart container width dynamically for responsive SVG geometry
   useEffect(() => {
@@ -239,7 +284,10 @@ export const DailyChallengePerformanceModal: React.FC<DailyChallengePerformanceM
         </div>
 
         {/* Scrollable Report Body */}
-        <div className="px-5 sm:px-7 pt-5 pb-[max(2.25rem,env(safe-area-inset-bottom))] sm:pb-7 overflow-y-auto overflow-x-hidden space-y-6 sm:space-y-7">
+        <div
+          ref={scrollContainerRef}
+          className="px-5 sm:px-7 pt-5 pb-[max(2.25rem,env(safe-area-inset-bottom))] sm:pb-7 overflow-y-auto overflow-x-hidden space-y-6 sm:space-y-7"
+        >
           {/* Section 2: Today's Challenge Hero */}
           <section aria-label="Today's Challenge">
             {canonicalTodayAttempt ? (
@@ -284,41 +332,56 @@ export const DailyChallengePerformanceModal: React.FC<DailyChallengePerformanceM
                   </div>
                 </div>
 
-                {accuracyDelta !== null && previousAttemptBeforeToday && (
-                  <div className="pt-2.5 border-t border-slate-800/60 flex items-center gap-1.5 text-xs">
-                    {accuracyDelta > 0 ? (
-                      <>
-                        <ArrowUpRight className="w-3.5 h-3.5 text-teal-300 shrink-0" />
-                        <span className="text-teal-300 font-medium tabular-nums">
-                          +{accuracyDelta} percentage points
-                        </span>
-                        <span className="text-slate-400">
-                          vs previous attempt ({formatDisplayDate(previousAttemptBeforeToday.date)})
-                        </span>
-                      </>
-                    ) : accuracyDelta < 0 ? (
-                      <>
-                        <ArrowDownRight className="w-3.5 h-3.5 text-rose-300 shrink-0" />
-                        <span className="text-rose-300 font-medium tabular-nums">
-                          {accuracyDelta} percentage points
-                        </span>
-                        <span className="text-slate-400">
-                          vs previous attempt ({formatDisplayDate(previousAttemptBeforeToday.date)})
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        <Minus className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                        <span className="text-slate-300 font-medium">
-                          Same accuracy
-                        </span>
-                        <span className="text-slate-400">
-                          as previous attempt ({formatDisplayDate(previousAttemptBeforeToday.date)})
-                        </span>
-                      </>
-                    )}
-                  </div>
-                )}
+                <div className="pt-2.5 border-t border-slate-800/60 flex items-center justify-between gap-2 flex-wrap">
+                  {accuracyDelta !== null && previousAttemptBeforeToday ? (
+                    <div className="flex items-center gap-1.5 text-xs min-w-0">
+                      {accuracyDelta > 0 ? (
+                        <>
+                          <ArrowUpRight className="w-3.5 h-3.5 text-teal-300 shrink-0" />
+                          <span className="text-teal-300 font-medium tabular-nums">
+                            +{accuracyDelta} pts
+                          </span>
+                          <span className="text-slate-400 truncate">
+                            vs {formatDisplayDate(previousAttemptBeforeToday.date)}
+                          </span>
+                        </>
+                      ) : accuracyDelta < 0 ? (
+                        <>
+                          <ArrowDownRight className="w-3.5 h-3.5 text-rose-300 shrink-0" />
+                          <span className="text-rose-300 font-medium tabular-nums">
+                            {accuracyDelta} pts
+                          </span>
+                          <span className="text-slate-400 truncate">
+                            vs {formatDisplayDate(previousAttemptBeforeToday.date)}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <Minus className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          <span className="text-slate-300 font-medium">
+                            Same accuracy
+                          </span>
+                          <span className="text-slate-400 truncate">
+                            as {formatDisplayDate(previousAttemptBeforeToday.date)}
+                          </span>
+                        </>
+                      )}
+                    </div>
+                  ) : (
+                    <span className="text-xs text-slate-400">
+                      Tap to inspect answers &amp; explanations
+                    </span>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => handleOpenAttemptReview(canonicalTodayAttempt)}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-teal-300 hover:text-teal-200 transition-colors shrink-0 ml-auto"
+                  >
+                    <span>Review solutions</span>
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
             ) : (
               <div className="rounded-2xl bg-slate-900/55 px-4 py-4 sm:px-5 sm:py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -691,45 +754,58 @@ export const DailyChallengePerformanceModal: React.FC<DailyChallengePerformanceM
                   {visibleHistory.map((att) => {
                     const isToday = att.date === todayStr;
                     return (
-                      <li
-                        key={att.date}
-                        className={`px-4 py-3.5 flex items-center justify-between gap-3 transition-colors ${
-                          isToday ? 'bg-slate-800/35' : ''
-                        }`}
-                      >
-                        <div className="min-w-0 space-y-0.5">
-                          <div className="flex items-center gap-2">
-                            <span className="text-sm font-medium text-slate-100">
-                              {formatDisplayDate(att.date)}
-                            </span>
-                            {isToday && (
-                              <span className="text-[11px] font-medium text-teal-300">
-                                Today
+                      <li key={att.date}>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenAttemptReview(att)}
+                          className={`w-full text-left px-4 py-3 flex items-center justify-between gap-3 transition-colors group cursor-pointer focus-visible:outline-none focus-visible:bg-slate-800/70 ${
+                            isToday
+                              ? 'bg-slate-800/35 hover:bg-slate-800/55 active:bg-slate-800/70'
+                              : 'hover:bg-slate-800/45 active:bg-slate-800/65'
+                          }`}
+                          aria-label={`Review solutions for ${formatDisplayDate(att.date)}, score ${att.score} out of ${att.maxMarks}, ${att.percentage}% accuracy`}
+                        >
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="flex items-center gap-2">
+                              <span className="text-sm font-medium text-slate-100">
+                                {formatDisplayDate(att.date)}
                               </span>
-                            )}
+                              {isToday && (
+                                <span className="text-[11px] font-medium text-teal-300">
+                                  Today
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-xs text-slate-400 tabular-nums truncate">
+                              {att.correctCount} correct · {att.wrongCount} wrong ·{' '}
+                              {formatDuration(att.timeTakenSeconds)}
+                            </div>
+                            <div className="text-[11px] font-medium text-teal-400/90 group-hover:text-teal-300 transition-colors">
+                              Review solutions
+                            </div>
                           </div>
-                          <div className="text-xs text-slate-400 tabular-nums truncate">
-                            {att.correctCount} correct · {att.wrongCount} wrong ·{' '}
-                            {formatDuration(att.timeTakenSeconds)}
-                          </div>
-                        </div>
 
-                        <div className="text-right shrink-0 tabular-nums space-y-0.5">
-                          <div className="flex items-baseline justify-end gap-2">
-                            <span className="text-sm font-semibold text-slate-100">
-                              {att.score}/{att.maxMarks}
-                            </span>
-                            <span className="text-xs font-medium text-teal-300">
-                              {att.percentage}%
-                            </span>
-                          </div>
-                          {typeof att.rankPointsAwarded === 'number' &&
-                            att.rankPointsAwarded > 0 && (
-                              <div className="text-[11px] text-slate-400">
-                                +{att.rankPointsAwarded} LP
+                          <div className="flex items-center gap-2.5 shrink-0">
+                            <div className="text-right tabular-nums space-y-0.5">
+                              <div className="text-sm font-semibold text-slate-100 leading-tight">
+                                {att.score}/{att.maxMarks}
                               </div>
-                            )}
-                        </div>
+                              <div className="text-xs font-medium text-teal-300 leading-tight">
+                                {att.percentage}%
+                              </div>
+                              {typeof att.rankPointsAwarded === 'number' &&
+                                att.rankPointsAwarded > 0 && (
+                                  <div className="text-[11px] text-slate-400 leading-tight">
+                                    +{att.rankPointsAwarded} LP
+                                  </div>
+                                )}
+                            </div>
+                            <ChevronRight
+                              className="w-4 h-4 text-slate-500 group-hover:text-teal-300 group-hover:translate-x-0.5 transition-all shrink-0"
+                              aria-hidden="true"
+                            />
+                          </div>
+                        </button>
                       </li>
                     );
                   })}
@@ -768,6 +844,19 @@ export const DailyChallengePerformanceModal: React.FC<DailyChallengePerformanceM
           </section>
         </div>
       </div>
+
+      {/* Dedicated Daily Challenge Solution Review Page */}
+      <DailyChallengeReviewModal
+        isOpen={Boolean(reviewingAttempt)}
+        attempt={reviewingAttempt}
+        userId={userId}
+        todayStr={todayStr}
+        savedWords={savedWords}
+        onClose={handleCloseAttemptReview}
+        onSaveMistakeToVault={onSaveMistakeToVault}
+        onToggleBookmarkQuestion={onToggleBookmarkQuestion}
+        onReviseMistakes={onReviseMistakes}
+      />
     </div>
   );
 };

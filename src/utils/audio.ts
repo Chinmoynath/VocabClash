@@ -113,25 +113,33 @@ class SoundManager {
 
     try {
       const now = ctx.currentTime;
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
+      // Simple, clean two-note descending tone (E4 -> B3)
+      const notes = [
+        { freq: 329.63, start: 0, duration: 0.12 },
+        { freq: 246.94, start: 0.09, duration: 0.18 },
+      ];
 
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(180, now);
-      osc.frequency.exponentialRampToValueAtTime(90, now + 0.25);
+      notes.forEach(({ freq, start, duration }) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
 
-      gain.gain.setValueAtTime(0.15, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, now + start);
 
-      osc.connect(gain);
-      gain.connect(ctx.destination);
+        gain.gain.setValueAtTime(0.001, now + start);
+        gain.gain.linearRampToValueAtTime(0.11, now + start + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + start + duration);
 
-      osc.start(now);
-      osc.stop(now + 0.25);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+
+        osc.start(now + start);
+        osc.stop(now + start + duration + 0.02);
+      });
     } catch {
       // ignore
     }
-    this.triggerHaptic([60, 40, 80]);
+    this.triggerHaptic([30, 30, 40]);
   }
 
   public playTick() {
