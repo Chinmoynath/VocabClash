@@ -121,7 +121,14 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
     snapshot;
   const isClaimed = state.isRewardClaimed;
   const potentialRewardLP = computeDailyTargetRewardLP(target);
-  const strokeDashoffset = JOURNEY_TOTAL_LENGTH * (1 - pathRatio);
+  const clampedPathRatio = Math.max(0, Math.min(1, pathRatio));
+  const strokeDashoffset = JOURNEY_TOTAL_LENGTH * (1 - clampedPathRatio);
+  const prefersReducedMotion = useMemo(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return false;
+    }
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }, []);
 
   // Trigger a one-shot tasteful golden celebration when crossing into completed state
   useEffect(() => {
@@ -355,7 +362,8 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
       <div className="relative z-10 w-full">
         <svg
           viewBox="0 0 400 126"
-          className="w-full h-auto max-h-[124px] sm:max-h-[132px] overflow-visible select-none"
+          preserveAspectRatio="xMidYMid meet"
+          className="block w-full h-auto max-h-[124px] sm:max-h-[132px] overflow-visible select-none"
           role="img"
           aria-label={`Daily milestone journey: ${solved} of ${target} questions completed (${percentage}%)`}
         >
@@ -424,19 +432,39 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
           {showBetweenIndicator && (
             <g transform={`translate(${indicatorPoint.x}, ${indicatorPoint.y})`}>
               <circle
+                cx="0"
+                cy="0"
                 r="10.5"
                 fill="#22d3ee"
                 opacity="0.24"
-                className="journey-pulse"
-              />
+              >
+                {!prefersReducedMotion && (
+                  <>
+                    <animate
+                      attributeName="r"
+                      values="9.5;14.5;9.5"
+                      dur="2.4s"
+                      repeatCount="indefinite"
+                    />
+                    <animate
+                      attributeName="opacity"
+                      values="0.42;0.1;0.42"
+                      dur="2.4s"
+                      repeatCount="indefinite"
+                    />
+                  </>
+                )}
+              </circle>
               <circle
+                cx="0"
+                cy="0"
                 r="6"
                 fill="#0891b2"
                 stroke="#cffafe"
                 strokeWidth="2"
                 filter="url(#journeySoftGlow)"
               />
-              <circle r="2.2" fill="#ffffff" />
+              <circle cx="0" cy="0" r="2.2" fill="#ffffff" />
             </g>
           )}
 
@@ -446,72 +474,119 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
 
             if (m.isFinal) {
               return (
-                <g key={`milestone-${m.value}`}>
-                  {/* Subtle golden completion celebration halo */}
-                  {isCompleted && (
-                    <>
+                <g key={`milestone-${m.value}`} data-milestone="final">
+                  {/* Unified Final Trophy Group: glow, burst, circular medallion, trophy glyph, and completion checkmark anchored together at the exact SVG path endpoint (m.x, m.y) */}
+                  <g transform={`translate(${m.x}, ${m.y})`}>
+                    {/* Golden ambient glow halo centered at (0, 0) */}
+                    {isCompleted && (
                       <circle
-                        cx={m.x}
-                        cy={m.y}
+                        cx="0"
+                        cy="0"
                         r="23"
                         fill="#f59e0b"
                         opacity="0.14"
                       />
-                      {showCelebrationBurst && (
-                        <g transform={`translate(${m.x}, ${m.y})`} className="journey-spark-burst">
-                          <circle r="25" fill="none" stroke="#fde047" strokeWidth="2" strokeDasharray="4 6" />
-                        </g>
+                    )}
+
+                    {/* One-shot golden celebration burst originating strictly from the final milestone center (0, 0) */}
+                    {isCompleted && showCelebrationBurst && !prefersReducedMotion && (
+                      <circle
+                        cx="0"
+                        cy="0"
+                        r="18"
+                        fill="none"
+                        stroke="#fde047"
+                        strokeWidth="2"
+                        strokeDasharray="4 6"
+                        opacity="0"
+                      >
+                        <animate
+                          attributeName="r"
+                          values="16;26;35"
+                          keyTimes="0;0.35;1"
+                          dur="0.9s"
+                          fill="freeze"
+                        />
+                        <animate
+                          attributeName="opacity"
+                          values="0;0.9;0"
+                          keyTimes="0;0.35;1"
+                          dur="0.9s"
+                          fill="freeze"
+                        />
+                      </circle>
+                    )}
+
+                    {/* Trophy medallion + glyph + completion checkmark — pure SVG coordinates, zero CSS transform override */}
+                    <g>
+                      {isCompleted && showCelebrationBurst && !prefersReducedMotion && (
+                        <animateTransform
+                          attributeName="transform"
+                          type="scale"
+                          values="0.9;1.08;1"
+                          keyTimes="0;0.5;1"
+                          dur="0.65s"
+                          fill="remove"
+                        />
                       )}
-                    </>
-                  )}
 
-                  {/* Final Trophy Medallion */}
-                  <g
-                    transform={`translate(${m.x}, ${m.y})`}
-                    className={isCompleted ? 'journey-celebrate' : undefined}
-                  >
-                    <circle
-                      r="17.5"
-                      fill={isCompleted ? '#451a03' : '#141923'}
-                      stroke={isCompleted ? 'url(#journeyTrophyRingGrad)' : '#d97706'}
-                      strokeWidth={isCompleted ? '2.8' : '2.2'}
-                      filter={isCompleted ? 'url(#journeyGoldGlow)' : undefined}
-                    />
-
-                    {/* Crisp Vector Trophy Glyph */}
-                    <g
-                      fill="none"
-                      stroke={isCompleted ? '#fde047' : '#f59e0b'}
-                      strokeWidth="1.9"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      transform="translate(-9, -9.5) scale(0.76)"
-                    >
-                      <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" />
-                      <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" />
-                      <path d="M4 22h16" />
-                      <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22" />
-                      <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" />
-                      <path
-                        d="M18 2H6v7a6 6 0 0 0 12 0V2Z"
-                        fill={isCompleted ? 'rgba(253, 224, 71, 0.22)' : 'none'}
+                      <circle
+                        cx="0"
+                        cy="0"
+                        r="17.5"
+                        fill={isCompleted ? '#451a03' : '#141923'}
+                        stroke={isCompleted ? 'url(#journeyTrophyRingGrad)' : '#d97706'}
+                        strokeWidth={isCompleted ? '2.8' : '2.2'}
+                        filter={isCompleted ? 'url(#journeyGoldGlow)' : undefined}
                       />
-                    </g>
 
-                    {/* Completed checkmark badge on final trophy once achieved */}
-                    {isCompleted && (
-                      <g transform="translate(12, 12)" className="journey-milestone-pop">
-                        <circle r="6.5" fill="#10b981" stroke="#0b1524" strokeWidth="1.8" />
+                      {/* Crisp Vector Trophy Glyph centered at (0, 0) */}
+                      <g
+                        fill="none"
+                        stroke={isCompleted ? '#fde047' : '#f59e0b'}
+                        strokeWidth="1.9"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        transform="translate(-9.12, -9.12) scale(0.76)"
+                      >
+                        <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" />
+                        <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" />
+                        <path d="M4 22h16" />
+                        <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22" />
+                        <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" />
                         <path
-                          d="M -2.6 0.2 L -0.7 2.2 L 2.8 -1.8"
-                          fill="none"
-                          stroke="#ffffff"
-                          strokeWidth="1.8"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
+                          d="M18 2H6v7a6 6 0 0 0 12 0V2Z"
+                          fill={isCompleted ? 'rgba(253, 224, 71, 0.22)' : 'none'}
                         />
                       </g>
-                    )}
+
+                      {/* Completion checkmark badge anchored cleanly to bottom-right of trophy medallion */}
+                      {isCompleted && (
+                        <g transform="translate(12, 12)">
+                          <g>
+                            {showCelebrationBurst && !prefersReducedMotion && (
+                              <animateTransform
+                                attributeName="transform"
+                                type="scale"
+                                values="0.72;1.12;1"
+                                keyTimes="0;0.65;1"
+                                dur="0.38s"
+                                fill="remove"
+                              />
+                            )}
+                            <circle cx="0" cy="0" r="6.5" fill="#10b981" stroke="#0b1524" strokeWidth="1.8" />
+                            <path
+                              d="M -2.6 0.2 L -0.7 2.2 L 2.8 -1.8"
+                              fill="none"
+                              stroke="#ffffff"
+                              strokeWidth="1.8"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            />
+                          </g>
+                        </g>
+                      )}
+                    </g>
                   </g>
 
                   <text
@@ -534,48 +609,75 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
               <g key={`milestone-${m.value}`}>
                 {/* Active outer glow halo when current checkpoint */}
                 {m.isCurrentCheckpoint && (
-                  <>
+                  <g transform={`translate(${m.x}, ${m.y})`}>
                     <circle
-                      cx={m.x}
-                      cy={m.y}
+                      cx="0"
+                      cy="0"
                       r="19"
                       fill="#22d3ee"
                       opacity="0.16"
-                      className="journey-pulse"
-                    />
+                    >
+                      {!prefersReducedMotion && (
+                        <>
+                          <animate
+                            attributeName="r"
+                            values="16;23;16"
+                            dur="2.4s"
+                            repeatCount="indefinite"
+                          />
+                          <animate
+                            attributeName="opacity"
+                            values="0.34;0.08;0.34"
+                            dur="2.4s"
+                            repeatCount="indefinite"
+                          />
+                        </>
+                      )}
+                    </circle>
                     <circle
-                      cx={m.x}
-                      cy={m.y}
+                      cx="0"
+                      cy="0"
                       r="15.5"
                       fill="none"
                       stroke="#67e8f9"
                       strokeWidth="1.2"
                       opacity="0.45"
                     />
-                  </>
+                  </g>
                 )}
 
                 {m.reached ? (
                   /* Completed Checkpoint: Glowing Cyan Circle with Checkmark */
-                  <g
-                    transform={`translate(${m.x}, ${m.y})`}
-                    className={justReached ? 'journey-milestone-pop' : undefined}
-                  >
-                    <circle
-                      r="12.5"
-                      fill="#0891b2"
-                      stroke={m.isCurrentCheckpoint ? '#a5f3fc' : '#22d3ee'}
-                      strokeWidth={m.isCurrentCheckpoint ? '2.4' : '2'}
-                      filter="url(#journeySoftGlow)"
-                    />
-                    <path
-                      d="M -4.4 0.4 L -1.2 3.6 L 4.8 -3"
-                      fill="none"
-                      stroke="#ffffff"
-                      strokeWidth="2.3"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
+                  <g transform={`translate(${m.x}, ${m.y})`}>
+                    <g>
+                      {justReached && !prefersReducedMotion && (
+                        <animateTransform
+                          attributeName="transform"
+                          type="scale"
+                          values="0.78;1.1;1"
+                          keyTimes="0;0.65;1"
+                          dur="0.38s"
+                          fill="remove"
+                        />
+                      )}
+                      <circle
+                        cx="0"
+                        cy="0"
+                        r="12.5"
+                        fill="#0891b2"
+                        stroke={m.isCurrentCheckpoint ? '#a5f3fc' : '#22d3ee'}
+                        strokeWidth={m.isCurrentCheckpoint ? '2.4' : '2'}
+                        filter="url(#journeySoftGlow)"
+                      />
+                      <path
+                        d="M -4.4 0.4 L -1.2 3.6 L 4.8 -3"
+                        fill="none"
+                        stroke="#ffffff"
+                        strokeWidth="2.3"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </g>
                   </g>
                 ) : m.isStart && solved === 0 ? (
                   /* Starting Point at 0% (Active ready state — NOT falsely marked complete) */

@@ -117,6 +117,13 @@ export const JOURNEY_TOTAL_LENGTH = ARC_SAMPLES[ARC_SAMPLES.length - 1].length;
  */
 export function getJourneyPointAtRatio(ratio: number): JourneyPoint {
   const clamped = Math.max(0, Math.min(1, Number.isFinite(ratio) ? ratio : 0));
+  if (clamped <= 0) {
+    return { x: JOURNEY_SEGMENTS[0].p0.x, y: JOURNEY_SEGMENTS[0].p0.y };
+  }
+  if (clamped >= 1) {
+    const lastSeg = JOURNEY_SEGMENTS[JOURNEY_SEGMENTS.length - 1];
+    return { x: lastSeg.p3.x, y: lastSeg.p3.y };
+  }
   const targetLen = clamped * JOURNEY_TOTAL_LENGTH;
 
   let lo = 0;
@@ -198,7 +205,9 @@ export function computeMilestoneProgress(
   const remaining = Math.max(0, target - solved);
   const exceededBy = Math.max(0, solved - target);
   const pathRatio = Math.max(0, Math.min(1, solved / target));
-  const percentage = Math.min(100, Math.round((solved / target) * 100));
+  const percentage = isCompleted
+    ? 100
+    : Math.max(0, Math.min(99, Math.round((solved / target) * 100)));
 
   const baseMilestones = computeDynamicMilestones(target);
   const exactMilestoneHit = baseMilestones.some((m) => !m.isStart && !m.isFinal && m.value === solved);

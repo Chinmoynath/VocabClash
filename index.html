@@ -48,7 +48,7 @@
           if ('caches' in window) {
             caches.keys().then(function(names) {
               names.forEach(function(name) {
-                if (name && name !== 'vocabclash-v2.13' && name.indexOf('vocabclash-') === 0) {
+                if (name && name !== 'vocabclash-v2.14' && name.indexOf('vocabclash-') === 0) {
                   caches.delete(name);
                 }
               });

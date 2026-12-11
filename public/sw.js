@@ -1,5 +1,5 @@
 // VocabClash Canonical Service Worker (PWA Offline Caching + FCM Web Push)
-const CACHE_NAME = 'vocabclash-v2.13';
+const CACHE_NAME = 'vocabclash-v2.14';
 const OFFLINE_FALLBACK_URL = '/';
 
 const PRECACHE_ASSETS = [
