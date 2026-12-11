@@ -1,7 +1,7 @@
 import { PlayerProfile, QuestionCategory, DailyStreakState, SavedWord, Question } from '../types';
 import { questionReviewScheduler, ReviewState } from './questionReviewScheduler';
 import { getAuthoritativeAttempts, getISTDate, normalizeCategory } from './attemptTrackingService';
-import { getDailyTargetState, DailyTargetState } from '../utils/dailyTargetManager';
+import { getDailyTargetState, computeDailyTargetRewardLP, DailyTargetState } from '../utils/dailyTargetManager';
 import { calculateMentorAnalytics } from './mentorAnalyticsService';
 import { isItemMistake } from '../utils/vaultManager';
 import { SscTop100Category } from '../data/sscTop100';
@@ -151,7 +151,8 @@ export function getDailyStudySummary(
   player: PlayerProfile,
   dailyStreak: DailyStreakState,
   savedWords: SavedWord[],
-  isLoggedIn: boolean = false
+  isLoggedIn: boolean = false,
+  uid?: string | null
 ): DailyStudySummary {
   const now = Date.now();
   const greeting = getISTGreeting();
@@ -244,9 +245,11 @@ export function getDailyStudySummary(
   }
 
   // 3. Daily Target
-  const dailyTarget = getDailyTargetState();
+  const resolvedDailyTargetUid = uid !== undefined ? uid : (isLoggedIn ? player.id : undefined);
+  const dailyTarget = getDailyTargetState(resolvedDailyTargetUid);
   const targetRemaining = Math.max(0, dailyTarget.targetQuestions - dailyTarget.questionsSolvedToday);
   const isGoalCompleted = dailyTarget.questionsSolvedToday >= dailyTarget.targetQuestions;
+  const dailyTargetRewardLP = computeDailyTargetRewardLP(dailyTarget.targetQuestions);
 
   // 4. Weakest & Strongest Category from Mentor Analytics
   const mentorAnalytics = calculateMentorAnalytics('all_time', player, dailyStreak, savedWords);
@@ -291,7 +294,7 @@ export function getDailyStudySummary(
     nextBestAction = {
       type: 'daily_goal',
       title: `Complete Daily Goal (${dailyTarget.questionsSolvedToday}/${dailyTarget.targetQuestions})`,
-      subtitle: `${targetRemaining} more question${targetRemaining > 1 ? 's' : ''} to reach daily target and earn +50 LP`,
+      subtitle: `${targetRemaining} more question${targetRemaining > 1 ? 's' : ''} to reach daily target and earn +${dailyTargetRewardLP} LP`,
       actionLabel: `Solve ${Math.min(10, targetRemaining)} PYQs`,
       badge: 'DAILY GOAL',
       icon: '🎯',

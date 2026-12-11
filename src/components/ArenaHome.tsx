@@ -302,6 +302,7 @@ export const ArenaHome: React.FC<ArenaHomeProps> = ({
 
           {/* Daily Target Missions Card */}
           <DailyTargetCard
+            userId={currentUser?.uid || player.id}
             onStartMatchmaking={onStartMatchmaking}
             onNavigateTab={onNavigateTab}
             onRewardLP={onRewardLP}

@@ -38,24 +38,27 @@ export const DailyCommandCenterCard: React.FC<DailyCommandCenterCardProps> = ({
   onSelectCategory,
   onStartSscTop100Drill,
 }) => {
+  const resolvedUid = currentUser?.uid ?? null;
   const [summary, setSummary] = useState<DailyStudySummary>(() => 
-    getDailyStudySummary(player, dailyStreak, savedWords, !!currentUser)
+    getDailyStudySummary(player, dailyStreak, savedWords, !!currentUser, resolvedUid)
   );
 
   // Sync on prop changes or custom system events
   useEffect(() => {
     const refresh = () => {
-      setSummary(getDailyStudySummary(player, dailyStreak, savedWords, !!currentUser));
+      setSummary(getDailyStudySummary(player, dailyStreak, savedWords, !!currentUser, resolvedUid));
     };
 
     refresh();
     window.addEventListener('user-stats-updated', refresh);
     window.addEventListener('daily-target-updated', refresh);
+    window.addEventListener('daily-challenge-updated', refresh);
     return () => {
       window.removeEventListener('user-stats-updated', refresh);
       window.removeEventListener('daily-target-updated', refresh);
+      window.removeEventListener('daily-challenge-updated', refresh);
     };
-  }, [player, dailyStreak, savedWords, currentUser]);
+  }, [player, dailyStreak, savedWords, currentUser, resolvedUid]);
 
   // Track Next Best Action View in GA4 once per session / action type
   useEffect(() => {

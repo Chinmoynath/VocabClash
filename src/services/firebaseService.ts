@@ -69,7 +69,13 @@ import {
   normalizeDailyChallengeReviewRecord,
 } from '../utils/dailyChallengeReviewUtils';
 import { PlayerProfile, UserSubscription, DailyStreakState, SavedWord, QuestionCategory, ExamType } from '../types';
-import { DailyTargetState } from '../utils/dailyTargetManager';
+import {
+  DailyTargetState,
+  areDailyTargetStatesEqual,
+  getDailyTargetTodayDateString,
+  mergeDailyTargetStates,
+  sanitizeDailyTargetState,
+} from '../utils/dailyTargetManager';
 import { validateProperEmail } from '../utils/emailValidator';
 import {
   VaultRemovalTombstone,
@@ -847,6 +853,7 @@ export async function logOut(): Promise<void> {
     }
     await withTimeout(fbSignOut(auth), 1200, undefined);
     clearDailyChallengeFirestoreState();
+    latestCloudDailyTargetMap.clear();
   } catch (e) {
     console.warn('Notice during sign out:', e);
   }
@@ -910,6 +917,7 @@ export const latestCloudSubscriptionMap = new Map<string, UserSubscription>();
 export const latestCloudDailyChallengeMap = new Map<string, DailyChallengeAttempt[]>();
 export const latestCloudVaultMap = new Map<string, SavedWord[]>();
 export const latestCloudTombstonesMap = new Map<string, VaultRemovalTombstone[]>();
+export const latestCloudDailyTargetMap = new Map<string, DailyTargetState>();
 
 export interface SaveUserDataOptions {
   /**
@@ -1126,6 +1134,83 @@ export async function saveVaultToFirestore(
   });
 }
 
+/**
+ * Dedicated atomic Daily Target persistence helper.
+ * Uses a Firestore transaction on `users/{uid}` to monotonically merge same-day progress
+ * (`Math.max(questionsSolvedToday)`, sticky `isRewardClaimed`, latest `targetQuestions`)
+ * so concurrent devices/tabs or stale local caches can NEVER regress progress back to 0.
+ */
+export async function saveDailyTargetToFirestore(
+  uid: string,
+  localState: DailyTargetState
+): Promise<DailyTargetState | null> {
+  if (!uid || uid === 'default_user' || uid.startsWith('guest_')) return null;
+  if (auth.currentUser?.uid && auth.currentUser.uid !== uid) return null;
+  const sanitizedLocal = sanitizeDailyTargetState(localState);
+  if (!sanitizedLocal) return null;
+
+  const knownCloud = latestCloudDailyTargetMap.get(uid) || null;
+  const preMerged = mergeDailyTargetStates(sanitizedLocal, knownCloud, sanitizedLocal.date);
+
+  if (isFirestoreQuotaExhausted()) {
+    return preMerged;
+  }
+
+  return enqueueUserWrite(uid, async () => {
+    const path = `users/${uid}`;
+    try {
+      const userDocRef = doc(db, 'users', uid);
+
+      const merged = await withStrictTimeout(
+        runTransaction(db, async (tx) => {
+          const snap = await tx.get(userDocRef);
+          const serverRaw = snap.exists() ? (snap.data() as Record<string, any>)?.dailyTarget : null;
+          const serverTarget = sanitizeDailyTargetState(serverRaw);
+          const resolved = mergeDailyTargetStates(preMerged, serverTarget, sanitizedLocal.date);
+
+          if (!areDailyTargetStatesEqual(serverTarget, resolved)) {
+            tx.set(
+              userDocRef,
+              sanitizeForFirestore({
+                dailyTarget: resolved,
+                updatedAt: Date.now(),
+              }),
+              { merge: true }
+            );
+          }
+          return resolved;
+        }),
+        12000,
+        'saveDailyTargetToFirestore'
+      );
+
+      latestCloudDailyTargetMap.set(uid, merged);
+
+      if (typeof window !== 'undefined') {
+        try {
+          const backupKey = `vocabclash_cloud_backup_${uid}`;
+          const prevRaw = localStorage.getItem(backupKey);
+          const prevObj = prevRaw ? JSON.parse(prevRaw) : {};
+          localStorage.setItem(
+            backupKey,
+            JSON.stringify({
+              ...prevObj,
+              dailyTarget: merged,
+            })
+          );
+        } catch {
+          // storage full
+        }
+      }
+
+      return merged;
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, path);
+      throw err;
+    }
+  });
+}
+
 // Save complete user state to Firestore (decoupled from Daily Challenge history so unrelated
 // profile, streak, PYQ practice, and auto-saves never overwrite or bloat Daily Challenge fields)
 export async function saveUserDataToFirestore(
@@ -1163,9 +1248,23 @@ export async function saveUserDataToFirestore(
         },
         streak: data.streak || null,
         practiceFilters: data.practiceFilters || data.player.practiceFilters || null,
-        dailyTarget: data.dailyTarget || null,
         updatedAt: Date.now(),
       };
+
+      // ANTI-REGRESSION SAFEGUARD for Daily Target:
+      // Monotonically merge with known cloud state so a stale tab or unhydrated save
+      // NEVER overwrites today's solved questions back to 0.
+      if (data.dailyTarget) {
+        const sanitizedTarget = sanitizeDailyTargetState(data.dailyTarget);
+        if (sanitizedTarget) {
+          const knownDailyTarget = latestCloudDailyTargetMap.get(uid) || null;
+          rawPayload.dailyTarget = mergeDailyTargetStates(
+            sanitizedTarget,
+            knownDailyTarget,
+            sanitizedTarget.date
+          );
+        }
+      }
 
       const shouldInspectVault = options?.vaultHydrated !== false && data.savedWords !== undefined;
       let fullCompactedVaultForBackup: SavedWord[] | null = null;
@@ -1366,6 +1465,12 @@ export async function saveUserDataToFirestore(
           lastActiveDate: cleanPayload.streak.lastActiveDate || '',
           lastActiveTimestamp: cleanPayload.streak.lastActiveTimestamp || 0,
         });
+      }
+      if (cleanPayload.dailyTarget) {
+        const savedDailyTarget = sanitizeDailyTargetState(cleanPayload.dailyTarget);
+        if (savedDailyTarget) {
+          latestCloudDailyTargetMap.set(uid, savedDailyTarget);
+        }
       }
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, path);
@@ -2037,6 +2142,19 @@ export async function fetchUserDataWithStatus(
           lastActiveTimestamp: data.streak.lastActiveTimestamp || 0,
         });
       }
+      if (data.dailyTarget) {
+        const sanitizedCloudTarget = sanitizeDailyTargetState(data.dailyTarget);
+        if (sanitizedCloudTarget) {
+          const prevKnown = latestCloudDailyTargetMap.get(uid) || null;
+          const mergedKnown = mergeDailyTargetStates(
+            prevKnown,
+            sanitizedCloudTarget,
+            getDailyTargetTodayDateString()
+          );
+          data.dailyTarget = mergedKnown;
+          latestCloudDailyTargetMap.set(uid, mergedKnown);
+        }
+      }
       if (typeof window !== 'undefined') {
         try {
           localStorage.setItem(`vocabclash_cloud_backup_${uid}`, JSON.stringify(data));
@@ -2124,6 +2242,19 @@ export function subscribeToUserCloudData(
           }
           if (data.subscription) {
             latestCloudSubscriptionMap.set(uid, data.subscription);
+          }
+          if (data.dailyTarget) {
+            const sanitizedSnapTarget = sanitizeDailyTargetState(data.dailyTarget);
+            if (sanitizedSnapTarget) {
+              const prevKnown = latestCloudDailyTargetMap.get(uid) || null;
+              const mergedSnapTarget = mergeDailyTargetStates(
+                prevKnown,
+                sanitizedSnapTarget,
+                getDailyTargetTodayDateString()
+              );
+              data.dailyTarget = mergedSnapTarget;
+              latestCloudDailyTargetMap.set(uid, mergedSnapTarget);
+            }
           }
 
           const knownTombstones = latestCloudTombstonesMap.get(uid) || [];

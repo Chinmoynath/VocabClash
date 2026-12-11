@@ -44,7 +44,13 @@ import {
   getDailyTargetState,
   saveDailyTargetState,
   resetDailyTargetState,
-  setDailyTargetAuthUid
+  setDailyTargetAuthUid,
+  DailyTargetState,
+  DailyTargetUpdatedEventDetail,
+  areDailyTargetStatesEqual,
+  getDailyTargetTodayDateString,
+  mergeDailyTargetStates,
+  reconcileDailyTargetFloor
 } from './utils/dailyTargetManager';
 import { 
   isItemSaved,
@@ -82,7 +88,8 @@ import {
   setPendingRegistrationDisplayName,
   saveDailyChallengeToFirestore,
   backfillDailyChallengesToCanonicalFirestore,
-  deleteDailyChallengeDayFromFirestore
+  deleteDailyChallengeDayFromFirestore,
+  saveDailyTargetToFirestore
 } from './services/firebaseService';
 import { 
   mergeDailyChallengeHistory, 
@@ -90,7 +97,8 @@ import {
   setDailyChallengeHistoryForUser,
   clearDailyChallengeLocalCache,
   sanitizeDailyChallengeHistory,
-  getTodayChallengeAttempt
+  getTodayChallengeAttempt,
+  DailyChallengeAttempt
 } from './services/dailyChallengeService';
 import { 
   resolveManualEntitlement, 
@@ -147,7 +155,7 @@ import { SeoPublicPage } from './components/SeoPublicPage';
 import { SEO_PAGES } from './data/seoContentData';
 import { updatePageSeo } from './utils/seoMetaManager';
 import { networkManager } from './utils/networkManager';
-import { recordQuestionAttempt, resetUserStats, hydrateStatsFromCloud, setUserStatsAuthUid } from './utils/userStatsManager';
+import { recordQuestionAttempt, resetUserStats, hydrateStatsFromCloud, setUserStatsAuthUid, getDailyStatsMap } from './utils/userStatsManager';
 import { resetAuthoritativeAttempts } from './services/attemptTrackingService';
 import { clearSeenHistory } from './utils/questionHistoryManager';
 import {
@@ -733,6 +741,100 @@ export default function App() {
   // Hydration ownership guard: tracks exactly which UID owns the current in-memory streak state
   const [streakHydratedUid, setStreakHydratedUid] = useState<string | null>(null);
   const streakHydratedUidRef = useRef<string | null>(null);
+
+  // Daily Target cloud sync timers & self-healing floor helpers
+  const dailyTargetSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const dailyTargetPendingSyncRef = useRef<{ uid: string; state: DailyTargetState } | null>(null);
+
+  const computeVerifiedTodaySolvedFloor = useCallback(
+    (uid?: string | null, historyOverride?: DailyChallengeAttempt[] | null): number => {
+      const localToday = getDailyTargetTodayDateString();
+      const history = Array.isArray(historyOverride)
+        ? historyOverride
+        : getDailyChallengeHistory(uid);
+
+      // 1. Daily Challenge questions answered today (disjoint from userStatsManager.recordQuestionAttempt)
+      let challengeAnsweredToday = 0;
+      for (const attempt of history) {
+        if (!attempt) continue;
+        const matchesByDate = attempt.date === localToday;
+        const matchesByTimestamp =
+          typeof attempt.timestamp === 'number' &&
+          Number.isFinite(attempt.timestamp) &&
+          getDailyTargetTodayDateString(new Date(attempt.timestamp)) === localToday;
+        if (matchesByDate || matchesByTimestamp) {
+          const answered =
+            typeof attempt.answeredCount === 'number' && Number.isFinite(attempt.answeredCount)
+              ? Math.max(0, Math.floor(attempt.answeredCount))
+              : Math.max(0, Math.floor((attempt.correctCount || 0) + (attempt.wrongCount || 0)));
+          if (answered > challengeAnsweredToday) {
+            challengeAnsweredToday = answered;
+          }
+        }
+      }
+
+      // 2. PYQ Drill + 1v1 Battle questions answered today (recorded in dailyStatsMap[localToday].solved)
+      const dailyStats = getDailyStatsMap(uid);
+      const practiceAndBattleToday = Math.max(0, Math.floor(dailyStats[localToday]?.solved || 0));
+
+      return challengeAnsweredToday + practiceAndBattleToday;
+    },
+    []
+  );
+
+  const flushDailyTargetToCloud = useCallback(
+    async (uid: string, stateOverride?: DailyTargetState | null): Promise<DailyTargetState | null> => {
+      if (dailyTargetSyncTimerRef.current) {
+        clearTimeout(dailyTargetSyncTimerRef.current);
+        dailyTargetSyncTimerRef.current = null;
+      }
+      dailyTargetPendingSyncRef.current = null;
+      if (!uid || uid === 'default_user' || activeAuthUidRef.current !== uid) {
+        return null;
+      }
+      const candidate = stateOverride || getDailyTargetState(uid);
+      const merged = await saveDailyTargetToFirestore(uid, candidate);
+      if (activeAuthUidRef.current !== uid) {
+        return merged;
+      }
+      if (merged && !areDailyTargetStatesEqual(getDailyTargetState(uid), merged)) {
+        saveDailyTargetState(merged, uid, { source: 'cloud' });
+      }
+      return merged;
+    },
+    []
+  );
+
+  const reconcileUserDailyTarget = useCallback(
+    (
+      uid: string,
+      cloudDailyTarget?: DailyTargetState | null,
+      historyOverride?: DailyChallengeAttempt[] | null
+    ): DailyTargetState => {
+      const targetToday = getDailyTargetTodayDateString();
+      const localTarget = getDailyTargetState(uid);
+      let merged = mergeDailyTargetStates(localTarget, cloudDailyTarget, targetToday);
+      const verifiedFloor = computeVerifiedTodaySolvedFloor(uid, historyOverride);
+      if (verifiedFloor > merged.questionsSolvedToday) {
+        merged = {
+          ...merged,
+          questionsSolvedToday: verifiedFloor,
+          lastUpdated: Math.max(merged.lastUpdated || 0, Date.now()),
+        };
+      }
+      saveDailyTargetState(merged, uid, { source: 'cloud' });
+      if (
+        uid &&
+        uid !== 'default_user' &&
+        activeAuthUidRef.current === uid &&
+        (!cloudDailyTarget || !areDailyTargetStatesEqual(cloudDailyTarget, merged))
+      ) {
+        saveDailyTargetToFirestore(uid, merged).catch(() => {});
+      }
+      return merged;
+    },
+    [computeVerifiedTodaySolvedFloor]
+  );
 
   // Navigation & View state (Smart cold-launch routing: opens PYQ Drill if last main section was PYQ Drill, else 1v1 Arena)
   const [currentTab, setCurrentTab] = useState<TabType>(() => {
@@ -1348,6 +1450,18 @@ export default function App() {
         setActiveStreakUser(user.uid);
         setDailyTargetAuthUid(user.uid);
         setUserStatsAuthUid(user.uid);
+        if (typeof window !== 'undefined') {
+          const preloadedDailyTarget = getDailyTargetState(user.uid);
+          window.dispatchEvent(
+            new CustomEvent('daily-target-updated', {
+              detail: {
+                ...preloadedDailyTarget,
+                __source: 'auth',
+                __uid: user.uid,
+              },
+            })
+          );
+        }
 
         // IMMEDIATE STREAK & VAULT ACCOUNT ISOLATION:
         // Invalidate previous user's streak/vault ownership so old state is never saved under user.uid
@@ -1448,7 +1562,16 @@ export default function App() {
         try {
           recordBattleSignupCompleted(user.uid, user.providerData?.[0]?.providerId || 'google');
         } catch {}
-        hydrateStatsFromCloud(user.uid).catch(e => console.warn('Hydrate stats error:', e));
+        hydrateStatsFromCloud(user.uid)
+          .then(() => {
+            if (activeAuthUidRef.current !== user.uid) return;
+            const floor = computeVerifiedTodaySolvedFloor(user.uid);
+            const { state: healed, changed } = reconcileDailyTargetFloor(floor, user.uid, { source: 'cloud' });
+            if (changed) {
+              saveDailyTargetToFirestore(user.uid, healed).catch(() => {});
+            }
+          })
+          .catch(e => console.warn('Hydrate stats error:', e));
         setIsSyncing(true);
         try {
           // Read user-scoped local player state right now before overwriting
@@ -1613,18 +1736,16 @@ export default function App() {
                 clearLegacy: true,
               });
             }
-            if (cloudData.dailyTarget) {
-              const todayStr = getTodayDateString();
-              if (cloudData.dailyTarget.date === todayStr) {
-                saveDailyTargetState(cloudData.dailyTarget, user.uid);
-              }
-            }
             // Safely merge cloud challenge history with user local records without ever wiping
             const cloudHistory = Array.isArray(cloudData.dailyChallengeHistory) ? cloudData.dailyChallengeHistory : [];
             const mergedHistory = mergeDailyChallengeHistory(cloudHistory, user.uid);
             const todayStr = getTodayDateString();
             const todayAttempt = mergedHistory.find(a => a.date === todayStr);
             console.log(`[Sync] Daily Challenge synced: date=${todayStr}, completed=${!!todayAttempt}, score=${todayAttempt?.score ?? 0}`);
+
+            // Monotonically merge Daily Target across local + cloud + verified today's solved floor
+            // Never allows stale cloud 0 to overwrite local 20, and self-heals previously wiped progress!
+            const mergedDailyTarget = reconcileUserDailyTarget(user.uid, cloudData.dailyTarget, mergedHistory);
 
             // Ingest all completed genuine challenge dates into streak history to ensure streak integrity
             for (const attempt of mergedHistory) {
@@ -1650,7 +1771,15 @@ export default function App() {
             if (typeof window !== 'undefined') {
               window.dispatchEvent(new CustomEvent('daily-challenge-updated'));
               window.dispatchEvent(new CustomEvent('user-stats-updated'));
-              window.dispatchEvent(new CustomEvent('daily-target-updated'));
+              window.dispatchEvent(
+                new CustomEvent('daily-target-updated', {
+                  detail: {
+                    ...mergedDailyTarget,
+                    __source: 'cloud',
+                    __uid: user.uid,
+                  },
+                })
+              );
             }
 
             // Asynchronously write clean repaired data back to Firestore only when cloud actually differs
@@ -1686,7 +1815,7 @@ export default function App() {
                     subscription: resolvedSub, 
                     streak: mergedStreak, 
                     savedWords: mergedVault,
-                    dailyTarget: cloudData.dailyTarget || getDailyTargetState(user.uid),
+                    dailyTarget: mergedDailyTarget,
                   },
                   user,
                   {
@@ -1824,6 +1953,7 @@ export default function App() {
 
             if (activeAuthUidRef.current === user.uid) {
               const userTombstones = readVaultTombstones(user.uid);
+              const initialDailyTarget = reconcileUserDailyTarget(user.uid, null, userHistory);
               saveUserDataToFirestore(
                 user.uid,
                 { 
@@ -1831,7 +1961,7 @@ export default function App() {
                   ...(manualEntitlement ? { subscription: manualEntitlement } : {}),
                   streak: freshUserStreak, 
                   savedWords: initialUserVault, 
-                  dailyTarget: getDailyTargetState(user.uid),
+                  dailyTarget: initialDailyTarget,
                 },
                 user,
                 { vaultHydrated: true, tombstones: userTombstones }
@@ -1930,6 +2060,12 @@ export default function App() {
                           vaultDirtyRef.current = true;
                         });
                     }
+                    if (retryRes.data.dailyTarget || retryRes.data.dailyChallengeHistory) {
+                      const retryHistory = Array.isArray(retryRes.data.dailyChallengeHistory)
+                        ? mergeDailyChallengeHistory(retryRes.data.dailyChallengeHistory, user.uid)
+                        : null;
+                      reconcileUserDailyTarget(user.uid, retryRes.data.dailyTarget, retryHistory);
+                    }
                   }
                 })
                 .catch(() => {});
@@ -1977,6 +2113,18 @@ export default function App() {
         setActiveStreakUser(null);
         setDailyTargetAuthUid(null);
         setUserStatsAuthUid(null);
+        if (typeof window !== 'undefined') {
+          const guestTarget = getDailyTargetState(null);
+          window.dispatchEvent(
+            new CustomEvent('daily-target-updated', {
+              detail: {
+                ...guestTarget,
+                __source: 'reset',
+                __uid: 'guest',
+              },
+            })
+          );
+        }
         rankStore.handleLogout(signingOutUid);
         previousUserUidRef.current = null;
         setCurrentUser(null);
@@ -2095,6 +2243,76 @@ export default function App() {
     }
   }, [player, subscription, streak, savedWords, currentUser, sessionLoaded, isSyncing, streakHydratedUid, vaultHydratedUid]);
 
+  // Dedicated Firestore sync for Daily Target updates (debounced on each question, immediate on goal/claim/config/hide)
+  useEffect(() => {
+    const activeUid = currentUser?.uid;
+    if (!activeUid || activeUid === 'default_user' || !sessionLoaded) return;
+
+    const onDailyTargetUpdated = (e: Event) => {
+      const detail = (e as CustomEvent<DailyTargetUpdatedEventDetail>).detail;
+      if (!detail || detail.__source !== 'local') return;
+      if (activeAuthUidRef.current !== activeUid) return;
+      if (detail.__uid && detail.__uid !== activeUid && detail.__uid !== 'guest') return;
+
+      const cleanState: DailyTargetState = {
+        date: detail.date,
+        targetQuestions: detail.targetQuestions,
+        questionsSolvedToday: detail.questionsSolvedToday,
+        isRewardClaimed: detail.isRewardClaimed,
+        lastUpdated: detail.lastUpdated,
+        ...(typeof detail.configUpdatedAt === 'number' ? { configUpdatedAt: detail.configUpdatedAt } : {}),
+      };
+
+      dailyTargetPendingSyncRef.current = { uid: activeUid, state: cleanState };
+
+      if (detail.__immediateSync) {
+        flushDailyTargetToCloud(activeUid, cleanState).catch(() => {});
+        return;
+      }
+
+      if (dailyTargetSyncTimerRef.current) {
+        clearTimeout(dailyTargetSyncTimerRef.current);
+      }
+      dailyTargetSyncTimerRef.current = setTimeout(() => {
+        dailyTargetSyncTimerRef.current = null;
+        if (activeAuthUidRef.current === activeUid) {
+          flushDailyTargetToCloud(activeUid, dailyTargetPendingSyncRef.current?.state || cleanState).catch(() => {});
+        }
+      }, 1200);
+    };
+
+    const flushPendingOnHide = () => {
+      const pending = dailyTargetPendingSyncRef.current;
+      if (pending && pending.uid === activeUid && activeAuthUidRef.current === activeUid) {
+        flushDailyTargetToCloud(activeUid, pending.state).catch(() => {});
+      }
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        flushPendingOnHide();
+      }
+    };
+
+    window.addEventListener('daily-target-updated', onDailyTargetUpdated);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('pagehide', flushPendingOnHide);
+
+    return () => {
+      window.removeEventListener('daily-target-updated', onDailyTargetUpdated);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('pagehide', flushPendingOnHide);
+      if (dailyTargetSyncTimerRef.current) {
+        clearTimeout(dailyTargetSyncTimerRef.current);
+        dailyTargetSyncTimerRef.current = null;
+      }
+      const pending = dailyTargetPendingSyncRef.current;
+      if (pending && pending.uid === activeUid && activeAuthUidRef.current === activeUid) {
+        flushDailyTargetToCloud(activeUid, pending.state).catch(() => {});
+      }
+    };
+  }, [currentUser?.uid, sessionLoaded, flushDailyTargetToCloud]);
+
   // Real-time listener for instant cross-device sync (phone <-> laptop / multi-device)
   useEffect(() => {
     if (!currentUser || !sessionLoaded || currentUser.uid === 'default_user') return;
@@ -2173,10 +2391,14 @@ export default function App() {
           return merged;
         });
       }
+      let mergedRtHistory: DailyChallengeAttempt[] | null = null;
       if (cloudData.dailyChallengeHistory && Array.isArray(cloudData.dailyChallengeHistory)) {
         const clean = sanitizeDailyChallengeHistory(cloudData.dailyChallengeHistory, currentUser.uid, currentUser.email);
-        mergeDailyChallengeHistory(clean, currentUser.uid);
+        mergedRtHistory = mergeDailyChallengeHistory(clean, currentUser.uid);
         window.dispatchEvent(new CustomEvent('daily-challenge-updated'));
+      }
+      if (cloudData.dailyTarget || mergedRtHistory) {
+        reconcileUserDailyTarget(listenerUid, cloudData.dailyTarget, mergedRtHistory);
       }
       if (cloudData.player) {
         const currentPlayer = playerRef.current;
@@ -2311,13 +2533,18 @@ export default function App() {
             }
           }
 
+          let mergedReconcileHistory: DailyChallengeAttempt[] | null = null;
           if (freshCloud.dailyChallengeHistory && Array.isArray(freshCloud.dailyChallengeHistory)) {
             const clean = sanitizeDailyChallengeHistory(freshCloud.dailyChallengeHistory, currentUser.uid, currentUser.email);
-            const merged = mergeDailyChallengeHistory(clean, currentUser.uid);
+            mergedReconcileHistory = mergeDailyChallengeHistory(clean, currentUser.uid);
             const todayStr = getTodayDateString();
-            const todayAttempt = merged.find(a => a.date === todayStr);
+            const todayAttempt = mergedReconcileHistory.find(a => a.date === todayStr);
             console.log(`[Sync] Daily Challenge synced: date=${todayStr}, completed=${!!todayAttempt}, score=${todayAttempt?.score ?? 0}`);
             window.dispatchEvent(new CustomEvent('daily-challenge-updated'));
+          }
+
+          if (freshCloud.dailyTarget || mergedReconcileHistory) {
+            reconcileUserDailyTarget(currentUser.uid, freshCloud.dailyTarget, mergedReconcileHistory);
           }
 
           if (freshCloud.streak) {
@@ -2780,20 +3007,23 @@ export default function App() {
         const currentDailyTarget = getDailyTargetState(userToSignOut.uid);
         const userStreakToSave = wasStreakHydratedForUser ? streak : getInitialStreak(userToSignOut.uid);
         Promise.race([
-          saveUserDataToFirestore(
-            userToSignOut.uid,
-            {
-              player,
-              streak: userStreakToSave,
-              ...(wasVaultHydratedForUser ? { savedWords: vaultSnapshotToSave } : {}),
-              dailyTarget: currentDailyTarget,
-            },
-            userToSignOut,
-            {
-              vaultHydrated: wasVaultHydratedForUser,
-              explicitVaultMutation: wasExplicitVaultMutation,
-            }
-          ),
+          Promise.all([
+            saveUserDataToFirestore(
+              userToSignOut.uid,
+              {
+                player,
+                streak: userStreakToSave,
+                ...(wasVaultHydratedForUser ? { savedWords: vaultSnapshotToSave } : {}),
+                dailyTarget: currentDailyTarget,
+              },
+              userToSignOut,
+              {
+                vaultHydrated: wasVaultHydratedForUser,
+                explicitVaultMutation: wasExplicitVaultMutation,
+              }
+            ),
+            saveDailyTargetToFirestore(userToSignOut.uid, currentDailyTarget),
+          ]),
           new Promise(r => setTimeout(r, 600))
         ]).catch(() => {});
 
@@ -4343,6 +4573,12 @@ export default function App() {
                 onSaveMistakeToVault={handleRecordMistake}
                 onToggleBookmarkQuestion={handleBookmarkQuestion}
                 onDailyChallengeCompleted={() => {
+                  const uid = currentUser?.uid ?? null;
+                  const floor = computeVerifiedTodaySolvedFloor(uid);
+                  const { state: reconciledTarget } = reconcileDailyTargetFloor(floor, uid, { immediateSync: true });
+                  if (uid) {
+                    flushDailyTargetToCloud(uid, reconciledTarget).catch(() => {});
+                  }
                   recordDailyQuizCompleted(currentUser?.uid, subscription.isPremium);
                   triggerAdIfDue();
                   checkAndTriggerStudyVipPromo(600);
@@ -4505,6 +4741,12 @@ export default function App() {
                 onToggleBookmarkQuestion={handleBookmarkQuestion}
                 onStartDueRevision={handleStartDueRevision}
                 onChallengeCompleted={() => {
+                  const uid = currentUser?.uid ?? null;
+                  const floor = computeVerifiedTodaySolvedFloor(uid);
+                  const { state: reconciledTarget } = reconcileDailyTargetFloor(floor, uid, { immediateSync: true });
+                  if (uid) {
+                    flushDailyTargetToCloud(uid, reconciledTarget).catch(() => {});
+                  }
                   recordDailyQuizCompleted(currentUser?.uid, subscription.isPremium);
                   triggerAdIfDue();
                   checkAndTriggerStudyVipPromo(600);

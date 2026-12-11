@@ -15,9 +15,12 @@ import {
   saveDailyTargetConfig,
   claimDailyTargetReward,
   getTimeUntilMidnight,
+  getDailyTargetTodayDateString,
+  computeDailyTargetRewardLP,
   MIN_DAILY_TARGET,
   MAX_DAILY_TARGET,
   DailyTargetState,
+  DailyTargetUpdatedEventDetail,
 } from '../utils/dailyTargetManager';
 import {
   JOURNEY_PATH_D,
@@ -27,6 +30,7 @@ import {
 import { soundManager } from '../utils/audio';
 
 interface DailyTargetCardProps {
+  userId?: string | null;
   onStartMatchmaking?: (mode: '1v1_ranked' | 'quick_duel' | 'daily_challenge') => void;
   onNavigateTab?: (tab: 'arena' | 'practice' | 'leaderboard' | 'mistakes' | 'ai_coach') => void;
   onRewardLP: (lpDelta: number, reason: string) => void;
@@ -41,11 +45,12 @@ function formatCompactCountdown(): string {
 }
 
 export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
+  userId,
   onStartMatchmaking,
   onNavigateTab,
   onRewardLP,
 }) => {
-  const [state, setState] = useState<DailyTargetState>(() => getDailyTargetState());
+  const [state, setState] = useState<DailyTargetState>(() => getDailyTargetState(userId));
   const [timeLeft, setTimeLeft] = useState<string>(() => formatCompactCountdown());
   const [showSettings, setShowSettings] = useState<boolean>(false);
   const [customTargetInput, setCustomTargetInput] = useState<number>(() => state.targetQuestions);
@@ -60,15 +65,28 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
   // Track which milestone values were previously reached for crisp checkmark entrance animation
   const prevSolvedRef = useRef<number>(state.questionsSolvedToday);
 
+  // Refresh immediately when active userId switches (guest -> signed-in UID or account switch)
+  useEffect(() => {
+    const fresh = getDailyTargetState(userId);
+    setState(fresh);
+    setCustomTargetInput(fresh.targetQuestions);
+    prevCompletedRef.current = fresh.questionsSolvedToday >= fresh.targetQuestions;
+    prevSolvedRef.current = fresh.questionsSolvedToday;
+  }, [userId]);
+
   // Sync state on external updates (question solved, auth switch, cloud hydration)
   useEffect(() => {
     const handleUpdate = (e: Event) => {
-      const customEvent = e as CustomEvent<DailyTargetState>;
-      if (customEvent.detail) {
-        setState(customEvent.detail);
-        setCustomTargetInput(customEvent.detail.targetQuestions);
+      const customEvent = e as CustomEvent<DailyTargetUpdatedEventDetail>;
+      const detail = customEvent.detail;
+      if (detail && typeof detail.questionsSolvedToday === 'number') {
+        if (detail.__uid && userId && detail.__uid !== userId && detail.__uid !== 'guest') {
+          return;
+        }
+        setState(detail);
+        setCustomTargetInput(detail.targetQuestions);
       } else {
-        const fresh = getDailyTargetState();
+        const fresh = getDailyTargetState(userId);
         setState(fresh);
         setCustomTargetInput(fresh.targetQuestions);
       }
@@ -76,15 +94,15 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
 
     window.addEventListener('daily-target-updated', handleUpdate);
     return () => window.removeEventListener('daily-target-updated', handleUpdate);
-  }, []);
+  }, [userId]);
 
   // Countdown timer to midnight & active midnight reset detector
   useEffect(() => {
     const interval = setInterval(() => {
       setTimeLeft(formatCompactCountdown());
 
-      const fresh = getDailyTargetState();
-      if (fresh.date !== state.date) {
+      if (getDailyTargetTodayDateString() !== state.date) {
+        const fresh = getDailyTargetState(userId);
         isClaimingRef.current = false;
         celebratedDateRef.current = null;
         setState(fresh);
@@ -92,7 +110,7 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
       }
     }, 1000);
     return () => clearInterval(interval);
-  }, [state.date]);
+  }, [state.date, userId]);
 
   const snapshot = useMemo(
     () => computeMilestoneProgress(state.questionsSolvedToday, state.targetQuestions),
@@ -102,7 +120,7 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
   const { solved, target, isCompleted, percentage, pathRatio, milestones, indicatorPoint, showBetweenIndicator } =
     snapshot;
   const isClaimed = state.isRewardClaimed;
-  const potentialRewardLP = 50 + Math.floor((target / 10) * 5);
+  const potentialRewardLP = computeDailyTargetRewardLP(target);
   const strokeDashoffset = JOURNEY_TOTAL_LENGTH * (1 - pathRatio);
 
   // Trigger a one-shot tasteful golden celebration when crossing into completed state
@@ -124,7 +142,7 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
     isClaimingRef.current = true;
     soundManager.playTap();
     try {
-      const result = claimDailyTargetReward();
+      const result = claimDailyTargetReward(userId);
       if (result.success) {
         soundManager.playVictory();
         setState(result.state);
@@ -146,7 +164,7 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
     soundManager.playTap();
     const valToSave = newVal !== undefined ? newVal : customTargetInput;
     const clamped = Math.max(MIN_DAILY_TARGET, Math.min(MAX_DAILY_TARGET, Math.round(valToSave)));
-    saveDailyTargetConfig({ targetQuestions: clamped });
+    saveDailyTargetConfig({ targetQuestions: clamped }, userId);
     setCustomTargetInput(clamped);
     setShowSettings(false);
   };
