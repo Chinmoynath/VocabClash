@@ -141,6 +141,7 @@ import { StreakModal } from './components/StreakModal';
 import { OnboardingTourModal } from './components/OnboardingTourModal';
 import { AppGuideModal } from './components/AppGuideModal';
 import { DueRevisionSessionModal } from './components/DueRevisionSessionModal';
+import { MistakeQuizModal } from './components/MistakeQuizModal';
 import { PlayModeSelectorModal } from './components/PlayModeSelectorModal';
 import { AdminNotificationSender } from './components/AdminNotificationSender';
 import { NotificationPermissionPrompt } from './components/NotificationPermissionPrompt';
@@ -1006,6 +1007,7 @@ export default function App() {
   const [showOfflineWarningModal, setShowOfflineWarningModal] = useState<boolean>(false);
   const [showDueRevisionModal, setShowDueRevisionModal] = useState<boolean>(false);
   const [dueRevisionWords, setDueRevisionWords] = useState<SavedWord[]>([]);
+  const [showMistakeQuizModal, setShowMistakeQuizModal] = useState<boolean>(false);
 
   const handleStartDueRevision = (dueWords: SavedWord[]) => {
     setDueRevisionWords(dueWords);
@@ -4556,6 +4558,7 @@ export default function App() {
                   setFriendLobbyInitialCode('');
                   handleOpenFriendLobbyModal();
                 }}
+                onOpenMistakeQuiz={() => setShowMistakeQuizModal(true)}
                 onOpenPremium={() => setShowPremiumModal(true)}
                 onOpenStreak={() => setShowStreakModal(true)}
                 onOpenProfile={() => setShowProfileModal(true)}
@@ -5217,6 +5220,27 @@ export default function App() {
           isOpen={showDueRevisionModal}
           dueWords={dueRevisionWords}
           onClose={() => setShowDueRevisionModal(false)}
+          onSessionFinished={() => {
+            recordMistakeVaultCompleted(currentUser?.uid, subscription.isPremium);
+            if (typeof window !== 'undefined') {
+              window.dispatchEvent(new CustomEvent('user-stats-updated'));
+            }
+            checkAndTriggerStudyVipPromo(500);
+          }}
+        />
+      )}
+
+      {/* Option-Based Mistake Redemption Quiz Modal */}
+      {showMistakeQuizModal && (
+        <MistakeQuizModal
+          isOpen={showMistakeQuizModal}
+          savedWords={savedWords}
+          onClose={() => setShowMistakeQuizModal(false)}
+          onRewardLP={handleRewardLP}
+          onRemoveWord={handleRemoveSavedWord}
+          onRecordMistake={handleRecordMistake}
+          onNavigateTab={handleNavigateTab}
+          onStartMatchmaking={handleStartMatchmaking}
           onSessionFinished={() => {
             recordMistakeVaultCompleted(currentUser?.uid, subscription.isPremium);
             if (typeof window !== 'undefined') {

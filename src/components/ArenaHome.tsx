@@ -16,7 +16,8 @@ import {
   Play,
   Cloud,
   LogIn,
-  BookOpen
+  BookOpen,
+  RotateCcw
 } from 'lucide-react';
 import { PlayerProfile, Question, QuestionCategory, ExamType, UserSubscription, DailyStreakState } from '../types';
 import { soundManager } from '../utils/audio';
@@ -38,6 +39,7 @@ import {
   getExamFilterDisplayName 
 } from '../utils/examFamilyUtils';
 import { SavedWord } from '../types';
+import { isItemMistake } from '../utils/vaultManager';
 
 interface ArenaHomeProps {
   player: PlayerProfile;
@@ -55,6 +57,7 @@ interface ArenaHomeProps {
   onStartMatchmaking: (mode: '1v1_ranked' | 'quick_duel' | 'daily_challenge') => void;
   onOpenPlayModeSelector: () => void;
   onOpenFriendLobby: () => void;
+  onOpenMistakeQuiz?: () => void;
   onOpenPremium: () => void;
   onOpenStreak: () => void;
   onOpenProfile?: () => void;
@@ -88,6 +91,7 @@ export const ArenaHome: React.FC<ArenaHomeProps> = ({
   onStartMatchmaking,
   onOpenPlayModeSelector,
   onOpenFriendLobby,
+  onOpenMistakeQuiz,
   onOpenPremium,
   onOpenStreak,
   onOpenProfile,
@@ -106,6 +110,7 @@ export const ArenaHome: React.FC<ArenaHomeProps> = ({
 }) => {
   // Current selected exam family
   const activeFamily = normalizeFilterToFamily(selectedExam);
+  const mistakeCount = savedWords.filter(isItemMistake).length;
 
   return (
     <div className="p-3.5 sm:p-5 lg:p-6 space-y-4 max-w-7xl mx-auto w-full pb-8">
@@ -219,45 +224,79 @@ export const ArenaHome: React.FC<ArenaHomeProps> = ({
               onOpenFriendLobby={onOpenFriendLobby}
             />
 
-            {/* Secondary Quick Modes Grid */}
-            <div className="grid grid-cols-2 gap-2.5">
+            {/* Secondary Quick Modes Grid: Speed Blitz, Play Friend, Review Mistakes */}
+            <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
               {/* Play Online Quick Blitz */}
               <button
+                type="button"
                 onClick={() => {
                   soundManager.playTap();
                   onStartMatchmaking('quick_duel');
                 }}
-                className="bg-slate-800/90 hover:bg-slate-750 active:scale-[0.97] border border-slate-700 p-2.5 sm:p-3 rounded-xl text-left transition-all flex flex-col justify-between cursor-pointer"
+                className="bg-slate-800/90 hover:bg-slate-750 active:scale-[0.97] border border-slate-700 p-2.5 sm:p-3 rounded-xl text-left transition-all flex flex-col justify-between cursor-pointer min-w-0"
               >
-                <div className="flex items-center justify-between w-full">
-                  <span className="text-base sm:text-lg">⚡</span>
-                  <span className="text-[9px] bg-slate-700 text-slate-300 font-mono px-1.5 py-0.5 rounded font-bold">
+                <div className="flex items-center justify-between gap-1 w-full">
+                  <span className="text-base sm:text-lg leading-none">⚡</span>
+                  <span className="text-[9px] sm:text-[10px] bg-slate-700/90 text-slate-300 font-mono px-1.5 py-0.5 rounded font-bold tabular-nums whitespace-nowrap">
                     10 Qs
                   </span>
                 </div>
-                <div className="mt-2">
-                  <div className="font-bold text-xs text-slate-100 truncate">Speed Blitz</div>
-                  <div className="text-[9px] text-slate-400 truncate">Instant Queue</div>
+                <div className="mt-2 min-w-0">
+                  <div className="font-bold text-[11px] sm:text-xs text-slate-100 truncate">Speed Blitz</div>
+                  <div className="text-[9px] sm:text-[10px] text-slate-400 truncate">Instant Queue</div>
                 </div>
               </button>
 
               {/* Play with Friend (6-Digit Room) */}
               <button
+                type="button"
                 onClick={() => {
                   soundManager.playTap();
                   onOpenFriendLobby();
                 }}
-                className="bg-gradient-to-br from-sky-950/80 to-slate-850 hover:bg-sky-900/40 active:scale-[0.97] border border-sky-600/50 hover:border-sky-400 p-2.5 sm:p-3 rounded-xl text-left transition-all flex flex-col justify-between cursor-pointer group shadow-sm"
+                className="bg-gradient-to-br from-sky-950/80 to-slate-850 hover:bg-sky-900/40 active:scale-[0.97] border border-sky-600/50 hover:border-sky-400 p-2.5 sm:p-3 rounded-xl text-left transition-all flex flex-col justify-between cursor-pointer group shadow-sm min-w-0"
               >
-                <div className="flex items-center justify-between w-full">
-                  <span className="text-base sm:text-lg">👥</span>
-                  <span className="text-[9px] bg-sky-950 text-sky-300 font-mono px-1.5 py-0.5 rounded border border-sky-700/60 font-bold">
+                <div className="flex items-center justify-between gap-1 w-full">
+                  <span className="text-base sm:text-lg leading-none">👥</span>
+                  <span className="text-[9px] sm:text-[10px] bg-sky-950 text-sky-300 font-mono px-1.5 py-0.5 rounded border border-sky-700/60 font-bold whitespace-nowrap">
                     6-Digit
                   </span>
                 </div>
-                <div className="mt-2">
-                  <div className="font-bold text-xs text-sky-200 group-hover:text-sky-100 truncate">Play Friend</div>
-                  <div className="text-[9px] text-sky-400/80 truncate">Custom Lobby</div>
+                <div className="mt-2 min-w-0">
+                  <div className="font-bold text-[11px] sm:text-xs text-sky-200 group-hover:text-sky-100 truncate">Play Friend</div>
+                  <div className="text-[9px] sm:text-[10px] text-sky-400/80 truncate">Custom Lobby</div>
+                </div>
+              </button>
+
+              {/* Review Mistakes (Interactive Option-Based Redemption Quiz) */}
+              <button
+                type="button"
+                id="arena-review-mistakes-btn"
+                onClick={() => {
+                  soundManager.playTap();
+                  if (onOpenMistakeQuiz) {
+                    onOpenMistakeQuiz();
+                  } else if (onNavigateTab) {
+                    onNavigateTab('mistakes');
+                  }
+                }}
+                className="bg-zinc-950/90 hover:bg-zinc-900/95 active:scale-[0.97] border border-zinc-800 hover:border-cyan-400/60 p-2.5 sm:p-3 rounded-xl text-left transition-all flex flex-col justify-between cursor-pointer group shadow-sm min-w-0"
+              >
+                <div className="flex items-center justify-between gap-1 w-full">
+                  <span className="w-6 h-6 rounded-lg bg-cyan-400/10 border border-cyan-400/25 flex items-center justify-center text-cyan-300 group-hover:text-cyan-200 shrink-0">
+                    <RotateCcw className="w-3.5 h-3.5 transition-transform duration-200 group-hover:-rotate-45" />
+                  </span>
+                  <span className="text-[9px] sm:text-[10px] font-mono px-1.5 py-0.5 rounded border font-bold tabular-nums whitespace-nowrap bg-zinc-900 text-cyan-300 border-zinc-700/80">
+                    {mistakeCount > 0 ? `${mistakeCount} Qs` : 'Clear'}
+                  </span>
+                </div>
+                <div className="mt-2 min-w-0">
+                  <div className="font-bold text-[11px] sm:text-xs text-white truncate">
+                    Review Mistakes
+                  </div>
+                  <div className="text-[9px] sm:text-[10px] text-cyan-300/80 truncate">
+                    {mistakeCount > 0 ? 'Option Quiz' : 'Vault Clear'}
+                  </div>
                 </div>
               </button>
             </div>

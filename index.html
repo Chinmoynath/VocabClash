@@ -42,6 +42,24 @@
             }
           }
         }, true);
+
+        // Purge legacy v2.12 SW cache that previously cached unhashed dev /src/* modules
+        try {
+          if ('caches' in window) {
+            caches.keys().then(function(names) {
+              names.forEach(function(name) {
+                if (name && name !== 'vocabclash-v2.13' && name.indexOf('vocabclash-') === 0) {
+                  caches.delete(name);
+                }
+              });
+            }).catch(function() {});
+          }
+          if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+            navigator.serviceWorker.getRegistrations().then(function(regs) {
+              regs.forEach(function(reg) { reg.update().catch(function() {}); });
+            }).catch(function() {});
+          }
+        } catch (e) {}
       })();
     </script>
     <!-- Google tag (gtag.js) -->

@@ -68,10 +68,26 @@ if (typeof window !== 'undefined') {
             return scriptUrl.endsWith('/service-worker.js') || scriptUrl.endsWith('/firebase-messaging-sw.js');
           });
 
+          const hadController = Boolean(navigator.serviceWorker.controller);
+          if (hadController) {
+            let reloadedForSwUpdate = false;
+            navigator.serviceWorker.addEventListener('controllerchange', () => {
+              if (reloadedForSwUpdate) return;
+              const reloadKey = 'vocabclash_sw_reloaded_v2_13';
+              try {
+                if (sessionStorage.getItem(reloadKey)) return;
+                sessionStorage.setItem(reloadKey, '1');
+              } catch {}
+              reloadedForSwUpdate = true;
+              window.location.reload();
+            });
+          }
+
           const canonicalReg = await navigator.serviceWorker.register('/sw.js', {
             scope: '/',
             updateViaCache: 'none',
           });
+          canonicalReg.update().catch(() => {});
 
           // Cleanly retire duplicate legacy registrations only after canonical /sw.js is registered
           if (canonicalReg && legacyRegs.length > 0) {
