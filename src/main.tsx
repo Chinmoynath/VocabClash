@@ -73,7 +73,7 @@ if (typeof window !== 'undefined') {
             let reloadedForSwUpdate = false;
             navigator.serviceWorker.addEventListener('controllerchange', () => {
               if (reloadedForSwUpdate) return;
-              const reloadKey = 'vocabclash_sw_reloaded_v2_13';
+              const reloadKey = 'vocabclash_sw_reloaded_v2_17';
               try {
                 if (sessionStorage.getItem(reloadKey)) return;
                 sessionStorage.setItem(reloadKey, '1');

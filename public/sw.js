@@ -1,5 +1,5 @@
 // VocabClash Canonical Service Worker (PWA Offline Caching + FCM Web Push)
-const CACHE_NAME = 'vocabclash-v2.14';
+const CACHE_NAME = 'vocabclash-v2.17';
 const OFFLINE_FALLBACK_URL = '/';
 
 const PRECACHE_ASSETS = [
@@ -18,6 +18,7 @@ const ALLOWED_DEST_PREFIXES = [
   '/1v1',
   '/pyq-drill',
   '/practice',
+  '/top-100',
   '/mistake-vault',
   '/leaderboard',
   '/ai-coach',

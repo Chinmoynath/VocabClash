@@ -10,6 +10,18 @@
  * 4. Development-safe Debugging: Sends `debug_mode: true` when debugging so events stream into GA4 DebugView.
  */
 
+import {
+  AnalyticsUserType,
+  AnalyticsAuthIdentity,
+  isValidAnalyticsUserType,
+  readCachedAnalyticsUserType,
+  writeCachedAnalyticsUserType,
+  resolveAnalyticsUserTypeFromUid,
+  resolveAnalyticsUserType,
+} from '../config/analyticsIdentityConfig';
+
+export type { AnalyticsUserType, AnalyticsAuthIdentity };
+
 declare global {
   interface Window {
     dataLayer?: any[];
@@ -22,6 +34,125 @@ export const GA_MEASUREMENT_ID = 'G-GRSQYTY5W1';
 export type PracticeType = 'pyq_drill' | 'ssc_top100' | 'daily_sprint' | '1v1';
 export type CategoryType = 'synonyms' | 'antonyms' | 'ows' | 'idioms' | 'mixed';
 export type ExamFamilyType = 'all' | 'ssc' | 'dsssb' | 'banking' | 'defence';
+
+const LAST_ACTIVE_UID_STORAGE_KEY = 'vocabclash_last_active_user_uid';
+
+let currentAnalyticsUserType: AnalyticsUserType | null = null;
+let isAnalyticsUserTypeInitialized = false;
+
+function dispatchGtagUserProperty(userType: AnalyticsUserType): void {
+  if (typeof window === 'undefined') return;
+  const userPropertiesPayload = { user_type: userType };
+
+  if (typeof window.gtag === 'function') {
+    window.gtag('set', 'user_properties', userPropertiesPayload);
+    return;
+  }
+
+  if (Array.isArray(window.dataLayer)) {
+    const enqueueGtagCommand = function (..._args: any[]) {
+      // gtag.js expects native Arguments objects in window.dataLayer
+      window.dataLayer!.push(arguments);
+    };
+    enqueueGtagCommand('set', 'user_properties', userPropertiesPayload);
+  }
+}
+
+/**
+ * Returns the currently active GA4 `user_type` classification.
+ */
+export function getCurrentAnalyticsUserType(): AnalyticsUserType {
+  return currentAnalyticsUserType ?? readCachedAnalyticsUserType();
+}
+
+/**
+ * Sets the GA4 `user_type` user property ('founder' | 'tester' | 'customer').
+ * Updates user properties via gtag('set', 'user_properties', ...) without
+ * re-calling gtag('config', ...) so no duplicate page views or sessions occur.
+ */
+export function setAnalyticsUserType(
+  userType: AnalyticsUserType,
+  options?: { force?: boolean }
+): AnalyticsUserType {
+  const safeUserType: AnalyticsUserType = isValidAnalyticsUserType(userType)
+    ? userType
+    : 'customer';
+
+  writeCachedAnalyticsUserType(safeUserType);
+
+  if (!options?.force && currentAnalyticsUserType === safeUserType) {
+    return safeUserType;
+  }
+
+  currentAnalyticsUserType = safeUserType;
+
+  try {
+    if (typeof window === 'undefined') return safeUserType;
+
+    dispatchGtagUserProperty(safeUserType);
+
+    if (isAnalyticsDebugMode()) {
+      console.log(
+        `%c[GA4 UserProperty] %cuser_type = ${safeUserType}`,
+        'background: #0891b2; color: white; padding: 2px 6px; border-radius: 4px; font-weight: bold;',
+        'color: #06b6d4; font-weight: bold;'
+      );
+    }
+  } catch (err) {
+    console.warn('[Analytics] setAnalyticsUserType suppressed error:', err);
+  }
+
+  return safeUserType;
+}
+
+/**
+ * Initializes `user_type` as early as possible during app boot (both Web & Capacitor Android),
+ * before Firebase Auth finishes async restoration and before the first virtual page_view fires.
+ */
+export function initializeAnalyticsUserType(
+  initialUser?: AnalyticsAuthIdentity | null
+): AnalyticsUserType {
+  if (typeof window === 'undefined') {
+    return 'customer';
+  }
+
+  if (initialUser) {
+    isAnalyticsUserTypeInitialized = true;
+    return setAnalyticsUserType(resolveAnalyticsUserType(initialUser));
+  }
+
+  if (isAnalyticsUserTypeInitialized && currentAnalyticsUserType) {
+    return currentAnalyticsUserType;
+  }
+
+  let initialType: AnalyticsUserType = 'customer';
+  try {
+    const lastActiveUid = window.localStorage.getItem(LAST_ACTIVE_UID_STORAGE_KEY);
+    if (lastActiveUid && lastActiveUid.trim().length > 0) {
+      initialType = resolveAnalyticsUserTypeFromUid(lastActiveUid);
+    } else {
+      initialType = 'customer';
+    }
+  } catch {
+    initialType = readCachedAnalyticsUserType();
+  }
+
+  isAnalyticsUserTypeInitialized = true;
+  return setAnalyticsUserType(initialType, { force: true });
+}
+
+/**
+ * Updates GA4 `user_type` whenever Firebase Authentication state changes,
+ * an account switch occurs, or the user logs out.
+ * Never transmits email addresses, names, or raw Firebase UIDs to GA4.
+ */
+export function syncAnalyticsUserTypeFromAuth(
+  user?: AnalyticsAuthIdentity | null
+): AnalyticsUserType {
+  isAnalyticsUserTypeInitialized = true;
+  const resolvedType = resolveAnalyticsUserType(user);
+  return setAnalyticsUserType(resolvedType);
+}
 
 /**
  * Checks if debug mode is active for GA4 DebugView.
@@ -75,13 +206,16 @@ const SENSITIVE_KEY_PATTERNS = [
   'searchtext',
 ];
 
+const SAFE_NON_PII_KEYS = new Set(['exam_name', 'examname']);
+
 function sanitizeParams(params?: Record<string, any>): Record<string, any> {
   if (!params) return {};
   const cleaned: Record<string, any> = {};
 
   for (const [key, val] of Object.entries(params)) {
     const normalizedKey = key.toLowerCase().replace(/[-_]/g, '');
-    const isSensitive = SENSITIVE_KEY_PATTERNS.some(p => normalizedKey.includes(p.replace(/[-_]/g, '')));
+    const isExplicitlySafe = SAFE_NON_PII_KEYS.has(key.toLowerCase()) || SAFE_NON_PII_KEYS.has(normalizedKey);
+    const isSensitive = !isExplicitlySafe && SENSITIVE_KEY_PATTERNS.some(p => normalizedKey.includes(p.replace(/[-_]/g, '')));
 
     if (isSensitive) {
       continue;
@@ -519,6 +653,153 @@ export function trackDueRevisionComplete(params: {
     strengthened_count: Math.max(0, Math.round(params.strengthenedCount)),
     accuracy: Math.min(100, Math.max(0, Math.round(params.accuracy))),
   });
+}
+
+/**
+ * Standalone "Top 100" High-Yield Vocabulary Feature Analytics
+ * Preserves GA4 `user_type` classification and avoids duplicating general PYQ practice events.
+ */
+export interface Top100AnalyticsBaseParams {
+  exam_group: string;
+  exam_name: string;
+  vocabulary_category?: string;
+  learning_mode?: 'hub' | 'revision' | 'practice' | 'incorrect_practice';
+  question_count?: number;
+}
+
+function buildTop100Params(
+  base: Top100AnalyticsBaseParams,
+  extra?: Record<string, string | number | boolean | undefined>
+): Record<string, any> {
+  const payload: Record<string, any> = {
+    exam_group: base.exam_group.toLowerCase(),
+    exam_name: base.exam_name,
+  };
+  if (base.vocabulary_category) {
+    payload.vocabulary_category = normalizeAnalyticsCategory(base.vocabulary_category);
+  }
+  if (base.learning_mode) {
+    payload.learning_mode = base.learning_mode;
+  }
+  if (typeof base.question_count === 'number' && Number.isFinite(base.question_count)) {
+    payload.question_count = Math.max(0, Math.round(base.question_count));
+  }
+  if (extra) {
+    for (const [k, v] of Object.entries(extra)) {
+      if (v !== undefined) {
+        payload[k] = v;
+      }
+    }
+  }
+  return payload;
+}
+
+export function trackTop100View(params: Top100AnalyticsBaseParams): void {
+  trackEvent('top100_view', buildTop100Params({ ...params, learning_mode: params.learning_mode || 'hub' }));
+}
+
+export function trackTop100ExamSelected(params: Top100AnalyticsBaseParams): void {
+  trackEvent('top100_exam_selected', buildTop100Params({ ...params, learning_mode: params.learning_mode || 'hub' }));
+}
+
+export function trackTop100CategorySelected(params: Top100AnalyticsBaseParams): void {
+  trackEvent('top100_category_selected', buildTop100Params(params));
+}
+
+export function trackTop100RevisionStart(
+  params: Top100AnalyticsBaseParams & { resume_index?: number }
+): void {
+  trackEvent(
+    'top100_revision_start',
+    buildTop100Params(
+      { ...params, learning_mode: 'revision' },
+      {
+        resume_index: typeof params.resume_index === 'number' ? Math.max(0, Math.round(params.resume_index)) : 0,
+      }
+    )
+  );
+}
+
+export function trackTop100PracticeStart(
+  params: Top100AnalyticsBaseParams & { batch_number?: number; is_incorrect_only?: boolean }
+): void {
+  trackEvent(
+    'top100_practice_start',
+    buildTop100Params(
+      {
+        ...params,
+        learning_mode: params.is_incorrect_only ? 'incorrect_practice' : 'practice',
+      },
+      {
+        batch_number: typeof params.batch_number === 'number' ? Math.max(1, Math.round(params.batch_number)) : 1,
+        is_incorrect_only: Boolean(params.is_incorrect_only),
+      }
+    )
+  );
+}
+
+export function trackTop100QuestionAnswered(
+  params: Top100AnalyticsBaseParams & { is_correct: boolean; batch_number?: number }
+): void {
+  trackEvent(
+    'top100_question_answered',
+    buildTop100Params(
+      { ...params, learning_mode: params.learning_mode || 'practice' },
+      {
+        is_correct: Boolean(params.is_correct),
+        batch_number: typeof params.batch_number === 'number' ? Math.max(1, Math.round(params.batch_number)) : undefined,
+      }
+    )
+  );
+}
+
+export function trackTop100BatchCompleted(
+  params: Top100AnalyticsBaseParams & {
+    batch_number: number;
+    correct_count: number;
+    incorrect_count: number;
+    accuracy: number;
+  }
+): void {
+  trackEvent(
+    'top100_batch_completed',
+    buildTop100Params(
+      { ...params, learning_mode: params.learning_mode || 'practice' },
+      {
+        batch_number: Math.max(1, Math.round(params.batch_number)),
+        correct_count: Math.max(0, Math.round(params.correct_count)),
+        incorrect_count: Math.max(0, Math.round(params.incorrect_count)),
+        accuracy: Math.min(100, Math.max(0, Math.round(params.accuracy))),
+      }
+    )
+  );
+}
+
+export function trackTop100CollectionCompleted(
+  params: Top100AnalyticsBaseParams & {
+    correct_count: number;
+    incorrect_count: number;
+    accuracy: number;
+    mastered_count: number;
+  }
+): void {
+  trackEvent(
+    'top100_collection_completed',
+    buildTop100Params(
+      { ...params, learning_mode: params.learning_mode || 'practice' },
+      {
+        correct_count: Math.max(0, Math.round(params.correct_count)),
+        incorrect_count: Math.max(0, Math.round(params.incorrect_count)),
+        accuracy: Math.min(100, Math.max(0, Math.round(params.accuracy))),
+        mastered_count: Math.max(0, Math.round(params.mastered_count)),
+      }
+    )
+  );
+}
+
+// Initialize GA4 user_type immediately on module load (Web & Capacitor Android)
+if (typeof window !== 'undefined') {
+  initializeAnalyticsUserType();
 }
 
 

@@ -24,7 +24,7 @@ import {
   getAdditionalUserInfo,
   User as FirebaseUser
 } from 'firebase/auth';
-import { trackSignup } from './analyticsService';
+import { trackSignup, syncAnalyticsUserTypeFromAuth } from './analyticsService';
 import { 
   getFirestore, 
   initializeFirestore,
@@ -253,6 +253,19 @@ export interface FirestoreErrorInfo {
   };
 }
 
+export function isFirestoreTransactionConflictError(error: unknown): boolean {
+  const errMsg = (error instanceof Error ? error.message : String(error || '')).toLowerCase();
+  const errCode = typeof (error as any)?.code === 'string' ? String((error as any).code).toLowerCase() : '';
+  return (
+    errMsg.includes('the stored version does not match the required base version') ||
+    errMsg.includes('does not match the required base version') ||
+    errMsg.includes('too much contention') ||
+    errMsg.includes('cross-transaction contention') ||
+    errCode === 'aborted' ||
+    (errCode === 'failed-precondition' && (errMsg.includes('version') || errMsg.includes('contention')))
+  );
+}
+
 export function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null) {
   const errMsg = error instanceof Error ? error.message : String(error);
   const lowerMsg = errMsg.toLowerCase();
@@ -261,7 +274,9 @@ export function handleFirestoreError(error: unknown, operationType: OperationTyp
     errMsg.includes('Quota limit exceeded') || 
     errMsg.includes('Quota exceeded') ||
     errMsg.includes('Free daily write units');
+  const isConflict = isFirestoreTransactionConflictError(error);
   const isOfflineOrTransient = 
+    isConflict ||
     lowerMsg.includes('client is offline') || 
     lowerMsg.includes('unavailable') || 
     lowerMsg.includes('could not reach cloud firestore backend') ||
@@ -294,7 +309,7 @@ export function handleFirestoreError(error: unknown, operationType: OperationTyp
   if (!isQuota && !isOfflineOrTransient) {
     console.error('Firestore Error: ', JSON.stringify(errInfo));
   } else if (isOfflineOrTransient) {
-    console.warn(`[Firestore Transient / Offline] Deferred ${operationType} on ${path || 'doc'}: ${errMsg}`);
+    console.warn(`[Firestore Transient / ${isConflict ? 'Contention' : 'Offline'}] Deferred ${operationType} on ${path || 'doc'}: ${errMsg}`);
   }
   return errInfo;
 }
@@ -551,6 +566,8 @@ export async function signInWithGoogle(forceRedirect = false): Promise<FirebaseU
         throw webCredErr;
       }
 
+      syncAnalyticsUserTypeFromAuth(userCredential.user);
+
       try {
         const addInfo = getAdditionalUserInfo(userCredential);
         if (addInfo?.isNewUser) {
@@ -651,6 +668,8 @@ export async function signInWithGoogle(forceRedirect = false): Promise<FirebaseU
       throw popupErr;
     }
 
+    syncAnalyticsUserTypeFromAuth(result.user);
+
     try {
       const addInfo = getAdditionalUserInfo(result);
       if (addInfo?.isNewUser) {
@@ -681,6 +700,7 @@ export async function signInWithGoogle(forceRedirect = false): Promise<FirebaseU
       await new Promise(r => setTimeout(r, 400));
       try {
         const retryResult = await signInWithPopup(auth, createGoogleProvider(), browserPopupRedirectResolver);
+        syncAnalyticsUserTypeFromAuth(retryResult.user);
         try {
           const addInfo = getAdditionalUserInfo(retryResult);
           if (addInfo?.isNewUser) {
@@ -729,6 +749,7 @@ export async function checkRedirectAuthResult(): Promise<FirebaseUser | null> {
       } catch {}
     }
     if (res?.user) {
+      syncAnalyticsUserTypeFromAuth(res.user);
       console.log('[Auth: Diagnostic] getRedirectResult completed successfully! Authenticated User UID:', res.user.uid);
       try {
         const addInfo = getAdditionalUserInfo(res);
@@ -807,8 +828,10 @@ export async function registerWithEmailPassword(
         await userCredential.user.reload();
       } catch {}
     }
+    const resolvedNewUser = auth.currentUser || userCredential.user;
+    syncAnalyticsUserTypeFromAuth(resolvedNewUser);
     trackSignup('email');
-    return auth.currentUser || userCredential.user;
+    return resolvedNewUser;
   } catch (error: any) {
     setPendingRegistrationDisplayName(null);
     console.error('Email Registration Error:', error);
@@ -823,6 +846,7 @@ export async function signInWithEmailPassword(
 ): Promise<FirebaseUser> {
   try {
     const userCredential = await signInWithEmailAndPassword(auth, email.trim(), password);
+    syncAnalyticsUserTypeFromAuth(userCredential.user);
     return userCredential.user;
   } catch (error: any) {
     console.error('Email Sign-In Error:', error);
@@ -842,6 +866,7 @@ export async function sendPasswordReset(email: string): Promise<void> {
 
 // Sign out with timeout guard so user is never stuck in infinite loading
 export async function logOut(): Promise<void> {
+  syncAnalyticsUserTypeFromAuth(null);
   try {
     if (isAndroidCapacitor()) {
       try {
@@ -908,6 +933,69 @@ function enqueueUserWrite<T>(uid: string, task: () => Promise<T>): Promise<T> {
   );
   userWriteQueueMap.set(uid, settled);
   return next;
+}
+
+/**
+ * Runs a Firestore transaction with bounded jittered exponential backoff
+ * when optimistic concurrency control rejects due to concurrent document updates
+ * (e.g. "the stored version does not match the required base version" / aborted).
+ */
+async function runTransactionWithRetry<T>(
+  operationName: string,
+  fn: Parameters<typeof runTransaction<T>>[1],
+  options?: { maxAttempts?: number; timeoutMs?: number }
+): Promise<T> {
+  const maxAttempts = options?.maxAttempts ?? 4;
+  const timeoutMs = options?.timeoutMs ?? 12000;
+  let lastError: unknown = null;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      return await withStrictTimeout(runTransaction(db, fn), timeoutMs, operationName);
+    } catch (err) {
+      lastError = err;
+      if (!isFirestoreTransactionConflictError(err) || attempt === maxAttempts) {
+        throw err;
+      }
+      const baseDelayMs = Math.min(800, 120 * Math.pow(2, attempt - 1));
+      const jitterMs = Math.floor(Math.random() * 120);
+      await new Promise((resolve) => setTimeout(resolve, baseDelayMs + jitterMs));
+    }
+  }
+
+  throw lastError;
+}
+
+/**
+ * Runs a merged setDoc write with bounded jittered retry when Firestore
+ * returns a transient optimistic concurrency / base-version conflict.
+ */
+async function setDocWithConflictRetry(
+  ref: ReturnType<typeof doc>,
+  payload: Record<string, any>,
+  operationName: string,
+  options?: { maxAttempts?: number; timeoutMs?: number }
+): Promise<void> {
+  const maxAttempts = options?.maxAttempts ?? 3;
+  const timeoutMs = options?.timeoutMs ?? 15000;
+  let lastError: unknown = null;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      await withStrictTimeout(setDoc(ref, payload, { merge: true }), timeoutMs, operationName);
+      return;
+    } catch (err) {
+      lastError = err;
+      if (!isFirestoreTransactionConflictError(err) || attempt === maxAttempts) {
+        throw err;
+      }
+      const baseDelayMs = Math.min(600, 120 * Math.pow(2, attempt - 1));
+      const jitterMs = Math.floor(Math.random() * 100);
+      await new Promise((resolve) => setTimeout(resolve, baseDelayMs + jitterMs));
+    }
+  }
+
+  throw lastError;
 }
 
 // Canonical latest cloud profile tracker to prevent stale local cache overwrites
@@ -1122,11 +1210,10 @@ export async function saveVaultToFirestore(
         vaultTotalCount: compactedVault.length,
         updatedAt: Date.now(),
       });
-      await withStrictTimeout(
-        setDoc(userDocRef, mirrorPayload, { merge: true }),
-        15000,
-        'saveVaultMirror'
-      );
+      await setDocWithConflictRetry(userDocRef, mirrorPayload, 'saveVaultMirror', {
+        maxAttempts: 3,
+        timeoutMs: 15000,
+      });
 
       latestCloudVaultMap.set(uid, compactedVault);
       latestCloudTombstonesMap.set(uid, mergedTombstones);
@@ -1165,28 +1252,51 @@ export async function saveDailyTargetToFirestore(
     try {
       const userDocRef = doc(db, 'users', uid);
 
-      const merged = await withStrictTimeout(
-        runTransaction(db, async (tx) => {
-          const snap = await tx.get(userDocRef);
-          const serverRaw = snap.exists() ? (snap.data() as Record<string, any>)?.dailyTarget : null;
-          const serverTarget = sanitizeDailyTargetState(serverRaw);
-          const resolved = mergeDailyTargetStates(preMerged, serverTarget, sanitizedLocal.date);
+      let merged: DailyTargetState;
+      try {
+        merged = await runTransactionWithRetry(
+          'saveDailyTargetToFirestore',
+          async (tx) => {
+            const snap = await tx.get(userDocRef);
+            const serverRaw = snap.exists() ? (snap.data() as Record<string, any>)?.dailyTarget : null;
+            const serverTarget = sanitizeDailyTargetState(serverRaw);
+            const resolved = mergeDailyTargetStates(preMerged, serverTarget, sanitizedLocal.date);
 
-          if (!areDailyTargetStatesEqual(serverTarget, resolved)) {
-            tx.set(
-              userDocRef,
-              sanitizeForFirestore({
-                dailyTarget: resolved,
-                updatedAt: Date.now(),
-              }),
-              { merge: true }
-            );
-          }
-          return resolved;
-        }),
-        12000,
-        'saveDailyTargetToFirestore'
-      );
+            if (!areDailyTargetStatesEqual(serverTarget, resolved)) {
+              tx.set(
+                userDocRef,
+                sanitizeForFirestore({
+                  dailyTarget: resolved,
+                  updatedAt: Date.now(),
+                }),
+                { merge: true }
+              );
+            }
+            return resolved;
+          },
+          { maxAttempts: 4, timeoutMs: 12000 }
+        );
+      } catch (txErr) {
+        if (!isFirestoreTransactionConflictError(txErr)) {
+          throw txErr;
+        }
+        // Safe monotonic merge fallback if another tab/device continuously updates users/{uid}
+        const snap = await withTimeout(getDoc(userDocRef), 6000, null);
+        const serverRaw = snap && snap.exists() ? (snap.data() as Record<string, any>)?.dailyTarget : null;
+        const serverTarget = sanitizeDailyTargetState(serverRaw);
+        merged = mergeDailyTargetStates(preMerged, serverTarget, sanitizedLocal.date);
+        if (!areDailyTargetStatesEqual(serverTarget, merged)) {
+          await setDocWithConflictRetry(
+            userDocRef,
+            sanitizeForFirestore({
+              dailyTarget: merged,
+              updatedAt: Date.now(),
+            }),
+            'saveDailyTargetFallback',
+            { maxAttempts: 3, timeoutMs: 10000 }
+          );
+        }
+      }
 
       latestCloudDailyTargetMap.set(uid, merged);
 
@@ -1447,11 +1557,10 @@ export async function saveUserDataToFirestore(
       }
 
       // Use strict timeout so timed-out writes NEVER falsely update lastSavedPayloadMap
-      await withStrictTimeout(
-        setDoc(userDocRef, cleanPayload, { merge: true }),
-        15000,
-        'saveUserDataToFirestore'
-      );
+      await setDocWithConflictRetry(userDocRef, cleanPayload, 'saveUserDataToFirestore', {
+        maxAttempts: 3,
+        timeoutMs: 15000,
+      });
 
       lastSavedPayloadMap.set(uid, serialized);
 
@@ -1508,88 +1617,94 @@ export async function atomicIncrementLPInFirestore(
     return null;
   }
 
-  const userDocRef = doc(db, 'users', uid);
-  const leaderboardDocRef = doc(db, 'leaderboard', uid);
+  return enqueueUserWrite(uid, async () => {
+    const userDocRef = doc(db, 'users', uid);
+    const leaderboardDocRef = doc(db, 'leaderboard', uid);
 
-  try {
-    let finalLP = 0;
-    await runTransaction(db, async (transaction) => {
-      const userDoc = await transaction.get(userDocRef);
-      const userData = userDoc.exists() ? userDoc.data() : null;
-      const currentLP = (userData?.player?.rankPoints as number) ?? (userData?.rankPoints as number) ?? 0;
-      const newLP = Math.max(0, currentLP + lpDelta);
-      finalLP = newLP;
-
-      const currentMatchesPlayed = (userData?.player?.matchesPlayed as number) ?? 0;
-      const currentMatchesWon = (userData?.player?.matchesWon as number) ?? 0;
-      const newMatchesPlayed = currentMatchesPlayed + (additionalUpdates?.matchesPlayedDelta || 0);
-      const newMatchesWon = currentMatchesWon + (additionalUpdates?.matchesWonDelta || 0);
-      const accuracyRate = newMatchesPlayed > 0 ? Math.round((newMatchesWon / newMatchesPlayed) * 100) : 0;
-
-      const userUpdate: Record<string, any> = {
-        'player.rankPoints': newLP,
-        'player.matchesPlayed': newMatchesPlayed,
-        'player.matchesWon': newMatchesWon,
-        'player.accuracyRate': accuracyRate,
-        updatedAt: Date.now(),
-      };
-
-      if (additionalUpdates?.winStreak !== undefined) {
-        userUpdate['player.winStreak'] = additionalUpdates.winStreak;
-      }
-      if (additionalUpdates?.pyqScoreDelta) {
-        const currentPyq = (userData?.player?.pyqScore as number) ?? 0;
-        userUpdate['player.pyqScore'] = Math.max(0, currentPyq + additionalUpdates.pyqScoreDelta);
-      }
-      if (additionalUpdates?.targetExam) {
-        userUpdate['player.targetExam'] = additionalUpdates.targetExam;
-      }
-
-      transaction.set(userDocRef, userUpdate, { merge: true });
-
-      // Keep public leaderboard doc in sync
-      const leaderboardUpdate: Record<string, any> = {
-        uid,
-        rankPoints: newLP,
-        matchesPlayed: newMatchesPlayed,
-        matchesWon: newMatchesWon,
-        winRate: accuracyRate,
-        updatedAt: Date.now(),
-      };
-      if (userData?.player?.name) leaderboardUpdate.name = userData.player.name;
-      if (userData?.player?.avatar) leaderboardUpdate.avatar = userData.player.avatar;
-      if (userData?.player?.photoURL) leaderboardUpdate.photoURL = userData.player.photoURL;
-      if (userData?.player?.targetExam) leaderboardUpdate.targetExam = userData.player.targetExam;
-      transaction.set(leaderboardDocRef, leaderboardUpdate, { merge: true });
-    });
-
-    const prevCloud = latestCloudLPMap.get(uid);
-    latestCloudLPMap.set(uid, {
-      rankPoints: finalLP,
-      matchesPlayed: (prevCloud?.matchesPlayed || 0) + (additionalUpdates?.matchesPlayedDelta || 0),
-      matchesWon: (prevCloud?.matchesWon || 0) + (additionalUpdates?.matchesWonDelta || 0),
-      pyqScore: Math.max(0, (prevCloud?.pyqScore || 0) + (additionalUpdates?.pyqScoreDelta || 0)),
-    });
-
-    console.log(`[Atomic LP] Successfully updated Firestore LP for ${uid}: delta=${lpDelta >= 0 ? '+' : ''}${lpDelta} -> new LP=${finalLP}`);
-    return finalLP;
-  } catch (err) {
-    console.warn('[Atomic LP] Transaction fallback to updateDoc:', err);
     try {
-      await updateDoc(userDocRef, {
-        'player.rankPoints': increment(lpDelta),
-        updatedAt: Date.now(),
+      let finalLP = 0;
+      await runTransactionWithRetry(
+        'atomicIncrementLPInFirestore',
+        async (transaction) => {
+          const userDoc = await transaction.get(userDocRef);
+          const userData = userDoc.exists() ? userDoc.data() : null;
+          const currentLP = (userData?.player?.rankPoints as number) ?? (userData?.rankPoints as number) ?? 0;
+          const newLP = Math.max(0, currentLP + lpDelta);
+          finalLP = newLP;
+
+          const currentMatchesPlayed = (userData?.player?.matchesPlayed as number) ?? 0;
+          const currentMatchesWon = (userData?.player?.matchesWon as number) ?? 0;
+          const newMatchesPlayed = currentMatchesPlayed + (additionalUpdates?.matchesPlayedDelta || 0);
+          const newMatchesWon = currentMatchesWon + (additionalUpdates?.matchesWonDelta || 0);
+          const accuracyRate = newMatchesPlayed > 0 ? Math.round((newMatchesWon / newMatchesPlayed) * 100) : 0;
+
+          const userUpdate: Record<string, any> = {
+            'player.rankPoints': newLP,
+            'player.matchesPlayed': newMatchesPlayed,
+            'player.matchesWon': newMatchesWon,
+            'player.accuracyRate': accuracyRate,
+            updatedAt: Date.now(),
+          };
+
+          if (additionalUpdates?.winStreak !== undefined) {
+            userUpdate['player.winStreak'] = additionalUpdates.winStreak;
+          }
+          if (additionalUpdates?.pyqScoreDelta) {
+            const currentPyq = (userData?.player?.pyqScore as number) ?? 0;
+            userUpdate['player.pyqScore'] = Math.max(0, currentPyq + additionalUpdates.pyqScoreDelta);
+          }
+          if (additionalUpdates?.targetExam) {
+            userUpdate['player.targetExam'] = additionalUpdates.targetExam;
+          }
+
+          transaction.set(userDocRef, userUpdate, { merge: true });
+
+          // Keep public leaderboard doc in sync
+          const leaderboardUpdate: Record<string, any> = {
+            uid,
+            rankPoints: newLP,
+            matchesPlayed: newMatchesPlayed,
+            matchesWon: newMatchesWon,
+            winRate: accuracyRate,
+            updatedAt: Date.now(),
+          };
+          if (userData?.player?.name) leaderboardUpdate.name = userData.player.name;
+          if (userData?.player?.avatar) leaderboardUpdate.avatar = userData.player.avatar;
+          if (userData?.player?.photoURL) leaderboardUpdate.photoURL = userData.player.photoURL;
+          if (userData?.player?.targetExam) leaderboardUpdate.targetExam = userData.player.targetExam;
+          transaction.set(leaderboardDocRef, leaderboardUpdate, { merge: true });
+        },
+        { maxAttempts: 4, timeoutMs: 12000 }
+      );
+
+      const prevCloud = latestCloudLPMap.get(uid);
+      latestCloudLPMap.set(uid, {
+        rankPoints: finalLP,
+        matchesPlayed: (prevCloud?.matchesPlayed || 0) + (additionalUpdates?.matchesPlayedDelta || 0),
+        matchesWon: (prevCloud?.matchesWon || 0) + (additionalUpdates?.matchesWonDelta || 0),
+        pyqScore: Math.max(0, (prevCloud?.pyqScore || 0) + (additionalUpdates?.pyqScoreDelta || 0)),
       });
-      await updateDoc(leaderboardDocRef, {
-        rankPoints: increment(lpDelta),
-        updatedAt: Date.now(),
-      }).catch(() => {});
-      return null;
-    } catch (fallbackErr) {
-      console.error('[Atomic LP] Update failed:', fallbackErr);
-      return null;
+
+      console.log(`[Atomic LP] Successfully updated Firestore LP for ${uid}: delta=${lpDelta >= 0 ? '+' : ''}${lpDelta} -> new LP=${finalLP}`);
+      return finalLP;
+    } catch (err) {
+      console.warn('[Atomic LP] Transaction fallback to updateDoc:', err);
+      try {
+        await updateDoc(userDocRef, {
+          'player.rankPoints': increment(lpDelta),
+          updatedAt: Date.now(),
+        });
+        await updateDoc(leaderboardDocRef, {
+          rankPoints: increment(lpDelta),
+          updatedAt: Date.now(),
+        }).catch(() => {});
+        return null;
+      } catch (fallbackErr) {
+        console.error('[Atomic LP] Update failed:', fallbackErr);
+        return null;
+      }
     }
-  }
+  });
 }
 
 const LEGACY_RECOVERY_FLAG_PREFIX = 'vocabclash_dc_legacy_recovered_v1_';
@@ -1661,37 +1776,44 @@ const dailyChallengeCoordinator = createDailyChallengeCoordinator(
     },
 
     async runTransaction<T>(fn: (tx: DailyChallengeTransactionContext) => Promise<T>): Promise<T> {
-      return withStrictTimeout(
-        runTransaction(db, async (firestoreTx) => {
-          const ctx: DailyChallengeTransactionContext = {
-            async getCanonicalDay(uid, date) {
-              const ref = doc(db, 'users', uid, 'dailyChallenges', date);
-              const snap = await firestoreTx.get(ref);
-              return snap.exists() ? (snap.data() || null) : null;
-            },
-            async getUserRoot(uid) {
-              const ref = doc(db, 'users', uid);
-              const snap = await firestoreTx.get(ref);
-              return snap.exists() ? (snap.data() || null) : null;
-            },
-            setCanonicalDay(uid, date, payload) {
-              const ref = doc(db, 'users', uid, 'dailyChallenges', date);
-              firestoreTx.set(ref, payload, { merge: true });
-            },
-            setReviewDoc(reviewId, payload) {
-              const ref = doc(db, 'daily_challenge_reviews', reviewId);
-              firestoreTx.set(ref, payload);
-            },
-            mergeUserRoot(uid, payload) {
-              const ref = doc(db, 'users', uid);
-              firestoreTx.set(ref, payload, { merge: true });
-            },
-          };
-          return fn(ctx);
-        }),
-        12000,
-        'DailyChallengeTransaction'
-      );
+      const execute = () =>
+        runTransactionWithRetry(
+          'DailyChallengeTransaction',
+          async (firestoreTx) => {
+            const ctx: DailyChallengeTransactionContext = {
+              async getCanonicalDay(uid, date) {
+                const ref = doc(db, 'users', uid, 'dailyChallenges', date);
+                const snap = await firestoreTx.get(ref);
+                return snap.exists() ? (snap.data() || null) : null;
+              },
+              async getUserRoot(uid) {
+                const ref = doc(db, 'users', uid);
+                const snap = await firestoreTx.get(ref);
+                return snap.exists() ? (snap.data() || null) : null;
+              },
+              setCanonicalDay(uid, date, payload) {
+                const ref = doc(db, 'users', uid, 'dailyChallenges', date);
+                firestoreTx.set(ref, payload, { merge: true });
+              },
+              setReviewDoc(reviewId, payload) {
+                const ref = doc(db, 'daily_challenge_reviews', reviewId);
+                firestoreTx.set(ref, payload);
+              },
+              mergeUserRoot(uid, payload) {
+                const ref = doc(db, 'users', uid);
+                firestoreTx.set(ref, payload, { merge: true });
+              },
+            };
+            return fn(ctx);
+          },
+          { maxAttempts: 4, timeoutMs: 12000 }
+        );
+
+      const activeUid = auth.currentUser?.uid;
+      if (activeUid) {
+        return enqueueUserWrite(activeUid, execute);
+      }
+      return execute();
     },
 
     isQuotaExhausted: () => isFirestoreQuotaExhausted(),
@@ -1973,41 +2095,46 @@ export async function saveUserProfileFieldsToFirestore(
   currentUser?: FirebaseUser | null
 ): Promise<void> {
   if (!uid) return;
-  const path = `users/${uid}`;
-  try {
-    const rawPayload = {
-      uid,
-      displayName: player.name || currentUser?.displayName || null,
+  const rawPayload = {
+    uid,
+    displayName: player.name || currentUser?.displayName || null,
+    photoURL: player.photoURL !== undefined ? player.photoURL : (currentUser?.photoURL || null),
+    email: player.email || currentUser?.email || null,
+    player: {
+      ...player,
       photoURL: player.photoURL !== undefined ? player.photoURL : (currentUser?.photoURL || null),
       email: player.email || currentUser?.email || null,
-      player: {
-        ...player,
-        photoURL: player.photoURL !== undefined ? player.photoURL : (currentUser?.photoURL || null),
-        email: player.email || currentUser?.email || null,
-      },
-      updatedAt: Date.now(),
-    };
-    const cleanPayload = sanitizeForFirestore(rawPayload);
+    },
+    updatedAt: Date.now(),
+  };
+  const cleanPayload = sanitizeForFirestore(rawPayload);
 
-    // Save local backup snapshot
-    if (typeof window !== 'undefined') {
-      try {
-        const key = `vocabclash_cloud_backup_${uid}`;
-        const existingRaw = localStorage.getItem(key);
-        const existingData = existingRaw ? JSON.parse(existingRaw) : {};
-        existingData.player = cleanPayload.player;
-        existingData.displayName = cleanPayload.displayName;
-        existingData.photoURL = cleanPayload.photoURL;
-        existingData.updatedAt = cleanPayload.updatedAt;
-        localStorage.setItem(key, JSON.stringify(existingData));
-      } catch { /* storage full */ }
-    }
-
-    const userDocRef = doc(db, 'users', uid);
-    await withTimeout(setDoc(userDocRef, cleanPayload, { merge: true }), 2000, undefined);
-  } catch (err) {
-    handleFirestoreError(err, OperationType.WRITE, path);
+  // Save local backup snapshot immediately
+  if (typeof window !== 'undefined') {
+    try {
+      const key = `vocabclash_cloud_backup_${uid}`;
+      const existingRaw = localStorage.getItem(key);
+      const existingData = existingRaw ? JSON.parse(existingRaw) : {};
+      existingData.player = cleanPayload.player;
+      existingData.displayName = cleanPayload.displayName;
+      existingData.photoURL = cleanPayload.photoURL;
+      existingData.updatedAt = cleanPayload.updatedAt;
+      localStorage.setItem(key, JSON.stringify(existingData));
+    } catch { /* storage full */ }
   }
+
+  return enqueueUserWrite(uid, async () => {
+    const path = `users/${uid}`;
+    try {
+      const userDocRef = doc(db, 'users', uid);
+      await setDocWithConflictRetry(userDocRef, cleanPayload, 'saveUserProfileFieldsToFirestore', {
+        maxAttempts: 3,
+        timeoutMs: 6000,
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, path);
+    }
+  });
 }
 
 export type ProfileFetchStatus = 'FOUND' | 'NOT_FOUND' | 'ERROR_OR_TIMEOUT';

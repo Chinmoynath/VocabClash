@@ -114,6 +114,8 @@ import { TopBar } from './components/TopBar';
 import { DesktopSidebar } from './components/DesktopSidebar';
 import { BottomNavBar, TabType } from './components/BottomNavBar';
 import { ArenaHome } from './components/ArenaHome';
+import { Top100Page } from './components/Top100Page';
+import { top100ProgressService } from './services/top100ProgressService';
 import { MatchmakingModal } from './components/MatchmakingModal';
 import { LiveDuelArena } from './components/LiveDuelArena';
 import { MatchSummary } from './components/MatchSummary';
@@ -190,7 +192,9 @@ import {
   trackTop100Start, 
   trackTop100Complete,
   normalizeAnalyticsCategory,
-  normalizeAnalyticsExamFamily
+  normalizeAnalyticsExamFamily,
+  initializeAnalyticsUserType,
+  syncAnalyticsUserTypeFromAuth
 } from './services/analyticsService';
 
 import { initOtaUpdateService, checkForOtaUpdate } from './services/otaUpdateService';
@@ -551,6 +555,7 @@ function getVirtualRouteDetails(params: {
   activeSeoSlug: string | null;
   activeArticleSlug?: string | null;
   isViewingArticlesIndex?: boolean;
+  isViewingTop100?: boolean;
   showAdminArticles?: boolean;
   matchState: MatchState | null;
   isMatchmaking: boolean;
@@ -590,6 +595,13 @@ function getVirtualRouteDetails(params: {
     return {
       page_path: '/1v1',
       page_title: '1v1 Arena',
+    };
+  }
+
+  if (params.isViewingTop100) {
+    return {
+      page_path: '/top-100',
+      page_title: 'Top 100 High-Yield Vocabulary',
     };
   }
 
@@ -1063,6 +1075,14 @@ export default function App() {
     }
     return null;
   });
+  const [isViewingTop100, setIsViewingTop100] = useState<boolean>(() => {
+    if (typeof window !== 'undefined') {
+      const p = window.location.pathname.toLowerCase();
+      const h = window.location.hash.toLowerCase();
+      return p === '/top-100' || p === '/top-100/' || h === '#/top-100';
+    }
+    return false;
+  });
   const [friendLobbyInitialCode, setFriendLobbyInitialCode] = useState<string>('');
   const [forfeitNotice, setForfeitNotice] = useState<string | null>(null);
   const [showAdminImporter, setShowAdminImporter] = useState<boolean>(() => {
@@ -1170,7 +1190,17 @@ export default function App() {
         return;
       }
 
-      // Clear article views if navigating away
+      // 4b. Standalone Top 100 Route (/top-100 or #/top-100)
+      if (rawPath === '/top-100' || rawPath === '/top-100/' || hash === '#/top-100') {
+        setIsViewingTop100(true);
+        setIsViewingArticlesIndex(false);
+        setActiveArticleSlug(null);
+        setActiveSeoSlug(null);
+        return;
+      }
+
+      // Clear article & standalone Top 100 views if navigating away
+      setIsViewingTop100(false);
       setIsViewingArticlesIndex(false);
       setActiveArticleSlug(null);
 
@@ -1211,6 +1241,7 @@ export default function App() {
       activeSeoSlug,
       activeArticleSlug,
       isViewingArticlesIndex,
+      isViewingTop100,
       showAdminArticles,
       matchState,
       isMatchmaking,
@@ -1226,13 +1257,20 @@ export default function App() {
       }
     }
 
+    // Ensure GA4 user_type user property is initialized before firing virtual page_view
+    if (auth.currentUser) {
+      syncAnalyticsUserTypeFromAuth(auth.currentUser);
+    } else {
+      initializeAnalyticsUserType();
+    }
+
     // Safely fire virtual page_view (analyticsService deduplicates identical successive paths)
     trackPageView(
       route.page_path,
       route.page_title,
       window.location.origin + route.page_path
     );
-  }, [currentTab, activeSeoSlug, activeArticleSlug, isViewingArticlesIndex, showAdminArticles, Boolean(matchState), isMatchmaking]);
+  }, [currentTab, activeSeoSlug, activeArticleSlug, isViewingArticlesIndex, isViewingTop100, showAdminArticles, Boolean(matchState), isMatchmaking]);
 
   // Track current main tab for smart cold-launch routing
   useEffect(() => {
@@ -1402,6 +1440,7 @@ export default function App() {
 
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       if (user) {
+        syncAnalyticsUserTypeFromAuth(user);
         setIsAuthResolving(false);
         console.log('[Native Auth] onAuthStateChanged user restored:', {
           uid: user.uid,
@@ -2129,6 +2168,8 @@ export default function App() {
         }
       } else {
         // If transitioning from a logged-in user to null (e.g. sign out occurred or token revoked)
+        syncAnalyticsUserTypeFromAuth(null);
+        top100ProgressService.handleSignOut();
         activeAuthUidRef.current = null;
         reconciledGooglePlayUidRef.current = null;
         isReconcilingPlayBillingRef.current = false;
@@ -2955,6 +2996,7 @@ export default function App() {
   // Canonical reactive handler for user auth changes across all modals and screens
   const handleUserAuthChange = (user: FirebaseUser | null) => {
     if (user) {
+      syncAnalyticsUserTypeFromAuth(user);
       const cleanAuthName = extractCleanUserName(user.displayName, user.email);
       const effectiveName = (cleanAuthName && cleanAuthName !== INITIAL_PLAYER.name) 
         ? cleanAuthName 
@@ -3002,6 +3044,8 @@ export default function App() {
 
   // Sign out user: instant non-blocking logout with background sync
   const handleSignOutUser = async () => {
+    syncAnalyticsUserTypeFromAuth(null);
+    top100ProgressService.handleSignOut();
     setIsSyncing(false);
     const userToSignOut = currentUser;
     const wasStreakHydratedForUser = !!userToSignOut && streakHydratedUidRef.current === userToSignOut.uid;
@@ -3238,6 +3282,9 @@ export default function App() {
 
   // Switch navigation tabs with natural break interstitial check
   const handleNavigateTab = (newTab: TabType) => {
+    if (isViewingTop100) {
+      setIsViewingTop100(false);
+    }
     if (newTab !== currentTab) {
       if (subscriptionHydratedRef.current && !subscription.isPremium) {
         triggerAdIfDue();
@@ -4103,6 +4150,7 @@ export default function App() {
       if (activeArticleSlug) { setActiveArticleSlug(null); return; }
       if (activeSeoSlug) { setActiveSeoSlug(null); return; }
       if (isViewingArticlesIndex) { setIsViewingArticlesIndex(false); return; }
+      if (isViewingTop100) { setIsViewingTop100(false); return; }
 
       // Active Drill
       if (practiceCustomQueue || activeSscTop100Category) {
@@ -4147,7 +4195,7 @@ export default function App() {
     showStreakModal, showStatsModal, showAppGuideModal, showTourModal, showPlayModeModal,
     showFriendLobbyModal, showOfflineWarningModal, showDueRevisionModal,
     showAdminArticles, showAdminImporter, showAdminPushModal, showBattleAnalytics, showSscTop100CompletionModal,
-    activeAiQuestion, activeArticleSlug, activeSeoSlug, isViewingArticlesIndex,
+    activeAiQuestion, activeArticleSlug, activeSeoSlug, isViewingArticlesIndex, isViewingTop100,
     practiceCustomQueue, activeSscTop100Category, isMatchmaking, matchState, currentTab, player.id
   ]);
 
@@ -4573,6 +4621,28 @@ export default function App() {
               />
             </ErrorBoundary>
           )
+        ) : isViewingTop100 ? (
+          /* Standalone Top 100 High-Yield Vocabulary Page */
+          <ErrorBoundary
+            componentName="Top 100 Vocabulary"
+            onReset={() => {
+              setIsViewingTop100(false);
+              setCurrentTab('arena');
+            }}
+          >
+            <Top100Page
+              player={player}
+              selectedExam={selectedExam}
+              currentUser={currentUser}
+              bookmarkedIds={bookmarkedIds}
+              onSaveMistakeToVault={handleRecordMistake}
+              onToggleBookmarkQuestion={handleBookmarkQuestion}
+              onBackToArena={() => {
+                setIsViewingTop100(false);
+                setCurrentTab('arena');
+              }}
+            />
+          </ErrorBoundary>
         ) : (
           /* Regular Tab Views */
           <>
@@ -4613,6 +4683,7 @@ export default function App() {
                 onRewardLP={handleRewardLP}
                 onTriggerTestAd={handleTriggerTestAd}
                 onStartSscTop100Drill={handleStartSscTop100Drill}
+                onOpenTop100={() => setIsViewingTop100(true)}
                 onStartDueRevision={handleStartDueRevision}
                 onSaveMistakeToVault={handleRecordMistake}
                 onToggleBookmarkQuestion={handleBookmarkQuestion}

@@ -48,7 +48,7 @@
           if ('caches' in window) {
             caches.keys().then(function(names) {
               names.forEach(function(name) {
-                if (name && name !== 'vocabclash-v2.14' && name.indexOf('vocabclash-') === 0) {
+                if (name && name !== 'vocabclash-v2.17' && name.indexOf('vocabclash-') === 0) {
                   caches.delete(name);
                 }
               });
@@ -62,12 +62,25 @@
         } catch (e) {}
       })();
     </script>
-    <!-- Google tag (gtag.js) -->
+    <!-- Google tag (gtag.js) - Single canonical GA4 initialization (Web & Capacitor Android) -->
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-GRSQYTY5W1"></script>
     <script>
       window.dataLayer = window.dataLayer || [];
       function gtag(){dataLayer.push(arguments);}
       gtag('js', new Date());
+
+      (function () {
+        var initialUserType = 'customer';
+        try {
+          var cachedType = window.localStorage && window.localStorage.getItem('vocabclash_ga4_user_type_v1');
+          if (cachedType === 'founder' || cachedType === 'tester' || cachedType === 'customer') {
+            initialUserType = cachedType;
+          }
+        } catch (e) {}
+        gtag('set', 'user_properties', {
+          user_type: initialUserType
+        });
+      })();
 
       gtag('config', 'G-GRSQYTY5W1', {
         send_page_view: false

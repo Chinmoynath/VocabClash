@@ -30,7 +30,7 @@ import { CadreRankCard } from './CadreRankCard';
 import { DailyCommandCenterCard } from './DailyCommandCenterCard';
 import { OneVsOneArenaCard } from './OneVsOneArenaCard';
 import { DailyChallengeCard } from './DailyChallengeCard';
-// import { SscTop100Section } from './SscTop100Section'; // Temporarily hidden; will bring back later
+import { Top100HomeCard } from './Top100HomeCard';
 import { SscTop100Category } from '../data/sscTop100';
 import { 
   EXAM_FAMILY_PILLS, 
@@ -68,6 +68,7 @@ interface ArenaHomeProps {
   onRewardLP: (lpDelta: number, reason: string) => void;
   onTriggerTestAd: () => void;
   onStartSscTop100Drill?: (category: SscTop100Category, resumeIndex?: number) => void;
+  onOpenTop100?: () => void;
   onStartDueRevision?: (dueWords: SavedWord[]) => void;
   onSaveMistakeToVault?: (question: Question) => void;
   onToggleBookmarkQuestion?: (question: Question) => void;
@@ -102,6 +103,7 @@ export const ArenaHome: React.FC<ArenaHomeProps> = ({
   onRewardLP,
   onTriggerTestAd,
   onStartSscTop100Drill,
+  onOpenTop100,
   onStartDueRevision,
   onSaveMistakeToVault,
   onToggleBookmarkQuestion,
@@ -315,18 +317,17 @@ export const ArenaHome: React.FC<ArenaHomeProps> = ({
             </div>
           </div>
 
-          {/* 🔥 Top 100 Vocab Drill Module (temporarily disabled per user request; will bring back later) */}
-          {/*
-          {onStartSscTop100Drill && (
+          {/* Top 100 High-Yield Vocabulary Entry Card */}
+          {onOpenTop100 && (
             <div className="w-full pt-1">
-              <SscTop100Section
-                userId={currentUser?.uid || player.id}
-                isAdmin={isAdmin}
-                onStartDrill={onStartSscTop100Drill}
+              <Top100HomeCard
+                player={player}
+                selectedExam={selectedExam}
+                userId={currentUser?.uid || null}
+                onOpenTop100={onOpenTop100}
               />
             </div>
           )}
-          */}
         </div>
 
         {/* RIGHT COLUMN: Cadre Rank Card, Daily Target Missions, VIP / Auth (5 Cols on Desktop) */}
