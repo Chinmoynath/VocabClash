@@ -56,6 +56,7 @@ const STORAGE_KEYS = {
   PENDING_UNREGISTERS: 'vocabclash_notif_pending_unregisters_v1',
   USER_DISABLED_DEVICE: 'vocabclash_notif_user_disabled_v1',
   DISMISSED_IDS: 'vocabclash_notif_dismissed_ids_v1',
+  ANDROID_STARTUP_PROMPTED: 'vocabclash_notif_android_startup_prompted_v1',
 };
 
 const PROMPT_DISMISS_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
@@ -296,6 +297,7 @@ class VocabClashNotificationService {
   private swRetryScheduled = false;
   private nativePermissionStatus: 'prompt' | 'prompt-with-rationale' | 'granted' | 'denied' | 'unsupported' = 'prompt';
   private lastAutoSyncAttemptAt = 0;
+  private androidStartupPromptInFlight = false;
 
   private readState: NotificationReadState;
   private preferences: NotificationPreferences;
@@ -344,9 +346,10 @@ class VocabClashNotificationService {
     // 2. Subscribe read-only to legacy notifications collection for Bell compatibility
     this.subscribeToLegacyNotifications();
 
-    // 3. Setup platform-specific listeners WITHOUT requesting permissions automatically!
+    // 3. Setup platform-specific listeners; on Android first launch, request POST_NOTIFICATIONS runtime permission once
     if (isAndroidCapacitor()) {
       await this.setupAndroidChannelsAndListeners();
+      this.scheduleAndroidFirstLaunchPermissionPrompt();
     } else if (isWebBrowser()) {
       this.setupWebServiceWorkerMessageListener();
       this.consumeColdStartWebUrlEvent();
@@ -1222,6 +1225,72 @@ class VocabClashNotificationService {
       return localStorage.getItem(STORAGE_KEYS.USER_DISABLED_DEVICE) === '1';
     } catch {
       return false;
+    }
+  }
+
+  /**
+   * On fresh Android installs (Android 13+ / API 33+), trigger the native system
+   * "Allow VocabClash to send you notifications?" dialog once right after the
+   * initial splash screen settles, then register FCM immediately if granted.
+   */
+  private scheduleAndroidFirstLaunchPermissionPrompt(): void {
+    if (!isAndroidCapacitor() || !Capacitor.isPluginAvailable('PushNotifications')) {
+      return;
+    }
+    if (this.androidStartupPromptInFlight || this.isDeviceLocallyDisabledByUser()) {
+      return;
+    }
+    try {
+      if (localStorage.getItem(STORAGE_KEYS.ANDROID_STARTUP_PROMPTED) === '1') {
+        return;
+      }
+    } catch {
+      // continue if localStorage is unavailable
+    }
+
+    this.androidStartupPromptInFlight = true;
+    const runPrompt = async () => {
+      try {
+        let perm = await PushNotifications.checkPermissions();
+        this.nativePermissionStatus =
+          (perm.receive as typeof this.nativePermissionStatus) || 'prompt';
+
+        if (perm.receive === 'prompt' || perm.receive === 'prompt-with-rationale') {
+          try {
+            localStorage.setItem(STORAGE_KEYS.ANDROID_STARTUP_PROMPTED, '1');
+          } catch {
+            // ignore
+          }
+          perm = await PushNotifications.requestPermissions();
+          this.nativePermissionStatus =
+            (perm.receive as typeof this.nativePermissionStatus) || 'prompt';
+        } else if (perm.receive === 'granted' || perm.receive === 'denied') {
+          try {
+            localStorage.setItem(STORAGE_KEYS.ANDROID_STARTUP_PROMPTED, '1');
+          } catch {
+            // ignore
+          }
+        }
+
+        if (perm.receive === 'granted') {
+          this.nativeRegisterAutoSync = true;
+          await PushNotifications.register();
+        }
+        this.emitSnapshot();
+      } catch {
+        // Non-fatal: user can still enable notifications anytime in settings
+      } finally {
+        this.androidStartupPromptInFlight = false;
+      }
+    };
+
+    // Wait briefly so the native SplashScreen fade-out completes before showing the system dialog
+    if (typeof window !== 'undefined') {
+      window.setTimeout(() => {
+        runPrompt().catch(() => {});
+      }, 600);
+    } else {
+      runPrompt().catch(() => {});
     }
   }
 

@@ -156,7 +156,7 @@ import { SeoPublicPage } from './components/SeoPublicPage';
 import { SEO_PAGES } from './data/seoContentData';
 import { updatePageSeo } from './utils/seoMetaManager';
 import { networkManager } from './utils/networkManager';
-import { recordQuestionAttempt, resetUserStats, hydrateStatsFromCloud, setUserStatsAuthUid, getDailyStatsMap } from './utils/userStatsManager';
+import { recordQuestionAttempt, resetUserStats, hydrateStatsFromCloud, setUserStatsAuthUid, getDailyStatsMap, computeDerivedPyqScoreFloor } from './utils/userStatsManager';
 import { resetAuthoritativeAttempts } from './services/attemptTrackingService';
 import { clearSeenHistory } from './utils/questionHistoryManager';
 import {
@@ -1487,26 +1487,30 @@ export default function App() {
           setSavedWords(preloadedLocalVault);
         }
 
-        // FAST VISUAL RESTORATION & IMMEDIATE SYNCHRONOUS HYDRATION:
-        // Check if safe UID-scoped visual cache exists for this specific authenticated UID
-        const cachedVisual = !isSwitchingUser ? (getHeaderCache(user.uid) || (() => {
+        // Read full UID-scoped local profile BEFORE building immediatePlayer so pyqScore & match stats
+        // are never transiently wiped to 0 in localStorage before cloud hydration finishes.
+        let storedUserProfile: Partial<PlayerProfile> | null = null;
+        if (!isSwitchingUser) {
           try {
-            const raw = localStorage.getItem(getPlayerStorageKey(user.uid));
-            if (raw) {
-              const parsed = JSON.parse(raw);
-              if (parsed && parsed.name && parsed.name !== 'Govt Aspirant') {
-                return {
-                  displayName: extractCleanUserName(parsed.name, parsed.email || user.email),
-                  avatar: parsed.avatar || '👨‍💼',
-                  photoURL: parsed.photoURL || user.photoURL || null,
-                  level: parsed.level || 1,
-                  rankPoints: parsed.rankPoints || 0,
-                  tierTitle: parsed.tierTitle,
-                  email: parsed.email || user.email || undefined,
-                };
-              }
+            const rawStored = localStorage.getItem(getPlayerStorageKey(user.uid));
+            if (rawStored) {
+              storedUserProfile = JSON.parse(rawStored);
             }
           } catch {}
+        }
+
+        const cachedVisual = !isSwitchingUser ? (getHeaderCache(user.uid) || (() => {
+          if (storedUserProfile && storedUserProfile.name && storedUserProfile.name !== 'Govt Aspirant') {
+            return {
+              displayName: extractCleanUserName(storedUserProfile.name, storedUserProfile.email || user.email),
+              avatar: storedUserProfile.avatar || '👨‍💼',
+              photoURL: storedUserProfile.photoURL || user.photoURL || null,
+              level: storedUserProfile.level || 1,
+              rankPoints: storedUserProfile.rankPoints || 0,
+              tierTitle: storedUserProfile.tierTitle,
+              email: storedUserProfile.email || user.email || undefined,
+            };
+          }
           return null;
         })()) : null;
 
@@ -1526,20 +1530,37 @@ export default function App() {
 
         const immediateAvatar = cachedVisual?.avatar || INITIAL_PLAYER.avatar;
         const immediatePhoto = user.photoURL || cachedVisual?.photoURL || null;
-        const immediateLP = cachedVisual?.rankPoints ?? (playerRef.current.rankPoints > 0 ? playerRef.current.rankPoints : INITIAL_PLAYER.rankPoints);
-        const immediateLevel = cachedVisual?.level ?? (playerRef.current.level > 1 ? playerRef.current.level : INITIAL_PLAYER.level);
+        const immediateLP = Math.max(
+          cachedVisual?.rankPoints ?? 0,
+          storedUserProfile?.rankPoints ?? 0,
+          playerRef.current.rankPoints > 0 ? playerRef.current.rankPoints : INITIAL_PLAYER.rankPoints
+        );
+        const immediatePyqScore = Math.max(
+          typeof storedUserProfile?.pyqScore === 'number' ? storedUserProfile.pyqScore : 0,
+          playerRef.current.id === user.uid && typeof playerRef.current.pyqScore === 'number' ? playerRef.current.pyqScore : 0,
+          computeDerivedPyqScoreFloor(user.uid)
+        );
+        const immediateLevel = Math.max(
+          cachedVisual?.level ?? 1,
+          storedUserProfile?.level ?? 1,
+          playerRef.current.level > 1 ? playerRef.current.level : INITIAL_PLAYER.level
+        );
         const immediateTier = getTierFromLP(immediateLP);
         const immediateTierTitle = getTierTitle(immediateTier);
 
         const immediatePlayer: PlayerProfile = {
           ...INITIAL_PLAYER,
+          ...(storedUserProfile || {}),
           ...playerRef.current,
           id: user.uid,
           name: immediateName || INITIAL_PLAYER.name,
           avatar: immediateAvatar,
           photoURL: immediatePhoto,
-          email: user.email || playerRef.current.email || undefined,
+          email: user.email || storedUserProfile?.email || playerRef.current.email || undefined,
           rankPoints: immediateLP,
+          pyqScore: immediatePyqScore,
+          matchesPlayed: Math.max(storedUserProfile?.matchesPlayed || 0, playerRef.current.matchesPlayed || 0),
+          matchesWon: Math.max(storedUserProfile?.matchesWon || 0, playerRef.current.matchesWon || 0),
           level: immediateLevel,
           tier: immediateTier,
           tierTitle: immediateTierTitle,
@@ -1571,6 +1592,18 @@ export default function App() {
             const { state: healed, changed } = reconcileDailyTargetFloor(floor, user.uid, { source: 'cloud' });
             if (changed) {
               saveDailyTargetToFirestore(user.uid, healed).catch(() => {});
+            }
+            // Self-heal wiped PYQ points from authoritative cloud lifetime stats (+10 right / -2 wrong)
+            const derivedPyqFloor = computeDerivedPyqScoreFloor(user.uid);
+            if (derivedPyqFloor > 0) {
+              setPlayer((prev) => {
+                if (prev.id !== user.uid || (prev.pyqScore || 0) >= derivedPyqFloor) return prev;
+                const healedPlayer = { ...prev, pyqScore: derivedPyqFloor };
+                try {
+                  localStorage.setItem(getPlayerStorageKey(user.uid), JSON.stringify(healedPlayer));
+                } catch {}
+                return healedPlayer;
+              });
             }
           })
           .catch(e => console.warn('Hydrate stats error:', e));
@@ -1627,6 +1660,11 @@ export default function App() {
               } catch {}
             }
 
+            const derivedPyqFloor = computeDerivedPyqScoreFloor(user.uid);
+            const cloudPyqScore = typeof repairedPlayer.pyqScore === 'number' ? Math.max(0, repairedPlayer.pyqScore) : 0;
+            const localPyqScore = typeof localPlayer.pyqScore === 'number' ? Math.max(0, localPlayer.pyqScore) : 0;
+            const reconciledPyqScore = Math.max(cloudPyqScore, localPyqScore, derivedPyqFloor);
+
             const resolvedPlayer: PlayerProfile = {
               ...INITIAL_PLAYER,
               ...repairedPlayer,
@@ -1638,6 +1676,7 @@ export default function App() {
               targetExam: resolvedTargetExam,
               photoURL: repairedPlayer.photoURL === null ? null : (repairedPlayer.photoURL || user.photoURL || undefined),
               email: user.email || repairedPlayer.email || undefined,
+              pyqScore: reconciledPyqScore,
               badges: repairedPlayer.badges || ['🏛️ SSC CGL Aspirant'],
               ...(repairedPlayer.practiceFilters || practiceFilters
                 ? { practiceFilters: repairedPlayer.practiceFilters || practiceFilters }
@@ -1804,6 +1843,7 @@ export default function App() {
                 wasRepaired ||
                 cloudP.targetExam !== resolvedTargetExam ||
                 resolvedPlayer.rankPoints !== (cloudP.rankPoints ?? 0) ||
+                resolvedPlayer.pyqScore !== (cloudP.pyqScore ?? 0) ||
                 mergedStreak.currentStreak !== (cloudData.streak?.currentStreak ?? 0) ||
                 mergedStreak.longestStreak !== (cloudData.streak?.longestStreak ?? 0) ||
                 mergedStreak.lastActiveDate !== (cloudData.streak?.lastActiveDate ?? '') ||
@@ -3914,6 +3954,7 @@ export default function App() {
             vaultHydrated: vaultHydratedUidRef.current === currentUser.uid,
             explicitVaultMutation: vaultExplicitMutationRef.current,
             tombstones: readVaultTombstones(currentUser.uid),
+            explicitStatsReset: true,
           }
         );
       } catch {}

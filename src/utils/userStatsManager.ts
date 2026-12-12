@@ -157,6 +157,32 @@ function savePersistentTotals(totals: PersistentStatsTotals, uid?: string | null
 }
 
 /**
+ * Computes the authoritative minimum PYQ points earned from persisted lifetime
+ * attempt stats (+10 per correct answer, -2 per wrong answer), used to self-heal
+ * profiles whose pyqScore was accidentally overwritten to 0 during cache/sync races.
+ */
+export function computeDerivedPyqScoreFloor(uid?: string | null): number {
+  const totals = getPersistentTotals(uid);
+  const fromTotals = Math.max(
+    0,
+    Math.round((totals.totalCorrect || 0) * 10 - (totals.totalWrong || 0) * 2)
+  );
+
+  const dailyMap = getDailyStatsMap(uid);
+  let fromDaily = 0;
+  for (const rec of Object.values(dailyMap)) {
+    if (!rec) continue;
+    if (typeof rec.pyqPointsGained === 'number' && Number.isFinite(rec.pyqPointsGained)) {
+      fromDaily += rec.pyqPointsGained;
+    } else {
+      fromDaily += (rec.correct || 0) * 10 - (rec.wrong || 0) * 2;
+    }
+  }
+
+  return Math.max(0, fromTotals, Math.round(fromDaily));
+}
+
+/**
  * Records an individual question attempt (from Practice Mode, 1v1 Arena, or Mistake Vault)
  */
 export function recordQuestionAttempt(params: {

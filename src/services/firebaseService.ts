@@ -911,7 +911,7 @@ function enqueueUserWrite<T>(uid: string, task: () => Promise<T>): Promise<T> {
 }
 
 // Canonical latest cloud profile tracker to prevent stale local cache overwrites
-export const latestCloudLPMap = new Map<string, { rankPoints: number; matchesPlayed: number; matchesWon: number }>();
+export const latestCloudLPMap = new Map<string, { rankPoints: number; matchesPlayed: number; matchesWon: number; pyqScore: number }>();
 export const latestCloudStreakMap = new Map<string, { currentStreak: number; longestStreak: number; lastActiveDate: string; lastActiveTimestamp: number }>();
 export const latestCloudSubscriptionMap = new Map<string, UserSubscription>();
 export const latestCloudDailyChallengeMap = new Map<string, DailyChallengeAttempt[]>();
@@ -933,6 +933,10 @@ export interface SaveUserDataOptions {
    * Local removal tombstones to synchronize across devices.
    */
   tombstones?: VaultRemovalTombstone[];
+  /**
+   * True only when the user explicitly requested a full stats reset.
+   */
+  explicitStatsReset?: boolean;
 }
 
 const MAX_INLINE_VAULT_BYTES = 340_000;
@@ -1350,12 +1354,17 @@ export async function saveUserDataToFirestore(
         cleanPayload.subscription = knownSub;
       }
 
-      // ANTI-CONFLICT SAFEGUARD: Stale local cache must NEVER overwrite a higher cloud LP
+      // ANTI-CONFLICT SAFEGUARD: Stale local cache must NEVER overwrite a higher cloud LP or wipe pyqScore to 0
       const knownCloud = latestCloudLPMap.get(uid);
-      if (knownCloud && cleanPayload.player) {
+      if (knownCloud && cleanPayload.player && !options?.explicitStatsReset) {
         if (typeof cleanPayload.player.rankPoints === 'number' && cleanPayload.player.rankPoints < knownCloud.rankPoints) {
           console.log(`[Sync] Prevented stale LP overwrite: incoming local ${cleanPayload.player.rankPoints} < known cloud ${knownCloud.rankPoints}`);
           cleanPayload.player.rankPoints = knownCloud.rankPoints;
+        }
+        const incomingPyq = typeof cleanPayload.player.pyqScore === 'number' ? Math.max(0, cleanPayload.player.pyqScore) : 0;
+        if (knownCloud.pyqScore > 0 && incomingPyq === 0) {
+          console.log(`[Sync] Prevented stale PYQ pts wipe: preserving known cloud pyqScore ${knownCloud.pyqScore}`);
+          cleanPayload.player.pyqScore = knownCloud.pyqScore;
         }
         cleanPayload.player.matchesPlayed = Math.max(cleanPayload.player.matchesPlayed || 0, knownCloud.matchesPlayed || 0);
         cleanPayload.player.matchesWon = Math.max(cleanPayload.player.matchesWon || 0, knownCloud.matchesWon || 0);
@@ -1456,6 +1465,7 @@ export async function saveUserDataToFirestore(
           rankPoints: cleanPayload.player.rankPoints,
           matchesPlayed: cleanPayload.player.matchesPlayed || 0,
           matchesWon: cleanPayload.player.matchesWon || 0,
+          pyqScore: typeof cleanPayload.player.pyqScore === 'number' ? Math.max(0, cleanPayload.player.pyqScore) : 0,
         });
       }
       if (cleanPayload.streak && typeof cleanPayload.streak.currentStreak === 'number') {
@@ -1553,10 +1563,12 @@ export async function atomicIncrementLPInFirestore(
       transaction.set(leaderboardDocRef, leaderboardUpdate, { merge: true });
     });
 
+    const prevCloud = latestCloudLPMap.get(uid);
     latestCloudLPMap.set(uid, {
       rankPoints: finalLP,
-      matchesPlayed: (latestCloudLPMap.get(uid)?.matchesPlayed || 0) + (additionalUpdates?.matchesPlayedDelta || 0),
-      matchesWon: (latestCloudLPMap.get(uid)?.matchesWon || 0) + (additionalUpdates?.matchesWonDelta || 0),
+      matchesPlayed: (prevCloud?.matchesPlayed || 0) + (additionalUpdates?.matchesPlayedDelta || 0),
+      matchesWon: (prevCloud?.matchesWon || 0) + (additionalUpdates?.matchesWonDelta || 0),
+      pyqScore: Math.max(0, (prevCloud?.pyqScore || 0) + (additionalUpdates?.pyqScoreDelta || 0)),
     });
 
     console.log(`[Atomic LP] Successfully updated Firestore LP for ${uid}: delta=${lpDelta >= 0 ? '+' : ''}${lpDelta} -> new LP=${finalLP}`);
@@ -1850,6 +1862,7 @@ export async function commitDailyChallengeToFirestore(
         rankPoints: Math.max(existingLP?.rankPoints || 0, result.authoritativeTotalLP),
         matchesPlayed: existingLP?.matchesPlayed || 0,
         matchesWon: existingLP?.matchesWon || 0,
+        pyqScore: existingLP?.pyqScore || 0,
       });
     }
   }
@@ -2128,8 +2141,9 @@ export async function fetchUserDataWithStatus(
           rankPoints: data.player.rankPoints,
           matchesPlayed: data.player.matchesPlayed || 0,
           matchesWon: data.player.matchesWon || 0,
+          pyqScore: typeof data.player.pyqScore === 'number' ? Math.max(0, data.player.pyqScore) : 0,
         });
-        console.log(`[Sync] Fetched authoritative cloud profile for ${uid}: LP=${data.player.rankPoints}, Vault=${resolvedCloudVault.length} (root=${rootVault.length}, canonical=${canonicalVault.length})`);
+        console.log(`[Sync] Fetched authoritative cloud profile for ${uid}: LP=${data.player.rankPoints}, PYQ=${data.player.pyqScore || 0}, Vault=${resolvedCloudVault.length} (root=${rootVault.length}, canonical=${canonicalVault.length})`);
       }
       if (data.subscription) {
         latestCloudSubscriptionMap.set(uid, data.subscription);
@@ -2230,6 +2244,7 @@ export function subscribeToUserCloudData(
               rankPoints: data.player.rankPoints,
               matchesPlayed: data.player.matchesPlayed || 0,
               matchesWon: data.player.matchesWon || 0,
+              pyqScore: typeof data.player.pyqScore === 'number' ? Math.max(0, data.player.pyqScore) : 0,
             });
           }
           if (data.streak && typeof data.streak.currentStreak === 'number') {
