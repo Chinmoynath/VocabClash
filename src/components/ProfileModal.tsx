@@ -61,6 +61,7 @@ export const TARGET_EXAM_GROUPS = [
       'SSC CPO - Sub-Inspector (Delhi Police / CAPF)',
       'SSC CHSL - Postal Assistant / DEO / LDC (10+2)',
       'SSC MTS & Havaldar (CBIC/CBN)',
+      'SSC Stenographer (Grade C & D)',
       'SSC Selection Post (Phase Exam)',
     ],
   },
@@ -78,6 +79,7 @@ export const TARGET_EXAM_GROUPS = [
     group: '🎖️ Defense & UPSC',
     exams: [
       'CDS & NDA Officer Entry (IMA / INA / AFA)',
+      'NDA & NA Officer Entry (Army / Navy / Air Force)',
       'AFCAT Flying & Ground Duty Officer',
       'UPSC EPFO (EO / AO / APFC)',
       'UPSC CAPF (Assistant Commandant)',
@@ -90,6 +92,13 @@ export const TARGET_EXAM_GROUPS = [
       'DSSSB - DASS Grade II / Head Clerk',
       'DSSSB - Statistical Assistant / Welfare Officer',
       'DSSSB - Junior Secretariat Assistant / LDC',
+    ],
+  },
+  {
+    group: '🚆 Railways & General Prep',
+    exams: [
+      'RRB NTPC - Station Master / Traffic Assistant',
+      'All Govt Exams - General Preparation',
     ],
   },
 ];

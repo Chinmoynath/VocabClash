@@ -165,10 +165,25 @@ export interface PlayerProfile {
   bestCategory: QuestionCategory;
   badges: string[];
   createdAt?: number;
+  preferredExams?: ExamType[];
   practiceFilters?: {
     category: QuestionCategory | 'mixed';
     exam: ExamType;
   };
+}
+
+export interface OnboardingPreferencesState {
+  version: number;
+  completed: boolean;
+  skipped: boolean;
+  completedAt?: number | null;
+  skippedAt?: number | null;
+  selectedExams: ExamType[];
+  primaryExam: ExamType;
+  dailyGoal: number;
+  introQuizCompleted?: boolean;
+  introQuizScore?: number;
+  introQuizTotal?: number;
 }
 
 export interface PlayerAnswerRecord {

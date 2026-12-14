@@ -797,6 +797,93 @@ export function trackTop100CollectionCompleted(
   );
 }
 
+// ----------------------------------------------------
+// Personalized First-Time Onboarding Events (Zero PII)
+// ----------------------------------------------------
+
+const onboardingFiredSessionKeys = new Set<string>();
+
+function trackOnboardingOncePerSession(
+  dedupeKey: string,
+  eventName: string,
+  params: Record<string, string | number | boolean>
+): void {
+  if (onboardingFiredSessionKeys.has(dedupeKey)) return;
+  onboardingFiredSessionKeys.add(dedupeKey);
+  trackEvent(eventName, params);
+}
+
+export function trackOnboardingStarted(entryPoint: 'first_launch' | 'manual' = 'first_launch'): void {
+  trackOnboardingOncePerSession(`started_${entryPoint}`, 'onboarding_started', {
+    entry_point: entryPoint,
+  });
+}
+
+export function trackOnboardingExamSelected(params: {
+  primary_exam: string;
+  exam_family: ExamFamilyType;
+  selected_count: number;
+}): void {
+  trackEvent('onboarding_exam_selected', {
+    primary_exam: params.primary_exam,
+    exam_family: params.exam_family,
+    selected_count: Math.max(1, Math.round(params.selected_count)),
+  });
+}
+
+export function trackOnboardingGoalSelected(dailyGoal: number): void {
+  trackEvent('onboarding_goal_selected', {
+    daily_goal: Math.max(1, Math.round(dailyGoal)),
+    thirty_day_target: Math.max(1, Math.round(dailyGoal * 30)),
+  });
+}
+
+export function trackOnboardingCompleted(params: {
+  primary_exam: string;
+  exam_family: ExamFamilyType;
+  selected_count: number;
+  daily_goal: number;
+  next_action: 'start_first_quiz' | 'explore_app';
+}): void {
+  trackOnboardingOncePerSession('completed', 'onboarding_completed', {
+    primary_exam: params.primary_exam,
+    exam_family: params.exam_family,
+    selected_count: Math.max(1, Math.round(params.selected_count)),
+    daily_goal: Math.max(1, Math.round(params.daily_goal)),
+    next_action: params.next_action,
+  });
+}
+
+export function trackOnboardingSkipped(step: string | number): void {
+  trackOnboardingOncePerSession(`skipped_${step}`, 'onboarding_skipped', {
+    step: String(step),
+  });
+}
+
+export function trackFirstQuizStarted(params: {
+  exam_family: ExamFamilyType;
+  question_count: number;
+}): void {
+  trackOnboardingOncePerSession('first_quiz_started', 'first_quiz_started', {
+    exam_family: params.exam_family,
+    question_count: Math.max(1, Math.round(params.question_count)),
+  });
+}
+
+export function trackFirstQuizCompleted(params: {
+  exam_family: ExamFamilyType;
+  questions_answered: number;
+  correct_count: number;
+  accuracy: number;
+}): void {
+  trackOnboardingOncePerSession('first_quiz_completed', 'first_quiz_completed', {
+    exam_family: params.exam_family,
+    questions_answered: Math.max(0, Math.round(params.questions_answered)),
+    correct_count: Math.max(0, Math.round(params.correct_count)),
+    accuracy: Math.min(100, Math.max(0, Math.round(params.accuracy))),
+  });
+}
+
 // Initialize GA4 user_type immediately on module load (Web & Capacitor Android)
 if (typeof window !== 'undefined') {
   initializeAnalyticsUserType();

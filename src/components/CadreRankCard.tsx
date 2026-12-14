@@ -26,6 +26,7 @@ export const parseTargetExam = (rawExam: string) => {
     { pattern: /^SSC\s*CGL/i, tag: 'SSC CGL' },
     { pattern: /^SSC\s*CHSL/i, tag: 'SSC CHSL' },
     { pattern: /^SSC\s*MTS/i, tag: 'SSC MTS' },
+    { pattern: /^SSC\s*STENO(?:GRAPHER)?/i, tag: 'SSC STENO' },
     { pattern: /^SSC\s*GD/i, tag: 'SSC GD' },
     { pattern: /^RRB\s*NTPC/i, tag: 'RRB NTPC' },
     { pattern: /^RRB\s*(?:GROUP\s*D|JE|ALP)/i, tag: 'RAILWAY' },
@@ -34,6 +35,7 @@ export const parseTargetExam = (rawExam: string) => {
     { pattern: /^CDS|NDA|AFCAT/i, tag: 'DEFENSE' },
     { pattern: /^UPSC|IAS|IPS/i, tag: 'CIVIL SERVICES' },
     { pattern: /^STATE\s*PSC/i, tag: 'STATE PSC' },
+    { pattern: /^ALL\s*(?:GOVT\s*)?EXAMS/i, tag: 'ALL EXAMS' },
   ];
 
   for (const p of prefixes) {

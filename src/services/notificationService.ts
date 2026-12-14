@@ -19,6 +19,7 @@ import {
 import { auth, db } from './firebaseService';
 import { isAndroidCapacitor, isNativeCapacitor, isWebBrowser } from '../utils/platform';
 import { resolveVapidConfig } from '../config/notificationConfig';
+import { isOnboardingPendingOnFreshLaunch } from '../utils/onboardingManager';
 import type {
   AdminCampaignStudioData,
   AdminNotificationStatusResponse,
@@ -346,10 +347,12 @@ class VocabClashNotificationService {
     // 2. Subscribe read-only to legacy notifications collection for Bell compatibility
     this.subscribeToLegacyNotifications();
 
-    // 3. Setup platform-specific listeners; on Android first launch, request POST_NOTIFICATIONS runtime permission once
+    // 3. Setup platform-specific listeners; defer Android runtime notification prompt if first-time onboarding is pending
     if (isAndroidCapacitor()) {
       await this.setupAndroidChannelsAndListeners();
-      this.scheduleAndroidFirstLaunchPermissionPrompt();
+      if (!isOnboardingPendingOnFreshLaunch()) {
+        this.scheduleAndroidFirstLaunchPermissionPrompt();
+      }
     } else if (isWebBrowser()) {
       this.setupWebServiceWorkerMessageListener();
       this.consumeColdStartWebUrlEvent();

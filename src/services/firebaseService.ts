@@ -68,7 +68,7 @@ import {
   isValidChallengeDateString,
   normalizeDailyChallengeReviewRecord,
 } from '../utils/dailyChallengeReviewUtils';
-import { PlayerProfile, UserSubscription, DailyStreakState, SavedWord, QuestionCategory, ExamType } from '../types';
+import { PlayerProfile, UserSubscription, DailyStreakState, SavedWord, QuestionCategory, ExamType, OnboardingPreferencesState } from '../types';
 import {
   DailyTargetState,
   areDailyTargetStatesEqual,
@@ -362,6 +362,7 @@ export interface UserCloudData {
     exam: ExamType;
   };
   dailyTarget?: DailyTargetState | null;
+  onboarding?: OnboardingPreferencesState | null;
   updatedAt: number;
 }
 
@@ -2147,6 +2148,78 @@ export async function saveUserProfileFieldsToFirestore(
       });
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, path);
+    }
+  });
+}
+
+/**
+ * Targeted merge persistence for first-time onboarding preferences.
+ * Writes ONLY onboarding metadata, target exam, preferredExams, and practiceFilters
+ * using dot-free nested merge so existing LP, rank, tier, streak, vault, and
+ * subscription fields are NEVER overwritten.
+ */
+export async function saveOnboardingPreferencesToFirestore(
+  uid: string,
+  payload: {
+    targetExam: string;
+    preferredExams?: ExamType[];
+    practiceFilters?: {
+      category: QuestionCategory | 'mixed';
+      exam: ExamType;
+    };
+    onboarding: OnboardingPreferencesState;
+  }
+): Promise<void> {
+  if (!uid || uid === 'default_user' || uid.startsWith('guest_')) return;
+  if (auth.currentUser?.uid && auth.currentUser.uid !== uid) return;
+
+  const mergePayload = sanitizeForFirestore({
+    uid,
+    player: {
+      targetExam: payload.targetExam,
+      ...(Array.isArray(payload.preferredExams) ? { preferredExams: payload.preferredExams } : {}),
+      ...(payload.practiceFilters ? { practiceFilters: payload.practiceFilters } : {}),
+    },
+    ...(payload.practiceFilters ? { practiceFilters: payload.practiceFilters } : {}),
+    onboarding: payload.onboarding,
+    updatedAt: Date.now(),
+  });
+
+  if (typeof window !== 'undefined') {
+    try {
+      const key = `vocabclash_cloud_backup_${uid}`;
+      const existingRaw = localStorage.getItem(key);
+      const existingData = existingRaw ? JSON.parse(existingRaw) : {};
+      existingData.player = {
+        ...(existingData.player || {}),
+        ...mergePayload.player,
+      };
+      if (mergePayload.practiceFilters) {
+        existingData.practiceFilters = mergePayload.practiceFilters;
+      }
+      existingData.onboarding = mergePayload.onboarding;
+      existingData.updatedAt = mergePayload.updatedAt;
+      localStorage.setItem(key, JSON.stringify(existingData));
+    } catch {
+      // ignore quota errors
+    }
+  }
+
+  if (isFirestoreQuotaExhausted()) {
+    throw new Error('Cloud sync is temporarily busy. Your choices are saved locally.');
+  }
+
+  return enqueueUserWrite(uid, async () => {
+    const path = `users/${uid}`;
+    try {
+      const userDocRef = doc(db, 'users', uid);
+      await setDocWithConflictRetry(userDocRef, mergePayload, 'saveOnboardingPreferencesToFirestore', {
+        maxAttempts: 3,
+        timeoutMs: 10000,
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, path);
+      throw err;
     }
   });
 }

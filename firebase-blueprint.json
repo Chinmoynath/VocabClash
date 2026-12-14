@@ -17,6 +17,7 @@
         "vaultTotalCount": { "type": "number", "description": "Total count of items in the user's Mistake Vault" },
         "practiceFilters": { "type": "object", "description": "Saved PYQ endless drill exam and category filter preferences" },
         "dailyTarget": { "type": "object", "description": "Daily question target goal, today's solved count, reward claim status, and sync timestamps" },
+        "onboarding": { "type": "object", "description": "First-time onboarding completion status and selected exam/goal preferences" },
         "updatedAt": { "type": "number", "description": "Epoch timestamp of last update" }
       },
       "required": ["uid", "updatedAt"]

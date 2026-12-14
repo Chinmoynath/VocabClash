@@ -37,7 +37,8 @@ import {
   setActiveStreakUser,
   clearStreakCacheForUser,
   getStreakStorageKey,
-  STORAGE_KEY_STREAK_BONUS_CLAIMED_DATE
+  STORAGE_KEY_STREAK_BONUS_CLAIMED_DATE,
+  triggerGlobalQuestionSolved
 } from './utils/streakManager';
 import { 
   recordQuestionSolvedForDailyTarget,
@@ -50,7 +51,8 @@ import {
   areDailyTargetStatesEqual,
   getDailyTargetTodayDateString,
   mergeDailyTargetStates,
-  reconcileDailyTargetFloor
+  reconcileDailyTargetFloor,
+  saveDailyTargetConfig
 } from './utils/dailyTargetManager';
 import { 
   isItemSaved,
@@ -89,7 +91,8 @@ import {
   saveDailyChallengeToFirestore,
   backfillDailyChallengesToCanonicalFirestore,
   deleteDailyChallengeDayFromFirestore,
-  saveDailyTargetToFirestore
+  saveDailyTargetToFirestore,
+  saveOnboardingPreferencesToFirestore
 } from './services/firebaseService';
 import { 
   mergeDailyChallengeHistory, 
@@ -120,7 +123,7 @@ import { MatchmakingModal } from './components/MatchmakingModal';
 import { LiveDuelArena } from './components/LiveDuelArena';
 import { MatchSummary } from './components/MatchSummary';
 import { MistakeVault } from './components/MistakeVault';
-import { PracticeMode, saveStoredActiveDrill } from './components/PracticeMode';
+import { PracticeMode, saveStoredActiveDrill, saveStoredPyqFilterPreferences } from './components/PracticeMode';
 import { calculateMentorAnalytics } from './services/mentorAnalyticsService';
 import { buildWeakAreasDrillQuestions } from './services/aiMentorCoachingService';
 import { LeaderboardView } from './components/LeaderboardView';
@@ -140,7 +143,21 @@ import { PremiumModal } from './components/PremiumModal';
 import { InterstitialAdModal } from './components/InterstitialAdModal';
 import { HouseInterstitialModal } from './components/HouseInterstitialModal';
 import { StreakModal } from './components/StreakModal';
-import { OnboardingTourModal } from './components/OnboardingTourModal';
+import {
+  PersonalizedOnboardingFlow,
+  type OnboardingSavePayload,
+  type OnboardingSaveResult,
+} from './components/PersonalizedOnboardingFlow';
+import {
+  LEGACY_ONBOARDING_SEEN_KEY,
+  ONBOARDING_VERSION,
+  getStoredOnboardingState,
+  resolveOnboardingExamPreferences,
+  resolveOnboardingTransferForAuth,
+  saveStoredOnboardingState,
+  shouldBypassOnboarding,
+  type OnboardingStep,
+} from './utils/onboardingManager';
 import { AppGuideModal } from './components/AppGuideModal';
 import { DueRevisionSessionModal } from './components/DueRevisionSessionModal';
 import { MistakeQuizModal } from './components/MistakeQuizModal';
@@ -158,7 +175,7 @@ import { SeoPublicPage } from './components/SeoPublicPage';
 import { SEO_PAGES } from './data/seoContentData';
 import { updatePageSeo } from './utils/seoMetaManager';
 import { networkManager } from './utils/networkManager';
-import { recordQuestionAttempt, resetUserStats, hydrateStatsFromCloud, setUserStatsAuthUid, getDailyStatsMap, computeDerivedPyqScoreFloor } from './utils/userStatsManager';
+import { recordQuestionAttempt, resetUserStats, hydrateStatsFromCloud, setUserStatsAuthUid, getDailyStatsMap, getPersistentTotals, computeDerivedPyqScoreFloor } from './utils/userStatsManager';
 import { resetAuthoritativeAttempts } from './services/attemptTrackingService';
 import { clearSeenHistory } from './utils/questionHistoryManager';
 import {
@@ -987,32 +1004,11 @@ export default function App() {
   const [showStreakModal, setShowStreakModal] = useState<boolean>(false);
   const [showStatsModal, setShowStatsModal] = useState<boolean>(false);
   const [showAppGuideModal, setShowAppGuideModal] = useState<boolean>(false);
-  const [showTourModal, setShowTourModal] = useState<boolean>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const rawPath = window.location.pathname.toLowerCase();
-        const rawHash = window.location.hash.toLowerCase();
-        // Skip onboarding modal on admin or direct deep link routes
-        if (
-          rawPath.startsWith('/admin') ||
-          rawPath.startsWith('/articles') ||
-          rawHash.includes('admin-') ||
-          rawPath.includes('/pyq-drill') ||
-          rawPath.includes('/mistake-vault') ||
-          rawPath.includes('/ranks') ||
-          rawPath.includes('/ai-coach') ||
-          window.location.search.includes('admin=')
-        ) {
-          return false;
-        }
-        const tourSeen = localStorage.getItem('vocabclash_onboarding_seen_v1');
-        return !tourSeen;
-      } catch {
-        return false;
-      }
-    }
-    return false;
-  });
+  // Personalized first-time onboarding modal — gated strictly on auth/profile resolution (no banner flash)
+  const [showTourModal, setShowTourModal] = useState<boolean>(false);
+  const [onboardingEntryPoint, setOnboardingEntryPoint] = useState<'first_launch' | 'manual'>('first_launch');
+  const onboardingBackHandlerRef = useRef<(() => boolean) | null>(null);
+  const resumeOnboardingAfterProfileCloseRef = useRef<boolean>(false);
   const [shouldShowPyqFilterGuidance, setShouldShowPyqFilterGuidance] = useState<boolean>(false);
   const [showPlayModeModal, setShowPlayModeModal] = useState<boolean>(false);
   const [showFriendLobbyModal, setShowFriendLobbyModal] = useState<boolean>(false);
@@ -1326,25 +1322,8 @@ export default function App() {
     }
   }, []);
 
-  // Auto-trigger onboarding tour for first-time visitors (State is initialized synchronously on first mount)
-  useEffect(() => {
-    try {
-      const tourSeen = localStorage.getItem('vocabclash_onboarding_seen_v1');
-      if (!tourSeen) {
-        const rawPath = window.location.pathname.toLowerCase();
-        const rawHash = window.location.hash.toLowerCase();
-        if (
-          !rawPath.startsWith('/admin') &&
-          !rawPath.startsWith('/articles') &&
-          !rawHash.includes('admin-')
-        ) {
-          setShowTourModal(true);
-        }
-      }
-    } catch {
-      // ignore localStorage errors
-    }
-  }, []);
+  // Onboarding eligibility is evaluated strictly after auth + profile hydration in onAuthStateChanged
+  // so existing/returning users never see a first-launch flash while their cloud profile loads.
 
   // Track window/tab close during active match as match abandonment
   useEffect(() => {
@@ -1935,6 +1914,47 @@ export default function App() {
                 syncUserToLeaderboard(resolvedPlayer, user.uid).catch((err) => console.warn('Leaderboard sync notice:', err));
               }
             }
+
+            // Evaluate onboarding eligibility for returning cloud user (existing users bypass automatically)
+            {
+              const localOnb = getStoredOnboardingState(user.uid);
+              const legacySeen =
+                typeof window !== 'undefined' &&
+                localStorage.getItem(LEGACY_ONBOARDING_SEEN_KEY) === 'true';
+              const totals = getPersistentTotals(user.uid);
+              const dailyMap = getDailyStatsMap(user.uid);
+              const bypass = shouldBypassOnboarding({
+                uid: user.uid,
+                cloudProfileStatus: 'FOUND',
+                cloudOnboarding: cloudData.onboarding,
+                localOnboarding: localOnb,
+                legacySeenFlag: legacySeen,
+                player: resolvedPlayer,
+                streak: mergedStreak,
+                dailyTarget: mergedDailyTarget,
+                savedWordsCount: mergedVault.length,
+                dailyChallengeCount: mergedHistory.length,
+                totalQuestionsSolved: totals.totalSolved,
+                dailyStatsDaysCount: Object.keys(dailyMap).length,
+                routePathname: typeof window !== 'undefined' ? window.location.pathname : '',
+                routeHash: typeof window !== 'undefined' ? window.location.hash : '',
+                routeSearch: typeof window !== 'undefined' ? window.location.search : '',
+              });
+              resumeOnboardingAfterProfileCloseRef.current = false;
+              if (bypass) {
+                setShowTourModal(false);
+                if (cloudData.onboarding?.completed || cloudData.onboarding?.skipped) {
+                  saveStoredOnboardingState(cloudData.onboarding, user.uid);
+                } else if (typeof window !== 'undefined') {
+                  try {
+                    localStorage.setItem(LEGACY_ONBOARDING_SEEN_KEY, 'true');
+                  } catch {}
+                }
+              } else {
+                setOnboardingEntryPoint('first_launch');
+                setShowTourModal(true);
+              }
+            }
           } else if (fetchResult.status === 'NOT_FOUND') {
             // CRITICAL SAFETY GUARD:
             // Positively confirmed that Firestore document does NOT exist (docSnap.exists() === false).
@@ -2070,6 +2090,81 @@ export default function App() {
                 backfillDailyChallengesToCanonicalFirestore(user.uid, userHistory).catch(() => {});
               }
               syncUserToLeaderboard(newPlayer, user.uid).catch((err) => console.warn('Leaderboard sync notice:', err));
+            }
+
+            // Carry over guest onboarding preferences for brand-new accounts, or show first-time onboarding
+            {
+              const guestOnb = getStoredOnboardingState(null);
+              const transfer = resolveOnboardingTransferForAuth({
+                cloudProfileStatus: 'NOT_FOUND',
+                guestOnboarding: guestOnb,
+              });
+              resumeOnboardingAfterProfileCloseRef.current = false;
+
+              if (transfer.shouldApplyGuestPreferences && transfer.resolvedOnboarding) {
+                const carried = transfer.resolvedOnboarding;
+                const resolvedExamPrefs = resolveOnboardingExamPreferences(carried.selectedExams);
+                const carriedFilters = {
+                  category: (newPlayer.practiceFilters?.category || 'mixed') as QuestionCategory | 'mixed',
+                  exam: resolvedExamPrefs.practiceFilterExam,
+                };
+                const updatedNewPlayer: PlayerProfile = {
+                  ...newPlayer,
+                  targetExam: resolvedExamPrefs.targetExam,
+                  preferredExams: resolvedExamPrefs.selectedExams,
+                  practiceFilters: carriedFilters,
+                };
+                setPlayer(updatedNewPlayer);
+                setSelectedExam(resolvedExamPrefs.practiceFilterExam);
+                setPracticeFilters(carriedFilters);
+                saveStoredPyqFilterPreferences(carriedFilters);
+                saveStoredOnboardingState(carried, user.uid);
+                saveDailyTargetConfig({ targetQuestions: carried.dailyGoal }, user.uid);
+                if (typeof window !== 'undefined') {
+                  try {
+                    localStorage.setItem('vocabclash_user_chosen_target_exam', resolvedExamPrefs.targetExam);
+                    localStorage.setItem('vocabclash_pyq_filter_pref', JSON.stringify(carriedFilters));
+                    localStorage.setItem(getPlayerStorageKey(user.uid), JSON.stringify(updatedNewPlayer));
+                  } catch {}
+                }
+                saveOnboardingPreferencesToFirestore(user.uid, {
+                  targetExam: resolvedExamPrefs.targetExam,
+                  preferredExams: resolvedExamPrefs.selectedExams,
+                  practiceFilters: carriedFilters,
+                  onboarding: carried,
+                }).catch(() => {});
+                setShowTourModal(false);
+              } else {
+                const localOnb = getStoredOnboardingState(user.uid);
+                const legacySeen =
+                  typeof window !== 'undefined' &&
+                  localStorage.getItem(LEGACY_ONBOARDING_SEEN_KEY) === 'true';
+                const totals = getPersistentTotals(user.uid);
+                const dailyMap = getDailyStatsMap(user.uid);
+                const bypass = shouldBypassOnboarding({
+                  uid: user.uid,
+                  cloudProfileStatus: 'NOT_FOUND',
+                  cloudOnboarding: null,
+                  localOnboarding: localOnb,
+                  legacySeenFlag: legacySeen,
+                  player: newPlayer,
+                  streak: freshUserStreak,
+                  dailyTarget: getDailyTargetState(user.uid),
+                  savedWordsCount: initialUserVault.length,
+                  dailyChallengeCount: userHistory.length,
+                  totalQuestionsSolved: totals.totalSolved,
+                  dailyStatsDaysCount: Object.keys(dailyMap).length,
+                  routePathname: typeof window !== 'undefined' ? window.location.pathname : '',
+                  routeHash: typeof window !== 'undefined' ? window.location.hash : '',
+                  routeSearch: typeof window !== 'undefined' ? window.location.search : '',
+                });
+                if (!bypass) {
+                  setOnboardingEntryPoint('first_launch');
+                  setShowTourModal(true);
+                } else {
+                  setShowTourModal(false);
+                }
+              }
             }
           } else {
             // fetchResult.status === 'ERROR_OR_TIMEOUT'
@@ -2235,6 +2330,50 @@ export default function App() {
         setIsSyncing(false);
         setSessionLoaded(true);
         setIsProfileReady(true);
+
+        // Evaluate guest first-launch onboarding strictly after auth resolves (never flashes for signed-in users)
+        {
+          const guestOnb = getStoredOnboardingState(null);
+          const legacySeen =
+            typeof window !== 'undefined' &&
+            localStorage.getItem(LEGACY_ONBOARDING_SEEN_KEY) === 'true';
+          const guestStreak = getInitialStreak('guest');
+          const guestTarget = getDailyTargetState(null);
+          const guestTotals = getPersistentTotals(null);
+          const guestDailyMap = getDailyStatsMap(null);
+          const guestVault = readLocalVaultCache(null);
+          const guestChallengeHistory = getDailyChallengeHistory(null);
+          let guestPlayer: Partial<PlayerProfile> = INITIAL_PLAYER;
+          if (typeof window !== 'undefined') {
+            try {
+              const rawGuest = localStorage.getItem(getPlayerStorageKey(null));
+              if (rawGuest) guestPlayer = JSON.parse(rawGuest);
+            } catch {}
+          }
+
+          const bypass = shouldBypassOnboarding({
+            uid: null,
+            cloudProfileStatus: 'GUEST',
+            cloudOnboarding: null,
+            localOnboarding: guestOnb,
+            legacySeenFlag: legacySeen,
+            player: guestPlayer,
+            streak: guestStreak,
+            dailyTarget: guestTarget,
+            savedWordsCount: guestVault.length,
+            dailyChallengeCount: guestChallengeHistory.length,
+            totalQuestionsSolved: guestTotals.totalSolved,
+            dailyStatsDaysCount: Object.keys(guestDailyMap).length,
+            routePathname: typeof window !== 'undefined' ? window.location.pathname : '',
+            routeHash: typeof window !== 'undefined' ? window.location.hash : '',
+            routeSearch: typeof window !== 'undefined' ? window.location.search : '',
+          });
+
+          if (!bypass && !signingOutUid) {
+            setOnboardingEntryPoint('first_launch');
+            setShowTourModal(true);
+          }
+        }
       }
     });
 
@@ -4182,7 +4321,13 @@ export default function App() {
       if (showStreakModal) { setShowStreakModal(false); return; }
       if (showStatsModal) { setShowStatsModal(false); return; }
       if (showAppGuideModal) { setShowAppGuideModal(false); return; }
-      if (showTourModal) { setShowTourModal(false); return; }
+      if (showTourModal) {
+        if (onboardingBackHandlerRef.current && onboardingBackHandlerRef.current()) {
+          return;
+        }
+        setShowTourModal(false);
+        return;
+      }
       if (showPlayModeModal) { setShowPlayModeModal(false); return; }
       if (showFriendLobbyModal) { setShowFriendLobbyModal(false); return; }
       if (showOfflineWarningModal) { setShowOfflineWarningModal(false); return; }
@@ -5068,7 +5213,13 @@ export default function App() {
           dailyStreak={streak}
           currentUser={currentUser}
           isSyncing={isSyncing}
-          onClose={() => setShowProfileModal(false)}
+          onClose={() => {
+            setShowProfileModal(false);
+            if (resumeOnboardingAfterProfileCloseRef.current && !currentUser) {
+              resumeOnboardingAfterProfileCloseRef.current = false;
+              setShowTourModal(true);
+            }
+          }}
           onUpdatePlayer={handleUpdatePlayerProfile}
           onResetStats={handleResetStats}
           onOpenPremium={() => {
@@ -5085,6 +5236,7 @@ export default function App() {
           }}
           onOpenTour={() => {
             setShowProfileModal(false);
+            setOnboardingEntryPoint('manual');
             setShowTourModal(true);
           }}
           onOpenAppGuide={() => {
@@ -5184,34 +5336,159 @@ export default function App() {
         />
       )}
 
-      {/* Interactive App Onboarding Tour Modal */}
-      <OnboardingTourModal
+      {/* Personalized First-Time User Onboarding & 5-Question Intro Quiz */}
+      <PersonalizedOnboardingFlow
         isOpen={showTourModal}
-        onClose={() => setShowTourModal(false)}
-        onStartPyq={() => {
-          setShowTourModal(false);
-          handleNavigateTab('practice');
-          if (typeof window !== 'undefined') {
-            try {
-              const alreadyGuided = localStorage.getItem('vocabclash_filter_guided_completed_v1');
-              if (!alreadyGuided) {
-                setShouldShowPyqFilterGuidance(true);
-              }
-            } catch {
-              setShouldShowPyqFilterGuidance(true);
-            }
-          }
-        }}
-        onStartBattle={() => {
-          setShowTourModal(false);
-          handleStartMatchmaking('1v1_ranked');
-        }}
-        onOpenLogin={() => {
+        isSignedIn={Boolean(currentUser && !currentUser.isAnonymous)}
+        entryPoint={onboardingEntryPoint}
+        initialSelectedExams={player.preferredExams}
+        initialDailyGoal={getDailyTargetState(currentUser?.uid).targetQuestions}
+        backHandlerRef={onboardingBackHandlerRef}
+        onOpenSignIn={() => {
+          resumeOnboardingAfterProfileCloseRef.current = true;
           setShowTourModal(false);
           setShowProfileModal(true);
         }}
-        onExploreApp={() => {
+        onSavePreferences={async (payload: OnboardingSavePayload): Promise<OnboardingSaveResult> => {
+          const nextFilters = {
+            category: (practiceFilters.category || 'mixed') as QuestionCategory | 'mixed',
+            exam: payload.practiceFilterExam,
+          };
+
+          // 1. Update player targetExam, preferredExams & practiceFilters without altering LP/rank/tier/level
+          let updatedPlayerSnapshot: PlayerProfile | null = null;
+          setPlayer((prev) => {
+            const next: PlayerProfile = {
+              ...prev,
+              targetExam: payload.targetExam,
+              preferredExams: payload.selectedExams,
+              practiceFilters: nextFilters,
+            };
+            updatedPlayerSnapshot = next;
+            rankStore.updatePlayer(next);
+            return next;
+          });
+
+          // 2. Sync PYQ Drill, Arena & Top 100 exam filter preferences
+          setSelectedExam(payload.practiceFilterExam);
+          setPracticeFilters(nextFilters);
+          saveStoredPyqFilterPreferences(nextFilters);
+          if (typeof window !== 'undefined') {
+            try {
+              localStorage.setItem('vocabclash_user_chosen_target_exam', payload.targetExam);
+              localStorage.setItem('vocabclash_pyq_filter_pref', JSON.stringify(nextFilters));
+            } catch {}
+          }
+
+          // 3. Apply Daily Target goal via existing dailyTargetManager (preserves solved progress & rewards)
+          saveDailyTargetConfig({ targetQuestions: payload.dailyGoal }, currentUser?.uid);
+
+          // 4. Persist onboarding completion locally
+          saveStoredOnboardingState(payload.onboardingState, currentUser?.uid);
+
+          // 5. Targeted Firestore merge write for authenticated users (never overwrites LP/streak/vault)
+          if (currentUser?.uid && !currentUser.isAnonymous) {
+            try {
+              await saveOnboardingPreferencesToFirestore(currentUser.uid, {
+                targetExam: payload.targetExam,
+                preferredExams: payload.selectedExams,
+                practiceFilters: nextFilters,
+                onboarding: payload.onboardingState,
+              });
+              if (updatedPlayerSnapshot) {
+                syncUserToLeaderboard(updatedPlayerSnapshot, currentUser.uid).catch(() => {});
+              }
+            } catch (err: any) {
+              return {
+                cloudSyncFailed: true,
+                errorMessage:
+                  err?.message ||
+                  'Saved locally, but cloud sync could not connect right now. Tap Retry to sync.',
+              };
+            }
+          }
+
+          return { cloudSyncFailed: false };
+        }}
+        onSkipOnboarding={async (_step: OnboardingStep) => {
+          const currentTargetGoal = getDailyTargetState(currentUser?.uid).targetQuestions;
+          const skippedState = {
+            version: ONBOARDING_VERSION,
+            completed: false,
+            skipped: true,
+            completedAt: null,
+            skippedAt: Date.now(),
+            selectedExams: (player.preferredExams?.length ? player.preferredExams : ['ALL']) as ExamType[],
+            primaryExam: (player.preferredExams?.[0] || 'ALL') as ExamType,
+            dailyGoal: currentTargetGoal,
+            introQuizCompleted: false,
+          };
+          saveStoredOnboardingState(skippedState, currentUser?.uid);
           setShowTourModal(false);
+
+          if (currentUser?.uid && !currentUser.isAnonymous) {
+            saveOnboardingPreferencesToFirestore(currentUser.uid, {
+              targetExam: player.targetExam,
+              preferredExams: player.preferredExams,
+              practiceFilters,
+              onboarding: skippedState,
+            }).catch(() => {});
+          }
+        }}
+        onIntroQuizAnswer={(question, isCorrect) => {
+          // Record into existing stats, streak, daily target, PYQ score, and Mistake Vault ONLY on actual answers
+          recordQuestionAttempt({
+            isCorrect,
+            category: question.category,
+            pyqPoints: isCorrect ? 10 : -2,
+            questionId: question.id,
+            conceptKey: question.conceptKey || question.wordOrPhrase,
+            source: 'practice',
+          });
+          triggerGlobalQuestionSolved();
+          handleUpdatePyqScore(isCorrect ? 10 : -2);
+          if (!isCorrect) {
+            handleRecordMistake(question);
+          }
+        }}
+        onIntroQuizCompleted={(summary) => {
+          const existing = getStoredOnboardingState(currentUser?.uid);
+          const resolved = resolveOnboardingExamPreferences(summary.selectedExams);
+          const updatedState = {
+            version: ONBOARDING_VERSION,
+            completed: true,
+            skipped: false,
+            completedAt: existing?.completedAt || Date.now(),
+            skippedAt: null,
+            selectedExams: resolved.selectedExams,
+            primaryExam: resolved.primaryExam,
+            dailyGoal: summary.dailyGoal,
+            introQuizCompleted: true,
+            introQuizScore: summary.score,
+            introQuizTotal: summary.total,
+          };
+          saveStoredOnboardingState(updatedState, currentUser?.uid);
+          if (currentUser?.uid && !currentUser.isAnonymous) {
+            saveOnboardingPreferencesToFirestore(currentUser.uid, {
+              targetExam: resolved.targetExam,
+              preferredExams: resolved.selectedExams,
+              practiceFilters: {
+                category: (practiceFilters.category || 'mixed') as QuestionCategory | 'mixed',
+                exam: resolved.practiceFilterExam,
+              },
+              onboarding: updatedState,
+            }).catch(() => {});
+          }
+          // Enable existing non-intrusive contextual notification opt-in after completing first practice
+          notificationService.markMeaningfulPracticeCompleted();
+        }}
+        onFinishToDashboard={() => {
+          setShowTourModal(false);
+          handleNavigateTab('arena');
+        }}
+        onFinishToPyqDrill={() => {
+          setShowTourModal(false);
+          handleNavigateTab('practice');
         }}
       />
 
