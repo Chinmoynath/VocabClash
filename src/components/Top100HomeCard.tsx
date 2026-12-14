@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronRight, Flame } from 'lucide-react';
 import { ExamType, PlayerProfile } from '../types';
 import {
-  getSubExamLabel,
   resolveDefaultTop100ExamSelection,
   TOP100_CATEGORIES,
   top100Service,
@@ -77,7 +76,6 @@ export const Top100HomeCard: React.FC<Top100HomeCardProps> = ({
     }
 
     return {
-      examLabel: getSubExamLabel(defaultSelection.examGroup, defaultSelection.subExam),
       totalAvailable,
       attempted,
       mastered,
@@ -96,24 +94,14 @@ export const Top100HomeCard: React.FC<Top100HomeCardProps> = ({
       className="w-full text-left bg-zinc-950/95 hover:bg-zinc-900/95 active:scale-[0.99] border border-zinc-800 hover:border-cyan-400/50 rounded-2xl p-4 sm:p-5 transition-all shadow-lg group cursor-pointer"
       aria-label="Open Top 100 high-yield vocabulary"
     >
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex items-start gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-xl bg-cyan-400/10 border border-cyan-400/25 flex items-center justify-center text-cyan-300 shrink-0 mt-0.5 group-hover:bg-cyan-400/15 transition-colors">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-10 h-10 rounded-xl bg-cyan-400/10 border border-cyan-400/25 flex items-center justify-center text-cyan-300 shrink-0 group-hover:bg-cyan-400/15 transition-colors">
             <Flame className="w-5 h-5" />
           </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="text-base sm:text-lg font-extrabold text-white tracking-tight">
-                Top 100
-              </h2>
-              <span className="text-[11px] font-semibold text-cyan-300/90 tracking-wide">
-                {overview.examLabel}
-              </span>
-            </div>
-            <p className="text-xs sm:text-sm text-zinc-400 mt-0.5 leading-snug">
-              Master the most important vocabulary for your exam.
-            </p>
-          </div>
+          <h2 className="text-base sm:text-lg font-extrabold text-white tracking-tight truncate">
+            Top 100 Vocab
+          </h2>
         </div>
 
         <span className="w-8 h-8 rounded-lg bg-zinc-900 border border-zinc-800 group-hover:border-cyan-400/40 group-hover:text-cyan-300 text-zinc-400 flex items-center justify-center shrink-0 transition-colors">
@@ -121,7 +109,7 @@ export const Top100HomeCard: React.FC<Top100HomeCardProps> = ({
         </span>
       </div>
 
-      <div className="mt-4 pt-3 border-t border-zinc-800/80 flex items-center justify-between gap-4 flex-wrap">
+      <div className="mt-3.5 pt-3 border-t border-zinc-800/80 flex items-center justify-between gap-4 flex-wrap">
         <div className="flex items-center gap-4 text-xs tabular-nums">
           <div>
             <span className="text-zinc-500">Practised </span>

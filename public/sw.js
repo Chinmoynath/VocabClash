@@ -1,6 +1,11 @@
 // VocabClash Canonical Service Worker (PWA Offline Caching + FCM Web Push)
-const CACHE_NAME = 'vocabclash-v2.17';
+const CACHE_NAME = 'vocabclash-v2.18';
 const OFFLINE_FALLBACK_URL = '/';
+const IS_DEV_PREVIEW_HOST =
+  self.location.hostname === 'localhost' ||
+  self.location.hostname === '127.0.0.1' ||
+  self.location.hostname.startsWith('ais-dev-') ||
+  self.location.hostname.startsWith('ais-pre-');
 
 const PRECACHE_ASSETS = [
   '/',
@@ -49,9 +54,12 @@ function sanitizeTargetUrl(rawUrl) {
   return isAllowed ? candidate : '/';
 }
 
-// 1. INSTALL EVENT - Pre-cache critical core shell
+// 1. INSTALL EVENT - Pre-cache critical core shell (skipped on dev/preview hosts)
 self.addEventListener('install', (event) => {
   self.skipWaiting();
+  if (IS_DEV_PREVIEW_HOST) {
+    return;
+  }
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
       return cache.addAll(PRECACHE_ASSETS).catch((err) => {
@@ -69,7 +77,7 @@ self.addEventListener('activate', (event) => {
       .then((cacheNames) =>
         Promise.all(
           cacheNames.map((cacheName) => {
-            if (cacheName !== CACHE_NAME) {
+            if (IS_DEV_PREVIEW_HOST || cacheName !== CACHE_NAME) {
               return caches.delete(cacheName);
             }
           })
@@ -80,8 +88,9 @@ self.addEventListener('activate', (event) => {
 });
 
 // 3. FETCH EVENT - Stale-While-Revalidate with full offline fallback
-// Preserves API, Firebase Auth, service worker scripts, and verification crawlers as network-only
+// Preserves API, Firebase Auth, service worker scripts, dev/preview hosts, and verification crawlers as network-only
 self.addEventListener('fetch', (event) => {
+  if (IS_DEV_PREVIEW_HOST) return;
   if (event.request.method !== 'GET') return;
 
   const url = new URL(event.request.url);

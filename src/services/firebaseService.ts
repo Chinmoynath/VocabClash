@@ -76,6 +76,10 @@ import {
   mergeDailyTargetStates,
   sanitizeDailyTargetState,
 } from '../utils/dailyTargetManager';
+import {
+  getTodayDateString,
+  mergeStreakStates,
+} from '../utils/streakManager';
 import { validateProperEmail } from '../utils/emailValidator';
 import {
   VaultRemovalTombstone,
@@ -266,23 +270,37 @@ export function isFirestoreTransactionConflictError(error: unknown): boolean {
   );
 }
 
+export function isFirestoreTransientNetworkError(error: unknown): boolean {
+  const errMsg = (error instanceof Error ? error.message : String(error || '')).toLowerCase();
+  const errCode = typeof (error as any)?.code === 'string' ? String((error as any).code).toLowerCase() : '';
+  const isOfflineBrowser = typeof navigator !== 'undefined' && navigator.onLine === false;
+  return (
+    isOfflineBrowser ||
+    errCode === 'unavailable' ||
+    errCode === 'deadline-exceeded' ||
+    errMsg.includes('connection failed') ||
+    errMsg.includes('client is offline') ||
+    errMsg.includes('unavailable') ||
+    errMsg.includes('could not reach cloud firestore backend') ||
+    errMsg.includes('timed out') ||
+    errMsg.includes('deadline-exceeded') ||
+    errMsg.includes('network') ||
+    errMsg.includes('failed to fetch') ||
+    errMsg.includes('transport errored') ||
+    errMsg.includes('webchannel') ||
+    errMsg.includes('stream closed')
+  );
+}
+
 export function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null) {
   const errMsg = error instanceof Error ? error.message : String(error);
-  const lowerMsg = errMsg.toLowerCase();
   const isQuota = 
     errMsg.includes('resource-exhausted') || 
     errMsg.includes('Quota limit exceeded') || 
     errMsg.includes('Quota exceeded') ||
     errMsg.includes('Free daily write units');
   const isConflict = isFirestoreTransactionConflictError(error);
-  const isOfflineOrTransient = 
-    isConflict ||
-    lowerMsg.includes('client is offline') || 
-    lowerMsg.includes('unavailable') || 
-    lowerMsg.includes('could not reach cloud firestore backend') ||
-    lowerMsg.includes('timed out') ||
-    lowerMsg.includes('deadline-exceeded') ||
-    lowerMsg.includes('network');
+  const isOfflineOrTransient = isConflict || isFirestoreTransientNetworkError(error);
 
   if (isQuota) {
     markFirestoreQuotaExhausted();
@@ -954,11 +972,13 @@ async function runTransactionWithRetry<T>(
       return await withStrictTimeout(runTransaction(db, fn), timeoutMs, operationName);
     } catch (err) {
       lastError = err;
-      if (!isFirestoreTransactionConflictError(err) || attempt === maxAttempts) {
+      const isRetryable =
+        isFirestoreTransactionConflictError(err) || isFirestoreTransientNetworkError(err);
+      if (!isRetryable || attempt === maxAttempts) {
         throw err;
       }
-      const baseDelayMs = Math.min(800, 120 * Math.pow(2, attempt - 1));
-      const jitterMs = Math.floor(Math.random() * 120);
+      const baseDelayMs = Math.min(1200, 200 * Math.pow(2, attempt - 1));
+      const jitterMs = Math.floor(Math.random() * 150);
       await new Promise((resolve) => setTimeout(resolve, baseDelayMs + jitterMs));
     }
   }
@@ -968,7 +988,7 @@ async function runTransactionWithRetry<T>(
 
 /**
  * Runs a merged setDoc write with bounded jittered retry when Firestore
- * returns a transient optimistic concurrency / base-version conflict.
+ * returns a transient optimistic concurrency conflict or connection drop.
  */
 async function setDocWithConflictRetry(
   ref: ReturnType<typeof doc>,
@@ -986,11 +1006,13 @@ async function setDocWithConflictRetry(
       return;
     } catch (err) {
       lastError = err;
-      if (!isFirestoreTransactionConflictError(err) || attempt === maxAttempts) {
+      const isRetryable =
+        isFirestoreTransactionConflictError(err) || isFirestoreTransientNetworkError(err);
+      if (!isRetryable || attempt === maxAttempts) {
         throw err;
       }
-      const baseDelayMs = Math.min(600, 120 * Math.pow(2, attempt - 1));
-      const jitterMs = Math.floor(Math.random() * 100);
+      const baseDelayMs = Math.min(1200, 250 * Math.pow(2, attempt - 1));
+      const jitterMs = Math.floor(Math.random() * 150);
       await new Promise((resolve) => setTimeout(resolve, baseDelayMs + jitterMs));
     }
   }
@@ -1000,7 +1022,7 @@ async function setDocWithConflictRetry(
 
 // Canonical latest cloud profile tracker to prevent stale local cache overwrites
 export const latestCloudLPMap = new Map<string, { rankPoints: number; matchesPlayed: number; matchesWon: number; pyqScore: number }>();
-export const latestCloudStreakMap = new Map<string, { currentStreak: number; longestStreak: number; lastActiveDate: string; lastActiveTimestamp: number }>();
+export const latestCloudStreakMap = new Map<string, DailyStreakState>();
 export const latestCloudSubscriptionMap = new Map<string, UserSubscription>();
 export const latestCloudDailyChallengeMap = new Map<string, DailyChallengeAttempt[]>();
 export const latestCloudVaultMap = new Map<string, SavedWord[]>();
@@ -1480,21 +1502,18 @@ export async function saveUserDataToFirestore(
         cleanPayload.player.matchesWon = Math.max(cleanPayload.player.matchesWon || 0, knownCloud.matchesWon || 0);
       }
 
-      // ANTI-CONFLICT SAFEGUARD: Stale local cache must NEVER overwrite a legitimate cloud streak with 0
+      // ANTI-CONFLICT SAFEGUARD: Merge with known cloud streak using local calendar date so
+      // historical active days, longestStreak, and claimedMilestones are NEVER wiped by another tab/device.
       const knownStreak = latestCloudStreakMap.get(uid);
-      if (knownStreak && cleanPayload.streak) {
-        if ((cleanPayload.streak.currentStreak || 0) === 0 && knownStreak.currentStreak > 0) {
-          const today = new Date().toISOString().split('T')[0];
-          const lastActive = knownStreak.lastActiveDate || today;
-          const diffDays = Math.round((new Date(today + 'T00:00:00').getTime() - new Date(lastActive + 'T00:00:00').getTime()) / (1000 * 60 * 60 * 24));
-          if (diffDays <= 1) {
-            console.log(`[Sync] Prevented accidental streak wipe for ${uid}: preserving known cloud streak ${knownStreak.currentStreak}`);
-            cleanPayload.streak.currentStreak = knownStreak.currentStreak;
-            cleanPayload.streak.longestStreak = Math.max(cleanPayload.streak.longestStreak || 0, knownStreak.longestStreak);
-            cleanPayload.streak.lastActiveDate = knownStreak.lastActiveDate;
-            cleanPayload.streak.lastActiveTimestamp = Math.max(cleanPayload.streak.lastActiveTimestamp || 0, knownStreak.lastActiveTimestamp);
-          }
-        }
+      if (cleanPayload.streak) {
+        const localToday = getTodayDateString();
+        cleanPayload.streak = mergeStreakStates(
+          cleanPayload.streak as DailyStreakState,
+          knownStreak || null,
+          localToday,
+          currentUser?.email || null,
+          uid
+        );
       }
 
       // Always keep a clean client-side snapshot backup (preserving existing savedWords if omitted here)
@@ -1578,12 +1597,7 @@ export async function saveUserDataToFirestore(
         });
       }
       if (cleanPayload.streak && typeof cleanPayload.streak.currentStreak === 'number') {
-        latestCloudStreakMap.set(uid, {
-          currentStreak: cleanPayload.streak.currentStreak,
-          longestStreak: cleanPayload.streak.longestStreak || 0,
-          lastActiveDate: cleanPayload.streak.lastActiveDate || '',
-          lastActiveTimestamp: cleanPayload.streak.lastActiveTimestamp || 0,
-        });
+        latestCloudStreakMap.set(uid, cleanPayload.streak as DailyStreakState);
       }
       if (cleanPayload.dailyTarget) {
         const savedDailyTarget = sanitizeDailyTargetState(cleanPayload.dailyTarget);
@@ -2276,12 +2290,16 @@ export async function fetchUserDataWithStatus(
         latestCloudSubscriptionMap.set(uid, data.subscription);
       }
       if (data.streak && typeof data.streak.currentStreak === 'number') {
-        latestCloudStreakMap.set(uid, {
-          currentStreak: data.streak.currentStreak,
-          longestStreak: data.streak.longestStreak || 0,
-          lastActiveDate: data.streak.lastActiveDate || '',
-          lastActiveTimestamp: data.streak.lastActiveTimestamp || 0,
-        });
+        const prevKnownStreak = latestCloudStreakMap.get(uid) || null;
+        const normalizedCloudStreak = mergeStreakStates(
+          data.streak,
+          prevKnownStreak,
+          getTodayDateString(),
+          null,
+          uid
+        );
+        data.streak = normalizedCloudStreak;
+        latestCloudStreakMap.set(uid, normalizedCloudStreak);
       }
       if (data.dailyTarget) {
         const sanitizedCloudTarget = sanitizeDailyTargetState(data.dailyTarget);
@@ -2375,12 +2393,16 @@ export function subscribeToUserCloudData(
             });
           }
           if (data.streak && typeof data.streak.currentStreak === 'number') {
-            latestCloudStreakMap.set(uid, {
-              currentStreak: data.streak.currentStreak,
-              longestStreak: data.streak.longestStreak || 0,
-              lastActiveDate: data.streak.lastActiveDate || '',
-              lastActiveTimestamp: data.streak.lastActiveTimestamp || 0,
-            });
+            const prevKnownStreak = latestCloudStreakMap.get(uid) || null;
+            const normalizedSnapStreak = mergeStreakStates(
+              data.streak,
+              prevKnownStreak,
+              getTodayDateString(),
+              null,
+              uid
+            );
+            data.streak = normalizedSnapStreak;
+            latestCloudStreakMap.set(uid, normalizedSnapStreak);
           }
           if (data.subscription) {
             latestCloudSubscriptionMap.set(uid, data.subscription);

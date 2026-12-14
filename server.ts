@@ -2699,6 +2699,18 @@ async function startServer() {
       },
       appType: 'spa',
     });
+    app.use((req, res, next) => {
+      if (
+        req.method === 'GET' &&
+        (req.path === '/' ||
+          req.path === '/index.html' ||
+          req.path.startsWith('/src/') ||
+          !req.path.includes('.'))
+      ) {
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+      }
+      next();
+    });
     app.use(vite.middlewares);
   } else {
     const candidateDist = path.join(process.cwd(), 'dist');

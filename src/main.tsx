@@ -54,13 +54,45 @@ if (typeof window !== 'undefined') {
 }
 
 // Service Worker handling:
-// - In standard web browser & PWA: register canonical /sw.js at scope '/' and migrate any legacy /service-worker.js registration
+// - On dev/preview hostnames (localhost, ais-dev-*, ais-pre-*): unregister any stale SW and clear caches so live code updates show immediately
+// - In production web browser & PWA: register canonical /sw.js at scope '/' and migrate any legacy /service-worker.js registration
 // - In native Capacitor: clean up any legacy SW or caches from prior TWA installs to avoid stale asset lockups
 if (typeof window !== 'undefined') {
   if (isWebBrowser()) {
+    const hostname = window.location.hostname || '';
+    const isDevPreviewHost =
+      hostname === 'localhost' ||
+      hostname === '127.0.0.1' ||
+      hostname.startsWith('ais-dev-') ||
+      hostname.startsWith('ais-pre-');
+
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', async () => {
         try {
+          if (isDevPreviewHost) {
+            const hadController = Boolean(navigator.serviceWorker.controller);
+            const registrations = await navigator.serviceWorker.getRegistrations();
+            await Promise.allSettled(registrations.map((reg) => reg.unregister()));
+            if ('caches' in window) {
+              const cacheNames = await caches.keys();
+              await Promise.allSettled(
+                cacheNames
+                  .filter((name) => name.startsWith('vocabclash-'))
+                  .map((name) => caches.delete(name))
+              );
+            }
+            if (hadController) {
+              const previewReloadKey = 'vocabclash_preview_sw_cleared_v2_18';
+              try {
+                if (!sessionStorage.getItem(previewReloadKey)) {
+                  sessionStorage.setItem(previewReloadKey, '1');
+                  window.location.reload();
+                }
+              } catch {}
+            }
+            return;
+          }
+
           const registrations = await navigator.serviceWorker.getRegistrations();
           const legacyRegs = registrations.filter((reg) => {
             const scriptUrl =
@@ -73,7 +105,7 @@ if (typeof window !== 'undefined') {
             let reloadedForSwUpdate = false;
             navigator.serviceWorker.addEventListener('controllerchange', () => {
               if (reloadedForSwUpdate) return;
-              const reloadKey = 'vocabclash_sw_reloaded_v2_17';
+              const reloadKey = 'vocabclash_sw_reloaded_v2_18';
               try {
                 if (sessionStorage.getItem(reloadKey)) return;
                 sessionStorage.setItem(reloadKey, '1');

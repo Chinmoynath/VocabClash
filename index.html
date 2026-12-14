@@ -43,12 +43,18 @@
           }
         }, true);
 
-        // Purge legacy v2.12 SW cache that previously cached unhashed dev /src/* modules
+        // Purge legacy SW caches (and fully clear SW caches on dev/preview hosts so edits appear immediately)
         try {
+          var host = window.location && window.location.hostname ? window.location.hostname : '';
+          var isDevPreview =
+            host === 'localhost' ||
+            host === '127.0.0.1' ||
+            host.indexOf('ais-dev-') === 0 ||
+            host.indexOf('ais-pre-') === 0;
           if ('caches' in window) {
             caches.keys().then(function(names) {
               names.forEach(function(name) {
-                if (name && name !== 'vocabclash-v2.17' && name.indexOf('vocabclash-') === 0) {
+                if (name && name.indexOf('vocabclash-') === 0 && (isDevPreview || name !== 'vocabclash-v2.18')) {
                   caches.delete(name);
                 }
               });
@@ -56,7 +62,13 @@
           }
           if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
             navigator.serviceWorker.getRegistrations().then(function(regs) {
-              regs.forEach(function(reg) { reg.update().catch(function() {}); });
+              regs.forEach(function(reg) {
+                if (isDevPreview) {
+                  reg.unregister().catch(function() {});
+                } else {
+                  reg.update().catch(function() {});
+                }
+              });
             }).catch(function() {});
           }
         } catch (e) {}

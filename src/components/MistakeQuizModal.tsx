@@ -429,6 +429,14 @@ export const MistakeQuizModal: React.FC<MistakeQuizModalProps> = ({
     startRoundFromPool(filteredMistakes, 0, nextSize, false);
   };
 
+  const bodyScrollRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (bodyScrollRef.current) {
+      bodyScrollRef.current.scrollTop = 0;
+    }
+  }, [currentIndex, isRoundComplete, isOpen]);
+
   if (!isOpen) return null;
 
   const progressPct =
@@ -440,18 +448,18 @@ export const MistakeQuizModal: React.FC<MistakeQuizModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-black/85 backdrop-blur-md animate-fadeIn"
+      className="fixed inset-0 z-50 flex items-stretch sm:items-center justify-center sm:p-4 bg-[#070a10] sm:bg-black/85 sm:backdrop-blur-md animate-fadeIn"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-labelledby="mistake-quiz-modal-title"
     >
       <div
-        className="bg-[#070a10] border border-zinc-800/90 rounded-t-3xl sm:rounded-3xl shadow-2xl max-w-2xl w-full max-h-[92vh] sm:max-h-[90vh] flex flex-col overflow-hidden text-white"
+        className="bg-[#070a10] sm:border sm:border-zinc-800/90 rounded-none sm:rounded-3xl shadow-2xl max-w-2xl w-full h-[100dvh] sm:h-[min(86dvh,760px)] sm:max-h-[90dvh] flex flex-col overflow-hidden text-white"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Modal Header */}
-        <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-zinc-800/80 flex items-center justify-between gap-3 bg-[#090d14] shrink-0">
+        <div className="px-4 sm:px-6 pt-[calc(0.875rem+env(safe-area-inset-top,0px))] pb-3.5 sm:py-4 border-b border-zinc-800/80 flex items-center justify-between gap-3 bg-[#090d14] shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-9 h-9 rounded-xl bg-cyan-400/10 border border-cyan-400/25 flex items-center justify-center text-cyan-300 shrink-0">
               <RotateCcw className="w-4.5 h-4.5" />
@@ -587,7 +595,10 @@ export const MistakeQuizModal: React.FC<MistakeQuizModalProps> = ({
         )}
 
         {/* Main Scrollable Body */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
+        <div
+          ref={bodyScrollRef}
+          className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6 space-y-4"
+        >
           {allMistakes.length === 0 ? (
             /* Empty Vault State — Encouraging & Actionable */
             <div className="py-10 px-4 text-center space-y-5 max-w-md mx-auto">
@@ -793,10 +804,10 @@ export const MistakeQuizModal: React.FC<MistakeQuizModalProps> = ({
             <AnimatePresence mode="wait">
               <motion.div
                 key={`${currentQuestion.savedWord.question.id}-${currentIndex}`}
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                transition={{ duration: 0.18 }}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.14 }}
                 className="space-y-4"
               >
                 {/* Clean Unboxed Metadata Line */}
@@ -992,7 +1003,7 @@ export const MistakeQuizModal: React.FC<MistakeQuizModalProps> = ({
 
         {/* Sticky Bottom Action Bar during active MCQ */}
         {!isRoundComplete && totalInRound > 0 && currentQuestion && (
-          <div className="px-4 sm:px-6 py-3.5 border-t border-zinc-800/80 bg-[#090d14] flex items-center justify-between gap-3 shrink-0">
+          <div className="px-4 sm:px-6 pt-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] sm:py-3.5 border-t border-zinc-800/80 bg-[#090d14] flex items-center justify-between gap-3 shrink-0">
             <div className="text-xs text-zinc-400 tabular-nums flex items-center gap-2">
               <span className="text-cyan-300 font-semibold">{redeemedIds.length} redeemed</span>
               <span aria-hidden="true">·</span>

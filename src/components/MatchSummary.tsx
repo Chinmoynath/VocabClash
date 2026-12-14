@@ -116,27 +116,6 @@ const MatchQuestionReviewCard: React.FC<MatchQuestionReviewCardProps> = ({
     return resolveCardEducation(q);
   }, [q]);
 
-  const whyThisAnswerText = useMemo(() => {
-    if (q.explanation && q.explanation.trim()) {
-      return q.explanation.trim();
-    }
-    const correctOpt = q.options[q.correctIndex] || 'Option';
-    const targetWord = (q.wordOrPhrase || '').trim();
-    if (q.category === 'synonyms') {
-      return `To be '${targetWord}' corresponds to '${correctOpt}'; it captures the precise contextual synonym required in SSC examinations.`;
-    }
-    if (q.category === 'antonyms') {
-      return `'${correctOpt}' conveys the direct opposing or contrasting quality to '${targetWord}'.`;
-    }
-    if (q.category === 'idioms') {
-      return `The idiom '${targetWord}' specifically conveys '${correctOpt}' in standardized usage.`;
-    }
-    if (q.category === 'ows') {
-      return `'${correctOpt}' is the standard one-word substitution for '${targetWord}'.`;
-    }
-    return `'${correctOpt}' is the correct option adhering to official SSC answer keys.`;
-  }, [q]);
-
   const examTagText = (() => {
     if (q.exam || q.year || q.tier) {
       return formatExamTag(q.exam, q.year, q.tier);
@@ -311,7 +290,7 @@ const MatchQuestionReviewCard: React.FC<MatchQuestionReviewCardProps> = ({
         })}
       </div>
 
-      {/* Educational Explanations: Word Meaning, Morphological Insight & Why this Answer */}
+      {/* Educational Explanations: Word Meaning & Morphological Insight */}
       <div className="bg-slate-950/90 rounded-xl p-3 sm:p-3.5 border border-slate-800 text-xs space-y-2.5">
         <QuestionSolutionBreakdown
           breakdown={eduDetails.meaningsBreakdown}
@@ -332,19 +311,6 @@ const MatchQuestionReviewCard: React.FC<MatchQuestionReviewCardProps> = ({
           <div className="text-[11px] text-teal-300/95 bg-teal-950/30 border border-teal-800/40 p-2.5 rounded-lg flex items-start gap-2">
             <span className="font-bold text-teal-400 shrink-0">Morphological Insight:</span>
             <span className="leading-relaxed">{eduDetails.rootWordInfo}</span>
-          </div>
-        )}
-
-        {/* Why this answer (Exam Rationale) */}
-        {whyThisAnswerText && (
-          <div className="bg-sky-950/40 border border-sky-800/50 rounded-xl p-2.5 sm:p-3 text-xs space-y-1 text-slate-200">
-            <div className="text-[10px] font-bold text-sky-400 uppercase tracking-wider flex items-center gap-1.5">
-              <Info className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-              <span>Why this answer (Exam Rationale):</span>
-            </div>
-            <div className="leading-relaxed pl-5 text-[12px] text-sky-100">
-              {whyThisAnswerText}
-            </div>
           </div>
         )}
 

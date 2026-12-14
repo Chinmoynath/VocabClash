@@ -1833,9 +1833,13 @@ export default function App() {
                 mergedStreak.history[attempt.date] = true;
               }
             }
-            const recalc = calculateStreakFromHistory(mergedStreak.history);
+            const recalc = calculateStreakFromHistory(mergedStreak.history, todayStr);
             mergedStreak.currentStreak = Math.max(mergedStreak.currentStreak, recalc.currentStreak);
-            mergedStreak.longestStreak = Math.max(mergedStreak.longestStreak, recalc.longestStreak);
+            mergedStreak.longestStreak = Math.max(mergedStreak.longestStreak, recalc.longestStreak, mergedStreak.currentStreak);
+            mergedStreak.totalDaysActive = recalc.totalDaysActive;
+            if (recalc.lastActiveDate && (!mergedStreak.lastActiveDate || recalc.lastActiveDate > mergedStreak.lastActiveDate)) {
+              mergedStreak.lastActiveDate = recalc.lastActiveDate;
+            }
 
             // ACTIVE-UID GUARD: Verify that this UID is still the active authenticated user
             if (activeAuthUidRef.current !== user.uid) {
@@ -1878,6 +1882,19 @@ export default function App() {
                   });
               }
 
+              const cloudHistoryCount = Object.keys(cloudData.streak?.history || {}).filter(
+                (k) => Boolean(cloudData.streak?.history?.[k])
+              ).length;
+              const mergedHistoryCount = Object.keys(mergedStreak.history || {}).filter(
+                (k) => Boolean(mergedStreak.history?.[k])
+              ).length;
+              const cloudMilestoneCount = Array.isArray(cloudData.streak?.claimedMilestones)
+                ? cloudData.streak!.claimedMilestones!.length
+                : 0;
+              const mergedMilestoneCount = Array.isArray(mergedStreak.claimedMilestones)
+                ? mergedStreak.claimedMilestones.length
+                : 0;
+
               const needsProfileOrStreakSync =
                 wasRepaired ||
                 cloudP.targetExam !== resolvedTargetExam ||
@@ -1886,6 +1903,8 @@ export default function App() {
                 mergedStreak.currentStreak !== (cloudData.streak?.currentStreak ?? 0) ||
                 mergedStreak.longestStreak !== (cloudData.streak?.longestStreak ?? 0) ||
                 mergedStreak.lastActiveDate !== (cloudData.streak?.lastActiveDate ?? '') ||
+                mergedHistoryCount !== cloudHistoryCount ||
+                mergedMilestoneCount !== cloudMilestoneCount ||
                 (!cloudData.subscription && resolvedSub.isPremium);
 
               if (needsProfileOrStreakSync) {
@@ -2457,7 +2476,13 @@ export default function App() {
             });
         }
       }
-      if (cloudData.streak) {
+      let mergedRtHistory: DailyChallengeAttempt[] | null = null;
+      if (cloudData.dailyChallengeHistory && Array.isArray(cloudData.dailyChallengeHistory)) {
+        const clean = sanitizeDailyChallengeHistory(cloudData.dailyChallengeHistory, currentUser.uid, currentUser.email);
+        mergedRtHistory = mergeDailyChallengeHistory(clean, currentUser.uid);
+        window.dispatchEvent(new CustomEvent('daily-challenge-updated'));
+      }
+      if (cloudData.streak || (mergedRtHistory && mergedRtHistory.length > 0)) {
         setStreak(prev => {
           if (activeAuthUidRef.current !== listenerUid) return prev;
           // MERGE ONLY BELONGING DATA:
@@ -2465,7 +2490,20 @@ export default function App() {
           const baseStreak = (streakHydratedUidRef.current === listenerUid)
             ? prev
             : getInitialStreak(listenerUid);
-          const merged = mergeStreakStates(baseStreak, cloudData.streak, getTodayDateString(), currentUser.email, listenerUid);
+          const todayStr = getTodayDateString();
+          const merged = mergeStreakStates(baseStreak, cloudData.streak, todayStr, currentUser.email, listenerUid);
+          if (mergedRtHistory && mergedRtHistory.length > 0) {
+            for (const attempt of mergedRtHistory) {
+              if (attempt?.date) merged.history[attempt.date] = true;
+            }
+            const recalc = calculateStreakFromHistory(merged.history, todayStr);
+            merged.currentStreak = Math.max(merged.currentStreak, recalc.currentStreak);
+            merged.longestStreak = Math.max(merged.longestStreak, recalc.longestStreak, merged.currentStreak);
+            merged.totalDaysActive = recalc.totalDaysActive;
+            if (recalc.lastActiveDate && (!merged.lastActiveDate || recalc.lastActiveDate > merged.lastActiveDate)) {
+              merged.lastActiveDate = recalc.lastActiveDate;
+            }
+          }
           if (activeAuthUidRef.current === listenerUid) {
             streakHydratedUidRef.current = listenerUid;
             setStreakHydratedUid(listenerUid);
@@ -2473,12 +2511,6 @@ export default function App() {
           }
           return merged;
         });
-      }
-      let mergedRtHistory: DailyChallengeAttempt[] | null = null;
-      if (cloudData.dailyChallengeHistory && Array.isArray(cloudData.dailyChallengeHistory)) {
-        const clean = sanitizeDailyChallengeHistory(cloudData.dailyChallengeHistory, currentUser.uid, currentUser.email);
-        mergedRtHistory = mergeDailyChallengeHistory(clean, currentUser.uid);
-        window.dispatchEvent(new CustomEvent('daily-challenge-updated'));
       }
       if (cloudData.dailyTarget || mergedRtHistory) {
         reconcileUserDailyTarget(listenerUid, cloudData.dailyTarget, mergedRtHistory);
@@ -2630,13 +2662,26 @@ export default function App() {
             reconcileUserDailyTarget(currentUser.uid, freshCloud.dailyTarget, mergedReconcileHistory);
           }
 
-          if (freshCloud.streak) {
+          if (freshCloud.streak || (mergedReconcileHistory && mergedReconcileHistory.length > 0)) {
             setStreak(prev => {
               if (activeAuthUidRef.current !== currentUser.uid) return prev;
               const baseStreak = (streakHydratedUidRef.current === currentUser.uid)
                 ? prev
                 : getInitialStreak(currentUser.uid);
-              const merged = mergeStreakStates(baseStreak, freshCloud.streak, getTodayDateString(), currentUser.email, currentUser.uid);
+              const todayStr = getTodayDateString();
+              const merged = mergeStreakStates(baseStreak, freshCloud.streak, todayStr, currentUser.email, currentUser.uid);
+              if (mergedReconcileHistory && mergedReconcileHistory.length > 0) {
+                for (const attempt of mergedReconcileHistory) {
+                  if (attempt?.date) merged.history[attempt.date] = true;
+                }
+                const recalc = calculateStreakFromHistory(merged.history, todayStr);
+                merged.currentStreak = Math.max(merged.currentStreak, recalc.currentStreak);
+                merged.longestStreak = Math.max(merged.longestStreak, recalc.longestStreak, merged.currentStreak);
+                merged.totalDaysActive = recalc.totalDaysActive;
+                if (recalc.lastActiveDate && (!merged.lastActiveDate || recalc.lastActiveDate > merged.lastActiveDate)) {
+                  merged.lastActiveDate = recalc.lastActiveDate;
+                }
+              }
               if (activeAuthUidRef.current === currentUser.uid) {
                 streakHydratedUidRef.current = currentUser.uid;
                 setStreakHydratedUid(currentUser.uid);
@@ -2644,6 +2689,9 @@ export default function App() {
               }
               return merged;
             });
+          } else {
+            // Re-evaluate integrity on resume so midnight rollovers reflect immediately
+            setStreak(prev => evaluateStreakIntegrity(prev, getTodayDateString(), currentUser.uid));
           }
 
           if (freshCloud.subscription && activeAuthUidRef.current === currentUser.uid) {

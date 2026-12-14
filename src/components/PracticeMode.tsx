@@ -687,7 +687,23 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
     });
   }, [currentQ, selectedOption, isAnswered, category, exam, customTargetQueue, customSessionTitle, customQueueIndex, recentWordsHistory]);
   const [flyItems, setFlyItems] = useState<VaultFlyItem[]>([]);
-  const [showAllOptionBreakdown, setShowAllOptionBreakdown] = useState<boolean>(true);
+  const [showAllOptionBreakdown, setShowAllOptionBreakdown] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return localStorage.getItem('vocabclash_pyq_show_option_explanations_v1') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const handleToggleOptionBreakdown = () => {
+    setShowAllOptionBreakdown((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('vocabclash_pyq_show_option_explanations_v1', String(next));
+      } catch {}
+      return next;
+    });
+  };
   const [showReportModal, setShowReportModal] = useState<boolean>(false);
   const [showSupportModal, setShowSupportModal] = useState<boolean>(false);
   const [showSrsInfoModal, setShowSrsInfoModal] = useState<boolean>(false);
@@ -2069,6 +2085,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
             {currentQ.options.map((option, idx) => {
               const isSelected = selectedOption === idx;
               const isCorrect = idx === currentQ.correctIndex;
+              const inlineEnglishMeaning = isAnswered ? (optionDetails[idx]?.englishMeaning || '').trim() : '';
 
               let style = 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-750 active:scale-[0.99] cursor-pointer';
               if (isAnswered) {
@@ -2084,16 +2101,31 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                   key={idx}
                   disabled={isAnswered}
                   onClick={() => handleSelectOption(idx)}
-                  className={`w-full p-3.5 rounded-xl border text-left flex items-center justify-between text-xs sm:text-sm font-semibold transition-all shadow-sm ${style}`}
+                  className={`w-full p-3.5 rounded-xl border text-left flex ${isAnswered ? 'items-start' : 'items-center'} justify-between text-xs sm:text-sm font-semibold transition-all shadow-sm ${style}`}
                 >
-                  <div className="flex items-start sm:items-center gap-2.5 min-w-0 flex-1">
-                    <span className="w-6 h-6 rounded-md bg-slate-900 border border-slate-700 text-[10px] font-mono flex items-center justify-center font-bold shrink-0 mt-0.5 sm:mt-0">
+                  <div className={`flex ${isAnswered ? 'items-start' : 'items-start sm:items-center'} gap-2.5 min-w-0 flex-1`}>
+                    <span className="w-6 h-6 rounded-md bg-slate-900 border border-slate-700 text-[10px] font-mono flex items-center justify-center font-bold shrink-0 mt-0.5">
                       {String.fromCharCode(65 + idx)}
                     </span>
-                    <span className="break-words leading-snug flex-1 text-slate-100">{option}</span>
+                    <div className="min-w-0 flex-1">
+                      <span className="block break-words leading-snug text-slate-100">{option}</span>
+                      {inlineEnglishMeaning && (
+                        <span
+                          className={`block mt-1 text-[11px] font-normal leading-snug break-words ${
+                            isCorrect
+                              ? 'text-emerald-200/85'
+                              : isSelected
+                              ? 'text-rose-200/85'
+                              : 'text-slate-400'
+                          }`}
+                        >
+                          {inlineEnglishMeaning}
+                        </span>
+                      )}
+                    </div>
                   </div>
 
-                  <div className="flex items-center gap-1.5 shrink-0 ml-2">
+                  <div className="flex items-center gap-1.5 shrink-0 ml-2 mt-0.5">
                     <span className="hidden md:inline-flex text-[10px] font-mono text-slate-500 bg-slate-900/80 px-1.5 py-0.5 rounded border border-slate-800">
                       {idx + 1}
                     </span>
@@ -2169,19 +2201,6 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                 )}
               </div>
 
-              {/* Question Explanation / Rationale */}
-              {currentQ.explanation && (
-                <div className="bg-sky-950/40 border border-sky-800/60 rounded-xl p-2.5 text-xs space-y-1 text-slate-200">
-                  <div className="text-[10px] font-bold text-sky-400 uppercase tracking-wider flex items-center gap-1">
-                    <Info className="w-3.5 h-3.5" />
-                    <span>Why this answer (Exam Rationale):</span>
-                  </div>
-                  <div className="leading-relaxed pl-4 text-[12px] text-sky-100">
-                    {currentQ.explanation}
-                  </div>
-                </div>
-              )}
-
               {/* Mnemonic Hook and Example */}
               {eduDetails && (eduDetails.mnemonic || eduDetails.exampleSentence) && (
                 <div className="text-xs text-slate-300 bg-slate-900/80 p-2.5 rounded-xl border border-slate-800 space-y-1.5">
@@ -2201,27 +2220,29 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
 
               {/* Option explanations Section */}
               <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-2.5 sm:p-3 space-y-2">
-                <div className="flex items-center justify-between gap-2 border-b border-slate-800/90 pb-1.5">
+                <button
+                  type="button"
+                  onClick={handleToggleOptionBreakdown}
+                  aria-expanded={showAllOptionBreakdown}
+                  className={`w-full flex items-center justify-between gap-2 text-left cursor-pointer ${
+                    showAllOptionBreakdown ? 'border-b border-slate-800/90 pb-2' : ''
+                  }`}
+                >
                   <div className="flex items-center gap-1.5 min-w-0">
                     <Layers className="w-4 h-4 text-amber-400 shrink-0" aria-hidden="true" />
                     <h3 className="text-[13px] sm:text-sm font-bold text-slate-100 tracking-tight truncate">
                       Option explanations
                     </h3>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setShowAllOptionBreakdown(!showAllOptionBreakdown)}
-                    aria-expanded={showAllOptionBreakdown}
-                    className="text-slate-400 hover:text-slate-200 text-xs flex items-center gap-1 font-medium shrink-0 min-h-[36px] -my-1.5 px-2 -mr-1.5 rounded-lg active:bg-slate-800/70 transition-colors cursor-pointer"
-                  >
+                  <span className="text-slate-400 hover:text-slate-200 text-xs flex items-center gap-1 font-medium shrink-0 px-1.5 py-1 rounded-lg transition-colors">
                     <span>{showAllOptionBreakdown ? 'Hide' : 'Show All'}</span>
                     {showAllOptionBreakdown ? (
                       <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
                     ) : (
                       <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
                     )}
-                  </button>
-                </div>
+                  </span>
+                </button>
 
                 {showAllOptionBreakdown && (
                   <div className="space-y-1.5 sm:space-y-2">

@@ -289,6 +289,7 @@ export interface DailyStreakState {
   lastActiveTimestamp: number;
   claimedToday: boolean;
   lastClaimedBonusDate?: string; // YYYY-MM-DD representing the day the streak daily bonus (+25 LP) was claimed
+  claimedMilestones?: number[]; // e.g., [3, 7, 14, 30]
   totalDaysActive: number;
   history: Record<string, boolean>; // { "2026-08-14": true }
   streakBrokenNotice?: boolean;

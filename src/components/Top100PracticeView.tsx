@@ -36,6 +36,7 @@ import {
   trackTop100QuestionAnswered,
 } from '../services/analyticsService';
 import { soundManager } from '../utils/audio';
+import { triggerGlobalQuestionSolved } from '../utils/streakManager';
 
 interface Top100PracticeViewProps {
   collection: Top100Collection;
@@ -199,6 +200,7 @@ export const Top100PracticeView: React.FC<Top100PracticeViewProps> = ({
   const handleSelectOption = async (optIdx: number) => {
     if (isAnswered || !currentQuestion || !currentItem) return;
     setAnswersByIndex((prev) => ({ ...prev, [questionIdx]: optIdx }));
+    triggerGlobalQuestionSolved();
 
     const correct = optIdx === currentQuestion.correctIndex;
     if (correct) {

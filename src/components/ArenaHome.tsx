@@ -143,18 +143,6 @@ export const ArenaHome: React.FC<ArenaHomeProps> = ({
             onStartSscTop100Drill={onStartSscTop100Drill}
           />
 
-          {/* Instant 1v1 Matchmaking Active Status Ticker */}
-          <div className="bg-emerald-950/40 border border-emerald-800/40 rounded-xl px-3.5 py-2 flex items-center justify-between text-xs text-emerald-300 shadow-xs">
-            <div className="flex items-center gap-2">
-              <span className="relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-              </span>
-              <span className="font-semibold text-emerald-200">Instant 1v1 Matchmaking Active</span>
-            </div>
-            <span className="text-[11px] text-emerald-400/90 font-mono font-bold">Avg Queue: 5.0s</span>
-          </div>
-
           {/* Target Govt Exam Filter Pills */}
           <div className="space-y-1.5 bg-slate-900/70 border border-slate-800/90 rounded-2xl p-3 sm:p-3.5 shadow-sm">
             <div className="flex items-center justify-between text-xs text-slate-300 font-semibold px-1">
