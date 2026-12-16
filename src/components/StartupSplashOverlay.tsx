@@ -87,12 +87,12 @@ const CapacitorNativeSplashInner: React.FC<{ isReady?: boolean }> = ({ isReady }
           initial={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.28, ease: 'easeOut' }}
-          className="fixed inset-0 z-[99999] bg-[#020617] flex flex-col items-center justify-center select-none pointer-events-none"
+          className="fixed inset-0 z-[99999] bg-[#F8FAFC] dark:bg-[#020617] flex flex-col items-center justify-center select-none pointer-events-none"
           style={{ willChange: 'opacity' }}
           aria-hidden="true"
         >
           {/* Branded Icon Badge */}
-          <div className="w-[68px] h-[68px] rounded-[18px] bg-[radial-gradient(circle_at_30%_30%,#1e293b,#090d16)] border border-amber-500/40 shadow-2xl shadow-black/80 flex items-center justify-center mb-4">
+          <div className="w-[68px] h-[68px] rounded-[18px] bg-white dark:bg-[radial-gradient(circle_at_30%_30%,#1e293b,#090d16)] border border-[#E2E8F0] dark:border-amber-500/40 shadow-md dark:shadow-2xl dark:shadow-black/80 flex items-center justify-center mb-4">
             <img 
               src="/favicon.png" 
               alt="VocabClash" 
@@ -104,16 +104,16 @@ const CapacitorNativeSplashInner: React.FC<{ isReady?: boolean }> = ({ isReady }
           </div>
 
           {/* Title and Subtitle */}
-          <div className="text-2xl font-extrabold text-slate-100 tracking-tight leading-tight mb-1">
-            Vocab<span className="text-amber-500">Clash</span>
+          <div className="text-2xl font-extrabold text-[#0F172A] dark:text-slate-100 tracking-tight leading-tight mb-1">
+            Vocab<span className="text-[#9B2F00] dark:text-amber-500">Clash</span>
           </div>
-          <div className="text-[12px] font-semibold uppercase tracking-wider text-slate-500 mb-5">
+          <div className="text-[12px] font-semibold uppercase tracking-wider text-[#64748B] dark:text-slate-500 mb-5">
             Govt Exam English Arena
           </div>
 
           {/* Minimalist Status Indicator */}
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-slate-900/85 border border-slate-700/55 text-xs font-medium text-slate-300">
-            <div className="w-1.5 h-1.5 rounded-full bg-amber-500 shadow-[0_0_8px_#f59e0b] animate-pulse" />
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white dark:bg-slate-900/85 border border-[#E2E8F0] dark:border-slate-700/55 text-xs font-medium text-[#475569] dark:text-slate-300 shadow-xs">
+            <div className="w-1.5 h-1.5 rounded-full bg-[#9B2F00] dark:bg-amber-500 shadow-[0_0_8px_rgba(155,47,0,0.4)] dark:shadow-[0_0_8px_#f59e0b] animate-pulse" />
             <span>Preparing your arena…</span>
           </div>
         </motion.div>

@@ -231,16 +231,16 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
     Boolean(currentUser?.email && currentUser.email.toLowerCase().includes('admin'));
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 md:p-6 animate-fadeIn">
-      <div className="w-full max-w-sm md:max-w-3xl lg:max-w-4xl xl:max-w-5xl bg-slate-900 border border-slate-700/90 rounded-3xl p-4 sm:p-5 md:p-6 shadow-2xl relative max-h-[92vh] md:max-h-[88vh] overflow-y-auto space-y-3.5 md:space-y-5 no-scrollbar md:custom-scrollbar">
+    <div className="fixed inset-0 z-50 bg-slate-900/50 dark:bg-[#0A0B0E]/90 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 md:p-6 animate-fadeIn">
+      <div className="w-full max-w-sm md:max-w-3xl lg:max-w-4xl xl:max-w-5xl bg-[#F8FAFC] dark:bg-[#111318] border border-[#E2E8F0] dark:border-[#272B36] rounded-2xl dark:rounded-xl p-4 sm:p-5 md:p-6 shadow-2xl relative max-h-[92vh] md:max-h-[88vh] overflow-y-auto space-y-3.5 md:space-y-5 no-scrollbar md:custom-scrollbar">
         {/* Header */}
-        <div className="flex items-center justify-between md:pb-3.5 md:border-b md:border-slate-800/80">
+        <div className="flex items-center justify-between pb-3 border-b border-[#E2E8F0] dark:border-[#272B36] md:pb-3.5">
           <div>
-            <h3 className="font-extrabold text-sm md:text-base text-slate-100 flex items-center gap-1.5 md:gap-2">
-              <User className="w-4 h-4 md:w-5 md:h-5 text-amber-400" />
+            <h3 className="font-semibold text-[15px] md:text-base text-[#0F172A] dark:text-white flex items-center gap-2">
+              <User className="w-4 h-4 md:w-5 md:h-5 text-[#9B2F00] dark:text-[#FB923C]" />
               Aspirant Profile & Cadre
             </h3>
-            <p className="hidden md:block text-[11px] text-slate-400 mt-0.5 pl-7">
+            <p className="hidden md:block text-[11px] text-[#475569] dark:text-[#9CA3AF] mt-0.5 pl-7">
               Cadre rank, target track, career stats &amp; cloud sync
             </p>
           </div>
@@ -250,7 +250,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               onClose();
             }}
             aria-label="Close profile modal"
-            className="w-8 h-8 md:w-9 md:h-9 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-slate-200 flex items-center justify-center border border-slate-700 transition-colors cursor-pointer"
+            className="w-9 h-9 rounded-full bg-white hover:bg-[#F1F5F9] text-[#475569] hover:text-[#0F172A] border border-[#E2E8F0] dark:bg-[#181B22] dark:hover:bg-[#222630] dark:text-[#D1D5DB] dark:hover:text-white dark:border-[#272B36] flex items-center justify-center transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -261,22 +261,22 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
           {/* LEFT COLUMN ON DESKTOP: Identity, Career Stats, Honors & Primary Profile Action */}
           <div className="contents md:flex md:flex-col md:col-span-6 md:gap-3.5">
             {/* Profile Card */}
-            <div className="order-4 md:order-none bg-gradient-to-b from-slate-800 to-slate-900/95 border border-slate-700 rounded-2xl p-4 md:p-5 text-center space-y-2 md:space-y-3 shadow-lg">
+            <div className="order-4 md:order-none bg-white border border-[#E2E8F0] shadow-[0_1px_3px_rgba(15,23,42,0.04)] dark:bg-[#181B22] dark:border-[#272B36] rounded-2xl dark:rounded-xl p-4 md:p-5 text-center space-y-2.5 md:space-y-3 dark:shadow-none">
               <div className="relative w-16 h-16 md:w-20 md:h-20 mx-auto">
                 {player.photoURL && !isEditing ? (
                   <img
                     src={player.photoURL}
                     alt={player.name}
-                    className="w-16 h-16 md:w-20 md:h-20 rounded-full object-cover shadow-lg border-2 border-amber-300 mx-auto"
+                    className="w-16 h-16 md:w-20 md:h-20 rounded-full object-cover shadow-xs dark:shadow-none border-2 border-[#B45309] dark:border-white mx-auto"
                     referrerPolicy="no-referrer"
                   />
                 ) : (
-                  <div className="w-16 h-16 md:w-20 md:h-20 rounded-full bg-gradient-to-tr from-amber-600 to-amber-400 flex items-center justify-center text-3xl md:text-4xl shadow-lg border-2 border-amber-300 mx-auto">
+                  <div className="w-16 h-16 md:w-20 md:h-20 rounded-full bg-[#FEF3C7] text-[#B45309] border-2 border-[#B45309] dark:bg-[#C2410C] dark:border-white dark:text-white flex items-center justify-center text-3xl md:text-4xl shadow-xs dark:shadow-none mx-auto">
                     {avatar}
                   </div>
                 )}
                 {isEditing && (
-                  <div className="absolute -bottom-1 -right-1 bg-amber-500 text-slate-950 p-1 rounded-full text-xs">
+                  <div className="absolute -bottom-1 -right-1 bg-[#9B2F00] text-white dark:bg-[#C2410C] dark:text-white p-1 rounded-full text-xs">
                     <Edit3 className="w-3 h-3" />
                   </div>
                 )}
@@ -290,7 +290,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                       onClick={() => {
                         onUpdatePlayer({ photoURL: currentUser.photoURL || undefined });
                       }}
-                      className="px-2 py-1 rounded-xl bg-indigo-950 text-indigo-300 border border-indigo-500 text-[10px] font-bold flex items-center gap-1"
+                      className="px-2 py-1 rounded-xl bg-[#EFF6FF] text-[#0051AF] border border-[#BFDBFE] dark:bg-[#3A190A] dark:text-[#FB923C] dark:border-[#8A4423] text-[10px] font-bold flex items-center gap-1 cursor-pointer"
                     >
                       <img
                         src={currentUser.photoURL}
@@ -308,8 +308,10 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                         setAvatar(av);
                         onUpdatePlayer({ avatar: av, photoURL: null });
                       }}
-                      className={`w-8 h-8 rounded-full text-lg flex items-center justify-center border ${
-                        avatar === av ? 'border-amber-400 bg-amber-950/60 scale-110' : 'border-slate-700 bg-slate-800'
+                      className={`w-8 h-8 rounded-full text-lg flex items-center justify-center border cursor-pointer ${
+                        avatar === av
+                          ? 'border-[#9B2F00] bg-[#FFEDE8] dark:border-[#FB923C] dark:bg-[#3A190A] scale-110'
+                          : 'border-[#E2E8F0] bg-[#F8FAFC] dark:border-[#272B36] dark:bg-[#111318]'
                       }`}
                     >
                       {av}
@@ -325,13 +327,13 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     value={name}
                     onChange={e => setName(e.target.value)}
                     placeholder="Enter Aspirant Name"
-                    className="bg-slate-900 border border-slate-700 rounded-xl px-3 py-1.5 text-center text-sm font-bold text-slate-100 w-full focus:outline-none focus:border-amber-400"
+                    className="bg-white dark:bg-[#111318] border border-[#E2E8F0] dark:border-[#272B36] rounded-xl px-3 py-1.5 text-center text-sm font-bold text-[#0F172A] dark:text-white w-full focus:outline-none focus:border-[#9B2F00] dark:focus:border-[#8A4423]"
                   />
                   {currentUser && extractCleanUserName(currentUser.displayName, currentUser.email) !== name && (
                     <button
                       type="button"
                       onClick={() => setName(extractCleanUserName(currentUser.displayName, currentUser.email))}
-                      className="text-[10px] text-sky-400 hover:underline font-medium block mx-auto mt-1"
+                      className="text-[10px] text-[#0051AF] dark:text-[#FB923C] hover:underline font-medium block mx-auto mt-1 cursor-pointer"
                     >
                       Use Account Name: {extractCleanUserName(currentUser.displayName, currentUser.email)}
                     </button>
@@ -339,7 +341,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 </div>
               ) : (
                 <div>
-                  <h2 className="text-base md:text-lg font-extrabold text-slate-100">
+                  <h2 className="font-daybreak-serif dark:font-sans text-[22px] md:text-2xl dark:text-lg dark:md:text-xl font-bold text-[#0F172A] dark:text-white leading-tight">
                     {resolvePlayerName({
                       cloudName: player.name,
                       authDisplayName: currentUser?.displayName,
@@ -347,38 +349,38 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     })}
                   </h2>
                   {currentUser?.email && (
-                    <div className="text-[10px] md:text-xs text-slate-400 font-mono mt-0.5 break-all">{currentUser.email}</div>
+                    <div className="text-xs text-[#475569] dark:text-[#9CA3AF] font-mono mt-1 break-all">{currentUser.email}</div>
                   )}
                 </div>
               )}
 
-              <div className="text-xs md:text-[13px] font-semibold text-amber-400 flex items-center justify-center gap-1.5 max-w-full px-2">
+              <div className="text-xs md:text-[13px] font-semibold text-[#B45309] dark:text-[#FB923C] flex items-center justify-center gap-1.5 max-w-full px-2">
                 <Shield className="w-3.5 h-3.5 shrink-0" />
                 <span className="truncate">{player.tierTitle || getCategoryTierTitle(player.tier, player.targetExam)}</span>
               </div>
 
               {isEditing ? (
                 <div className="space-y-1 text-left">
-                  <label className="text-[10px] font-bold text-cyan-400 uppercase tracking-wider block text-center flex items-center justify-center gap-1">
-                    <Target className="w-3.5 h-3.5 text-cyan-400" />
+                  <label className="text-[10px] font-bold text-[#0051AF] dark:text-[#FB923C] uppercase tracking-wider text-center flex items-center justify-center gap-1">
+                    <Target className="w-3.5 h-3.5 text-[#0051AF] dark:text-[#FB923C]" />
                     <span>Select Your Target Post / Exam:</span>
                   </label>
                   <select
                     value={targetExam}
                     onChange={e => setTargetExam(e.target.value)}
-                    className="bg-slate-900 border border-cyan-500/40 rounded-xl px-2.5 py-1.5 text-xs text-cyan-300 w-full font-semibold focus:outline-none focus:border-cyan-400 shadow-inner"
+                    className="bg-white dark:bg-[#111318] border border-[#BFDBFE] dark:border-[#8A4423] rounded-xl px-2.5 py-1.5 text-xs text-[#002E69] dark:text-white w-full font-semibold focus:outline-none focus:border-[#0051AF] dark:focus:border-[#FB923C] shadow-xs dark:shadow-none"
                   >
                     {TARGET_EXAM_GROUPS.map((groupObj, gIdx) => (
                       <optgroup
                         key={gIdx}
                         label={groupObj.group}
-                        className="bg-slate-950 font-bold text-cyan-300 py-1"
+                        className="bg-white dark:bg-[#111318] font-bold text-[#0051AF] dark:text-[#FB923C] py-1"
                       >
                         {groupObj.exams.map(ex => (
                           <option
                             key={ex}
                             value={ex}
-                            className="bg-slate-900 text-slate-200 font-medium py-1"
+                            className="bg-white dark:bg-[#181B22] text-[#0F172A] dark:text-white font-medium py-1"
                           >
                             {ex}
                           </option>
@@ -404,21 +406,18 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                           setIsEditing(true);
                         }
                       }}
-                      className="w-full max-w-full relative overflow-hidden bg-gradient-to-r from-cyan-950/40 via-slate-900/90 to-sky-950/30 hover:from-cyan-950/60 hover:to-sky-950/50 border border-cyan-500/30 hover:border-cyan-400/60 p-3.5 md:p-4 rounded-2xl text-xs transition-all duration-200 cursor-pointer group shadow-[0_2px_12px_rgba(6,182,212,0.08)] hover:shadow-[0_4px_20px_rgba(6,182,212,0.18)] text-left space-y-2"
+                      className="w-full max-w-full relative overflow-hidden bg-[#EFF6FF] hover:bg-[#DBEAFE]/70 border border-[#BFDBFE] dark:bg-[#111318] dark:hover:bg-[#161920] dark:border-[#8A4423] dark:hover:border-[#FB923C]/70 p-3.5 md:p-4 rounded-xl text-xs transition-all duration-200 cursor-pointer group dark:shadow-none text-left space-y-2"
                       title="Click to edit target exam & aspirant profile"
                     >
-                      {/* Subtle decorative glow */}
-                      <div className="absolute top-0 right-0 w-24 h-24 bg-cyan-500/10 rounded-full blur-2xl pointer-events-none -mr-8 -mt-8 group-hover:bg-cyan-400/15 transition-all" />
-
                       {/* Top Header Row: Target Label, Badge & Edit Button */}
                       <div className="flex items-center justify-between gap-2 relative z-10">
                         <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-                          <span className="text-[10px] font-extrabold uppercase tracking-wider text-cyan-400 flex items-center gap-1">
-                            <Target className="w-3.5 h-3.5 text-cyan-400 group-hover:scale-110 transition-transform" />
-                            <span>Target Track:</span>
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-[#0051AF] dark:text-[#FB923C] flex items-center gap-1">
+                            <Target className="w-3.5 h-3.5 text-[#0051AF] dark:text-[#FB923C] group-hover:scale-110 transition-transform hidden dark:inline-block" />
+                            <span>Target Track</span>
                           </span>
-                          <span className="px-2 py-0.5 rounded-md bg-cyan-500/15 border border-cyan-400/30 text-cyan-300 text-[10px] font-extrabold tracking-wide uppercase shadow-sm">
-                            {cadreConfig.icon} {parsed.tag}
+                          <span className="px-2 py-0.5 rounded-full bg-white border border-[#E2E8F0] text-[#002E69] dark:bg-[#3A190A] dark:border-[#8A4423] dark:text-white text-[10px] font-bold tracking-wide uppercase">
+                            <span className="hidden dark:inline">{cadreConfig.icon} </span>{parsed.tag}
                           </span>
                         </div>
 
@@ -434,26 +433,26 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                               setIsEditing(true);
                             }
                           }}
-                          className="flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-lg bg-cyan-500/10 hover:bg-cyan-500/25 text-cyan-300 hover:text-cyan-100 border border-cyan-500/30 hover:border-cyan-400/70 transition-all shrink-0 font-bold cursor-pointer shadow-sm group/btn"
+                          className="flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-lg bg-white hover:bg-[#F8FAFC] text-[#0051AF] border border-[#E2E8F0] dark:bg-[#181B22] dark:hover:bg-[#222630] dark:text-white dark:border-[#3E4454] transition-all shrink-0 font-semibold cursor-pointer group/btn"
                         >
-                          <Pencil className="w-3 h-3 text-cyan-400 group-hover/btn:scale-110 transition-transform" />
+                          <Pencil className="w-3 h-3 text-[#0051AF] dark:text-[#FB923C] group-hover/btn:scale-110 transition-transform" />
                           <span>Change</span>
                         </button>
                       </div>
 
                       {/* Detail Row: Cadre Post Title */}
-                      <div className="relative z-10 text-xs font-semibold text-cyan-100/90 group-hover:text-cyan-50 leading-relaxed break-words pl-0.5">
+                      <div className="relative z-10 text-[14px] sm:text-[15px] dark:text-sm font-semibold text-[#002E69] dark:text-white leading-snug break-words pl-0.5">
                         {parsed.detail}
                       </div>
 
                       {/* Category Cadre & Active Perk preview */}
-                      <div className="relative z-10 pt-1.5 border-t border-cyan-500/20 flex flex-col gap-0.5">
-                        <div className="text-[10px] text-cyan-400 font-bold flex items-center gap-1">
-                          <Sparkles className="w-3 h-3 text-cyan-400" />
+                      <div className="relative z-10 pt-1.5 border-t border-[#BFDBFE]/80 dark:border-[#272B36] flex flex-col gap-0.5">
+                        <div className="text-[10px] dark:text-[11px] text-[#0051AF] dark:text-white font-bold dark:font-semibold flex items-center gap-1">
+                          <Sparkles className="w-3 h-3 text-[#0051AF] dark:text-[#FB923C]" />
                           <span>{currentCadre.title}</span>
                         </div>
-                        <div className="text-[10.5px] text-cyan-200/80 line-clamp-1 pl-4 font-medium">
-                          Perks: {currentCadre.perks.slice(0, 2).join(' • ')}
+                        <div className="text-[11px] text-[#0051AF] dark:text-[#9CA3AF] line-clamp-2 pl-0.5 dark:pl-4 font-medium">
+                          Perks: {currentCadre.perks.slice(0, 2).join(' · ')}
                         </div>
                       </div>
                     </div>
@@ -463,10 +462,10 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             </div>
 
             {/* Stats Grid */}
-            <div className="order-5 md:order-none grid grid-cols-4 gap-1.5 md:gap-2.5 text-center text-xs">
-              <div className="bg-slate-800/80 p-2 md:p-2.5 rounded-xl border border-slate-700">
-                <div className="text-[9px] md:text-[10px] text-slate-400">Total LP</div>
-                <div className="font-mono font-extrabold tabular-nums text-amber-400 text-xs md:text-sm mt-0.5">
+            <div className="order-5 md:order-none grid grid-cols-4 gap-2 md:gap-2.5 text-center text-xs">
+              <div className="bg-white dark:bg-[#181B22] p-2.5 rounded-xl dark:rounded-lg border border-[#E2E8F0] dark:border-[#272B36] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-none">
+                <div className="text-[10px] font-medium text-[#475569] dark:text-[#9CA3AF]">Total LP</div>
+                <div className="font-mono font-bold tabular-nums text-[#B45309] dark:text-white text-sm mt-0.5">
                   {player.rankPoints}
                 </div>
               </div>
@@ -479,21 +478,20 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     onOpenStats();
                   }
                 }}
-                className="bg-slate-800/80 hover:bg-slate-800 p-2 md:p-2.5 rounded-xl border border-amber-500/30 hover:border-amber-400/80 transition-all text-left group cursor-pointer"
+                className="bg-white hover:bg-[#F8FAFC] dark:bg-[#181B22] dark:hover:bg-[#222630] p-2.5 rounded-xl dark:rounded-lg border border-[#E2E8F0] hover:border-[#0051AF]/40 dark:border-[#272B36] dark:hover:border-[#8A4423] transition-all text-center group cursor-pointer shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-none"
                 title="Click to view full accuracy & performance analytics"
               >
-                <div className="text-[9px] md:text-[10px] text-slate-400 flex items-center justify-between">
+                <div className="text-[10px] font-medium text-[#475569] dark:text-[#9CA3AF] flex items-center justify-center gap-1">
                   <span>PYQ Score</span>
-                  <BarChart3 className="w-2.5 h-2.5 text-amber-400 group-hover:scale-110 transition-transform" />
                 </div>
-                <div className="font-mono font-extrabold tabular-nums text-sky-400 text-xs md:text-sm mt-0.5 text-center">
+                <div className="font-mono font-bold tabular-nums text-[#0051AF] dark:text-[#FB923C] text-sm mt-0.5 text-center">
                   {player.pyqScore || 0}
                 </div>
               </button>
 
-              <div className="bg-slate-800/80 p-2 md:p-2.5 rounded-xl border border-slate-700">
-                <div className="text-[9px] md:text-[10px] text-slate-400">Matches</div>
-                <div className="font-mono font-extrabold tabular-nums text-slate-200 text-xs md:text-sm mt-0.5">
+              <div className="bg-white dark:bg-[#181B22] p-2.5 rounded-xl dark:rounded-lg border border-[#E2E8F0] dark:border-[#272B36] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-none">
+                <div className="text-[10px] font-medium text-[#475569] dark:text-[#9CA3AF]">Matches</div>
+                <div className="font-mono font-bold tabular-nums text-[#0F172A] dark:text-white text-sm mt-0.5">
                   {player.matchesPlayed}
                 </div>
               </div>
@@ -504,45 +502,45 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                   onClose();
                   onOpenStreak();
                 }}
-                className="bg-orange-950/60 hover:bg-orange-950/80 p-2 md:p-2.5 rounded-xl border border-orange-600/60 hover:border-orange-400 transition-colors cursor-pointer"
+                className="bg-[#FFEDE8] hover:bg-[#FEDFD6] dark:bg-[#3A190A] dark:hover:bg-[#4A210D] p-2.5 rounded-xl dark:rounded-lg border border-[#9B2F00] dark:border-[#8A4423] dark:hover:border-[#FB923C]/70 transition-colors cursor-pointer"
               >
-                <div className="text-[9px] md:text-[10px] text-orange-300">Streak 🔥</div>
-                <div className="font-mono font-extrabold tabular-nums text-orange-400 text-xs md:text-sm mt-0.5">
+                <div className="text-[10px] font-semibold dark:font-medium text-[#5D1800] dark:text-[#D1D5DB]">Streak</div>
+                <div className="font-mono font-bold tabular-nums text-[#9B2F00] dark:text-white text-sm mt-0.5">
                   {dailyStreak.currentStreak}d
                 </div>
               </button>
             </div>
 
             {/* Badges Earned */}
-            <div className="order-7 md:order-none space-y-1.5 md:bg-slate-800/40 md:border md:border-slate-800/90 md:rounded-2xl md:p-3.5">
-              <div className="text-xs font-bold text-slate-300">Honors &amp; Badges:</div>
-              <div className="flex flex-wrap gap-1.5">
+            <div className="order-7 md:order-none space-y-2 md:bg-white md:border md:border-[#E2E8F0] dark:md:bg-[#181B22]/60 dark:md:border-[#272B36] md:rounded-2xl dark:md:rounded-xl md:p-3.5">
+              <div className="text-[11px] uppercase tracking-wider font-semibold dark:normal-case dark:tracking-normal dark:text-xs text-[#475569] dark:text-[#D1D5DB]">Honors &amp; Badges</div>
+              <div className="flex flex-wrap gap-2">
                 {player.badges && player.badges.length > 0 ? (
                   player.badges.map((badge, idx) => (
                     <span
                       key={idx}
-                      className="bg-slate-800 border border-slate-700 text-slate-300 px-2.5 py-1 rounded-xl text-[11px] font-medium"
+                      className="bg-white border border-[#E2E8F0] text-[#0F172A] dark:bg-[#181B22] dark:border-[#272B36] dark:text-white px-3 py-1 rounded-full text-xs font-semibold dark:font-medium"
                     >
                       {badge}
                     </span>
                   ))
                 ) : (
-                  <span className="bg-slate-800 border border-slate-700 text-slate-400 px-2.5 py-1 rounded-xl text-[11px]">
+                  <span className="bg-white border border-[#E2E8F0] text-[#0F172A] dark:bg-[#181B22] dark:border-[#272B36] dark:text-white px-3 py-1 rounded-full text-xs font-semibold dark:font-medium">
                     🏛️ SSC Aspirant
                   </span>
                 )}
                 {player.matchesPlayed >= 10 && (
-                  <span className="bg-indigo-950/80 border border-indigo-700/60 text-indigo-300 px-2.5 py-1 rounded-xl text-[11px] font-medium">
+                  <span className="bg-[#F3E8FF] border border-[#E9D5FF] text-[#6D28D9] dark:bg-[#3A190A] dark:border-[#8A4423] dark:text-white px-3 py-1 rounded-full text-xs font-semibold dark:font-medium">
                     ⚔️ 10+ Duels Veteran
                   </span>
                 )}
                 {player.winStreak >= 3 && (
-                  <span className="bg-orange-950/80 border border-orange-700/60 text-orange-300 px-2.5 py-1 rounded-xl text-[11px] font-medium">
+                  <span className="bg-[#FFEDE8] border border-[#FED7CB] text-[#9B2F00] dark:bg-[#3A190A] dark:border-[#8A4423] dark:text-[#FB923C] px-3 py-1 rounded-full text-xs font-semibold dark:font-medium">
                     🔥 {player.winStreak}-Streak Hot
                   </span>
                 )}
                 {dailyStreak.currentStreak >= 7 && (
-                  <span className="bg-amber-950/80 border border-amber-700/60 text-amber-300 px-2.5 py-1 rounded-xl text-[11px] font-medium">
+                  <span className="bg-[#FEF3C7] border border-[#FDE68A] text-[#B45309] dark:bg-[#3A190A] dark:border-[#8A4423] dark:text-[#FB923C] px-3 py-1 rounded-full text-xs font-semibold dark:font-medium">
                     🏆 7-Day Discipline
                   </span>
                 )}
@@ -555,7 +553,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 <button
                   onClick={handleSave}
                   disabled={isSaving}
-                  className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold p-2.5 md:p-3 rounded-xl text-xs flex items-center justify-center gap-1.5 shadow-md cursor-pointer disabled:opacity-60"
+                  className="w-full bg-[#006A63] hover:bg-[#005650] dark:bg-[#0F766E] dark:hover:bg-[#0D9488] text-white font-bold p-2.5 md:p-3 rounded-xl text-xs flex items-center justify-center gap-1.5 shadow-sm dark:shadow-none cursor-pointer disabled:opacity-60"
                 >
                   <Check className="w-4 h-4" />
                   <span>{isSaving ? 'SAVING...' : 'SAVE CHANGES'}</span>
@@ -571,10 +569,10 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                       setIsEditing(true);
                     }
                   }}
-                  className="w-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold p-2.5 md:p-3 rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                  className="w-full bg-white hover:bg-[#F8FAFC] border border-[#E2E8F0] text-[#0F172A] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:bg-white dark:hover:bg-[#F3F4F6] dark:border-transparent dark:text-[#0A0B0E] dark:shadow-none font-semibold dark:font-bold p-3 rounded-xl text-[13px] dark:text-xs dark:uppercase dark:tracking-wide flex items-center justify-center gap-2 cursor-pointer transition-colors"
                 >
-                  <Edit3 className="w-4 h-4" />
-                  <span>EDIT PROFILE & TARGET EXAM</span>
+                  <Edit3 className="w-4 h-4 text-[#475569] dark:text-[#0A0B0E]" />
+                  <span>Edit Profile &amp; Target Exam</span>
                 </button>
               )}
             </div>
@@ -583,8 +581,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             {onResetStats && !isEditing && (
               <div className="order-[14] md:order-none">
                 {showResetConfirm ? (
-                  <div className="bg-rose-950/80 border border-rose-600/80 p-2.5 rounded-xl text-center space-y-2 animate-fadeIn">
-                    <div className="text-[11px] text-rose-200 font-medium">
+                  <div className="bg-[#FEF2F2] border border-[#FECACA] dark:bg-[#331517] dark:border-[#DC2626] p-3 rounded-xl text-center space-y-2 animate-fadeIn">
+                    <div className="text-[11px] text-[#93000A] dark:text-white font-medium">
                       Reset career stats to 0 LP, 0 matches, and Level 1?
                     </div>
                     <div className="flex gap-2">
@@ -594,13 +592,13 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                           onResetStats();
                           setShowResetConfirm(false);
                         }}
-                        className="flex-1 bg-rose-600 hover:bg-rose-500 text-white font-bold py-1 px-2 rounded-lg text-[10px]"
+                        className="flex-1 bg-[#BA1A1A] hover:bg-[#93000A] dark:bg-[#DC2626] dark:hover:bg-[#B91C1C] text-white font-bold py-1.5 px-2 rounded-lg text-[11px] cursor-pointer"
                       >
                         Confirm Reset
                       </button>
                       <button
                         onClick={() => setShowResetConfirm(false)}
-                        className="flex-1 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold py-1 px-2 rounded-lg text-[10px]"
+                        className="flex-1 bg-white hover:bg-[#F1F5F9] text-[#475569] border border-[#E2E8F0] dark:bg-[#181B22] dark:hover:bg-[#222630] dark:text-[#D1D5DB] dark:border-[#272B36] font-bold py-1.5 px-2 rounded-lg text-[11px] cursor-pointer"
                       >
                         Cancel
                       </button>
@@ -610,7 +608,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowResetConfirm(true)}
-                    className="w-full text-center text-[10px] text-slate-500 hover:text-slate-400 py-1 transition-colors cursor-pointer"
+                    className="w-full text-center text-xs font-medium text-[#475569] hover:text-[#BA1A1A] dark:text-[#9CA3AF] dark:hover:text-white py-1.5 transition-colors cursor-pointer"
                   >
                     Calibrate / Reset Stats to 0 LP (Fresh Start)
                   </button>
@@ -643,58 +641,58 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                   }
                   onClose();
                 }}
-                className="order-2 md:order-none w-full py-2.5 px-3.5 bg-gradient-to-r from-amber-950/90 to-amber-900/90 hover:from-amber-900 hover:to-amber-800 border-2 border-amber-500/80 rounded-2xl text-amber-200 text-xs font-black flex items-center justify-between transition shadow-lg shadow-amber-950/50 cursor-pointer animate-pulse"
+                className="order-2 md:order-none w-full py-3 px-3.5 bg-[#FEF3C7] hover:bg-[#FDE68A]/80 border border-[#FDE68A] dark:bg-[#3A190A] dark:hover:bg-[#4A210D] dark:border-[#8A4423] rounded-2xl dark:rounded-xl text-[#0F172A] dark:text-white text-xs font-bold flex items-center justify-between transition dark:shadow-none cursor-pointer"
               >
-                <div className="flex items-center gap-2.5">
-                  <div className="w-7 h-7 rounded-xl bg-amber-500/20 text-amber-400 border border-amber-500/50 flex items-center justify-center text-sm shrink-0">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-9 h-9 rounded-lg bg-white text-[#B45309] border border-[#FDE68A] dark:bg-[#111318] dark:text-[#FB923C] dark:border-[#8A4423] flex items-center justify-center text-sm shrink-0">
                     📁
                   </div>
-                  <div className="text-left">
-                    <div className="text-amber-300 font-extrabold flex items-center gap-1.5">
+                  <div className="text-left min-w-0">
+                    <div className="text-[#0F172A] dark:text-white font-semibold flex items-center gap-1.5 flex-wrap">
                       <span>PYQ PDF Importer</span>
-                      <span className="text-[9px] bg-amber-500 text-slate-950 px-1.5 py-0.2 rounded font-black tracking-wider uppercase">
+                      <span className="text-[10px] bg-white text-[#B45309] border border-[#FDE68A] rounded-full dark:rounded-sm dark:bg-white dark:text-[#0A0B0E] dark:border-transparent px-2 dark:px-1.5 py-0.5 font-bold tracking-wider uppercase">
                         Admin
                       </span>
                     </div>
-                    <div className="text-[10px] text-amber-400/80 font-normal">Extract &amp; Review Govt Exam Questions</div>
+                    <div className="text-[11px] text-[#475569] dark:text-[#D1D5DB] font-normal truncate">Extract &amp; review govt exam questions</div>
                   </div>
                 </div>
-                <span className="text-xs text-amber-400 font-bold bg-amber-500/20 px-2 py-1 rounded-xl border border-amber-500/40 shrink-0">
+                <span className="text-xs text-[#B45309] bg-white border border-[#E2E8F0] dark:text-white font-semibold dark:bg-[#111318] px-2.5 py-1 rounded-lg dark:border-[#8A4423] shrink-0 ml-2">
                   Open →
                 </span>
               </button>
             )}
 
-            {/* VIP Membership Banner in Profile */}
+            {/* VIP Membership Banner in Profile (VocabClashLogo preserved untouched) */}
             <div 
               onClick={() => {
                 soundManager.playTap();
                 onOpenPremium();
               }}
-              className="order-3 md:order-none bg-gradient-to-r from-purple-950/90 via-indigo-950/80 to-purple-900/90 border border-purple-600/60 rounded-2xl p-3 md:p-3.5 flex items-center justify-between cursor-pointer hover:border-purple-400 transition-all shadow-lg shadow-purple-950/40"
+              className="order-3 md:order-none bg-[#F3E8FF] hover:bg-[#E9D5FF]/70 border border-[#E9D5FF] dark:bg-[#181B22] dark:border-[#8A4423] dark:hover:border-[#FB923C]/70 rounded-2xl dark:rounded-xl p-3 md:p-3.5 flex items-center justify-between cursor-pointer transition-all dark:shadow-none"
             >
-              <div className="flex items-center gap-2.5">
-                <VocabClashLogo size="md" className="rounded-xl ring-2 ring-purple-400/50 shadow-md shrink-0" />
-                <div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-xs font-black text-white">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <VocabClashLogo size="md" className="rounded-xl ring-1 ring-[#E9D5FF] dark:ring-1 dark:ring-[#8A4423] shadow-xs dark:shadow-none shrink-0" />
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-[13px] font-semibold text-[#0F172A] dark:text-white">
                       {subscription.isPremium ? 'VIP Active' : 'VocabClash VIP'}
                     </span>
-                    <span className="text-[9px] bg-purple-900 text-purple-200 border border-purple-500/50 px-1.5 py-0.2 rounded font-bold uppercase">
+                    <span className="text-[10px] bg-white text-[#6D28D9] border border-[#E9D5FF] rounded-full dark:rounded-sm dark:bg-[#C2410C] dark:text-white dark:border-transparent px-2 dark:px-1.5 py-0.5 font-bold uppercase">
                       {subscription.isPremium ? (subscription.planName || 'Active') : 'Ad-Free'}
                     </span>
                   </div>
-                  <div className="text-[10px] text-purple-300">
+                  <div className="text-[11px] text-[#475569] dark:text-[#FB923C] truncate">
                     {subscription.isPremium
                       ? (subscription.renewalDate || 'Premium Member')
-                      : 'Always Ad-Free • 1v1 Arena Pass'}
+                      : 'Always ad-free · 1v1 Arena pass'}
                   </div>
                 </div>
               </div>
 
-              <div className="text-purple-300 text-xs font-bold flex items-center gap-0.5 shrink-0">
+              <div className="px-2.5 py-1 rounded-lg bg-white border border-[#E2E8F0] text-[#6D28D9] dark:bg-transparent dark:border-transparent dark:p-0 dark:text-white text-xs font-semibold flex items-center gap-0.5 shrink-0 ml-2">
                 <span>{subscription.isPremium ? 'Manage' : 'View'}</span>
-                <ChevronRight className="w-4 h-4" />
+                <ChevronRight className="w-3.5 h-3.5 dark:w-4 dark:h-4 dark:text-[#FB923C]" />
               </div>
             </div>
 
@@ -706,22 +704,22 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                   onClose();
                   onOpenStats();
                 }}
-                className="order-6 md:order-none w-full bg-slate-800/60 hover:bg-slate-800 border border-amber-500/30 hover:border-amber-400/60 p-2.5 md:p-3 rounded-2xl flex items-center justify-between text-left transition-all group shadow-sm cursor-pointer"
+                className="order-6 md:order-none w-full bg-white hover:bg-[#F8FAFC] border border-[#E2E8F0] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:bg-[#181B22] dark:hover:bg-[#222630] dark:border-[#8A4423] dark:hover:border-[#FB923C]/70 p-3 rounded-2xl dark:rounded-xl flex items-center justify-between text-left transition-all group dark:shadow-none cursor-pointer"
               >
-                <div className="flex items-center gap-2.5">
-                  <div className="w-7 h-7 rounded-xl bg-amber-500/15 text-amber-400 flex items-center justify-center border border-amber-500/30 group-hover:scale-105 transition-transform shrink-0">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-lg dark:rounded-full bg-[#FEF3C7] text-[#B45309] border border-[#FDE68A] dark:bg-[#3A190A] dark:text-[#FB923C] dark:border-[#8A4423] flex items-center justify-center group-hover:scale-105 transition-transform shrink-0">
                     <BarChart3 className="w-4 h-4" />
                   </div>
-                  <div>
-                    <div className="text-xs font-black text-slate-100 group-hover:text-amber-300">
+                  <div className="min-w-0">
+                    <div className="text-[13px] font-semibold text-[#0F172A] dark:text-white group-hover:text-[#9B2F00] dark:group-hover:text-[#FB923C] truncate">
                       Performance &amp; Daily Accuracy Graph
                     </div>
-                    <div className="text-[10px] text-slate-400">
-                      Total Solved, Right/Wrong counts &amp; monthly trend
+                    <div className="text-[11px] text-[#475569] dark:text-[#9CA3AF] truncate">
+                      Total solved, right/wrong counts &amp; monthly trend
                     </div>
                   </div>
                 </div>
-                <ChevronRight className="w-4 h-4 text-slate-500 group-hover:text-amber-400 group-hover:translate-x-0.5 transition-all shrink-0" />
+                <ChevronRight className="w-4 h-4 text-[#64748B] dark:text-[#D1D5DB] group-hover:text-[#0F172A] dark:group-hover:text-white group-hover:translate-x-0.5 transition-all shrink-0 ml-2" />
               </button>
             )}
 
@@ -736,16 +734,18 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     onOpenTour();
                   }
                 }}
-                className="order-8 md:order-none w-full bg-slate-900/90 hover:bg-slate-800/90 border border-slate-800 text-slate-200 font-bold p-3 rounded-xl text-xs flex items-center justify-between shadow-sm transition-all cursor-pointer"
+                className="order-8 md:order-none w-full bg-white hover:bg-[#F8FAFC] border border-[#E2E8F0] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:bg-[#181B22] dark:hover:bg-[#222630] dark:border-[#272B36] text-[#0F172A] dark:text-white font-semibold p-3 rounded-xl text-xs flex items-center justify-between dark:shadow-none transition-all cursor-pointer"
               >
-                <div className="flex items-center gap-2.5">
-                  <BookOpen className="w-4 h-4 text-sky-400 shrink-0" />
-                  <div className="text-left">
-                    <div className="text-slate-100 font-bold">App Guide &amp; Rules</div>
-                    <div className="text-[10px] text-slate-400 font-normal">How 1v1 duels, LP &amp; Mistake Vault work</div>
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 dark:w-10 dark:h-10 rounded-lg bg-[#EFF6FF] text-[#0051AF] border border-[#BFDBFE] dark:bg-[#3A190A] dark:border-[#8A4423] dark:text-[#FB923C] flex items-center justify-center shrink-0">
+                    <BookOpen className="w-4 h-4 shrink-0" />
+                  </div>
+                  <div className="text-left min-w-0">
+                    <div className="text-[13px] text-[#0F172A] dark:text-white font-semibold">App Guide &amp; Rules</div>
+                    <div className="text-[11px] text-[#475569] dark:text-[#9CA3AF] font-normal truncate">How 1v1 duels, LP &amp; Mistake Vault work</div>
                   </div>
                 </div>
-                <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                <ChevronRight className="w-4 h-4 text-[#64748B] dark:text-[#9CA3AF] shrink-0 ml-2" />
               </button>
             )}
 
@@ -758,22 +758,22 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     soundManager.playTap();
                     setShowNotificationSettings((prev) => !prev);
                   }}
-                  className="w-full bg-slate-900/90 hover:bg-slate-800/90 border border-slate-800 text-slate-200 font-bold p-3 rounded-xl text-xs flex items-center justify-between shadow-sm transition-all cursor-pointer"
+                  className="w-full bg-white hover:bg-[#F8FAFC] border border-[#E2E8F0] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:bg-[#181B22] dark:hover:bg-[#222630] dark:border-[#272B36] text-[#0F172A] dark:text-white font-semibold p-3 rounded-xl text-xs flex items-center justify-between dark:shadow-none transition-all cursor-pointer"
                 >
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-7 h-7 rounded-lg bg-amber-500/15 text-amber-400 border border-amber-500/30 flex items-center justify-center shrink-0">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-9 h-9 dark:w-10 dark:h-10 rounded-lg bg-[#FEF3C7] text-[#B45309] border border-[#FDE68A] dark:bg-[#3A190A] dark:text-[#FB923C] dark:border-[#8A4423] flex items-center justify-center shrink-0">
                       <Bell className="w-4 h-4" />
                     </div>
-                    <div className="text-left">
-                      <div className="text-slate-100 font-bold">Notification Settings</div>
-                      <div className="text-[10px] text-slate-400 font-normal">
+                    <div className="text-left min-w-0">
+                      <div className="text-[13px] text-[#0F172A] dark:text-white font-semibold">Notification Settings</div>
+                      <div className="text-[11px] text-[#475569] dark:text-[#9CA3AF] font-normal truncate">
                         Alert preferences &amp; devices
                       </div>
                     </div>
                   </div>
                   <ChevronRight
-                    className={`w-4 h-4 text-slate-400 transition-transform shrink-0 ${
-                      showNotificationSettings ? 'rotate-90 text-amber-400' : ''
+                    className={`w-4 h-4 text-[#64748B] dark:text-[#9CA3AF] transition-transform shrink-0 ml-2 ${
+                      showNotificationSettings ? 'rotate-90 text-[#B45309] dark:text-[#FB923C]' : ''
                     }`}
                   />
                 </button>
@@ -792,23 +792,23 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                   soundManager.playTap();
                   setShowSupportModal(true);
                 }}
-                className="order-10 md:order-none w-full bg-gradient-to-r from-slate-900 to-slate-800 hover:from-slate-800 hover:to-slate-700 border border-slate-700/90 text-slate-200 font-bold p-2.5 md:p-3 rounded-xl text-xs flex items-center justify-between shadow-sm transition-all cursor-pointer"
+                className="order-10 md:order-none w-full bg-white hover:bg-[#F8FAFC] border border-[#E2E8F0] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:bg-[#181B22] dark:hover:bg-[#222630] dark:border-[#272B36] text-[#0F172A] dark:text-white font-semibold p-3 rounded-xl text-xs flex items-center justify-between dark:shadow-none transition-all cursor-pointer"
               >
-                <div className="flex items-center gap-2.5">
-                  <div className="w-7 h-7 rounded-lg bg-sky-500/20 text-sky-400 border border-sky-500/30 flex items-center justify-center shrink-0">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 dark:w-10 dark:h-10 rounded-lg bg-[#E6F7F5] text-[#006A63] border border-[#CCF0EC] dark:bg-[#3A190A] dark:text-[#FB923C] dark:border-[#8A4423] flex items-center justify-center shrink-0">
                     <LifeBuoy className="w-4 h-4" />
                   </div>
-                  <div className="text-left">
-                    <div className="text-slate-100 font-bold flex items-center gap-1.5">
+                  <div className="text-left min-w-0">
+                    <div className="text-[13px] text-[#0F172A] dark:text-white font-semibold flex items-center gap-1.5 flex-wrap">
                       <span>Help &amp; Aspirant Support</span>
-                      <span className="text-[9px] bg-sky-950 text-sky-300 border border-sky-800/80 px-1.5 py-0.2 rounded font-mono font-normal">
+                      <span className="text-[10px] bg-[#EFF6FF] text-[#0051AF] border border-[#BFDBFE] dark:bg-[#111318] dark:text-white dark:border-[#3E4454] px-1.5 py-0.2 rounded font-mono font-semibold tabular-nums">
                         24/7
                       </span>
                     </div>
-                    <div className="text-[10px] text-sky-400 font-mono">support@vocabclash.in</div>
+                    <div className="text-[11px] text-[#0051AF] dark:text-[#FB923C] font-mono truncate">support@vocabclash.in</div>
                   </div>
                 </div>
-                <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                <ChevronRight className="w-4 h-4 text-[#64748B] dark:text-[#9CA3AF] shrink-0 ml-2" />
               </button>
             )}
 
@@ -819,26 +819,26 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                   soundManager.playTap();
                   setShowLegalModal(true);
                 }}
-                className="order-11 md:order-none w-full bg-gradient-to-r from-slate-900 to-slate-800 hover:from-slate-800 hover:to-slate-700 border border-slate-700/90 text-slate-200 font-bold p-2.5 md:p-3 rounded-xl text-xs flex items-center justify-between shadow-sm transition-all cursor-pointer"
+                className="order-11 md:order-none w-full bg-white hover:bg-[#F8FAFC] border border-[#E2E8F0] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:bg-[#181B22] dark:hover:bg-[#222630] dark:border-[#272B36] text-[#0F172A] dark:text-white font-semibold p-3 rounded-xl text-xs flex items-center justify-between dark:shadow-none transition-all cursor-pointer"
               >
-                <div className="flex items-center gap-2.5">
-                  <div className="w-7 h-7 rounded-lg bg-amber-500/20 text-amber-400 border border-amber-500/30 flex items-center justify-center shrink-0">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 dark:w-10 dark:h-10 rounded-lg bg-[#F1F5F9] text-[#475569] border border-[#E2E8F0] dark:bg-[#3A190A] dark:text-[#FB923C] dark:border-[#8A4423] flex items-center justify-center shrink-0">
                     <Scale className="w-4 h-4" />
                   </div>
-                  <div className="text-left">
-                    <div className="text-slate-100 font-bold">
-                      ⚖ Legal &amp; Account
+                  <div className="text-left min-w-0">
+                    <div className="text-[13px] text-[#0F172A] dark:text-white font-semibold">
+                      Legal &amp; Account
                     </div>
-                    <div className="text-[10px] text-slate-400">Privacy, Terms &amp; Account Settings</div>
+                    <div className="text-[11px] text-[#475569] dark:text-[#9CA3AF] font-normal truncate">Privacy, terms &amp; account settings</div>
                   </div>
                 </div>
-                <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                <ChevronRight className="w-4 h-4 text-[#64748B] dark:text-[#9CA3AF] shrink-0 ml-2" />
               </button>
             )}
 
             {/* Admin Tools (Admin UID/Email Only) */}
             {isAdmin && (
-              <div className="order-[13] md:order-none space-y-1.5 pt-1">
+              <div className="order-[13] md:order-none space-y-2 pt-1">
                 <button
                   onClick={() => {
                     soundManager.playTap();
@@ -849,13 +849,13 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     }
                     onClose();
                   }}
-                  className="w-full py-2.5 px-3 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/40 rounded-xl text-emerald-300 text-xs font-bold flex items-center justify-between transition shadow-sm cursor-pointer"
+                  className="w-full py-2.5 px-3.5 bg-[#E6F7F5] hover:bg-[#D5F2EE] border border-[#006A63] text-[#003733] dark:bg-[#181B22] dark:hover:bg-[#222630] dark:border-[#3E4454] dark:text-white rounded-xl text-xs font-semibold flex items-center justify-between transition dark:shadow-none cursor-pointer"
                 >
-                  <div className="flex items-center gap-2">
-                    <span>📊</span>
-                    <span>1v1 Battle Analytics &amp; Funnel</span>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <BarChart3 className="w-4 h-4 text-[#006A63] dark:text-[#FB923C] shrink-0" />
+                    <span className="truncate">1v1 Battle Analytics &amp; Funnel</span>
                   </div>
-                  <span className="text-[10px] bg-emerald-500/20 px-2 py-0.5 rounded font-mono shrink-0">Open Metrics →</span>
+                  <span className="text-[11px] bg-[#006A63] text-white dark:bg-[#111318] dark:border dark:border-[#3E4454] dark:text-white px-2.5 py-1 rounded-lg font-semibold shrink-0 ml-2">Open Metrics →</span>
                 </button>
 
                 <button
@@ -866,13 +866,13 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     }
                     onClose();
                   }}
-                  className="w-full py-2.5 px-3 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/40 rounded-xl text-amber-300 text-xs font-bold flex items-center justify-between transition shadow-sm cursor-pointer"
+                  className="w-full py-2.5 px-3.5 bg-[#FEF3C7] hover:bg-[#FDE68A]/70 border border-[#FDE68A] text-[#0F172A] dark:bg-[#3A190A] dark:hover:bg-[#4A210D] dark:border-[#8A4423] dark:text-white rounded-xl text-xs font-semibold flex items-center justify-between transition dark:shadow-none cursor-pointer"
                 >
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
                     <span>📁</span>
-                    <span>Admin PYQ PDF Importer</span>
+                    <span className="truncate">Admin PYQ PDF Importer</span>
                   </div>
-                  <span className="text-[10px] bg-amber-500/20 px-2 py-0.5 rounded font-mono shrink-0">Open Portal →</span>
+                  <span className="text-[11px] bg-white text-[#B45309] border border-[#E2E8F0] dark:bg-[#111318] dark:text-white dark:border-[#8A4423] px-2.5 py-1 rounded-lg font-semibold shrink-0 ml-2">Open Portal →</span>
                 </button>
 
                 <button
@@ -880,38 +880,38 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     soundManager.playTap();
                     setShowAdminVipModal(!showAdminVipModal);
                   }}
-                  className="w-full py-2.5 px-3 bg-purple-500/10 hover:bg-purple-500/20 border border-purple-500/40 rounded-xl text-purple-300 text-xs font-bold flex items-center justify-between transition shadow-sm cursor-pointer"
+                  className="w-full py-2.5 px-3.5 bg-[#F3E8FF] hover:bg-[#E9D5FF]/70 border border-[#E9D5FF] text-[#0F172A] dark:bg-[#C2410C] dark:hover:bg-[#D94E14] dark:border-[#FB923C] dark:text-white rounded-xl text-xs font-semibold flex items-center justify-between transition dark:shadow-none cursor-pointer"
                 >
-                  <div className="flex items-center gap-2">
-                    <span>👑</span>
-                    <span>Admin VIP &amp; Premium Grant Portal</span>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Crown className="w-4 h-4 text-[#6D28D9] dark:text-white shrink-0" />
+                    <span className="truncate">Admin VIP &amp; Grant Portal</span>
                   </div>
-                  <span className="text-[10px] bg-purple-500/20 px-2 py-0.5 rounded font-mono shrink-0">
+                  <span className="text-[11px] bg-white text-[#6D28D9] border border-[#E2E8F0] dark:bg-white dark:text-[#0A0B0E] dark:border-transparent px-2.5 py-1 rounded-lg font-semibold shrink-0 ml-2">
                     {showAdminVipModal ? 'Close ▲' : 'Manage Grants →'}
                   </span>
                 </button>
 
                 {showAdminVipModal && (
-                  <div className="bg-slate-900 border border-purple-500/40 rounded-xl p-3 space-y-3 animate-fadeIn text-left">
+                  <div className="bg-white border border-[#E9D5FF] dark:bg-[#181B22] dark:border-[#8A4423] rounded-xl p-3 space-y-3 animate-fadeIn text-left shadow-sm dark:shadow-none">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-purple-300 flex items-center gap-1.5">
-                        <Crown className="w-3.5 h-3.5 text-purple-400" />
+                      <span className="text-xs font-bold text-[#6D28D9] dark:text-white flex items-center gap-1.5">
+                        <Crown className="w-3.5 h-3.5 text-[#6D28D9] dark:text-[#FB923C]" />
                         Grant User VIP Entitlement
                       </span>
-                      <span className="text-[9px] bg-purple-500/20 text-purple-300 px-1.5 py-0.5 rounded font-bold">Admin Only</span>
+                      <span className="text-[9px] bg-[#F3E8FF] text-[#6D28D9] dark:bg-[#3A190A] dark:text-[#FB923C] dark:border dark:border-[#8A4423] px-2 py-0.5 rounded-full font-bold">Admin Only</span>
                     </div>
 
                     {/* Active Grants List */}
-                    <div className="bg-slate-950 p-2 rounded-lg border border-slate-800 space-y-1.5">
-                      <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                    <div className="bg-[#F8FAFC] dark:bg-[#111318] p-2 rounded-lg border border-[#E2E8F0] dark:border-[#272B36] space-y-1.5">
+                      <div className="text-[10px] font-bold text-[#64748B] dark:text-[#9CA3AF] uppercase tracking-wider">
                         Active Configured Grants
                       </div>
                       {MANUAL_ENTITLEMENT_GRANTS.map(grant => (
-                        <div key={grant.uid} className="flex items-center justify-between text-[11px] bg-slate-900/80 p-2 rounded border border-slate-800">
+                        <div key={grant.uid} className="flex items-center justify-between text-[11px] bg-white dark:bg-[#181B22] p-2 rounded border border-[#E2E8F0] dark:border-[#272B36]">
                           <div className="truncate mr-2">
-                            <div className="font-semibold text-slate-200 truncate">{grant.email}</div>
-                            <div className="text-[10px] text-purple-400 font-mono truncate">{grant.uid}</div>
-                            <div className="text-[10px] text-emerald-400 font-medium">
+                            <div className="font-semibold text-[#0F172A] dark:text-white truncate">{grant.email}</div>
+                            <div className="text-[10px] text-[#6D28D9] dark:text-[#9CA3AF] font-mono truncate">{grant.uid}</div>
+                            <div className="text-[10px] text-[#006A63] dark:text-[#2DD4BF] font-medium">
                               {grant.subscription.planName} • Active 1 Month (Nov 5, 2026)
                             </div>
                           </div>
@@ -923,7 +923,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                               setTargetEmailInput(grant.email);
                               handleGrantVip(grant.uid, grant.email);
                             }}
-                            className="shrink-0 px-2 py-1 bg-purple-600 hover:bg-purple-500 text-white rounded text-[10px] font-bold transition cursor-pointer disabled:opacity-50"
+                            className="shrink-0 px-2.5 py-1 bg-[#6D28D9] hover:bg-[#5B21B6] dark:bg-[#C2410C] dark:hover:bg-[#D94E14] text-white rounded text-[10px] font-bold transition cursor-pointer disabled:opacity-50"
                           >
                             {grantLoading ? 'Syncing...' : 'Sync Cloud'}
                           </button>
@@ -934,31 +934,31 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     {/* Manual Input Form */}
                     <div className="space-y-2">
                       <div>
-                        <label className="text-[10px] text-slate-400 block mb-0.5 font-semibold">User Firebase UID</label>
+                        <label className="text-[10px] text-[#475569] dark:text-[#9CA3AF] block mb-0.5 font-semibold">User Firebase UID</label>
                         <input
                           type="text"
                           value={targetUidInput}
                           onChange={e => setTargetUidInput(e.target.value)}
                           placeholder="Target Firebase UID"
-                          className="w-full bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono focus:outline-none focus:border-purple-500"
+                          className="w-full bg-white dark:bg-[#111318] border border-[#E2E8F0] dark:border-[#272B36] rounded-lg px-2.5 py-1.5 text-xs text-[#0F172A] dark:text-white font-mono focus:outline-none focus:border-[#6D28D9] dark:focus:border-[#8A4423]"
                         />
                       </div>
                       <div>
-                        <label className="text-[10px] text-slate-400 block mb-0.5 font-semibold">User Email (Optional)</label>
+                        <label className="text-[10px] text-[#475569] dark:text-[#9CA3AF] block mb-0.5 font-semibold">User Email (Optional)</label>
                         <input
                           type="text"
                           value={targetEmailInput}
                           onChange={e => setTargetEmailInput(e.target.value)}
                           placeholder="aspirant@gmail.com"
-                          className="w-full bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono focus:outline-none focus:border-purple-500"
+                          className="w-full bg-white dark:bg-[#111318] border border-[#E2E8F0] dark:border-[#272B36] rounded-lg px-2.5 py-1.5 text-xs text-[#0F172A] dark:text-white font-mono focus:outline-none focus:border-[#6D28D9] dark:focus:border-[#8A4423]"
                         />
                       </div>
                       <div>
-                        <label className="text-[10px] text-slate-400 block mb-0.5 font-semibold">Plan</label>
+                        <label className="text-[10px] text-[#475569] dark:text-[#9CA3AF] block mb-0.5 font-semibold">Plan</label>
                         <select
                           value={targetPlanId}
                           onChange={e => setTargetPlanId(e.target.value as SubscriptionPlanId)}
-                          className="w-full bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-purple-500"
+                          className="w-full bg-white dark:bg-[#111318] border border-[#E2E8F0] dark:border-[#272B36] rounded-lg px-2.5 py-1.5 text-xs text-[#0F172A] dark:text-white focus:outline-none focus:border-[#6D28D9] dark:focus:border-[#8A4423]"
                         >
                           <option value="monthly">Monthly VIP (₹19) - 1 Month</option>
                           <option value="quarterly">Quarterly VIP - 3 Months</option>
@@ -970,8 +970,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                       {grantMessage && (
                         <div className={`p-2 rounded text-[11px] font-medium ${
                           grantMessage.type === 'success'
-                            ? 'bg-emerald-950/80 border border-emerald-500 text-emerald-300'
-                            : 'bg-rose-950/80 border border-rose-500 text-rose-300'
+                            ? 'bg-[#E6F7F5] border border-[#CCF0EC] text-[#003733] dark:bg-[#0D2C28] dark:border-[#14B8A6] dark:text-[#CCFBF1]'
+                            : 'bg-[#FEF2F2] border border-[#FECACA] text-[#93000A] dark:bg-[#331517] dark:border-[#DC2626] dark:text-[#FECACA]'
                         }`}>
                           {grantMessage.text}
                         </div>
@@ -981,7 +981,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                         type="button"
                         disabled={grantLoading}
                         onClick={() => handleGrantVip()}
-                        className="w-full py-2 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white rounded-lg text-xs font-black shadow-md transition cursor-pointer disabled:opacity-50"
+                        className="w-full py-2 bg-[#6D28D9] hover:bg-[#5B21B6] dark:bg-[#C2410C] dark:hover:bg-[#D94E14] text-white rounded-lg text-xs font-bold shadow-sm dark:shadow-none transition cursor-pointer disabled:opacity-50"
                       >
                         {grantLoading ? 'Writing to Firestore...' : 'Grant VIP in Cloud Firestore'}
                       </button>

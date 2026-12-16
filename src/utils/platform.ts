@@ -160,11 +160,38 @@ export function cleanupServiceWorkersIfNative(): void {
 }
 
 /**
- * Ensures Android WebView content begins strictly below the native system status bar.
- * Disables WebView overlay and applies Dark style and status bar background.
+ * Returns the expected Android StatusBar configuration for a given resolved theme.
+ * Exported as a pure helper for verification and consistent platform mapping.
  */
-export async function configureNativeStatusBar(): Promise<void> {
+export function getNativeStatusBarConfig(resolvedTheme: 'dark' | 'light' = 'dark'): {
+  style: Style;
+  backgroundColor: string;
+} {
+  if (resolvedTheme === 'light') {
+    // Style.Light displays dark status-bar icons legible against the crisp white Daybreak header
+    return {
+      style: Style.Light,
+      backgroundColor: '#FFFFFF',
+    };
+  }
+  return {
+    style: Style.Dark,
+    backgroundColor: '#0f172a',
+  };
+}
+
+/**
+ * Ensures Android WebView content begins strictly below the native system status bar.
+ * Disables WebView overlay and applies theme-matched status bar icon contrast and background.
+ */
+export async function configureNativeStatusBar(resolvedTheme?: 'dark' | 'light'): Promise<void> {
   if (!isNativeCapacitor()) return;
+
+  let effectiveTheme: 'dark' | 'light' = resolvedTheme || 'dark';
+  if (!resolvedTheme && typeof document !== 'undefined') {
+    effectiveTheme = document.documentElement.classList.contains('dark') ? 'dark' : 'light';
+  }
+  const config = getNativeStatusBarConfig(effectiveTheme);
 
   try {
     // 1. Critical: Disable WebView overlay so web content starts below the native status bar
@@ -174,14 +201,14 @@ export async function configureNativeStatusBar(): Promise<void> {
   }
 
   try {
-    // 2. Ensure status bar is visible and formatted in dark theme
-    await StatusBar.setStyle({ style: Style.Dark });
+    // 2. Ensure status bar icons contrast cleanly with the active theme header
+    await StatusBar.setStyle({ style: config.style });
   } catch (err) {
     console.warn('[Platform] StatusBar.setStyle notice:', err);
   }
 
   try {
-    await StatusBar.setBackgroundColor({ color: '#0f172a' });
+    await StatusBar.setBackgroundColor({ color: config.backgroundColor });
   } catch (err) {
     console.warn('[Platform] StatusBar.setBackgroundColor notice:', err);
   }

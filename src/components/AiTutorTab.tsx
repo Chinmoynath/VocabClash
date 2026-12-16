@@ -121,13 +121,13 @@ export const AiTutorTab: React.FC<AiTutorTabProps> = ({
   };
 
   return (
-    <div className="p-3 sm:p-5 lg:p-6 space-y-4 pb-20 max-w-5xl mx-auto w-full">
+    <div className="p-3.5 sm:p-5 lg:p-6 space-y-4 pb-20 max-w-5xl mx-auto w-full">
       {/* 1. Header: Sleek, compact 1-line layout on both mobile and laptop */}
-      <div className="flex items-center gap-2.5 px-1 py-1">
-        <div className="w-8 h-8 rounded-xl bg-purple-500/15 border border-purple-500/30 flex items-center justify-center text-purple-400 shrink-0 shadow-sm">
+      <div className="flex items-center gap-2.5 px-0.5 py-0.5">
+        <div className="w-9 h-9 dark:w-8 dark:h-8 rounded-lg bg-[#F3E8FF] border border-[#E9D5FF] text-[#6D28D9] dark:bg-[#3A190A] dark:border-[#8A4423] dark:text-[#FB923C] flex items-center justify-center shrink-0">
           <Sparkles className="w-4 h-4" />
         </div>
-        <h1 className="text-base sm:text-lg font-black text-slate-100 tracking-tight whitespace-nowrap">
+        <h1 className="font-daybreak-serif dark:font-sans text-[19px] sm:text-xl dark:text-lg font-bold dark:font-semibold text-[#0F172A] dark:text-white tracking-tight whitespace-nowrap">
           AI Vocab Mentor
         </h1>
       </div>

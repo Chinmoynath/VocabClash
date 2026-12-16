@@ -1,0 +1,268 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Top 100 Practice Quiz (Night) — VocabClash</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            'mono-bg': '#0A0B0E',
+            'mono-surface': '#111318',
+            'mono-elevated': '#181B22',
+            'mono-hover': '#222630',
+            'mono-border': '#272B36',
+            'mono-border-strong': '#3E4454',
+            'mono-white': '#FFFFFF',
+            'mono-secondary': '#D1D5DB',
+            'mono-muted': '#9CA3AF',
+            'terracotta': '#C2410C',
+            'terracotta-bright': '#FB923C',
+            'terracotta-bg': '#3A190A',
+            'terracotta-border': '#8A4423',
+            'teal-fill': '#0F766E',
+            'teal-bright': '#2DD4BF',
+            'teal-bg': '#0D2C28',
+            'teal-border': '#14B8A6',
+            'crimson-fill': '#DC2626',
+            'crimson-bright': '#F87171',
+            'crimson-bg': '#331517',
+          },
+          borderRadius: {
+            'sm': '6px',
+            'DEFAULT': '8px',
+            'md': '10px',
+            'lg': '12px',
+            'xl': '16px',
+            'full': '9999px',
+          },
+          spacing: {
+            'gutter-xs': '4px',
+            'gutter-sm': '8px',
+            'gutter-md': '12px',
+            'gutter-lg': '16px',
+            'gutter-xl': '24px',
+            'page-margin': '16px',
+          },
+          fontFamily: {
+            'display': ['"Domine"', 'sans-serif'],
+            'headline': ['"Domine"', 'sans-serif'],
+            'title': ['"Outfit"', 'sans-serif'],
+            'body': ['"Outfit"', 'sans-serif'],
+            'label': ['"Outfit"', 'sans-serif'],
+            'mono': ['"JetBrains Mono"', 'monospace'],
+          },
+          fontSize: {
+            'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.2px', fontWeight: '700' }],
+            'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+            'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+            'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+            'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+            'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.3px', fontWeight: '600' }],
+            'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.4px', fontWeight: '600' }],
+            'mono-md': ['13px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '600' }],
+          },
+        },
+      },
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Domine:wght@600;700&amp;family=Outfit:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-mono-bg text-mono-white font-body antialiased">
+  <main class="min-h-[884px] max-w-md mx-auto bg-mono-bg px-page-margin py-gutter-lg flex flex-col gap-gutter-md" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Top Navigation Bar -->
+    <header class="flex items-start justify-between gap-gutter-md">
+      <div class="flex flex-col gap-gutter-xs">
+        <button type="button" class="px-gutter-md py-gutter-xs rounded-full bg-mono-surface border border-mono-border text-mono-white hover:bg-mono-hover inline-flex items-center gap-gutter-xs w-fit">
+          <span class="material-symbols-outlined text-label-lg" aria-hidden="true">arrow_back</span>
+          <span class="font-label text-label-md">Top 100</span>
+        </button>
+        <button type="button" class="px-gutter-md py-gutter-xs rounded-full bg-mono-surface border border-mono-border text-mono-secondary hover:text-mono-white inline-flex items-center gap-gutter-xs w-fit">
+          <span class="material-symbols-outlined text-label-lg text-terracotta-bright" aria-hidden="true">menu_book</span>
+          <span class="font-label text-label-md">Revise</span>
+        </button>
+      </div>
+
+      <div class="flex flex-col items-end text-right tabular-nums">
+        <span class="font-mono text-label-md text-terracotta-bright uppercase">Batch 1/2 · Q 2/50</span>
+        <span class="font-title text-title-md text-mono-white">Synonyms · All SSC</span>
+      </div>
+    </header>
+
+    <!-- Progress & Batch Status -->
+    <div class="flex flex-col gap-gutter-xs">
+      <div class="w-full h-1.5 rounded-full bg-mono-surface overflow-hidden">
+        <div class="h-full w-[4%] bg-terracotta-bright rounded-full"></div>
+      </div>
+      <div class="flex items-center justify-between font-body text-label-md tabular-nums">
+        <span class="text-mono-muted">Rank #2 of 100</span>
+        <span class="text-mono-secondary">
+          Batch: <span class="text-teal-bright font-mono">1</span> right · <span class="text-crimson-bright font-mono">0</span> wrong
+        </span>
+      </div>
+    </div>
+
+    <!-- Main Question Card -->
+    <article class="bg-mono-surface border border-mono-border rounded-xl p-gutter-lg flex flex-col gap-gutter-lg">
+      <!-- Prompt & Controls -->
+      <div class="flex flex-col gap-gutter-sm">
+        <span class="font-label text-label-md text-mono-secondary">Select the most appropriate synonym of:</span>
+        <div class="flex items-center gap-gutter-xs">
+          <button type="button" aria-label="Bookmark word" class="w-9 h-9 rounded-lg bg-mono-elevated border border-mono-border text-mono-secondary hover:text-mono-white flex items-center justify-center">
+            <span class="material-symbols-outlined text-label-lg">bookmark</span>
+          </button>
+          <button type="button" aria-label="Previous question" class="w-9 h-9 rounded-lg bg-mono-elevated border border-mono-border text-mono-secondary hover:text-mono-white flex items-center justify-center">
+            <span class="material-symbols-outlined text-label-lg">chevron_left</span>
+          </button>
+          <button type="button" class="px-gutter-md h-9 rounded-lg bg-mono-elevated border border-mono-border text-mono-white hover:bg-mono-hover inline-flex items-center gap-gutter-xs font-label text-label-md">
+            <span>Next</span>
+            <span class="material-symbols-outlined text-label-lg" aria-hidden="true">chevron_right</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Target Word + Exam Tags -->
+      <div class="flex flex-col items-center text-center gap-gutter-md">
+        <h1 class="font-headline text-headline-lg text-mono-white lowercase">austere</h1>
+
+        <div class="flex flex-wrap items-center justify-center gap-gutter-xs">
+          <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-mono-elevated border border-mono-border text-mono-secondary font-label text-label-sm">
+            <span class="material-symbols-outlined text-label-sm text-terracotta-bright" aria-hidden="true">history</span>
+            SSC MTS &amp; Havaldar 2024 CBE
+          </span>
+          <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-mono-elevated border border-mono-border text-mono-secondary font-label text-label-sm">
+            <span class="material-symbols-outlined text-label-sm text-terracotta-bright" aria-hidden="true">history</span>
+            SSC CHSL 2022 Tier-II
+          </span>
+          <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-mono-elevated border border-mono-border text-mono-secondary font-label text-label-sm">
+            <span class="material-symbols-outlined text-label-sm text-terracotta-bright" aria-hidden="true">history</span>
+            SSC CHSL 2021 Tier-I
+          </span>
+          <span class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-terracotta-bg border border-terracotta-border text-terracotta-bright font-label text-label-sm">
+            <span class="material-symbols-outlined text-label-sm" aria-hidden="true">layers</span>
+            +3 exams
+            <span class="material-symbols-outlined text-label-sm" aria-hidden="true">expand_more</span>
+          </span>
+          <span class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-terracotta-bg border border-terracotta-border text-terracotta-bright font-mono text-label-sm tabular-nums">
+            <span class="material-symbols-outlined text-label-sm" aria-hidden="true">auto_awesome</span>
+            5x
+          </span>
+        </div>
+      </div>
+
+      <!-- Options List -->
+      <div class="flex flex-col gap-gutter-sm">
+        <button type="button" class="bg-mono-elevated border border-mono-border rounded-xl p-gutter-md flex items-center gap-gutter-md text-left">
+          <span class="w-8 h-8 rounded-lg bg-mono-surface border border-mono-border font-mono text-mono-md text-mono-muted flex items-center justify-center shrink-0">A</span>
+          <span class="font-title text-title-md text-mono-secondary">Luxurious</span>
+        </button>
+
+        <button type="button" class="bg-teal-bg border border-teal-border rounded-xl p-gutter-md flex items-center justify-between gap-gutter-md text-left">
+          <div class="flex items-center gap-gutter-md">
+            <span class="w-8 h-8 rounded-lg bg-teal-fill text-mono-white font-mono text-mono-md flex items-center justify-center shrink-0">B</span>
+            <span class="font-title text-title-md text-mono-white">Sombre</span>
+          </div>
+          <span class="material-symbols-outlined text-title-md text-teal-bright" aria-hidden="true">check_circle</span>
+        </button>
+
+        <button type="button" class="bg-mono-elevated border border-mono-border rounded-xl p-gutter-md flex items-center gap-gutter-md text-left">
+          <span class="w-8 h-8 rounded-lg bg-mono-surface border border-mono-border font-mono text-mono-md text-mono-muted flex items-center justify-center shrink-0">C</span>
+          <span class="font-title text-title-md text-mono-secondary">Happy</span>
+        </button>
+
+        <button type="button" class="bg-mono-elevated border border-mono-border rounded-xl p-gutter-md flex items-center gap-gutter-md text-left">
+          <span class="w-8 h-8 rounded-lg bg-mono-surface border border-mono-border font-mono text-mono-md text-mono-muted flex items-center justify-center shrink-0">D</span>
+          <span class="font-title text-title-md text-mono-secondary">Giddy</span>
+        </button>
+      </div>
+
+      <!-- Correct Status + Mastered Toggle -->
+      <div class="border-t border-mono-border pt-gutter-md flex items-center justify-between gap-gutter-sm">
+        <span class="inline-flex items-center gap-gutter-xs text-teal-bright font-label text-label-lg">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">check_circle</span>
+          Correct!
+        </span>
+        <button type="button" class="px-gutter-md py-gutter-xs rounded-full bg-mono-elevated border border-mono-border text-mono-white hover:border-terracotta-border inline-flex items-center gap-gutter-xs font-label text-label-md">
+          <span class="material-symbols-outlined text-label-lg text-terracotta-bright" aria-hidden="true">check_circle</span>
+          Mark as Mastered
+        </button>
+      </div>
+
+      <!-- Target Word Card -->
+      <div class="bg-mono-elevated border border-mono-border rounded-xl p-gutter-md flex flex-col gap-gutter-sm">
+        <div class="flex items-center gap-gutter-sm">
+          <span class="px-gutter-sm py-gutter-xs rounded-md bg-terracotta-bg border border-terracotta-border text-terracotta-bright font-label text-label-sm uppercase">Target Word</span>
+          <h2 class="font-headline text-title-md text-mono-white">Austere</h2>
+        </div>
+        <p class="font-body text-body-md text-mono-secondary">
+          <span class="font-label text-terracotta-bright">Meaning:</span> strict, plain, and without luxury.
+        </p>
+        <p class="font-body text-body-md text-terracotta-bright">
+          हिन्दी भावार्थ: Sadha, Kathor, Gambhir.
+        </p>
+      </div>
+
+      <!-- Synonym Card -->
+      <div class="bg-teal-bg border border-teal-border rounded-xl p-gutter-md flex flex-col gap-gutter-sm">
+        <div class="flex items-center gap-gutter-sm">
+          <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-md bg-teal-fill text-mono-white font-label text-label-sm uppercase">
+            <span class="material-symbols-outlined text-label-sm" aria-hidden="true">check_circle</span>
+            Synonym
+          </span>
+          <h2 class="font-headline text-title-md text-teal-bright">Sombre</h2>
+        </div>
+        <p class="font-body text-body-md text-mono-secondary">
+          <span class="font-label text-teal-bright">Meaning:</span> having a serious, grave, or gloomy character.
+        </p>
+        <p class="font-body text-body-md text-terracotta-bright">
+          हिन्दी भावार्थ: Gambhir, Udas, Dhundhla.
+        </p>
+      </div>
+
+      <!-- Root Origin Card -->
+      <div class="bg-mono-elevated border border-mono-border rounded-xl p-gutter-md">
+        <p class="font-body text-body-md text-mono-secondary">
+          <span class="font-label text-teal-bright">Root Origin:</span> Greek &#39;austēros&#39; (harsh, bitter, dry).
+        </p>
+      </div>
+
+      <!-- Memory Hook Card -->
+      <div class="bg-terracotta-bg border border-terracotta-border rounded-xl p-gutter-md flex flex-col gap-gutter-xs">
+        <div class="flex items-center gap-gutter-xs text-terracotta-bright font-label text-label-md">
+          <span class="material-symbols-outlined text-label-lg" aria-hidden="true">lightbulb</span>
+          <span>Memory Hook</span>
+        </div>
+        <p class="font-body text-body-md text-mono-white text-pretty">
+          Austere sounds like &#39;All-stair&#39;. Ek austere insaan sirf sadhi seedhi (stairs) chadhna pasand karta hai, fancy lift nahi.
+        </p>
+      </div>
+
+      <!-- Next Question CTA -->
+      <button type="button" class="self-end px-gutter-xl py-gutter-md rounded-full bg-terracotta text-mono-white hover:opacity-95 inline-flex items-center gap-gutter-sm">
+        <span class="font-label text-label-lg">Next Question</span>
+        <span class="material-symbols-outlined text-title-md" aria-hidden="true">chevron_right</span>
+      </button>
+    </article>
+
+  </main>
+
+
+</body></html>

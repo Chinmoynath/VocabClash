@@ -191,26 +191,26 @@ export const Top100RevisionView: React.FC<Top100RevisionViewProps> = ({
     Boolean(currentQuestion?.exam);
 
   return (
-    <div className="w-full max-w-3xl mx-auto space-y-4 pb-8">
+    <div className="w-full max-w-2xl mx-auto space-y-4 pb-8">
       {/* Top Bar */}
-      <div className="flex items-center justify-between gap-3 flex-wrap">
+      <header className="flex items-start justify-between gap-3">
         <button
           type="button"
           onClick={() => {
             soundManager.playTap();
             onBackToHub();
           }}
-          className="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs sm:text-sm font-semibold text-zinc-200 transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white dark:bg-[#111318] hover:bg-[#F3EFE9] dark:hover:bg-[#222630] border border-[#E5E0D8] dark:border-[#272B36] text-xs font-semibold text-[#111318] dark:text-white transition-colors cursor-pointer shrink-0"
         >
-          <ArrowLeft className="w-4 h-4" />
+          <ArrowLeft className="w-3.5 h-3.5" />
           <span>Top 100</span>
         </button>
 
-        <div className="text-center flex-1 min-w-[160px]">
-          <div className="text-xs font-semibold text-cyan-300 uppercase tracking-wider">
-            Revision Mode • {collection.examLabel}
+        <div className="text-center flex-1 min-w-[140px]">
+          <div className="font-daybreak-mono text-[11px] font-semibold text-[#9A3412] dark:text-[#FB923C] uppercase tracking-wider">
+            Revision Mode · {collection.examLabel}
           </div>
-          <h1 className="text-sm sm:text-base font-extrabold text-white truncate">
+          <h1 className="font-daybreak-serif text-base sm:text-lg font-bold text-[#111318] dark:text-white truncate mt-0.5">
             {categoryMeta?.title || 'Top 100 Revision'}
           </h1>
         </div>
@@ -221,19 +221,19 @@ export const Top100RevisionView: React.FC<Top100RevisionViewProps> = ({
             soundManager.playTap();
             onStartPractice();
           }}
-          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-zinc-950 text-xs sm:text-sm font-bold transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#C2410C] hover:bg-[#9A3412] dark:hover:bg-[#D94E14] text-white text-xs font-semibold transition-colors cursor-pointer shrink-0"
         >
           <Play className="w-3.5 h-3.5 fill-current" />
           <span>Practice</span>
         </button>
-      </div>
+      </header>
 
       {/* Filter Bar */}
       {(() => {
         const masteredInCol = collection.items.filter((i) => masteredSet.has(i.question.id)).length;
         const bookmarkedInCol = collection.items.filter((i) => bookmarkedIds.has(i.question.id)).length;
         return (
-          <div className="flex items-center justify-between gap-2 flex-wrap bg-zinc-950/90 border border-zinc-800 rounded-2xl p-2.5">
+          <div className="flex items-center justify-between gap-2 flex-wrap bg-white dark:bg-[#111318] border border-[#E5E0D8] dark:border-[#272B36] rounded-2xl p-2.5">
             <div className="flex items-center gap-1.5 flex-wrap">
               {(
                 [
@@ -256,10 +256,10 @@ export const Top100RevisionView: React.FC<Top100RevisionViewProps> = ({
                       setFilter(tab.id);
                       setCurrentIndex(0);
                     }}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors tabular-nums cursor-pointer ${
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors tabular-nums cursor-pointer border ${
                       active
-                        ? 'bg-cyan-400/15 text-cyan-300 border border-cyan-400/40'
-                        : 'text-zinc-400 hover:text-zinc-200 border border-transparent hover:bg-zinc-900'
+                        ? 'bg-[#FFF7ED] dark:bg-[#3A190A] text-[#9A3412] dark:text-[#FB923C] border-[#FDBA74] dark:border-[#8A4423]'
+                        : 'text-[#374151] dark:text-[#D1D5DB] hover:text-[#111318] dark:hover:text-white border-transparent hover:bg-[#F3EFE9] dark:hover:bg-[#181B22]'
                     }`}
                   >
                     {tab.label}
@@ -273,20 +273,20 @@ export const Top100RevisionView: React.FC<Top100RevisionViewProps> = ({
                 type="button"
                 onClick={handlePrev}
                 disabled={currentIndex === 0 || filteredItems.length === 0}
-                className="p-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 disabled:opacity-35 disabled:cursor-not-allowed border border-zinc-800 text-zinc-200 transition-colors cursor-pointer"
+                className="w-8 h-8 rounded-lg bg-[#F3EFE9] dark:bg-[#181B22] hover:bg-[#EAE3D8] dark:hover:bg-[#222630] disabled:opacity-35 disabled:cursor-not-allowed border border-[#E5E0D8] dark:border-[#272B36] text-[#374151] dark:text-[#D1D5DB] flex items-center justify-center transition-colors cursor-pointer"
                 aria-label="Previous word"
                 title="Previous word"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
-              <span className="text-xs font-mono text-zinc-400 tabular-nums px-1 min-w-[48px] text-center">
+              <span className="font-daybreak-mono text-xs text-[#6B7280] dark:text-[#9CA3AF] tabular-nums px-1 min-w-[48px] text-center">
                 {filteredItems.length > 0 ? `${currentIndex + 1} / ${filteredItems.length}` : '0 / 0'}
               </span>
               <button
                 type="button"
                 onClick={handleNext}
                 disabled={filteredItems.length === 0 || currentIndex >= filteredItems.length - 1}
-                className="p-1.5 rounded-lg bg-cyan-400/15 hover:bg-cyan-400/25 disabled:opacity-35 disabled:cursor-not-allowed border border-cyan-400/40 text-cyan-300 transition-colors cursor-pointer"
+                className="w-8 h-8 rounded-lg bg-[#FFF7ED] dark:bg-[#3A190A] hover:bg-[#FFEDD5] dark:hover:bg-[#4A200D] disabled:opacity-35 disabled:cursor-not-allowed border border-[#FDBA74] dark:border-[#8A4423] text-[#9A3412] dark:text-[#FB923C] flex items-center justify-center transition-colors cursor-pointer"
                 aria-label="Next word"
                 title="Next word"
               >
@@ -299,11 +299,11 @@ export const Top100RevisionView: React.FC<Top100RevisionViewProps> = ({
 
       {/* Main Revision Card */}
       {!currentItem || !currentQuestion ? (
-        <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-8 text-center space-y-3">
-          <p className="text-sm font-semibold text-zinc-200">
-            No words match the "{filter}" filter right now.
+        <div className="bg-white dark:bg-[#111318] border border-[#E5E0D8] dark:border-[#272B36] rounded-2xl p-8 text-center space-y-3">
+          <p className="font-daybreak-serif text-base font-semibold text-[#111318] dark:text-white">
+            No words match the &ldquo;{filter}&rdquo; filter right now.
           </p>
-          <p className="text-xs text-zinc-400">
+          <p className="text-xs text-[#6B7280] dark:text-[#9CA3AF]">
             Switch back to All words or mark words as mastered / bookmarked while revising.
           </p>
           <button
@@ -312,27 +312,27 @@ export const Top100RevisionView: React.FC<Top100RevisionViewProps> = ({
               setFilter('all');
               setCurrentIndex(0);
             }}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-bold text-white cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#C2410C] hover:bg-[#9A3412] text-white text-xs font-semibold cursor-pointer transition-colors"
           >
             Show All Words
           </button>
         </div>
       ) : (
-        <div className="bg-zinc-950/95 border border-zinc-800 rounded-2xl p-5 sm:p-6 space-y-5 shadow-xl">
+        <article className="bg-white dark:bg-[#111318] border border-[#E5E0D8] dark:border-[#272B36] rounded-2xl p-5 sm:p-6 space-y-5">
           {/* Card Header Metadata */}
-          <div className="flex items-center justify-between gap-2 flex-wrap border-b border-zinc-800/80 pb-3.5">
-            <div className="flex items-center gap-2.5 text-xs tabular-nums">
-              <span className="font-mono font-bold text-cyan-300">
+          <div className="flex items-center justify-between gap-2 flex-wrap border-b border-[#E5E0D8] dark:border-[#272B36] pb-3.5">
+            <div className="flex items-center gap-2 text-xs tabular-nums">
+              <span className="font-daybreak-mono font-semibold text-[#9A3412] dark:text-[#FB923C]">
                 #{currentItem.rank}
               </span>
-              <span className="text-zinc-600">•</span>
-              <span className="font-semibold text-zinc-300">
+              <span className="text-[#D1C7B8] dark:text-[#3E4454]">·</span>
+              <span className="font-semibold text-[#374151] dark:text-[#D1D5DB]">
                 {CATEGORY_PROMPT_LABELS[collection.category] || 'Vocabulary'}
               </span>
               {currentItem.verifiedRepeatCount > 1 && (
                 <>
-                  <span className="text-zinc-600">•</span>
-                  <span className="inline-flex items-center gap-1 font-semibold text-amber-300">
+                  <span className="text-[#D1C7B8] dark:text-[#3E4454]">·</span>
+                  <span className="inline-flex items-center gap-1 font-semibold text-[#9A3412] dark:text-[#FB923C]">
                     <Flame className="w-3.5 h-3.5" />
                     Asked {currentItem.verifiedRepeatCount}x
                   </span>
@@ -345,10 +345,10 @@ export const Top100RevisionView: React.FC<Top100RevisionViewProps> = ({
                 <button
                   type="button"
                   onClick={handleToggleBookmark}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold transition-colors cursor-pointer ${
                     isBookmarked
-                      ? 'bg-cyan-400/15 border-cyan-400/40 text-cyan-300'
-                      : 'bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-700'
+                      ? 'bg-[#FFF7ED] dark:bg-[#3A190A] border-[#FDBA74] dark:border-[#8A4423] text-[#9A3412] dark:text-[#FB923C]'
+                      : 'bg-[#F3EFE9] dark:bg-[#181B22] border-[#E5E0D8] dark:border-[#272B36] text-[#374151] dark:text-[#D1D5DB] hover:border-[#D1C7B8] dark:hover:border-[#3E4454]'
                   }`}
                   aria-pressed={isBookmarked}
                 >
@@ -360,14 +360,18 @@ export const Top100RevisionView: React.FC<Top100RevisionViewProps> = ({
               <button
                 type="button"
                 onClick={handleToggleMastered}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold transition-colors cursor-pointer ${
                   isMastered
-                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-                    : 'bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-700'
+                    ? 'bg-[#F0FDFA] dark:bg-[#0D2C28] border-[#5EEAD4] dark:border-[#14B8A6] text-[#0F766E] dark:text-[#2DD4BF]'
+                    : 'bg-[#F3EFE9] dark:bg-[#181B22] border-[#E5E0D8] dark:border-[#272B36] text-[#111318] dark:text-white hover:border-[#FDBA74] dark:hover:border-[#8A4423]'
                 }`}
                 aria-pressed={isMastered}
               >
-                <CheckCircle2 className="w-3.5 h-3.5" />
+                <CheckCircle2
+                  className={`w-3.5 h-3.5 ${
+                    isMastered ? 'text-[#0F766E] dark:text-[#2DD4BF]' : 'text-[#9A3412] dark:text-[#FB923C]'
+                  }`}
+                />
                 <span>{isMastered ? 'Mastered' : 'Mark as Mastered'}</span>
               </button>
             </div>
@@ -376,30 +380,30 @@ export const Top100RevisionView: React.FC<Top100RevisionViewProps> = ({
           {/* Word / Phrase & Correct Answer */}
           <div className="space-y-3">
             <div>
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#6B7280] dark:text-[#9CA3AF]">
                 {collection.category === 'ows'
                   ? 'Definition / Phrase'
                   : collection.category === 'idioms'
                   ? 'Idiom / Phrase'
                   : 'Word'}
               </div>
-              <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight mt-1 break-words">
+              <h2 className="font-daybreak-serif text-2xl sm:text-3xl font-bold text-[#111318] dark:text-white tracking-tight mt-1 break-words">
                 {currentQuestion.wordOrPhrase}
               </h2>
             </div>
 
             {correctAnswer && (
-              <div className="p-3.5 sm:p-4 rounded-xl bg-emerald-950/35 border border-emerald-500/35 flex items-center justify-between gap-3 flex-wrap">
+              <div className="p-3.5 sm:p-4 rounded-xl bg-[#F0FDFA] dark:bg-[#0D2C28] border border-[#5EEAD4] dark:border-[#14B8A6] flex items-center justify-between gap-3 flex-wrap">
                 <div>
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-[#0F766E] dark:text-[#2DD4BF]">
                     Correct {CATEGORY_PROMPT_LABELS[collection.category] || 'Answer'}
                   </div>
-                  <div className="text-lg sm:text-xl font-extrabold text-emerald-200 mt-0.5">
+                  <div className="font-daybreak-serif text-lg sm:text-xl font-bold text-[#111318] dark:text-white mt-0.5">
                     {correctAnswer}
                   </div>
                 </div>
                 {currentItem.isVerifiedPyq && (
-                  <span className="text-[11px] font-semibold text-emerald-300/90">
+                  <span className="px-2.5 py-0.5 rounded-full bg-[#0F766E] text-white text-[11px] font-semibold">
                     Verified PYQ
                   </span>
                 )}
@@ -410,7 +414,7 @@ export const Top100RevisionView: React.FC<Top100RevisionViewProps> = ({
           {/* Exam Appearances & Repetition History */}
           {hasExamHistory && (
             <div className="space-y-1.5">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#6B7280] dark:text-[#9CA3AF]">
                 {currentItem.isVerifiedPyq ? 'Verified Exam History' : 'Exam Tag & Frequency'}
               </div>
               <ExamAppearancesBadge
@@ -423,6 +427,7 @@ export const Top100RevisionView: React.FC<Top100RevisionViewProps> = ({
                 showRepeatCount={currentItem.verifiedRepeatCount > 1}
                 align="left"
                 size="xs"
+                variant="warm"
               />
             </div>
           )}
@@ -435,46 +440,47 @@ export const Top100RevisionView: React.FC<Top100RevisionViewProps> = ({
               hindiMeaning={education.hindiMeaning}
               rootWordInfo={education.rootWordInfo}
               category={collection.category}
+              variant="warm"
             />
           )}
 
           {/* Mnemonic / Memory Hook */}
           {cleanMnemonic && (
-            <div className="p-3.5 rounded-xl bg-zinc-900/90 border border-zinc-800 space-y-1">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-cyan-300">
+            <div className="p-3.5 rounded-xl bg-[#FFF7ED] dark:bg-[#3A190A] border border-[#FDBA74] dark:border-[#8A4423] space-y-1">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-[#9A3412] dark:text-[#FB923C]">
                 <Lightbulb className="w-3.5 h-3.5" />
                 <span>Memory Hook</span>
               </div>
-              <p className="text-xs sm:text-sm text-zinc-200 leading-relaxed">{cleanMnemonic}</p>
+              <p className="text-sm text-[#111318] dark:text-white leading-relaxed">{cleanMnemonic}</p>
             </div>
           )}
 
           {/* Example Usage */}
           {cleanExample && (
-            <div className="p-3.5 rounded-xl bg-zinc-900/60 border border-zinc-800/80 space-y-1">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-zinc-400">
-                <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
+            <div className="p-3.5 rounded-xl bg-[#F3EFE9] dark:bg-[#181B22] border border-[#E5E0D8] dark:border-[#272B36] space-y-1">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-[#6B7280] dark:text-[#9CA3AF]">
+                <Sparkles className="w-3.5 h-3.5 text-[#9A3412] dark:text-[#FB923C]" />
                 <span>Usage Example</span>
               </div>
-              <p className="text-xs sm:text-sm text-zinc-300 italic leading-relaxed">
-                "{cleanExample}"
+              <p className="text-sm text-[#374151] dark:text-[#D1D5DB] italic leading-relaxed">
+                &ldquo;{cleanExample}&rdquo;
               </p>
             </div>
           )}
 
           {/* Navigation Controls */}
-          <div className="pt-3 border-t border-zinc-800/80 flex items-center justify-between gap-3">
+          <div className="pt-3 border-t border-[#E5E0D8] dark:border-[#272B36] flex items-center justify-between gap-3">
             <button
               type="button"
               onClick={handlePrev}
               disabled={currentIndex === 0}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 disabled:opacity-40 disabled:cursor-not-allowed border border-zinc-800 text-xs sm:text-sm font-bold text-zinc-100 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-[#F3EFE9] dark:bg-[#181B22] hover:bg-[#EAE3D8] dark:hover:bg-[#222630] disabled:opacity-40 disabled:cursor-not-allowed border border-[#E5E0D8] dark:border-[#272B36] text-xs sm:text-sm font-semibold text-[#111318] dark:text-white transition-colors cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4" />
               <span>Previous</span>
             </button>
 
-            <div className="hidden sm:flex items-center gap-2 text-xs text-zinc-500">
+            <div className="hidden sm:flex items-center gap-2 text-xs text-[#6B7280] dark:text-[#9CA3AF]">
               <span>Viewing does not auto-master — tap Mark as Mastered when confident.</span>
             </div>
 
@@ -482,7 +488,7 @@ export const Top100RevisionView: React.FC<Top100RevisionViewProps> = ({
               <button
                 type="button"
                 onClick={handleNext}
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-zinc-950 text-xs sm:text-sm font-bold transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#C2410C] hover:bg-[#9A3412] dark:hover:bg-[#D94E14] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
               >
                 <span>Next Word</span>
                 <ChevronRight className="w-4 h-4" />
@@ -494,14 +500,14 @@ export const Top100RevisionView: React.FC<Top100RevisionViewProps> = ({
                   soundManager.playTap();
                   onStartPractice();
                 }}
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-xs sm:text-sm font-bold transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#0F766E] hover:bg-[#0D9488] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
               >
                 <Play className="w-3.5 h-3.5 fill-current" />
                 <span>Start Practice</span>
               </button>
             )}
           </div>
-        </div>
+        </article>
       )}
     </div>
   );

@@ -292,6 +292,27 @@ export function isFirestoreTransientNetworkError(error: unknown): boolean {
   );
 }
 
+export function isActiveAuthenticatedOwner(uid?: string | null): uid is string {
+  return Boolean(
+    uid &&
+      uid !== 'default_user' &&
+      !uid.startsWith('guest_') &&
+      authInstance?.currentUser &&
+      authInstance.currentUser.uid === uid
+  );
+}
+
+export function isFirestorePermissionDeniedError(error: unknown): boolean {
+  const errMsg = (error instanceof Error ? error.message : String(error || '')).toLowerCase();
+  const errCode = typeof (error as any)?.code === 'string' ? String((error as any).code).toLowerCase() : '';
+  return (
+    errCode === 'permission-denied' ||
+    errCode.includes('permission-denied') ||
+    errMsg.includes('missing or insufficient permissions') ||
+    errMsg.includes('permission_denied')
+  );
+}
+
 export function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null) {
   const errMsg = error instanceof Error ? error.message : String(error);
   const isQuota = 
@@ -1057,6 +1078,7 @@ async function syncVaultOverflowChunks(
   chunks: SavedWord[][],
   hadPriorChunks: boolean = false
 ): Promise<void> {
+  if (!isActiveAuthenticatedOwner(uid)) return;
   if (chunks.length === 0 && !hadPriorChunks) return;
   const chunksCol = collection(db, 'users', uid, 'vault_chunks');
   const batch = writeBatch(db);
@@ -1097,6 +1119,7 @@ async function syncVaultOverflowChunks(
 }
 
 async function fetchVaultOverflowChunks(uid: string): Promise<SavedWord[]> {
+  if (!isActiveAuthenticatedOwner(uid)) return [];
   try {
     const chunksCol = collection(db, 'users', uid, 'vault_chunks');
     const snap = await withTimeout(getDocs(query(chunksCol, limit(30))), 6000, null);
@@ -1127,6 +1150,7 @@ async function writeCanonicalVaultState(
   overflowChunks: SavedWord[][],
   tombstones: VaultRemovalTombstone[]
 ): Promise<void> {
+  if (!isActiveAuthenticatedOwner(uid)) return;
   const vaultStateRef = doc(db, 'users', uid, 'vault_state', 'main');
   const hadPriorChunks = overflowChunks.length === 0 && (latestCloudVaultMap.get(uid)?.length || 0) > 100;
   if (overflowChunks.length > 0 || hadPriorChunks) {
@@ -1158,12 +1182,13 @@ export async function saveVaultToFirestore(
   _currentUser?: FirebaseUser | null,
   options?: { explicitVaultMutation?: boolean }
 ): Promise<void> {
-  if (!uid || uid === 'default_user' || uid.startsWith('guest_')) return;
+  if (!isActiveAuthenticatedOwner(uid)) return;
   if (isFirestoreQuotaExhausted()) {
     throw new Error('Firestore quota circuit breaker active');
   }
 
   return enqueueUserWrite(uid, async () => {
+    if (!isActiveAuthenticatedOwner(uid)) return;
     const path = `users/${uid}/vault_state/main`;
     try {
       let compactedVault = compactVaultForCloud(vault || []);
@@ -1225,6 +1250,8 @@ export async function saveVaultToFirestore(
         mergedTombstones
       );
 
+      if (!isActiveAuthenticatedOwner(uid)) return;
+
       // 2. Write root users/{uid} compatibility mirror
       const userDocRef = doc(db, 'users', uid);
       const mirrorPayload = sanitizeForFirestore({
@@ -1242,6 +1269,9 @@ export async function saveVaultToFirestore(
       latestCloudTombstonesMap.set(uid, mergedTombstones);
       lastSavedVaultSigMap.set(uid, computeVaultSignature(compactedVault));
     } catch (err) {
+      if (!isActiveAuthenticatedOwner(uid) && isFirestorePermissionDeniedError(err)) {
+        return;
+      }
       handleFirestoreError(err, OperationType.WRITE, path);
       throw err;
     }
@@ -1258,8 +1288,7 @@ export async function saveDailyTargetToFirestore(
   uid: string,
   localState: DailyTargetState
 ): Promise<DailyTargetState | null> {
-  if (!uid || uid === 'default_user' || uid.startsWith('guest_')) return null;
-  if (auth.currentUser?.uid && auth.currentUser.uid !== uid) return null;
+  if (!isActiveAuthenticatedOwner(uid)) return null;
   const sanitizedLocal = sanitizeDailyTargetState(localState);
   if (!sanitizedLocal) return null;
 
@@ -1271,6 +1300,7 @@ export async function saveDailyTargetToFirestore(
   }
 
   return enqueueUserWrite(uid, async () => {
+    if (!isActiveAuthenticatedOwner(uid)) return null;
     const path = `users/${uid}`;
     try {
       const userDocRef = doc(db, 'users', uid);
@@ -1342,6 +1372,9 @@ export async function saveDailyTargetToFirestore(
 
       return merged;
     } catch (err) {
+      if (!isActiveAuthenticatedOwner(uid) && isFirestorePermissionDeniedError(err)) {
+        return null;
+      }
       handleFirestoreError(err, OperationType.WRITE, path);
       throw err;
     }
@@ -1367,9 +1400,10 @@ export async function saveUserDataToFirestore(
   currentUser?: FirebaseUser | null,
   options?: SaveUserDataOptions
 ): Promise<void> {
-  if (!uid || uid === 'default_user' || uid.startsWith('guest_')) return;
+  if (!isActiveAuthenticatedOwner(uid)) return;
 
   return enqueueUserWrite(uid, async () => {
+    if (!isActiveAuthenticatedOwner(uid)) return;
     const path = `users/${uid}`;
     try {
       const rawPayload: Record<string, any> = {
@@ -1563,6 +1597,8 @@ export async function saveUserDataToFirestore(
         return; // Skip duplicate identical write
       }
 
+      if (!isActiveAuthenticatedOwner(uid)) return;
+
       const userDocRef = doc(db, 'users', uid);
 
       // Write canonical isolated vault_state/main (+ overflow chunks) BEFORE updating root mirror
@@ -1575,6 +1611,8 @@ export async function saveUserDataToFirestore(
           mergedTombstones
         );
       }
+
+      if (!isActiveAuthenticatedOwner(uid)) return;
 
       // Use strict timeout so timed-out writes NEVER falsely update lastSavedPayloadMap
       await setDocWithConflictRetry(userDocRef, cleanPayload, 'saveUserDataToFirestore', {
@@ -1607,6 +1645,9 @@ export async function saveUserDataToFirestore(
         }
       }
     } catch (err) {
+      if (!isActiveAuthenticatedOwner(uid) && isFirestorePermissionDeniedError(err)) {
+        return;
+      }
       handleFirestoreError(err, OperationType.WRITE, path);
       throw err;
     }
@@ -1628,11 +1669,14 @@ export async function atomicIncrementLPInFirestore(
     targetExam?: string;
   }
 ): Promise<number | null> {
-  if (!uid || uid === 'default_user' || uid.startsWith('guest_') || lpDelta === 0) {
+  if (!isActiveAuthenticatedOwner(uid) || lpDelta === 0) {
     return null;
   }
 
   return enqueueUserWrite(uid, async () => {
+    if (!isActiveAuthenticatedOwner(uid)) {
+      return null;
+    }
     const userDocRef = doc(db, 'users', uid);
     const leaderboardDocRef = doc(db, 'leaderboard', uid);
 
@@ -1703,6 +1747,9 @@ export async function atomicIncrementLPInFirestore(
       console.log(`[Atomic LP] Successfully updated Firestore LP for ${uid}: delta=${lpDelta >= 0 ? '+' : ''}${lpDelta} -> new LP=${finalLP}`);
       return finalLP;
     } catch (err) {
+      if (!isActiveAuthenticatedOwner(uid)) {
+        return null;
+      }
       console.warn('[Atomic LP] Transaction fallback to updateDoc:', err);
       try {
         await updateDoc(userDocRef, {
@@ -1715,6 +1762,9 @@ export async function atomicIncrementLPInFirestore(
         }).catch(() => {});
         return null;
       } catch (fallbackErr) {
+        if (!isActiveAuthenticatedOwner(uid) && isFirestorePermissionDeniedError(fallbackErr)) {
+          return null;
+        }
         console.error('[Atomic LP] Update failed:', fallbackErr);
         return null;
       }
@@ -1749,6 +1799,7 @@ function withStrictTimeout<T>(promise: Promise<T>, timeoutMs: number, label: str
 const dailyChallengeCoordinator = createDailyChallengeCoordinator(
   {
     async queryCanonicalRange(uid, startDate, endDate, maxDocs) {
+      if (!isActiveAuthenticatedOwner(uid)) return [];
       const colRef = collection(db, 'users', uid, 'dailyChallenges');
       const q = query(
         colRef,
@@ -1767,12 +1818,14 @@ const dailyChallengeCoordinator = createDailyChallengeCoordinator(
     },
 
     async getCanonicalDayDoc(uid, date) {
+      if (!isActiveAuthenticatedOwner(uid)) return null;
       const ref = doc(db, 'users', uid, 'dailyChallenges', date);
       const snap = await withTimeout(getDoc(ref), 8000, null);
       return snap && snap.exists() ? (snap.data() || null) : null;
     },
 
     async queryLegacySubcollection(uid, maxDocs) {
+      if (!isActiveAuthenticatedOwner(uid)) return [];
       const colRef = collection(db, 'users', uid, 'daily_challenges');
       const q = query(colRef, limit(maxDocs));
       const snap = await withTimeout(getDocs(q), 8000, null);
@@ -1785,6 +1838,7 @@ const dailyChallengeCoordinator = createDailyChallengeCoordinator(
     },
 
     async getUserRootDoc(uid) {
+      if (!isActiveAuthenticatedOwner(uid)) return null;
       const ref = doc(db, 'users', uid);
       const snap = await withTimeout(getDoc(ref), 8000, null);
       return snap && snap.exists() ? (snap.data() || null) : null;
@@ -1825,10 +1879,15 @@ const dailyChallengeCoordinator = createDailyChallengeCoordinator(
         );
 
       const activeUid = auth.currentUser?.uid;
-      if (activeUid) {
-        return enqueueUserWrite(activeUid, execute);
+      if (!isActiveAuthenticatedOwner(activeUid)) {
+        throw new Error('User not authenticated');
       }
-      return execute();
+      return enqueueUserWrite(activeUid, async () => {
+        if (!isActiveAuthenticatedOwner(activeUid)) {
+          throw new Error('User not authenticated');
+        }
+        return execute();
+      });
     },
 
     isQuotaExhausted: () => isFirestoreQuotaExhausted(),
@@ -2051,7 +2110,7 @@ export async function saveDailyChallengeToFirestore(
  * Deletes a specific day attempt from a user's dailyChallenges subcollection
  */
 export async function deleteDailyChallengeDayFromFirestore(uid: string, date: string): Promise<void> {
-  if (!uid || uid === 'default_user' || !date) return;
+  if (!isActiveAuthenticatedOwner(uid) || !date) return;
   try {
     const dayDocRef1 = doc(db, 'users', uid, 'dailyChallenges', date);
     const dayDocRef2 = doc(db, 'users', uid, 'daily_challenges', date);
@@ -2109,7 +2168,7 @@ export async function saveUserProfileFieldsToFirestore(
   player: PlayerProfile,
   currentUser?: FirebaseUser | null
 ): Promise<void> {
-  if (!uid) return;
+  if (!isActiveAuthenticatedOwner(uid)) return;
   const rawPayload = {
     uid,
     displayName: player.name || currentUser?.displayName || null,
@@ -2139,6 +2198,7 @@ export async function saveUserProfileFieldsToFirestore(
   }
 
   return enqueueUserWrite(uid, async () => {
+    if (!isActiveAuthenticatedOwner(uid)) return;
     const path = `users/${uid}`;
     try {
       const userDocRef = doc(db, 'users', uid);
@@ -2147,6 +2207,9 @@ export async function saveUserProfileFieldsToFirestore(
         timeoutMs: 6000,
       });
     } catch (err) {
+      if (!isActiveAuthenticatedOwner(uid) && isFirestorePermissionDeniedError(err)) {
+        return;
+      }
       handleFirestoreError(err, OperationType.WRITE, path);
     }
   });
@@ -2170,8 +2233,7 @@ export async function saveOnboardingPreferencesToFirestore(
     onboarding: OnboardingPreferencesState;
   }
 ): Promise<void> {
-  if (!uid || uid === 'default_user' || uid.startsWith('guest_')) return;
-  if (auth.currentUser?.uid && auth.currentUser.uid !== uid) return;
+  if (!isActiveAuthenticatedOwner(uid)) return;
 
   const mergePayload = sanitizeForFirestore({
     uid,
@@ -2210,6 +2272,7 @@ export async function saveOnboardingPreferencesToFirestore(
   }
 
   return enqueueUserWrite(uid, async () => {
+    if (!isActiveAuthenticatedOwner(uid)) return;
     const path = `users/${uid}`;
     try {
       const userDocRef = doc(db, 'users', uid);
@@ -2218,6 +2281,9 @@ export async function saveOnboardingPreferencesToFirestore(
         timeoutMs: 10000,
       });
     } catch (err) {
+      if (!isActiveAuthenticatedOwner(uid) && isFirestorePermissionDeniedError(err)) {
+        return;
+      }
       handleFirestoreError(err, OperationType.WRITE, path);
       throw err;
     }
@@ -2242,7 +2308,7 @@ export async function fetchUserDataWithStatus(
   uid: string,
   timeoutMs: number = 8000
 ): Promise<ProfileFetchResult> {
-  if (!uid) return { status: 'ERROR_OR_TIMEOUT', data: null };
+  if (!isActiveAuthenticatedOwner(uid)) return { status: 'ERROR_OR_TIMEOUT', data: null };
   const path = `users/${uid}`;
   
   try {
@@ -2439,7 +2505,7 @@ export function subscribeToUserCloudData(
   uid: string,
   onUpdate: (data: UserCloudData) => void
 ): () => void {
-  if (!uid || uid === 'default_user' || isFirestoreQuotaExhausted()) {
+  if (!isActiveAuthenticatedOwner(uid) || isFirestoreQuotaExhausted()) {
     return () => {};
   }
   try {

@@ -1,12 +1,125 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
   --font-sans: 'Inter', 'Manrope', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-daybreak-serif: 'Domine', Georgia, Cambria, "Times New Roman", serif;
+  --font-daybreak-sans: 'Outfit', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-daybreak-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
+/* ==========================================================================
+   VOCABCLASH SEMANTIC DESIGN TOKENS (VocabPYQ Daybreak Light + Dark Navy)
+   ========================================================================== */
 :root {
+  color-scheme: light;
+  font-family: 'Outfit', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+
+  /* Surfaces & Canvas (Daybreak Light) */
+  --vc-bg: #F8FAFC;
+  --vc-surface: #FFFFFF;
+  --vc-surface-low: #F8FAFC;
+  --vc-surface-container: #F1F5F9;
+  --vc-surface-high: #E2E8F0;
+  --vc-overlay: rgba(15, 23, 42, 0.45);
+
+  /* Typography */
+  --vc-text: #0F172A;
+  --vc-text-secondary: #475569;
+  --vc-text-muted: #64748B;
+
+  /* Borders & Hairlines */
+  --vc-border: #E2E8F0;
+  --vc-border-strong: #CBD5E1;
+
+  /* Primary Action (Burnt Orange) */
+  --vc-primary: #9B2F00;
+  --vc-primary-hover: #832700;
+  --vc-on-primary: #FFFFFF;
+  --vc-primary-container: #FFEDE8;
+  --vc-on-primary-container: #5D1800;
+
+  /* Success / Correct State (Deep Teal) */
+  --vc-success: #006A63;
+  --vc-success-container: #E6F7F5;
+  --vc-on-success-container: #003733;
+
+  /* Error / Incorrect State (Soft Red) */
+  --vc-error: #BA1A1A;
+  --vc-error-container: #FEF2F2;
+  --vc-on-error-container: #93000A;
+
+  /* Exam Source Tags (Academic Blue) */
+  --vc-exam: #0051AF;
+  --vc-exam-container: #EFF6FF;
+  --vc-on-exam-container: #002E69;
+
+  /* Streak / Frequency / Highlights (Warm Amber) */
+  --vc-warning: #B45309;
+  --vc-warning-container: #FEF3C7;
+  --vc-on-warning-container: #78350F;
+
+  /* VIP / Premium Accent (Violet) */
+  --vc-vip: #6D28D9;
+  --vc-vip-container: #F3E8FF;
+
+  /* Shadow */
+  --vc-card-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(15, 23, 42, 0.03);
+}
+
+.dark {
   color-scheme: dark;
-  font-family: 'Inter', 'Manrope', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family: 'Outfit', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+
+  /* Surfaces & Canvas (VocabPYQ Nightbreak Obsidian) */
+  --vc-bg: #0A0D13;
+  --vc-surface: #12151C;
+  --vc-surface-low: #12151C;
+  --vc-surface-container: #171B24;
+  --vc-surface-high: #262C3A;
+  --vc-overlay: rgba(5, 7, 11, 0.8);
+
+  /* Typography */
+  --vc-text: #F8FAFC;
+  --vc-text-secondary: #CBD5E1;
+  --vc-text-muted: #94A3B8;
+
+  /* Borders & Hairlines */
+  --vc-border: #1F2430;
+  --vc-border-strong: #2B3242;
+
+  /* Primary Action (Warm Burnt Orange) */
+  --vc-primary: #C8430D;
+  --vc-primary-hover: #D94E14;
+  --vc-on-primary: #FFFFFF;
+  --vc-primary-container: #2B160C;
+  --vc-on-primary-container: #FB923C;
+
+  /* Success / Teal */
+  --vc-success: #14B8A6;
+  --vc-success-container: #0B2524;
+  --vc-on-success-container: #2DD4BF;
+
+  /* Error */
+  --vc-error: #F87171;
+  --vc-error-container: #2A1215;
+  --vc-on-error-container: #FCA5A5;
+
+  /* Exam Tags */
+  --vc-exam: #FB923C;
+  --vc-exam-container: #2B160C;
+  --vc-on-exam-container: #FDBA74;
+
+  /* Warning / Streak / Rank Gold */
+  --vc-warning: #F59E0B;
+  --vc-warning-container: #2A1B0A;
+  --vc-on-warning-container: #FBBF24;
+
+  /* VIP */
+  --vc-vip: #A78BFA;
+  --vc-vip-container: #231738;
+
+  --vc-card-shadow: 0 10px 28px -8px rgba(0, 0, 0, 0.55);
 }
 
 html,
@@ -15,8 +128,8 @@ body {
   width: 100%;
   margin: 0;
   padding: 0;
-  background-color: #020617;
-  color: #f8fafc;
+  background-color: var(--vc-bg);
+  color: var(--vc-text);
   -webkit-tap-highlight-color: transparent;
   overflow-x: hidden;
 }
@@ -24,7 +137,7 @@ body {
 #root {
   min-height: 100%;
   width: 100%;
-  background-color: #020617;
+  background-color: var(--vc-bg);
 }
 
 @layer utilities {
@@ -56,10 +169,18 @@ body {
   .font-handwritten {
     font-family: 'Caveat', 'Segoe Print', 'Bradley Hand', 'Comic Sans MS', cursive, sans-serif;
   }
+  .font-daybreak-serif {
+    font-family: 'Domine', Georgia, Cambria, "Times New Roman", serif;
+  }
+  .font-daybreak-mono {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+  }
   .font-stats-number {
-    font-family: 'Inter', 'Manrope', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-family: 'JetBrains Mono', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     font-weight: 800;
     letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
   }
 }
 

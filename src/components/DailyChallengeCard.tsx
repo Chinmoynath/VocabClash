@@ -21,10 +21,12 @@ import {
 import { DailyChallengeQuizModal } from './DailyChallengeQuizModal';
 import { DailyChallengePerformanceModal } from './DailyChallengePerformanceModal';
 import { soundManager } from '../utils/audio';
+import { useTheme } from '../contexts/ThemeContext';
 
 interface DailyChallengeCardProps {
   player: PlayerProfile;
   savedWords?: SavedWord[];
+  compactDark?: boolean;
   onLpUpdated?: () => void;
   onChallengeCompleted?: () => void;
   onSaveMistakeToVault?: (question: Question) => void;
@@ -35,12 +37,14 @@ interface DailyChallengeCardProps {
 export const DailyChallengeCard: React.FC<DailyChallengeCardProps> = ({
   player,
   savedWords = [],
+  compactDark = false,
   onLpUpdated,
   onChallengeCompleted,
   onSaveMistakeToVault,
   onToggleBookmarkQuestion,
   onStartDueRevision,
 }) => {
+  const { isDark } = useTheme();
   const [history, setHistory] = useState<DailyChallengeAttempt[]>([]);
   const [todayAttempt, setTodayAttempt] = useState<DailyChallengeAttempt | null>(null);
   const [isQuizOpen, setIsQuizOpen] = useState<boolean>(false);
@@ -120,58 +124,109 @@ export const DailyChallengeCard: React.FC<DailyChallengeCardProps> = ({
   return (
     <>
       {!isCompleted ? (
-        /* Unattempted State — Premium Dark Amber Daily Mission */
-        <div className="relative overflow-hidden rounded-2xl border border-amber-500/20 bg-gradient-to-br from-[#23170e] via-[#151822] to-[#0f172a] p-4 sm:p-5 transition-colors hover:border-amber-500/35">
-          {/* Subtle ambient warm glow behind flame */}
+        compactDark && isDark ? (
+          /* Unattempted Compact State — Charcoal Ranks Dark Mode */
+          <section className="bg-[#111318] border border-[#272B36] rounded-2xl p-3.5 sm:p-4 flex flex-col gap-3 transition-colors">
+            <div className="flex items-start justify-between gap-2.5">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-full bg-[#3A190A] border border-[#8A4423] text-[#FB923C] flex items-center justify-center shrink-0">
+                  <Flame className="w-5 h-5" aria-hidden="true" />
+                </div>
+                <div className="flex flex-col gap-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="font-bold text-[13px] sm:text-sm text-white uppercase tracking-tight">
+                      Daily Challenge
+                    </span>
+                    <span className="text-xs text-[#9CA3AF] tabular-nums">
+                      20 Qs · 2 min
+                    </span>
+                    {resetCountdown && (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#2E2008] border border-[#92400E]/70 text-[#FBBF24] tabular-nums">
+                        {resetCountdown}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-[#9CA3AF]">
+                    <span className="inline-flex items-center gap-1 text-[#FBBF24] font-semibold">
+                      <Zap className="w-3.5 h-3.5 shrink-0" />
+                      <span>Earn Bonus LP</span>
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span>Today&apos;s PYQ Sprint</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleStartChallenge}
+                className="flex-1 py-2.5 px-4 rounded-xl bg-[#C2410C] hover:bg-[#D94E14] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              >
+                <Play className="w-3.5 h-3.5 fill-white shrink-0" />
+                <span>Start Daily Challenge</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleOpenReport}
+                className="py-2.5 px-3.5 rounded-xl bg-[#181B22] hover:bg-[#222630] border border-[#272B36] text-[#D1D5DB] hover:text-white font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                title="View performance report and line graph"
+              >
+                <TrendingUp className="w-4 h-4 text-[#2DD4BF] shrink-0" />
+                <span>Report</span>
+              </button>
+            </div>
+          </section>
+        ) : (
+        /* Unattempted State — Daybreak Editorial Card / Nightbreak Obsidian Mission */
+        <div className="relative overflow-hidden rounded-2xl border border-[#E2E8F0] hover:border-[#FDE68A] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.04)] dark:border-[#1F2430] dark:bg-[#12151C] dark:hover:border-[#9A3412]/70 dark:shadow-none p-4 sm:p-5 transition-colors">
+          {/* Subtle ambient warm glow behind flame (Dark Mode only) */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -top-10 -right-10 h-36 w-36 rounded-full bg-amber-500/12 blur-2xl"
+            className="hidden dark:block pointer-events-none absolute -top-10 -right-10 h-36 w-36 rounded-full bg-[#C8430D]/10 blur-2xl"
           />
 
           <div className="relative flex flex-col gap-3.5">
-            {/* Top Row: Mission Kicker + Heading on left, glowing Flame emblem on right */}
+            {/* Top Row: Mission Kicker + Heading on left, Flame emblem on right */}
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <div className="flex items-center gap-2 text-[11px] font-semibold tracking-wide text-amber-400/90">
+                <div className="flex items-center gap-2 text-[11px] font-semibold tracking-wide text-[#B45309] dark:text-[#FB923C]">
                   <span>Today&apos;s Mission</span>
                   {resetCountdown && (
                     <>
-                      <span aria-hidden="true" className="text-slate-600">·</span>
-                      <span className="font-normal text-slate-400 tabular-nums">
+                      <span aria-hidden="true" className="text-[#CBD5E1] dark:text-[#334155]">·</span>
+                      <span className="font-normal text-[#64748B] dark:text-[#94A3B8] tabular-nums">
                         Resets in {resetCountdown}
                       </span>
                     </>
                   )}
                 </div>
-                <h2 className="mt-1 text-lg sm:text-xl font-extrabold tracking-tight text-slate-50 leading-snug">
+                <h2 className="mt-1 text-lg sm:text-xl font-daybreak-serif font-bold tracking-tight text-[#0F172A] dark:text-[#F8FAFC] leading-snug">
                   Daily Challenge
                 </h2>
               </div>
 
-              {/* Subtle glowing flame icon */}
-              <div className="relative shrink-0 flex items-center justify-center w-11 h-11 rounded-2xl bg-gradient-to-br from-amber-500/20 to-orange-600/10 border border-amber-400/25">
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 rounded-2xl bg-amber-500/15 blur-md"
-                />
-                <Flame className="relative w-5 h-5 text-amber-400 fill-amber-500/25" />
+              {/* Flame icon */}
+              <div className="relative shrink-0 flex items-center justify-center w-11 h-11 rounded-2xl bg-[#FEF3C7] border border-[#FDE68A] dark:bg-[#2B160C] dark:border-[#7C2D12]/60">
+                <Flame className="relative w-5 h-5 text-[#B45309] fill-[#F59E0B]/20 dark:text-[#FB923C] dark:fill-[#FB923C]/20" />
               </div>
             </div>
 
             {/* Clean Horizontal Metadata Row: 20 questions · 2 minutes · Earn LP */}
-            <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-xs text-slate-300">
+            <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-xs text-[#475569] dark:text-[#CBD5E1]">
               <span className="inline-flex items-center gap-1.5 font-medium">
-                <FileText className="w-3.5 h-3.5 text-amber-400/80 shrink-0" />
+                <FileText className="w-3.5 h-3.5 text-[#B45309] dark:text-[#FB923C] shrink-0" />
                 <span>20 questions</span>
               </span>
-              <span aria-hidden="true" className="text-slate-600">·</span>
+              <span aria-hidden="true" className="text-[#CBD5E1] dark:text-[#334155]">·</span>
               <span className="inline-flex items-center gap-1.5 font-medium">
-                <Timer className="w-3.5 h-3.5 text-amber-400/80 shrink-0" />
+                <Timer className="w-3.5 h-3.5 text-[#B45309] dark:text-[#FB923C] shrink-0" />
                 <span>2 minutes</span>
               </span>
-              <span aria-hidden="true" className="text-slate-600">·</span>
-              <span className="inline-flex items-center gap-1.5 font-medium text-amber-300">
-                <Zap className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              <span aria-hidden="true" className="text-[#CBD5E1] dark:text-[#334155]">·</span>
+              <span className="inline-flex items-center gap-1.5 font-semibold text-[#B45309] dark:text-[#FBBF24]">
+                <Zap className="w-3.5 h-3.5 text-[#B45309] dark:text-[#FBBF24] shrink-0" />
                 <span>Earn LP</span>
               </span>
             </div>
@@ -181,47 +236,163 @@ export const DailyChallengeCard: React.FC<DailyChallengeCardProps> = ({
               <button
                 type="button"
                 onClick={handleStartChallenge}
-                className="w-full sm:w-auto sm:min-w-[220px] min-h-[44px] px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-bold text-sm tracking-tight transition-all shadow-sm shadow-orange-500/20 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 flex items-center justify-center gap-2"
+                className="w-full sm:w-auto sm:min-w-[220px] min-h-[44px] px-5 py-2.5 rounded-xl bg-[#9B2F00] hover:bg-[#832700] text-white dark:bg-[#C8430D] dark:hover:bg-[#D94E14] dark:text-white font-bold text-sm tracking-tight transition-all shadow-sm dark:shadow-none active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9B2F00] dark:focus-visible:ring-[#FB923C] focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-[#0A0D13] flex items-center justify-center gap-2 cursor-pointer"
               >
-                <Play className="w-3.5 h-3.5 fill-slate-950 shrink-0" />
+                <Play className="w-3.5 h-3.5 fill-white shrink-0" />
                 <span>Start Daily Challenge</span>
               </button>
 
               <button
                 type="button"
                 onClick={handleOpenReport}
-                className="w-full sm:w-auto min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:text-amber-200 hover:bg-slate-800/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/70 flex items-center justify-center gap-1.5 sm:ml-auto"
+                className="w-full sm:w-auto min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-semibold text-[#475569] hover:text-[#9B2F00] hover:bg-[#F8FAFC] dark:text-[#CBD5E1] dark:hover:text-[#FB923C] dark:hover:bg-[#171B24] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9B2F00]/50 dark:focus-visible:ring-[#FB923C]/70 flex items-center justify-center gap-1.5 sm:ml-auto cursor-pointer"
                 title="View performance report and line graph"
               >
-                <TrendingUp className="w-3.5 h-3.5 text-amber-400/80 shrink-0" />
+                <TrendingUp className="w-3.5 h-3.5 text-[#9B2F00] dark:text-[#FB923C] shrink-0" />
                 <span>Past reports</span>
               </button>
             </div>
           </div>
         </div>
-      ) : (
-        /* Completed State — Refined Emerald-Tinted Dark Summary */
-        <div className="relative overflow-hidden rounded-2xl border border-emerald-500/25 bg-gradient-to-br from-[#0d1f1c] via-[#111b26] to-[#0f172a] p-4 sm:p-5 transition-colors hover:border-emerald-500/35">
-          {/* Subtle ambient emerald highlight */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -top-12 -left-10 h-32 w-32 rounded-full bg-emerald-500/10 blur-2xl"
-          />
+        )
+      ) : !isDark ? (
+        /* Completed State — VocabPYQ Daybreak Stitch Summary Card (Light Mode) */
+        <section className="rounded-2xl border border-[#E2E8F0] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)] p-4 sm:p-5 flex flex-col gap-3.5 transition-colors">
+          {/* Header Row: Title + Completed Pill + Countdown */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <h2 className="text-base font-bold tracking-tight text-[#0F172A] truncate">
+                Daily Challenge
+              </h2>
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#E6F7F5] text-[#006A63] text-[11px] font-semibold shrink-0">
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                <span>Completed</span>
+              </span>
+            </div>
+            {resetCountdown && (
+              <span className="text-[11px] font-semibold text-[#475569] tabular-nums shrink-0">
+                Next in {resetCountdown}
+              </span>
+            )}
+          </div>
 
+          {/* 3-Column Metrics Strip: Marks, Accuracy, Speed */}
+          {todayAttempt && (
+            <div className="grid grid-cols-3 gap-2 bg-[#F8FAFC] border border-[#F1F5F9] rounded-xl p-3.5">
+              <div className="flex flex-col">
+                <span className="text-lg font-bold font-daybreak-mono text-[#0F172A] tabular-nums leading-tight">
+                  {score}/{maxMarks}
+                </span>
+                <span className="text-[11px] font-semibold text-[#475569] mt-0.5">
+                  Marks
+                </span>
+              </div>
+
+              <div className="flex flex-col">
+                <span className="text-lg font-bold font-daybreak-mono text-[#006A63] tabular-nums leading-tight">
+                  {accuracyPct}%
+                </span>
+                <span className="text-[11px] font-semibold text-[#475569] mt-0.5">
+                  Accuracy
+                </span>
+              </div>
+
+              <div className="flex flex-col">
+                <span className="text-lg font-bold font-daybreak-mono text-[#0F172A] tabular-nums leading-tight">
+                  {formatDuration(todayAttempt.timeTakenSeconds)}
+                </span>
+                <span className="text-[11px] font-semibold text-[#475569] mt-0.5">
+                  Speed
+                </span>
+              </div>
+            </div>
+          )}
+
+          {/* Crisp Outlined Report Button */}
+          <button
+            type="button"
+            onClick={handleOpenReport}
+            className="w-full min-h-[42px] px-4 py-2.5 rounded-xl bg-white hover:bg-[#F8FAFC] active:bg-[#F1F5F9] text-[#0F172A] border border-[#E2E8F0] font-semibold text-xs sm:text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#006A63]/50 flex items-center justify-center gap-2 cursor-pointer"
+            title="View performance report and line graph"
+          >
+            <TrendingUp className="w-4 h-4 text-[#006A63] shrink-0" />
+            <span>View Performance Report</span>
+          </button>
+        </section>
+      ) : compactDark ? (
+        /* Completed Compact State — Charcoal Ranks Dark Mode */
+        <section className="bg-[#111318] border border-[#272B36] rounded-2xl p-3.5 sm:p-4 flex flex-col gap-3 transition-colors">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center gap-3 min-w-0 flex-1">
+              <div className="w-10 h-10 rounded-full bg-[#0D2C28] border border-[#14B8A6] text-[#2DD4BF] flex items-center justify-center shrink-0">
+                <Flame className="w-5 h-5" aria-hidden="true" />
+              </div>
+              <div className="flex flex-col gap-1 min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="font-bold text-[13px] sm:text-sm text-white uppercase tracking-tight">
+                    Daily Challenge
+                  </span>
+                  <span className="text-xs text-[#9CA3AF] tabular-nums">
+                    20 Qs · 2 min
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#0D2C28] border border-[#14B8A6] text-[#2DD4BF] shrink-0">
+                    <CheckCircle2 className="w-3 h-3 shrink-0" />
+                    <span>Done</span>
+                  </span>
+                </div>
+                {todayAttempt && (
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs">
+                    <span className="text-[#9CA3AF]">
+                      Marks:{' '}
+                      <span className="font-daybreak-mono font-semibold text-[#FBBF24] tabular-nums">
+                        {score}/{maxMarks}
+                      </span>
+                    </span>
+                    <span className="text-[#9CA3AF]">
+                      Accuracy:{' '}
+                      <span className="font-daybreak-mono font-semibold text-[#2DD4BF] tabular-nums">
+                        {accuracyPct}%
+                      </span>
+                    </span>
+                    <span className="text-[#9CA3AF]">
+                      Speed:{' '}
+                      <span className="font-daybreak-mono font-semibold text-[#FB923C] tabular-nums">
+                        {formatDuration(todayAttempt.timeTakenSeconds)}
+                      </span>
+                    </span>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleOpenReport}
+            className="w-full py-2.5 px-4 rounded-xl bg-[#181B22] hover:bg-[#222630] border border-[#272B36] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            title="View performance report and line graph"
+          >
+            <TrendingUp className="w-4 h-4 text-[#2DD4BF] shrink-0" />
+            <span>Report</span>
+          </button>
+        </section>
+      ) : (
+        /* Completed State — Nightbreak Obsidian Summary */
+        <div className="relative overflow-hidden rounded-2xl border border-[#1F2430] bg-[#12151C] hover:border-[#0F766E]/60 p-4 sm:p-5 transition-colors">
           <div className="relative flex flex-col gap-4">
             {/* Header Row: Heading + Compact Completed Indicator */}
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
-                <h2 className="text-base sm:text-lg font-extrabold tracking-tight text-slate-50 truncate">
+                <h2 className="text-base sm:text-lg font-daybreak-serif font-bold tracking-tight text-[#F8FAFC] truncate">
                   Daily Challenge
                 </h2>
-                <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-400 shrink-0">
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#0B2524] border border-[#0F766E]/60 text-[11px] font-semibold text-[#2DD4BF] shrink-0">
                   <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                   <span>Completed</span>
                 </span>
               </div>
               {resetCountdown && (
-                <span className="text-[11px] text-slate-400 tabular-nums shrink-0">
+                <span className="text-[11px] text-[#94A3B8] tabular-nums shrink-0">
                   Next in {resetCountdown}
                 </span>
               )}
@@ -229,7 +400,7 @@ export const DailyChallengeCard: React.FC<DailyChallengeCardProps> = ({
 
             {/* Body Row: Circular Score Ring + Accuracy Bar & Speed */}
             {todayAttempt && (
-              <div className="flex items-center gap-4 sm:gap-5">
+              <div className="flex items-center gap-4 sm:gap-5 bg-[#171B24] border border-[#232936] rounded-xl p-3.5">
                 {/* Circular Progress Ring with Marks Centered */}
                 <div className="relative w-[78px] h-[78px] sm:w-[84px] sm:h-[84px] shrink-0 flex items-center justify-center">
                   <svg
@@ -243,7 +414,7 @@ export const DailyChallengeCard: React.FC<DailyChallengeCardProps> = ({
                       cy="40"
                       r={ringRadius}
                       fill="none"
-                      stroke="rgba(16, 185, 129, 0.14)"
+                      stroke="#1E2430"
                       strokeWidth="5.5"
                     />
                     <circle
@@ -251,7 +422,7 @@ export const DailyChallengeCard: React.FC<DailyChallengeCardProps> = ({
                       cy="40"
                       r={ringRadius}
                       fill="none"
-                      stroke="#10b981"
+                      stroke="#14B8A6"
                       strokeWidth="5.5"
                       strokeLinecap="round"
                       strokeDasharray={ringCircumference}
@@ -260,10 +431,10 @@ export const DailyChallengeCard: React.FC<DailyChallengeCardProps> = ({
                     />
                   </svg>
                   <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                    <span className="text-lg sm:text-xl font-extrabold text-slate-50 tabular-nums leading-none">
+                    <span className="text-lg sm:text-xl font-bold font-daybreak-mono text-[#F8FAFC] tabular-nums leading-none">
                       {score}
                     </span>
-                    <span className="text-[11px] font-medium text-slate-400 tabular-nums mt-0.5 leading-none">
+                    <span className="text-[11px] font-medium text-[#94A3B8] tabular-nums mt-0.5 leading-none">
                       / {maxMarks}
                     </span>
                   </div>
@@ -274,26 +445,26 @@ export const DailyChallengeCard: React.FC<DailyChallengeCardProps> = ({
                   {/* Accuracy with thin progress bar */}
                   <div className="space-y-1.5">
                     <div className="flex items-baseline justify-between gap-2">
-                      <span className="text-xs font-medium text-slate-400">Accuracy</span>
-                      <span className="text-sm font-bold text-emerald-300 tabular-nums">
+                      <span className="text-xs font-medium text-[#94A3B8]">Accuracy</span>
+                      <span className="text-sm font-bold font-daybreak-mono text-[#2DD4BF] tabular-nums">
                         {accuracyPct}%
                       </span>
                     </div>
-                    <div className="h-1.5 w-full rounded-full bg-slate-800/90 overflow-hidden">
+                    <div className="h-1.5 w-full rounded-full bg-[#1E2430] overflow-hidden">
                       <div
-                        className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-[width] duration-500 ease-out"
+                        className="h-full rounded-full bg-[#14B8A6] transition-[width] duration-500 ease-out"
                         style={{ width: `${accuracyPct}%` }}
                       />
                     </div>
                   </div>
 
                   {/* Speed with timer icon */}
-                  <div className="flex items-center justify-between gap-2 pt-0.5 border-t border-slate-800/80">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-400">
-                      <Timer className="w-3.5 h-3.5 text-emerald-400/85 shrink-0" />
+                  <div className="flex items-center justify-between gap-2 pt-0.5 border-t border-[#232936]">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#94A3B8]">
+                      <Timer className="w-3.5 h-3.5 text-[#2DD4BF] shrink-0" />
                       <span>Speed</span>
                     </span>
-                    <span className="text-sm font-semibold text-slate-100 tabular-nums">
+                    <span className="text-sm font-semibold font-daybreak-mono text-[#F8FAFC] tabular-nums">
                       {formatDuration(todayAttempt.timeTakenSeconds)}
                     </span>
                   </div>
@@ -301,16 +472,16 @@ export const DailyChallengeCard: React.FC<DailyChallengeCardProps> = ({
               </div>
             )}
 
-            {/* Emerald-Tinted Report Button */}
+            {/* Report Button */}
             <button
               type="button"
               onClick={handleOpenReport}
-              className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-emerald-500/12 hover:bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 hover:border-emerald-400/45 font-semibold text-xs sm:text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 flex items-center justify-center gap-2"
+              className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-[#171B24] hover:bg-[#1E2430] text-[#E2E8F0] border border-[#262C3A] hover:border-[#0F766E]/70 font-semibold text-xs sm:text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14B8A6]/70 flex items-center justify-center gap-2 cursor-pointer"
               title="View performance report and line graph"
             >
-              <TrendingUp className="w-4 h-4 text-emerald-400 shrink-0" />
+              <TrendingUp className="w-4 h-4 text-[#2DD4BF] shrink-0" />
               <span>View performance report</span>
-              <ChevronRight className="w-4 h-4 text-emerald-400/80 shrink-0" />
+              <ChevronRight className="w-4 h-4 text-[#94A3B8] shrink-0" />
             </button>
           </div>
         </div>

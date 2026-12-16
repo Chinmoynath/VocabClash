@@ -266,28 +266,30 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
   };
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col p-3 sm:p-5 lg:p-6 space-y-3 sm:space-y-4 pb-3 sm:pb-6 max-w-4xl mx-auto w-full">
+    <div className="flex-1 min-h-0 flex flex-col p-3.5 sm:p-5 lg:p-6 space-y-3.5 sm:space-y-4 pb-4 sm:pb-6 max-w-4xl mx-auto w-full">
       {/* Header */}
       <div className="flex items-center justify-between gap-2 shrink-0">
         <div className="min-w-0">
-          <h2 className="text-base sm:text-lg font-extrabold text-slate-100 flex items-center gap-2 truncate">
-            <BookOpen className="w-5 h-5 text-rose-400 shrink-0" />
-            <span>Mistake Vault & Revision</span>
+          <h2 className="font-daybreak-serif dark:font-sans text-[18px] sm:text-xl font-bold dark:font-semibold text-[#0F172A] dark:text-white flex items-center gap-2 truncate leading-tight">
+            <BookOpen className="w-5 h-5 text-[#9B2F00] dark:text-[#F87171] shrink-0 hidden dark:inline-block" />
+            <span className="truncate">Mistake Vault & Revision</span>
           </h2>
-          <p className="text-[11px] sm:text-xs text-slate-400 truncate">
-            {savedWords.length} Total PYQs • {userSavedCount} Saved • {mistakesCount} Mistakes
+          <p className="text-[11px] sm:text-xs font-semibold dark:font-normal text-[#475569] dark:text-[#9CA3AF] tabular-nums truncate mt-0.5">
+            {savedWords.length} Total PYQs · {userSavedCount} Saved · {mistakesCount} Mistakes
           </p>
         </div>
 
         {/* View Toggle (List vs Flashcards) */}
-        <div className="flex items-center bg-slate-800/90 p-1 rounded-xl border border-slate-700 text-xs shadow-sm shrink-0">
+        <div className="flex items-center bg-[#F1F5F9] dark:bg-[#111318] p-1 rounded-lg border border-[#E2E8F0] dark:border-[#272B36] text-xs shadow-none shrink-0 gap-1">
           <button
             onClick={() => {
               soundManager.playTap();
               setActiveView('list');
             }}
-            className={`px-2.5 sm:px-3 py-1 rounded-lg font-bold transition-all text-xs ${
-              activeView === 'list' ? 'bg-slate-700 text-amber-300 shadow' : 'text-slate-400 hover:text-slate-200'
+            className={`px-2.5 sm:px-3 py-1 rounded-md font-semibold transition-all text-xs border cursor-pointer ${
+              activeView === 'list'
+                ? 'bg-white text-[#9B2F00] border-[#E2E8F0] shadow-xs dark:bg-[#3A190A] dark:text-[#FB923C] dark:border-[#8A4423] dark:shadow-none'
+                : 'border-transparent text-[#475569] hover:text-[#0F172A] dark:text-[#9CA3AF] dark:hover:text-white'
             }`}
           >
             List
@@ -299,8 +301,10 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
               setIsFlipped(false);
               setCurrentFlashcardIndex(0);
             }}
-            className={`px-2.5 sm:px-3 py-1 rounded-lg font-bold transition-all text-xs ${
-              activeView === 'flashcards' ? 'bg-slate-700 text-amber-300 shadow' : 'text-slate-400 hover:text-slate-200'
+            className={`px-2.5 sm:px-3 py-1 rounded-md font-semibold transition-all text-xs border cursor-pointer ${
+              activeView === 'flashcards'
+                ? 'bg-white text-[#9B2F00] border-[#E2E8F0] shadow-xs dark:bg-[#3A190A] dark:text-[#FB923C] dark:border-[#8A4423] dark:shadow-none'
+                : 'border-transparent text-[#475569] hover:text-[#0F172A] dark:text-[#9CA3AF] dark:hover:text-white'
             }`}
           >
             Cards
@@ -309,22 +313,22 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
       </div>
 
       {/* Primary Origin Segmented Filter (All vs Saved vs Mistakes) */}
-      <div className="grid grid-cols-3 gap-1 p-1 bg-slate-900/90 rounded-xl border border-slate-800/90">
+      <div className="grid grid-cols-3 gap-1 p-1 bg-[#F1F5F9] dark:bg-[#111318] rounded-xl border border-[#E2E8F0] dark:border-[#272B36]">
         <button
           onClick={() => {
             soundManager.playTap();
             setFilterOrigin('all');
             setCurrentFlashcardIndex(0);
           }}
-          className={`flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
+          className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg text-xs font-semibold transition-all whitespace-nowrap border cursor-pointer ${
             filterOrigin === 'all'
-              ? 'bg-slate-800 text-slate-100 border border-slate-700 shadow-sm'
-              : 'text-slate-400 hover:text-slate-200'
+              ? 'bg-white text-[#0F172A] border-[#E2E8F0] shadow-xs dark:bg-[#181B22] dark:text-white dark:border-[#272B36] dark:shadow-none'
+              : 'border-transparent text-[#475569] hover:text-[#0F172A] dark:text-[#9CA3AF] dark:hover:text-white'
           }`}
         >
-          <Layers className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+          <Layers className="w-3.5 h-3.5 text-[#FB923C] shrink-0 hidden dark:inline-block" />
           <span>All</span>
-          <span className="text-[10px] bg-slate-950/70 text-slate-300 px-1.5 py-0.5 rounded-md font-mono leading-none">
+          <span className="text-[11px] text-[#9B2F00] dark:bg-[#111318] dark:text-[#D1D5DB] dark:px-1.5 dark:py-0.5 dark:rounded-md font-mono font-semibold tabular-nums leading-none">
             {totalCount}
           </span>
         </button>
@@ -335,15 +339,19 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
             setFilterOrigin('saved_by_me');
             setCurrentFlashcardIndex(0);
           }}
-          className={`flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
+          className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg text-xs font-semibold transition-all whitespace-nowrap border cursor-pointer ${
             filterOrigin === 'saved_by_me'
-              ? 'bg-amber-950/80 text-amber-300 border border-amber-600/70 shadow-sm'
-              : 'text-slate-400 hover:text-amber-300/90'
+              ? 'bg-white text-[#B45309] border-[#E2E8F0] shadow-xs dark:bg-[#2E2008] dark:text-[#FBBF24] dark:border-[#92400E] dark:shadow-none'
+              : 'border-transparent text-[#475569] hover:text-[#0F172A] dark:text-[#9CA3AF] dark:hover:text-[#FBBF24]'
           }`}
         >
-          <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400 shrink-0" />
+          <Star className="w-3.5 h-3.5 text-[#FBBF24] fill-[#FBBF24] shrink-0 hidden dark:inline-block" />
           <span>Saved</span>
-          <span className="text-[10px] bg-slate-950/70 text-amber-300 px-1.5 py-0.5 rounded-md font-mono leading-none">
+          <span className={`text-[11px] dark:px-1.5 dark:py-0.5 dark:rounded-md font-mono font-semibold tabular-nums leading-none ${
+            filterOrigin === 'saved_by_me'
+              ? 'text-[#B45309] dark:bg-[#111318]/60 dark:text-[#FBBF24]'
+              : 'text-[#64748B] dark:bg-[#181B22] dark:text-[#FBBF24]'
+          }`}>
             {userSavedCount}
           </span>
         </button>
@@ -354,24 +362,28 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
             setFilterOrigin('mistakes');
             setCurrentFlashcardIndex(0);
           }}
-          className={`flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
+          className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg text-xs font-semibold transition-all whitespace-nowrap border cursor-pointer ${
             filterOrigin === 'mistakes'
-              ? 'bg-rose-950/80 text-rose-300 border border-rose-600/70 shadow-sm'
-              : 'text-slate-400 hover:text-rose-300/90'
+              ? 'bg-white text-[#BA1A1A] border-[#E2E8F0] shadow-xs dark:bg-[#331517] dark:text-[#F87171] dark:border-[#DC2626] dark:shadow-none'
+              : 'border-transparent text-[#475569] hover:text-[#0F172A] dark:text-[#9CA3AF] dark:hover:text-[#F87171]'
           }`}
         >
-          <Flame className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+          <Flame className="w-3.5 h-3.5 text-[#F87171] shrink-0 hidden dark:inline-block" />
           <span>Mistakes</span>
-          <span className="text-[10px] bg-slate-950/70 text-rose-300 px-1.5 py-0.5 rounded-md font-mono leading-none">
+          <span className={`text-[11px] dark:px-1.5 dark:py-0.5 dark:rounded-md font-mono font-semibold tabular-nums leading-none ${
+            filterOrigin === 'mistakes'
+              ? 'text-[#BA1A1A] dark:bg-[#111318]/60 dark:text-[#F87171]'
+              : 'text-[#BA1A1A] dark:bg-[#181B22] dark:text-[#F87171]'
+          }`}>
             {mistakesCount}
           </span>
         </button>
       </div>
 
       {/* Search & Category Filter Bar */}
-      <div className="space-y-2 shrink-0">
+      <div className="space-y-2.5 shrink-0">
         <div className="relative">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-[#64748B] dark:text-[#9CA3AF] absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             placeholder={
@@ -386,12 +398,12 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
               setSearchQuery(e.target.value);
               setCurrentFlashcardIndex(0);
             }}
-            className="w-full bg-slate-850 border border-slate-750 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-400"
+            className="w-full bg-white dark:bg-[#111318] border border-[#E2E8F0] dark:border-[#272B36] rounded-xl pl-10 pr-3 py-2.5 text-[13px] dark:text-sm text-[#0F172A] dark:text-white placeholder-[#64748B] dark:placeholder-[#9CA3AF] focus:outline-none focus:border-[#9B2F00] dark:focus:border-[#8A4423] transition-colors"
           />
         </div>
 
         {/* Topic / Category Chips */}
-        <div className="flex gap-1.5 overflow-x-auto pb-0.5 text-xs no-scrollbar">
+        <div className="flex gap-2 overflow-x-auto pb-0.5 text-xs no-scrollbar">
           {[
             { id: 'all', label: 'All' },
             { id: 'synonyms', label: 'Synonyms' },
@@ -409,17 +421,17 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
                   setFilterCategory(cat.id);
                   setCurrentFlashcardIndex(0);
                 }}
-                className={`px-2.5 py-1 rounded-lg border whitespace-nowrap text-[11px] font-bold flex items-center gap-1.5 transition-all ${
+                className={`px-3 py-1.5 rounded-full border whitespace-nowrap text-[11px] dark:text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
                   isSelected
-                    ? filterOrigin === 'saved_by_me'
-                      ? 'bg-amber-950/90 border-amber-500/80 text-amber-300 shadow-sm'
-                      : 'bg-slate-750 border-slate-600 text-slate-100 shadow-sm'
-                    : 'bg-slate-850/80 border-slate-800 text-slate-400 hover:text-slate-200'
+                    ? 'bg-[#9B2F00] border-[#9B2F00] text-white dark:bg-[#C2410C] dark:border-[#C2410C] dark:text-white shadow-xs dark:shadow-none'
+                    : 'bg-white border-[#E2E8F0] text-[#475569] hover:text-[#0F172A] hover:bg-[#F8FAFC] dark:bg-[#111318] dark:border-[#272B36] dark:text-[#D1D5DB] dark:hover:text-white dark:hover:bg-[#181B22]'
                 }`}
               >
                 <span>{cat.label}</span>
-                <span className={`text-[10px] px-1.5 py-0.2 rounded-md font-mono ${
-                  isSelected ? 'bg-slate-900/90 text-white font-bold' : 'bg-slate-900/60 text-slate-400'
+                <span className={`text-[11px] font-mono tabular-nums ${
+                  isSelected
+                    ? 'text-white/95 font-semibold'
+                    : 'text-[#64748B] dark:text-[#D1D5DB]'
                 }`}>
                   {count}
                 </span>
@@ -434,33 +446,33 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
         <div className="max-w-xl mx-auto space-y-3 pt-1 w-full flex-1 min-h-0 flex flex-col justify-between">
           {/* Card Counter & Badges & Progress */}
           <div className="space-y-1.5 shrink-0">
-            <div className="flex items-center justify-between text-xs text-slate-400 font-medium">
+            <div className="flex items-center justify-between text-xs text-[#475569] dark:text-[#9CA3AF] font-medium">
               <div className="flex items-center gap-2">
-                <span className="font-semibold text-slate-300">Card {currentFlashcardIndex + 1} of {filteredWords.length}</span>
-                <span className="text-[10px] text-slate-500 font-mono">({Math.round(((currentFlashcardIndex + 1) / filteredWords.length) * 100)}%)</span>
+                <span className="font-semibold text-[#0F172A] dark:text-white tabular-nums">Card {currentFlashcardIndex + 1} of {filteredWords.length}</span>
+                <span className="text-[10px] text-[#64748B] dark:text-[#9CA3AF] font-mono tabular-nums">({Math.round(((currentFlashcardIndex + 1) / filteredWords.length) * 100)}%)</span>
               </div>
               <div className="flex items-center gap-1.5 flex-wrap">
                 {isItemSaved(currentCard) && (
-                  <span className="text-[10px] bg-amber-950/90 text-amber-300 border border-amber-700/80 px-2 py-0.5 rounded-full font-bold flex items-center gap-1">
-                    <Star className="w-2.5 h-2.5 fill-amber-300 text-amber-300" />
+                  <span className="text-[10px] bg-[#FEF3C7] text-[#B45309] border border-[#FDE68A] dark:bg-[#2E2008] dark:text-[#FBBF24] dark:border-[#92400E] px-2 py-0.5 rounded-full font-bold flex items-center gap-1">
+                    <Star className="w-2.5 h-2.5 fill-[#B45309] text-[#B45309] dark:fill-[#FBBF24] dark:text-[#FBBF24]" />
                     Saved
                   </span>
                 )}
                 {isItemMistake(currentCard) && (
-                  <span className="text-[10px] bg-rose-950/80 text-rose-300 border border-rose-800 px-2 py-0.5 rounded-full font-bold">
-                    {currentCard.mistakeCount}x Mistake
+                  <span className="text-[10px] bg-[#FEF2F2] text-[#93000A] border border-[#FECACA] dark:bg-[#331517] dark:text-[#F87171] dark:border-[#DC2626] px-2 py-0.5 rounded-full font-bold tabular-nums">
+                    {currentCard.mistakeCount}× Mistake
                   </span>
                 )}
-                <span className="text-sky-400 uppercase font-mono text-[10px] bg-sky-950/80 px-2 py-0.5 rounded-full border border-sky-800">
+                <span className="text-[#0051AF] bg-[#EFF6FF] border border-[#BFDBFE] dark:text-[#2DD4BF] dark:bg-[#0D2C28] dark:border-[#14B8A6]/60 uppercase font-mono text-[10px] px-2 py-0.5 rounded-full font-semibold">
                   {currentCard.question.category}
                 </span>
               </div>
             </div>
 
             {/* Deck Progress Bar */}
-            <div className="w-full h-1.5 bg-slate-800/90 rounded-full overflow-hidden">
+            <div className="w-full h-1.5 bg-[#E2E8F0] dark:bg-[#181B22] rounded-full overflow-hidden">
               <div 
-                className="h-full bg-gradient-to-r from-amber-500 to-amber-400 transition-all duration-300 rounded-full"
+                className="h-full bg-[#9B2F00] dark:bg-[#C2410C] transition-all duration-300 rounded-full"
                 style={{ width: `${((currentFlashcardIndex + 1) / filteredWords.length) * 100}%` }}
               />
             </div>
@@ -472,7 +484,7 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
             {currentFlashcardIndex > 0 && (
               <button
                 onClick={handlePrevCard}
-                className="hidden md:flex absolute left-1 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-slate-900/80 hover:bg-slate-800 border border-slate-700/80 text-slate-400 hover:text-white items-center justify-center transition-all shadow-lg hover:scale-105"
+                className="hidden md:flex absolute left-1 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-white hover:bg-[#F8FAFC] border border-[#E2E8F0] text-[#475569] hover:text-[#0F172A] shadow-sm dark:bg-[#181B22] dark:hover:bg-[#222630] dark:border-[#272B36] dark:text-[#D1D5DB] dark:hover:text-white items-center justify-center transition-all hover:scale-105 cursor-pointer"
                 title="Previous card (Left Arrow)"
               >
                 <ChevronLeft className="w-4 h-4" />
@@ -481,7 +493,7 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
             {currentFlashcardIndex < filteredWords.length - 1 && (
               <button
                 onClick={handleNextCard}
-                className="hidden md:flex absolute right-1 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-slate-900/80 hover:bg-slate-800 border border-slate-700/80 text-slate-400 hover:text-white items-center justify-center transition-all shadow-lg hover:scale-105"
+                className="hidden md:flex absolute right-1 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-white hover:bg-[#F8FAFC] border border-[#E2E8F0] text-[#475569] hover:text-[#0F172A] shadow-sm dark:bg-[#181B22] dark:hover:bg-[#222630] dark:border-[#272B36] dark:text-[#D1D5DB] dark:hover:text-white items-center justify-center transition-all hover:scale-105 cursor-pointer"
                 title="Next card (Right Arrow)"
               >
                 <ChevronRight className="w-4 h-4" />
@@ -508,30 +520,30 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
                   soundManager.playTap();
                   setIsFlipped(!isFlipped);
                 }}
-                className="w-full h-full min-h-[280px] bg-gradient-to-br from-slate-800 to-slate-900 border border-slate-700 rounded-3xl p-5 shadow-2xl flex flex-col justify-between items-center text-center cursor-grab active:cursor-grabbing hover:border-amber-500/60 transition-colors relative overflow-hidden select-none touch-pan-y"
+                className="w-full h-full min-h-[280px] bg-white border border-[#E2E8F0] hover:border-[#9B2F00]/40 shadow-[0_6px_24px_rgba(15,23,42,0.06)] dark:bg-[#111318] dark:border-[#272B36] dark:hover:border-[#8A4423] dark:shadow-none rounded-2xl p-5 flex flex-col justify-between items-center text-center cursor-grab active:cursor-grabbing transition-colors relative overflow-hidden select-none touch-pan-y"
               >
                 {(() => {
                   const card = resolveRevisionCard(currentCard.question, currentCard);
                   return !isFlipped ? (
                     /* Front of Card */
                     <div className="my-auto space-y-3 pointer-events-none w-full max-w-md">
-                      <div className="flex items-center justify-center gap-2">
-                        <span className="text-[10px] bg-slate-900 text-sky-300 border border-slate-750 px-2.5 py-0.5 rounded-full font-bold uppercase tracking-wider">
+                      <div className="flex items-center justify-center gap-2 flex-wrap">
+                        <span className="text-[10px] bg-[#EFF6FF] text-[#0051AF] border border-[#BFDBFE] dark:bg-[#0D2C28] dark:text-[#2DD4BF] dark:border-[#14B8A6]/60 px-2.5 py-0.5 rounded-full font-bold uppercase tracking-wider">
                           {card.categoryDisplay}
                         </span>
                         {card.targetSublabel && (
-                          <span className="text-[10px] bg-slate-900/80 text-slate-400 border border-slate-800 px-2 py-0.5 rounded-full font-semibold">
+                          <span className="text-[10px] bg-[#F1F5F9] text-[#475569] border border-[#E2E8F0] dark:bg-[#181B22] dark:text-[#9CA3AF] dark:border-[#272B36] px-2 py-0.5 rounded-full font-semibold">
                             {card.targetSublabel}
                           </span>
                         )}
-                        <span className="text-[10px] bg-amber-950/90 text-amber-300 border border-amber-700/60 px-2.5 py-0.5 rounded-full font-bold">
+                        <span className="text-[10px] bg-[#FFEDE8] text-[#9B2F00] border border-[#FED7CB] dark:bg-[#3A190A] dark:text-[#FB923C] dark:border-[#8A4423] px-2.5 py-0.5 rounded-full font-bold">
                           TAP TO FLIP
                         </span>
                       </div>
-                      <h3 className="text-xl sm:text-2xl font-black text-amber-400 break-words leading-tight">
+                      <h3 className="font-daybreak-serif text-2xl sm:text-[26px] font-bold text-[#0F172A] dark:text-[#FBBF24] break-words leading-tight">
                         {card.target}
                       </h3>
-                      <div className="text-xs text-slate-300 font-medium">
+                      <div className="text-xs text-[#475569] dark:text-[#D1D5DB] font-medium">
                         {card.prompt}
                       </div>
                       <div className="pt-1 flex items-center justify-center">
@@ -552,19 +564,19 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
                     <div className="my-auto space-y-2.5 animate-fadeIn w-full text-left">
                       {/* Target Section */}
                       {(card.targetMeaning || card.targetHindiMeaning) && (
-                        <div className="bg-slate-900/80 rounded-xl p-2.5 border border-slate-800 space-y-0.5">
+                        <div className="bg-[#F8FAFC] dark:bg-[#181B22] rounded-xl dark:rounded-lg p-2.5 border border-[#F1F5F9] dark:border-[#272B36] space-y-0.5">
                           {card.isSituationBased && (
-                            <div className="text-[10px] font-bold text-amber-400 uppercase tracking-wider">
+                            <div className="text-[10px] font-bold text-[#B45309] dark:text-[#FB923C] uppercase tracking-wider">
                               Situation:
                             </div>
                           )}
                           {card.targetMeaning && (
-                            <div className="text-xs text-slate-300 leading-relaxed">
+                            <div className="text-xs text-[#0F172A] dark:text-[#D1D5DB] leading-relaxed">
                               {card.targetMeaning}
                             </div>
                           )}
                           {card.targetHindiMeaning && (
-                            <div className="text-xs text-amber-300/90 font-medium">
+                            <div className="text-xs text-[#9B2F00] dark:text-[#FBBF24] font-medium">
                               {card.targetHindiMeaning}
                             </div>
                           )}
@@ -572,21 +584,23 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
                       )}
 
                       {/* Answer & Relationship */}
-                      <div className="bg-slate-900/80 rounded-xl p-2.5 border border-emerald-900/40 space-y-1">
-                        <div className="text-[10px] font-extrabold uppercase tracking-wider text-sky-400">
-                          {card.relation}
-                        </div>
-                        <div className="text-sm font-black text-emerald-300 tracking-wide uppercase flex items-center gap-1.5">
-                          <span>{card.answer}</span>
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                      <div className="bg-[#E6F7F5] dark:bg-[#181B22] rounded-xl dark:rounded-lg p-2.5 border border-[#CCF0EC] dark:border-[#272B36] space-y-1">
+                        <div className="flex flex-wrap items-center gap-2 dark:flex-col dark:items-start dark:gap-1">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#006A63] text-white text-[10px] font-bold uppercase tracking-wider dark:bg-transparent dark:p-0 dark:rounded-none dark:font-semibold dark:text-[#FB923C]">
+                            {card.relation}
+                          </span>
+                          <div className="font-daybreak-serif dark:font-sans text-sm font-bold dark:font-semibold text-[#003733] dark:text-[#2DD4BF] tracking-wide uppercase flex items-center gap-1.5">
+                            <span>{card.answer}</span>
+                            <CheckCircle2 className="w-3.5 h-3.5 text-[#006A63] dark:text-[#2DD4BF] shrink-0 hidden dark:inline-block" />
+                          </div>
                         </div>
                         {card.answerMeaning && (
-                          <div className="text-xs text-slate-200 leading-relaxed">
+                          <div className="text-xs text-[#003733] dark:text-[#D1D5DB] leading-relaxed">
                             {card.answerMeaning}
                           </div>
                         )}
                         {card.answerHindiMeaning && (
-                          <div className="text-xs text-amber-300/90 font-medium">
+                          <div className="text-xs text-[#006A63] dark:text-[#FBBF24] font-medium">
                             {card.answerHindiMeaning}
                           </div>
                         )}
@@ -594,11 +608,11 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
 
                       {/* Memory Hook */}
                       {card.mnemonic && (
-                        <div className="bg-slate-900/90 rounded-xl p-2.5 border border-slate-800 text-xs">
-                          <div className="font-bold text-amber-400 flex items-center gap-1">
-                            <span>💡 Memory Hook</span>
+                        <div className="bg-[#F8FAFC] dark:bg-[#181B22] rounded-xl dark:rounded-lg p-2.5 border border-[#F1F5F9] dark:border-[#272B36] text-xs">
+                          <div className="font-bold text-[#B45309] dark:text-[#FBBF24] flex items-center gap-1">
+                            <span>Memory Hook</span>
                           </div>
-                          <p className="text-slate-300 leading-relaxed mt-0.5 text-[11px]">
+                          <p className="text-[#475569] dark:text-[#D1D5DB] leading-relaxed mt-0.5 text-[11px]">
                             {card.mnemonic}
                           </p>
                         </div>
@@ -607,16 +621,16 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
                   );
                 })()}
 
-                <div className="text-[10px] text-slate-400 flex items-center justify-center gap-3 pt-2">
-                  <span className="flex items-center gap-1 text-slate-400">
-                    <RotateCw className="w-3 h-3 text-amber-400/80" />
+                <div className="text-[10px] text-[#64748B] dark:text-[#9CA3AF] flex items-center justify-center gap-3 pt-2">
+                  <span className="flex items-center gap-1 text-[#64748B] dark:text-[#9CA3AF]">
+                    <RotateCw className="w-3 h-3 text-[#9B2F00] dark:text-[#FB923C]" />
                     Tap to flip
                   </span>
-                  <span className="text-slate-600">•</span>
-                  <span className="flex items-center gap-1 text-slate-400">
-                    <ChevronsLeft className="w-3 h-3 text-sky-400/80" />
+                  <span className="text-[#CBD5E1] dark:text-[#3E4454]">•</span>
+                  <span className="flex items-center gap-1 text-[#64748B] dark:text-[#9CA3AF]">
+                    <ChevronsLeft className="w-3 h-3 text-[#0051AF] dark:text-[#2DD4BF]" />
                     Swipe left/right to navigate
-                    <ChevronsRight className="w-3 h-3 text-sky-400/80" />
+                    <ChevronsRight className="w-3 h-3 text-[#0051AF] dark:text-[#2DD4BF]" />
                   </span>
                 </div>
               </motion.div>
@@ -628,7 +642,7 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
             <button
               disabled={currentFlashcardIndex === 0}
               onClick={handlePrevCard}
-              className="flex-1 bg-slate-800 hover:bg-slate-700 disabled:opacity-40 p-2.5 rounded-xl text-xs font-bold border border-slate-700 text-slate-200 flex items-center justify-center gap-1.5 transition-colors"
+              className="flex-1 bg-white hover:bg-[#F8FAFC] disabled:opacity-40 p-2.5 rounded-xl text-xs font-bold border border-[#E2E8F0] text-[#0F172A] dark:bg-[#181B22] dark:hover:bg-[#222630] dark:border-[#272B36] dark:text-[#D1D5DB] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
             >
               <ChevronLeft className="w-3.5 h-3.5" />
               <span>Previous</span>
@@ -639,14 +653,14 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
                 onClick={() => {
                   onToggleUserSaved(currentCard.question.id, currentCard.question);
                 }}
-                className={`p-2.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 transition-colors ${
+                className={`p-2.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 transition-colors cursor-pointer ${
                   isItemSaved(currentCard)
-                    ? 'bg-amber-950/90 border-amber-600 text-amber-400'
-                    : 'bg-slate-800 border-slate-700 text-slate-400 hover:text-amber-400'
+                    ? 'bg-[#FEF3C7] border-[#FDE68A] text-[#B45309] dark:bg-[#2E2008] dark:border-[#92400E] dark:text-[#FBBF24]'
+                    : 'bg-white border-[#E2E8F0] text-[#475569] hover:text-[#B45309] dark:bg-[#181B22] dark:border-[#272B36] dark:text-[#9CA3AF] dark:hover:text-[#FBBF24]'
                 }`}
                 title={isItemSaved(currentCard) ? "Remove from Saved" : "Save question"}
               >
-                <Star className={`w-3.5 h-3.5 ${isItemSaved(currentCard) ? 'fill-amber-400' : ''}`} />
+                <Star className={`w-3.5 h-3.5 ${isItemSaved(currentCard) ? 'fill-[#B45309] dark:fill-[#FBBF24]' : ''}`} />
                 <span>{isItemSaved(currentCard) ? 'Saved' : 'Save'}</span>
               </button>
             )}
@@ -654,7 +668,7 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
             <button
               disabled={currentFlashcardIndex >= filteredWords.length - 1}
               onClick={handleNextCard}
-              className="flex-1 bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-slate-950 p-2.5 rounded-xl text-xs font-black shadow-md flex items-center justify-center gap-1.5 transition-colors"
+              className="flex-1 bg-[#9B2F00] hover:bg-[#832700] disabled:opacity-40 text-white shadow-sm dark:bg-[#C2410C] dark:hover:bg-[#D94E14] dark:text-white p-2.5 rounded-xl text-xs font-bold dark:shadow-none flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
             >
               <span>Next</span>
               <ChevronRight className="w-3.5 h-3.5" />
@@ -665,33 +679,33 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
         /* LIST VIEW */
         <div className="flex-1 min-h-0 flex flex-col space-y-3">
           {filteredWords.length === 0 ? (
-            <div className="flex-1 min-h-[300px] sm:min-h-[360px] bg-gradient-to-b from-slate-900/90 to-slate-950/95 border border-slate-800/80 rounded-3xl p-5 sm:p-8 text-center space-y-4 flex flex-col items-center justify-center shadow-xl my-1">
+            <div className="flex-1 min-h-[300px] sm:min-h-[360px] bg-white border border-[#E2E8F0] shadow-[0_2px_12px_rgba(15,23,42,0.04)] dark:bg-[#111318] dark:border-[#272B36] rounded-2xl p-5 sm:p-8 text-center space-y-4 flex flex-col items-center justify-center dark:shadow-none my-1">
               <div className="relative">
-                <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-3xl bg-slate-800/90 border border-slate-700/80 flex items-center justify-center mx-auto shadow-xl ring-4 ring-slate-800/30">
+                <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] ring-4 ring-[#F1F5F9] dark:bg-[#181B22] dark:border-[#272B36] dark:ring-[#181B22]/40 flex items-center justify-center mx-auto shadow-xs dark:shadow-none">
                   {filterOrigin === 'saved_by_me' ? (
-                    <BookmarkCheck className="w-8 h-8 sm:w-10 sm:h-10 text-amber-400" />
+                    <BookmarkCheck className="w-8 h-8 sm:w-10 sm:h-10 text-[#B45309] dark:text-[#FBBF24]" />
                   ) : filterOrigin === 'mistakes' ? (
-                    <Flame className="w-8 h-8 sm:w-10 sm:h-10 text-rose-400" />
+                    <Flame className="w-8 h-8 sm:w-10 sm:h-10 text-[#BA1A1A] dark:text-[#F87171]" />
                   ) : (
-                    <Layers className="w-8 h-8 sm:w-10 sm:h-10 text-sky-400" />
+                    <Layers className="w-8 h-8 sm:w-10 sm:h-10 text-[#0051AF] dark:text-[#FB923C]" />
                   )}
                 </div>
-                <div className="absolute -bottom-1 -right-1 bg-indigo-600 rounded-full p-1 border-2 border-slate-950 shadow-md">
+                <div className="absolute -bottom-1 -right-1 bg-[#9B2F00] dark:bg-[#C2410C] rounded-full p-1 border-2 border-white dark:border-[#111318] shadow-sm">
                   <Brain className="w-3.5 h-3.5 text-white" />
                 </div>
               </div>
 
               <div className="space-y-1.5 max-w-md mx-auto">
-                <div className="font-black text-base sm:text-lg text-slate-100 tracking-tight">
+                <div className="font-daybreak-serif font-bold text-base sm:text-lg text-[#0F172A] dark:text-white tracking-tight">
                   {filterOrigin === 'saved_by_me'
                     ? searchQuery ? 'No Saved items match your search' : 'No Items Saved Yet'
                     : filterOrigin === 'mistakes'
                     ? searchQuery ? 'No Mistakes match your search' : 'Mistake Log is Clear!'
                     : searchQuery ? 'No PYQ items matched your filter' : 'Your Revision Vault is Ready'}
                 </div>
-                <p className="text-xs sm:text-sm text-slate-400 leading-relaxed max-w-sm mx-auto">
+                <p className="text-xs sm:text-sm text-[#475569] dark:text-[#9CA3AF] leading-relaxed max-w-sm mx-auto">
                   {filterOrigin === 'saved_by_me'
-                    ? 'Tap the ⭐ Star icon during any 1v1 battle or practice session to bookmark difficult words for instant revision.'
+                    ? 'Tap the Bookmark icon during any 1v1 battle or practice session to save difficult words for instant revision.'
                     : filterOrigin === 'mistakes'
                     ? 'Questions answered incorrectly during live battles automatically sync here for smart spaced repetition drills.'
                     : 'Track your bookmarked questions and battle mistakes. Review them with flashcards, mnemonics, and detailed explanations.'}
@@ -706,7 +720,7 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
                       soundManager.playTap();
                       onGoToArena();
                     }}
-                    className="w-full sm:w-auto flex-1 bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-slate-950 font-black px-4 py-2.5 rounded-xl text-xs flex items-center justify-center gap-2 shadow-lg shadow-amber-500/20 active:scale-95 transition-all"
+                    className="w-full sm:w-auto flex-1 bg-[#9B2F00] hover:bg-[#832700] text-white font-bold dark:bg-[#C2410C] dark:hover:bg-[#D94E14] dark:text-white px-4 py-2.5 rounded-xl text-xs flex items-center justify-center gap-2 shadow-sm dark:shadow-none active:scale-95 transition-all cursor-pointer"
                   >
                     <Swords className="w-4 h-4 shrink-0" />
                     <span>Play 1v1 Duel</span>
@@ -720,9 +734,9 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
                       soundManager.playTap();
                       onGoToPractice();
                     }}
-                    className="w-full sm:w-auto flex-1 bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 font-bold px-4 py-2.5 rounded-xl text-xs flex items-center justify-center gap-2 shadow-md active:scale-95 transition-all"
+                    className="w-full sm:w-auto flex-1 bg-white hover:bg-[#F8FAFC] text-[#0051AF] border border-[#E2E8F0] shadow-xs dark:bg-[#181B22] dark:hover:bg-[#222630] dark:text-[#2DD4BF] dark:border-[#272B36] font-bold px-4 py-2.5 rounded-xl text-xs flex items-center justify-center gap-2 dark:shadow-none active:scale-95 transition-all cursor-pointer"
                   >
-                    <Target className="w-4 h-4 shrink-0 text-sky-400" />
+                    <Target className="w-4 h-4 shrink-0 text-[#0051AF] dark:text-[#2DD4BF]" />
                     <span>Practice PYQs</span>
                     <ArrowRight className="w-3.5 h-3.5 shrink-0" />
                   </button>
@@ -730,14 +744,13 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
               </div>
 
               {/* Smart Spaced Repetition Indicator */}
-              <div className="inline-flex items-center gap-2 text-[11px] text-amber-300 bg-amber-950/40 border border-amber-800/40 px-3.5 py-1.5 rounded-full font-medium shadow-inner mt-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
-                <span>Active Spaced Repetition Enabled • 24,000+ Exam Pool</span>
+              <div className="inline-flex items-center gap-2 text-[11px] text-[#B45309] bg-[#FEF3C7] border border-[#FDE68A] dark:text-[#FBBF24] dark:bg-[#2E2008] dark:border-[#92400E] px-3.5 py-1.5 rounded-full font-semibold mt-1">
+                <span>Active Spaced Repetition Enabled · 24,000+ Exam Pool</span>
               </div>
             </div>
           ) : (
             <div className="space-y-4">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-4">
                 {paginatedWords.map((item) => (
                   <MistakeVaultRevisionCard
                     key={item.question.id}
@@ -769,17 +782,17 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
                       handleLoadMore();
                     }}
                     disabled={isLoadingMore}
-                    className="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-slate-800/90 hover:bg-slate-750 text-slate-200 border border-slate-700/80 text-xs font-bold shadow-md active:scale-95 disabled:opacity-60 transition-all cursor-pointer"
+                    className="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-white hover:bg-[#F8FAFC] text-[#0F172A] border border-[#E2E8F0] shadow-xs dark:bg-[#111318] dark:hover:bg-[#181B22] dark:text-white dark:border-[#272B36] text-xs font-bold dark:shadow-none active:scale-95 disabled:opacity-60 transition-all cursor-pointer"
                   >
                     {isLoadingMore ? (
                       <>
-                        <Loader2 className="w-4 h-4 animate-spin text-amber-400" />
+                        <Loader2 className="w-4 h-4 animate-spin text-[#9B2F00] dark:text-[#FB923C]" />
                         <span>Loading next batch...</span>
                       </>
                     ) : (
                       <>
                         <span>Load more</span>
-                        <span className="text-[10px] text-slate-400 font-mono bg-slate-900/80 px-2 py-0.5 rounded-md border border-slate-700/50">
+                        <span className="text-[10px] text-[#475569] bg-[#F1F5F9] border border-[#E2E8F0] dark:text-[#D1D5DB] font-mono tabular-nums dark:bg-[#181B22] px-2 py-0.5 rounded-full dark:rounded-md dark:border-[#272B36]">
                           {paginatedWords.length} of {filteredWords.length}
                         </span>
                       </>
@@ -787,12 +800,12 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
                   </button>
 
                   {loadError && (
-                    <div className="flex items-center gap-2 text-xs text-rose-400 bg-rose-950/40 border border-rose-800/40 px-3 py-1.5 rounded-lg">
+                    <div className="flex items-center gap-2 text-xs text-[#93000A] bg-[#FEF2F2] border border-[#FECACA] dark:text-[#F87171] dark:bg-[#331517] dark:border-[#DC2626] px-3 py-1.5 rounded-lg">
                       <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                       <span>{loadError}</span>
                       <button
                         onClick={handleLoadMore}
-                        className="underline font-bold hover:text-rose-300 ml-1 cursor-pointer"
+                        className="underline font-bold hover:text-[#BA1A1A] dark:hover:text-white ml-1 cursor-pointer"
                       >
                         Retry
                       </button>

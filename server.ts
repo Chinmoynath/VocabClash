@@ -2707,7 +2707,17 @@ async function startServer() {
           req.path.startsWith('/src/') ||
           !req.path.includes('.'))
       ) {
-        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+        const noStore = 'no-store, no-cache, must-revalidate, proxy-revalidate';
+        const origSetHeader = res.setHeader.bind(res);
+        res.setHeader = ((name: string, value: number | string | readonly string[]) => {
+          if (name.toLowerCase() === 'cache-control') {
+            return origSetHeader('Cache-Control', noStore);
+          }
+          return origSetHeader(name, value);
+        }) as typeof res.setHeader;
+        origSetHeader('Cache-Control', noStore);
+        origSetHeader('Pragma', 'no-cache');
+        origSetHeader('Expires', '0');
       }
       next();
     });

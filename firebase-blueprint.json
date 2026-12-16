@@ -284,6 +284,26 @@
       },
       "required": ["category", "completedQuestionIds", "solvedCount", "lastAttemptAt"]
     },
+    "Top100CollectionProgressDoc": {
+      "title": "Top100CollectionProgressDoc",
+      "description": "Owner-scoped progress document for Top 100 exam/category collections",
+      "type": "object",
+      "properties": {
+        "collectionKey": { "type": "string", "description": "Composite collection key ({examGroup}_{subExam}_{category})" },
+        "examGroup": { "type": "string", "description": "Exam group (ssc, banking, defence, dsssb)" },
+        "subExam": { "type": "string", "description": "Sub-exam identifier" },
+        "category": { "type": "string", "description": "Vocabulary category (synonyms, antonyms, ows, idioms)" },
+        "attemptedIds": { "type": "array", "description": "Question IDs attempted by the user" },
+        "correctIds": { "type": "array", "description": "Question IDs answered correctly" },
+        "incorrectIds": { "type": "array", "description": "Question IDs currently incorrect" },
+        "masteredIds": { "type": "array", "description": "Question IDs marked mastered" },
+        "currentPracticeIndex": { "type": "number", "description": "Zero-based resume index for practice" },
+        "currentRevisionIndex": { "type": "number", "description": "Zero-based resume index for revision" },
+        "completedBatches": { "type": "array", "description": "Completed batch numbers" },
+        "updatedAt": { "type": "number", "description": "Epoch timestamp of last update in ms" }
+      },
+      "required": ["collectionKey", "examGroup", "subExam", "category", "updatedAt"]
+    },
     "Article": {
       "title": "Article",
       "description": "Educational article, blog post, and SEO guide document for competitive exam aspirants",
@@ -511,6 +531,10 @@
     "/users/{userId}/ssc_top100_progress/{category}": {
       "schema": "SscTop100UserProgressDoc",
       "description": "User progress on SSC Top 100 drills"
+    },
+    "/users/{userId}/top100_progress/{collectionKey}": {
+      "schema": "Top100CollectionProgressDoc",
+      "description": "Owner-scoped user progress across Top 100 exam/category collections"
     },
     "/articles/{articleId}": {
       "schema": "Article",

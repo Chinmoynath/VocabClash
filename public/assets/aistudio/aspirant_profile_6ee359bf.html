@@ -1,0 +1,422 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Aspirant Profile — VocabPYQ Daybreak</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'streak-amber': '#B45309',
+        'streak-bg': '#FEF3C7',
+        'vip-violet': '#6D28D9',
+        'vip-bg': '#F3E8FF',
+        'light-primary': '#9B2F00',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#FFEDE8',
+        'light-on-primary-container': '#5D1800',
+        'light-secondary': '#006A63',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#E6F7F5',
+        'light-on-secondary-container': '#003733',
+        'light-tertiary': '#0051AF',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#EFF6FF',
+        'light-on-tertiary-container': '#002E69',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FEF2F2',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F8FAFC',
+        'light-on-background': '#0F172A',
+        'light-surface': '#FFFFFF',
+        'light-surface-dim': '#F1F5F9',
+        'light-surface-bright': '#FFFFFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F8FAFC',
+        'light-surface-container': '#F1F5F9',
+        'light-surface-container-high': '#E2E8F0',
+        'light-surface-container-highest': '#CBD5E1',
+        'light-on-surface': '#0F172A',
+        'light-surface-variant': '#F1F5F9',
+        'light-on-surface-variant': '#475569',
+        'light-outline': '#64748B',
+        'light-outline-variant': '#E2E8F0',
+        'light-inverse-surface': '#0F172A',
+        'light-inverse-on-surface': '#F8FAFC',
+        'light-inverse-primary': '#FFB59D',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '12px',
+        'xl': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '24px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Domine"', 'sans-serif'],
+        'headline': ['"Domine"', 'sans-serif'],
+        'title': ['"Outfit"', 'sans-serif'],
+        'body': ['"Outfit"', 'sans-serif'],
+        'label': ['"Outfit"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.4px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Domine:wght@600;700&amp;family=Outfit:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-background text-light-on-background font-body antialiased">
+  <div class="min-h-[884px] max-w-md mx-auto bg-light-background flex flex-col relative" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Modal / Detail Sheet Header -->
+    <header class="sticky top-0 z-20 bg-light-surface border-b border-light-outline-variant px-page-margin py-gutter-md flex items-center justify-between gap-gutter-sm">
+      <div class="flex items-center gap-gutter-sm">
+        <span class="material-symbols-outlined text-headline-md text-light-primary" aria-hidden="true">person</span>
+        <h1 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Aspirant Profile &amp; Cadre</h1>
+      </div>
+      <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Close profile" class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-surface text-light-on-surface-variant border border-light-outline-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low">
+        <span class="material-symbols-outlined text-title-md">close</span>
+      </button>
+    </header>
+
+    <!-- Main Scrollable Content -->
+    <main class="flex-1 px-page-margin py-gutter-lg flex flex-col gap-gutter-lg">
+
+      <!-- Cloud Sync Card -->
+      <section data-component-id="card-outlined" data-component-type="card" data-component-variant="outlined" class="bg-light-surface border border-light-outline-variant rounded-xl p-gutter-lg flex flex-col gap-gutter-md">
+        <div class="flex items-center justify-between gap-gutter-sm">
+          <div class="flex items-center gap-gutter-md">
+            <div class="w-10 h-10 rounded-lg bg-light-tertiary-container text-light-tertiary flex items-center justify-center flex-shrink-0">
+              <span class="material-symbols-outlined text-headline-md" aria-hidden="true">cloud_done</span>
+            </div>
+            <div class="flex flex-col">
+              <div class="flex items-center gap-gutter-sm">
+                <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Aspirant Cloud Sync</span>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm px-gutter-sm py-gutter-xs rounded-full bg-light-secondary-container text-light-secondary">Synced</span>
+              </div>
+              <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Logged in as Chinmoy Nath</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-light-surface-container-low rounded-lg p-gutter-md flex items-center justify-between gap-gutter-sm">
+          <div class="flex items-center gap-gutter-md min-w-0">
+            <div class="w-9 h-9 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center flex-shrink-0">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">C</span>
+            </div>
+            <div class="flex flex-col min-w-0">
+              <div class="flex items-center gap-gutter-xs">
+                <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface truncate">Chinmoy Nath</span>
+                <span class="material-symbols-outlined text-label-lg text-light-secondary" aria-hidden="true">verified</span>
+              </div>
+              <span data-design-text-token="label-sm" class="font-mono text-label-sm text-light-on-surface-variant truncate">nathchinmoy777@gmail.com</span>
+            </div>
+          </div>
+          <div class="flex items-center gap-gutter-xs flex-shrink-0">
+            <button type="button" aria-label="Refresh sync" class="w-8 h-8 rounded-lg bg-light-surface border border-light-outline-variant text-light-on-surface-variant flex items-center justify-center hover:bg-light-surface-container">
+              <span class="material-symbols-outlined text-title-md">sync</span>
+            </button>
+            <button type="button" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-lg bg-light-error-container text-light-error hover:opacity-90">
+              <span class="material-symbols-outlined text-label-lg" aria-hidden="true">logout</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm">Sign Out</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Quick Feature Banners -->
+      <section class="flex flex-col gap-gutter-sm">
+        <div class="bg-streak-bg border border-light-outline-variant rounded-xl px-gutter-lg py-gutter-md flex items-center justify-between gap-gutter-md">
+          <div class="flex items-center gap-gutter-md">
+            <div class="w-9 h-9 rounded-lg bg-light-surface text-streak-amber flex items-center justify-center flex-shrink-0">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">folder_open</span>
+            </div>
+            <div class="flex flex-col">
+              <div class="flex items-center gap-gutter-sm">
+                <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">PYQ PDF Importer</span>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm px-gutter-sm py-gutter-xs rounded-full bg-light-surface text-streak-amber uppercase">Admin</span>
+              </div>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Extract &amp; review govt exam questions</span>
+            </div>
+          </div>
+          <button type="button" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-lg bg-light-surface text-streak-amber border border-light-outline-variant flex-shrink-0">
+            <span data-design-text-token="label-md" class="font-label text-label-md">Open</span>
+            <span class="material-symbols-outlined text-label-lg" aria-hidden="true">arrow_forward</span>
+          </button>
+        </div>
+
+        <div class="bg-vip-bg border border-light-outline-variant rounded-xl px-gutter-lg py-gutter-md flex items-center justify-between gap-gutter-md">
+          <div class="flex items-center gap-gutter-md">
+            <div class="w-9 h-9 rounded-lg bg-light-surface text-vip-violet flex items-center justify-center flex-shrink-0">
+              <span class="material-symbols-outlined text-title-md" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">workspace_premium</span>
+            </div>
+            <div class="flex flex-col">
+              <div class="flex items-center gap-gutter-sm">
+                <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">VocabClash VIP</span>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm px-gutter-sm py-gutter-xs rounded-full bg-light-surface text-vip-violet uppercase">Ad-Free</span>
+              </div>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Always ad-free · 1v1 Arena pass</span>
+            </div>
+          </div>
+          <button type="button" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-lg bg-light-surface text-vip-violet border border-light-outline-variant flex-shrink-0">
+            <span data-design-text-token="label-md" class="font-label text-label-md">View</span>
+            <span class="material-symbols-outlined text-label-lg" aria-hidden="true">chevron_right</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Aspirant Identity & Target Track Card -->
+      <section data-component-id="card-outlined" data-component-type="card" data-component-variant="outlined" class="bg-light-surface border border-light-outline-variant rounded-xl p-gutter-lg flex flex-col items-center text-center gap-gutter-md">
+        <div class="w-16 h-16 rounded-full bg-streak-bg border-2 border-streak-amber text-streak-amber flex items-center justify-center">
+          <span data-design-text-token="headline-lg" class="font-headline text-headline-lg">C</span>
+        </div>
+
+        <div class="flex flex-col gap-gutter-xs">
+          <h2 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-light-on-surface">Chinmoy Nath</h2>
+          <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface-variant">nathchinmoy777@gmail.com</span>
+          <div class="inline-flex items-center justify-center gap-gutter-xs text-streak-amber pt-gutter-xs">
+            <span class="material-symbols-outlined text-label-lg" aria-hidden="true">military_tech</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md">Gazetted Officer / Ministry Section Officer</span>
+          </div>
+        </div>
+
+        <!-- Target Track Inner Block -->
+        <div class="w-full bg-light-tertiary-container rounded-lg p-gutter-md flex flex-col items-start text-left gap-gutter-sm">
+          <div class="w-full flex items-center justify-between gap-gutter-sm">
+            <div class="flex items-center gap-gutter-sm">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-tertiary uppercase">Target Track</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm px-gutter-sm py-gutter-xs rounded-full bg-light-surface text-light-on-tertiary-container border border-light-outline-variant">SSC CGL</span>
+            </div>
+            <button type="button" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-lg bg-light-surface text-light-tertiary border border-light-outline-variant">
+              <span class="material-symbols-outlined text-label-lg" aria-hidden="true">edit</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm">Change</span>
+            </button>
+          </div>
+          <p data-design-text-token="title-md" class="font-title text-title-md text-light-on-tertiary-container">
+            Assistant Section Officer (ASO - CSS / MEA / IB / 4600 GP)
+          </p>
+          <p data-design-text-token="label-sm" class="font-label text-label-sm text-light-tertiary">
+            Perks: Group-A Gazetted Authority &amp; Official Ministry Posting
+          </p>
+        </div>
+      </section>
+
+      <!-- 4-Column Performance Stats -->
+      <section aria-label="Aspirant stats" class="grid grid-cols-4 gap-gutter-sm">
+        <div class="bg-light-surface border border-light-outline-variant rounded-xl p-gutter-sm text-center flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Total LP</span>
+          <span data-design-text-token="title-md" class="font-mono text-title-md text-streak-amber tabular-nums">3088</span>
+        </div>
+        <div class="bg-light-surface border border-light-outline-variant rounded-xl p-gutter-sm text-center flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">PYQ Score</span>
+          <span data-design-text-token="title-md" class="font-mono text-title-md text-light-tertiary tabular-nums">5772</span>
+        </div>
+        <div class="bg-light-surface border border-light-outline-variant rounded-xl p-gutter-sm text-center flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Matches</span>
+          <span data-design-text-token="title-md" class="font-mono text-title-md text-light-on-surface tabular-nums">117</span>
+        </div>
+        <div class="bg-light-primary-container border border-light-primary rounded-xl p-gutter-sm text-center flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-primary-container">Streak</span>
+          <span data-design-text-token="title-md" class="font-mono text-title-md text-light-primary tabular-nums">2d</span>
+        </div>
+      </section>
+
+      <!-- Performance & Daily Accuracy Graph Row -->
+      <button type="button" class="w-full bg-light-surface border border-light-outline-variant rounded-xl p-gutter-lg flex items-center justify-between gap-gutter-md text-left hover:bg-light-surface-container-low">
+        <div class="flex items-center gap-gutter-md">
+          <div class="w-10 h-10 rounded-lg bg-streak-bg text-streak-amber flex items-center justify-center flex-shrink-0">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">bar_chart</span>
+          </div>
+          <div class="flex flex-col">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">Performance &amp; Daily Accuracy Graph</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Total solved, right/wrong counts &amp; monthly trend</span>
+          </div>
+        </div>
+        <span class="material-symbols-outlined text-title-md text-light-outline" aria-hidden="true">chevron_right</span>
+      </button>
+
+      <!-- Honors & Badges -->
+      <section class="flex flex-col gap-gutter-sm">
+        <h2 data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant uppercase tracking-wider">Honors &amp; Badges</h2>
+        <div class="flex flex-wrap items-center gap-gutter-sm">
+          <span class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-surface border border-light-outline-variant text-light-on-surface">
+            <span class="material-symbols-outlined text-label-lg text-light-tertiary" aria-hidden="true">account_balance</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md">SSC CGL Aspirant</span>
+          </span>
+          <span class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-vip-bg text-vip-violet">
+            <span class="material-symbols-outlined text-label-lg" aria-hidden="true">swords</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md">10+ Duels Veteran</span>
+          </span>
+        </div>
+      </section>
+
+      <!-- Settings & Support List -->
+      <section class="bg-light-surface border border-light-outline-variant rounded-xl overflow-hidden flex flex-col divide-y divide-light-outline-variant">
+        <button type="button" class="w-full px-gutter-lg py-gutter-md flex items-center justify-between gap-gutter-md text-left hover:bg-light-surface-container-low">
+          <div class="flex items-center gap-gutter-md">
+            <div class="w-9 h-9 rounded-lg bg-light-tertiary-container text-light-tertiary flex items-center justify-center flex-shrink-0">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">menu_book</span>
+            </div>
+            <div class="flex flex-col">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">App Guide &amp; Rules</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">How 1v1 duels, LP &amp; Mistake Vault work</span>
+            </div>
+          </div>
+          <span class="material-symbols-outlined text-title-md text-light-outline" aria-hidden="true">chevron_right</span>
+        </button>
+
+        <button type="button" class="w-full px-gutter-lg py-gutter-md flex items-center justify-between gap-gutter-md text-left hover:bg-light-surface-container-low">
+          <div class="flex items-center gap-gutter-md">
+            <div class="w-9 h-9 rounded-lg bg-streak-bg text-streak-amber flex items-center justify-center flex-shrink-0">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">notifications</span>
+            </div>
+            <div class="flex flex-col">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">Notification Settings</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Alert preferences &amp; devices</span>
+            </div>
+          </div>
+          <span class="material-symbols-outlined text-title-md text-light-outline" aria-hidden="true">chevron_right</span>
+        </button>
+
+        <button type="button" class="w-full px-gutter-lg py-gutter-md flex items-center justify-between gap-gutter-md text-left hover:bg-light-surface-container-low">
+          <div class="flex items-center gap-gutter-md">
+            <div class="w-9 h-9 rounded-lg bg-light-secondary-container text-light-secondary flex items-center justify-center flex-shrink-0">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">support_agent</span>
+            </div>
+            <div class="flex flex-col">
+              <div class="flex items-center gap-gutter-sm">
+                <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">Help &amp; Aspirant Support</span>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm px-gutter-xs rounded-sm bg-light-tertiary-container text-light-tertiary tabular-nums">24/7</span>
+              </div>
+              <span data-design-text-token="label-sm" class="font-mono text-label-sm text-light-tertiary">support@vocabclash.in</span>
+            </div>
+          </div>
+          <span class="material-symbols-outlined text-title-md text-light-outline" aria-hidden="true">chevron_right</span>
+        </button>
+
+        <button type="button" class="w-full px-gutter-lg py-gutter-md flex items-center justify-between gap-gutter-md text-left hover:bg-light-surface-container-low">
+          <div class="flex items-center gap-gutter-md">
+            <div class="w-9 h-9 rounded-lg bg-light-surface-container text-light-on-surface-variant flex items-center justify-center flex-shrink-0">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">balance</span>
+            </div>
+            <div class="flex flex-col">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">Legal &amp; Account</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Privacy, terms &amp; account settings</span>
+            </div>
+          </div>
+          <span class="material-symbols-outlined text-title-md text-light-outline" aria-hidden="true">chevron_right</span>
+        </button>
+      </section>
+
+      <!-- Edit Profile Button -->
+      <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-md rounded-lg bg-light-surface text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low">
+        <span class="material-symbols-outlined text-title-md text-light-on-surface-variant" aria-hidden="true">edit</span>
+        <span data-design-text-token="label-lg" class="font-label text-label-lg">Edit Profile &amp; Target Exam</span>
+      </button>
+
+      <!-- Admin & Analytics Portals -->
+      <section class="flex flex-col gap-gutter-sm">
+        <div class="bg-light-secondary-container border border-light-secondary rounded-xl px-gutter-lg py-gutter-md flex items-center justify-between gap-gutter-sm">
+          <div class="flex items-center gap-gutter-sm">
+            <span class="material-symbols-outlined text-title-md text-light-secondary" aria-hidden="true">analytics</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-secondary-container">1v1 Battle Analytics &amp; Funnel</span>
+          </div>
+          <button type="button" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-lg bg-light-secondary text-light-on-secondary flex-shrink-0">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">Open Metrics</span>
+            <span class="material-symbols-outlined text-label-lg" aria-hidden="true">arrow_forward</span>
+          </button>
+        </div>
+
+        <div class="bg-streak-bg border border-light-outline-variant rounded-xl px-gutter-lg py-gutter-md flex items-center justify-between gap-gutter-sm">
+          <div class="flex items-center gap-gutter-sm">
+            <span class="material-symbols-outlined text-title-md text-streak-amber" aria-hidden="true">folder</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Admin PYQ PDF Importer</span>
+          </div>
+          <button type="button" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-lg bg-light-surface text-streak-amber border border-light-outline-variant flex-shrink-0">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">Open Portal</span>
+            <span class="material-symbols-outlined text-label-lg" aria-hidden="true">arrow_forward</span>
+          </button>
+        </div>
+
+        <div class="bg-vip-bg border border-light-outline-variant rounded-xl px-gutter-lg py-gutter-md flex items-center justify-between gap-gutter-sm">
+          <div class="flex items-center gap-gutter-sm">
+            <span class="material-symbols-outlined text-title-md text-vip-violet" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">workspace_premium</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Admin VIP &amp; Grant Portal</span>
+          </div>
+          <button type="button" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-lg bg-light-surface text-vip-violet border border-light-outline-variant flex-shrink-0">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">Manage Grants</span>
+            <span class="material-symbols-outlined text-label-lg" aria-hidden="true">arrow_forward</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Fresh Start Reset Link -->
+      <div class="text-center pb-gutter-lg">
+        <button type="button" class="text-light-on-surface-variant hover:text-light-error transition-colors duration-state-change">
+          <span data-design-text-token="label-md" class="font-label text-label-md">Calibrate / Reset Stats to 0 LP (Fresh Start)</span>
+        </button>
+      </div>
+    </main>
+  </div>
+
+
+</body></html>

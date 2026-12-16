@@ -1,0 +1,125 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>1v1 Matchmaking — Searching (Charcoal, White &amp; Brown) — VocabClash</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            'mono-bg': '#0A0B0E',
+            'mono-surface': '#111318',
+            'mono-elevated': '#181B22',
+            'mono-hover': '#222630',
+            'mono-border': '#272B36',
+            'mono-border-strong': '#3E4454',
+            'mono-white': '#FFFFFF',
+            'mono-secondary': '#D1D5DB',
+            'mono-muted': '#9CA3AF',
+            'terracotta': '#C2410C',
+            'terracotta-bright': '#FB923C',
+            'terracotta-bg': '#3A190A',
+            'terracotta-border': '#8A4423',
+          },
+          borderRadius: {
+            'sm': '6px',
+            'DEFAULT': '8px',
+            'md': '10px',
+            'lg': '12px',
+            'xl': '16px',
+            'full': '9999px',
+          },
+          spacing: {
+            'gutter-xs': '4px',
+            'gutter-sm': '8px',
+            'gutter-md': '12px',
+            'gutter-lg': '16px',
+            'gutter-xl': '24px',
+            'page-margin': '16px',
+          },
+          fontFamily: {
+            'display': ['"Domine"', 'sans-serif'],
+            'headline': ['"Domine"', 'sans-serif'],
+            'title': ['"Outfit"', 'sans-serif'],
+            'body': ['"Outfit"', 'sans-serif'],
+            'label': ['"Outfit"', 'sans-serif'],
+            'mono': ['"JetBrains Mono"', 'monospace'],
+          },
+          fontSize: {
+            'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.2px', fontWeight: '700' }],
+            'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+            'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+            'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+            'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+            'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.3px', fontWeight: '600' }],
+            'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.4px', fontWeight: '600' }],
+            'mono-md': ['13px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '600' }],
+          },
+        },
+      },
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Domine:wght@600;700&amp;family=Outfit:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-mono-bg text-mono-white font-body antialiased">
+  <div class="min-h-[884px] max-w-md mx-auto bg-mono-bg px-page-margin py-gutter-xl flex flex-col justify-center" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Matchmaking Radar Card -->
+    <main class="bg-mono-surface border border-mono-border rounded-xl p-gutter-xl flex flex-col items-center text-center gap-gutter-lg relative">
+
+      <!-- Close Button -->
+      <button type="button" aria-label="Cancel matchmaking" class="w-9 h-9 rounded-full bg-mono-elevated border border-mono-border text-mono-secondary hover:text-mono-white flex items-center justify-center self-end">
+        <span class="material-symbols-outlined text-title-md">close</span>
+      </button>
+
+      <!-- Concentric Radar Rings + Avatar -->
+      <div class="w-40 h-40 rounded-full border border-mono-border flex items-center justify-center relative">
+        <div class="w-28 h-28 rounded-full border border-terracotta-border flex items-center justify-center">
+          <div class="w-16 h-16 rounded-full bg-terracotta border-2 border-mono-white text-mono-white flex items-center justify-center">
+            <span class="font-headline text-headline-lg">C</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Lobby Pill -->
+      <div class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-terracotta-bg border border-terracotta-border text-terracotta-bright">
+        <span class="material-symbols-outlined text-label-lg" aria-hidden="true">sensors</span>
+        <span class="font-label text-label-md">All-India Online Lobby</span>
+      </div>
+
+      <!-- Status Title & Category -->
+      <div class="flex flex-col gap-gutter-xs">
+        <h1 class="font-title text-headline-md text-mono-white tabular-nums">Finding Live Opponent (1s)</h1>
+        <p class="font-body text-body-md text-mono-muted">
+          Category: <span class="font-label text-terracotta-bright">Mixed PYQs</span>
+        </p>
+      </div>
+
+      <!-- Progress Bar -->
+      <div class="w-48 h-1.5 rounded-full bg-mono-elevated overflow-hidden">
+        <div class="h-1.5 rounded-full bg-terracotta-bright w-1/4"></div>
+      </div>
+
+    </main>
+
+  </div>
+
+
+</body></html>

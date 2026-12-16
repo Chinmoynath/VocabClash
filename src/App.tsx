@@ -3229,16 +3229,65 @@ export default function App() {
     }
   };
 
-  // Sign out user: instant non-blocking logout with background sync
+  // Sign out user: bounded pre-signout cloud flush (only while auth token is still valid), then logout
   const handleSignOutUser = async () => {
     syncAnalyticsUserTypeFromAuth(null);
     top100ProgressService.handleSignOut();
     setIsSyncing(false);
     const userToSignOut = currentUser;
+    const canFlushCloudBeforeSignOut = Boolean(
+      userToSignOut?.uid && auth.currentUser?.uid === userToSignOut.uid
+    );
     const wasStreakHydratedForUser = !!userToSignOut && streakHydratedUidRef.current === userToSignOut.uid;
     const wasVaultHydratedForUser = !!userToSignOut && vaultHydratedUidRef.current === userToSignOut.uid;
     const vaultSnapshotToSave = wasVaultHydratedForUser ? savedWordsRef.current : undefined;
     const wasExplicitVaultMutation = vaultExplicitMutationRef.current;
+    const currentDailyTargetSnapshot = userToSignOut?.uid ? getDailyTargetState(userToSignOut.uid) : null;
+    const userStreakSnapshot = userToSignOut?.uid
+      ? (wasStreakHydratedForUser ? streak : getInitialStreak(userToSignOut.uid))
+      : null;
+
+    // 1. Flush pending cloud writes BEFORE clearing scheduler state or calling auth.signOut()
+    // CRITICAL: NEVER include subscription in logout save - a logout must NEVER modify cloud entitlement!
+    if (canFlushCloudBeforeSignOut && userToSignOut && currentDailyTargetSnapshot && userStreakSnapshot) {
+      try {
+        await Promise.race([
+          Promise.allSettled([
+            saveUserDataToFirestore(
+              userToSignOut.uid,
+              {
+                player,
+                streak: userStreakSnapshot,
+                ...(wasVaultHydratedForUser ? { savedWords: vaultSnapshotToSave } : {}),
+                dailyTarget: currentDailyTargetSnapshot,
+              },
+              userToSignOut,
+              {
+                vaultHydrated: wasVaultHydratedForUser,
+                explicitVaultMutation: wasExplicitVaultMutation,
+              }
+            ),
+            saveDailyTargetToFirestore(userToSignOut.uid, currentDailyTargetSnapshot),
+            questionReviewScheduler.flushCloudSync(),
+          ]),
+          new Promise((r) => setTimeout(r, 800)),
+        ]);
+      } catch (err) {
+        console.warn('Error saving before sign out:', err);
+      }
+    }
+
+    // 1b. Disassociate push installation BEFORE Firebase signOut revokes the ID token
+    if (canFlushCloudBeforeSignOut) {
+      try {
+        await Promise.race([
+          notificationService.prepareForLogout(),
+          new Promise((r) => setTimeout(r, 600)),
+        ]);
+      } catch {
+        // non-fatal during logout
+      }
+    }
 
     activeAuthUidRef.current = null;
     reconciledGooglePlayUidRef.current = null;
@@ -3271,49 +3320,6 @@ export default function App() {
       if (userToSignOut?.uid) {
         clearUserDataOnSignOut(userToSignOut.uid);
       }
-    }
-
-    // 1. Immediately save snapshot in background with max 800ms race so UI is never blocked
-    // CRITICAL: NEVER include subscription in logout save - a logout must NEVER modify cloud entitlement!
-    if (userToSignOut) {
-      try {
-        const currentDailyTarget = getDailyTargetState(userToSignOut.uid);
-        const userStreakToSave = wasStreakHydratedForUser ? streak : getInitialStreak(userToSignOut.uid);
-        Promise.race([
-          Promise.all([
-            saveUserDataToFirestore(
-              userToSignOut.uid,
-              {
-                player,
-                streak: userStreakToSave,
-                ...(wasVaultHydratedForUser ? { savedWords: vaultSnapshotToSave } : {}),
-                dailyTarget: currentDailyTarget,
-              },
-              userToSignOut,
-              {
-                vaultHydrated: wasVaultHydratedForUser,
-                explicitVaultMutation: wasExplicitVaultMutation,
-              }
-            ),
-            saveDailyTargetToFirestore(userToSignOut.uid, currentDailyTarget),
-          ]),
-          new Promise(r => setTimeout(r, 600))
-        ]).catch(() => {});
-
-        questionReviewScheduler.flushCloudSync().catch(() => {});
-      } catch (err) {
-        console.warn('Error saving before sign out:', err);
-      }
-    }
-
-    // 1b. Disassociate push installation BEFORE Firebase signOut revokes the ID token
-    try {
-      await Promise.race([
-        notificationService.prepareForLogout(),
-        new Promise((r) => setTimeout(r, 600)),
-      ]);
-    } catch {
-      // non-fatal during logout
     }
 
     // 2. Perform sign out with timeout

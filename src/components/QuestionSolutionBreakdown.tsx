@@ -9,6 +9,7 @@ interface QuestionSolutionBreakdownProps {
   rootWordInfo?: string;
   category?: string;
   compact?: boolean;
+  variant?: 'default' | 'warm';
 }
 
 /**
@@ -23,7 +24,9 @@ export const QuestionSolutionBreakdown: React.FC<QuestionSolutionBreakdownProps>
   rootWordInfo,
   category,
   compact = false,
+  variant = 'default',
 }) => {
+  const isWarm = variant === 'warm';
   const cleanField = (val?: string) => {
     const t = (val || '').trim();
     if (!t || isPlaceholderDefinitionText(t)) return '';
@@ -49,53 +52,150 @@ export const QuestionSolutionBreakdown: React.FC<QuestionSolutionBreakdownProps>
     correctOption.trim().toLowerCase() !== targetWord.trim().toLowerCase()
   );
 
+  if (isWarm) {
+    return (
+      <div className="space-y-3">
+        {(targetWord || targetMeaning || targetHindi) ? (
+          <div
+            id="solution-target-breakdown-card"
+            className="p-3.5 rounded-xl bg-[#F3EFE9] border border-[#E5E0D8] dark:bg-[#181B22] dark:border-[#272B36] space-y-1.5"
+          >
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-[11px] font-semibold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[#FFF7ED] border border-[#FDBA74] text-[#9A3412] dark:rounded-md dark:bg-[#3A190A] dark:border-[#8A4423] dark:text-[#FB923C]">
+                {targetLabel}
+              </span>
+              {targetWord && (
+                <span className="text-base font-daybreak-serif font-semibold text-[#111318] dark:text-white capitalize">
+                  {targetWord}
+                </span>
+              )}
+            </div>
+
+            {targetMeaning ? (
+              <div className="text-sm text-[#374151] dark:text-[#D1D5DB] leading-relaxed">
+                <span className="font-semibold text-[#9A3412] dark:text-[#FB923C]">Meaning: </span>
+                <span>{targetMeaning}</span>
+              </div>
+            ) : !targetHindi && category !== 'ows' ? (
+              <div className="text-xs text-[#6B7280] dark:text-[#9CA3AF] italic">
+                Meaning unavailable
+              </div>
+            ) : null}
+
+            {targetHindi && (
+              <div className="text-sm text-[#9A3412] dark:text-[#FB923C] leading-relaxed">
+                <span>हिन्दी भावार्थ: {targetHindi}</span>
+              </div>
+            )}
+          </div>
+        ) : cleanFallbackMeaning ? (
+          <div className="p-3.5 rounded-xl bg-[#F3EFE9] border border-[#E5E0D8] dark:bg-[#181B22] dark:border-[#272B36] space-y-1.5">
+            <div className="text-sm text-[#374151] dark:text-[#D1D5DB] whitespace-pre-line leading-relaxed">
+              <span className="font-semibold text-[#9A3412] dark:text-[#FB923C]">Meaning: </span>
+              <span>{cleanFallbackMeaning}</span>
+            </div>
+            {cleanFallbackHindi && (
+              <div className="text-sm text-[#9A3412] dark:text-[#FB923C] whitespace-pre-line leading-relaxed">
+                <span>हिन्दी भावार्थ: {cleanFallbackHindi}</span>
+              </div>
+            )}
+          </div>
+        ) : null}
+
+        {hasDistinctOption && (
+          <div
+            id="solution-answer-breakdown-card"
+            className="p-3.5 rounded-xl bg-[#F0FDFA] border border-[#5EEAD4] dark:bg-[#0D2C28] dark:border-[#14B8A6] space-y-1.5 animate-fadeIn"
+          >
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-[11px] font-semibold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[#0F766E] text-white dark:rounded-md dark:bg-[#0F766E] dark:text-white inline-flex items-center gap-1">
+                <CheckCircle2 className="w-3 h-3" />
+                {categoryLabel}
+              </span>
+              <span className="text-base font-daybreak-serif font-semibold text-[#0F766E] dark:text-[#2DD4BF] capitalize">
+                {correctOption}
+              </span>
+            </div>
+
+            {correctMeaning ? (
+              <div className="text-sm text-[#374151] dark:text-[#D1D5DB] leading-relaxed">
+                <span className="font-semibold text-[#0F766E] dark:text-[#2DD4BF]">Meaning: </span>
+                <span>{correctMeaning}</span>
+              </div>
+            ) : !correctHindi && category !== 'idioms' ? (
+              <div className="text-xs text-[#0F766E]/75 dark:text-[#2DD4BF]/70 italic">
+                Meaning unavailable
+              </div>
+            ) : null}
+
+            {correctHindi && (
+              <div className="text-sm text-[#9A3412] dark:text-[#FB923C] leading-relaxed">
+                <span>हिन्दी भावार्थ: {correctHindi}</span>
+              </div>
+            )}
+          </div>
+        )}
+
+        {cleanRoot && (
+          <div
+            id="solution-root-diagnostic"
+            className="text-sm text-[#374151] bg-[#F3EFE9] border border-[#E5E0D8] dark:text-[#D1D5DB] dark:bg-[#181B22] dark:border-[#272B36] rounded-xl p-3.5 leading-relaxed"
+          >
+            <span className="font-semibold text-[#0F766E] dark:text-[#2DD4BF]">Root Origin: </span>
+            <span>{cleanRoot}</span>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-2.5">
       {/* 1. SEPARATE LINE/SECTION FOR TARGET WORD / PROMPT */}
       {(targetWord || targetMeaning || targetHindi) ? (
         <div
           id="solution-target-breakdown-card"
-          className="p-2.5 sm:p-3 rounded-xl bg-slate-900/90 border border-slate-750/90 space-y-1.5 shadow-xs"
+          className="p-3 dark:p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] dark:bg-[#181B22] dark:border-[#272B36] space-y-1.5 dark:space-y-2 shadow-2xs dark:shadow-none"
         >
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-sky-500/15 border border-sky-500/30 text-sky-300 flex items-center gap-1">
-              <HelpCircle className="w-2.5 h-2.5" />
+            <span className="text-[10px] dark:text-[11px] font-bold dark:font-semibold uppercase tracking-wider px-2 py-0.5 rounded-md bg-white border border-[#E2E8F0] text-[#475569] dark:bg-[#3A190A] dark:border-[#8A4423] dark:text-[#FB923C] flex items-center gap-1">
+              <HelpCircle className="w-2.5 h-2.5 text-[#64748B] dark:hidden" />
               {targetLabel}
             </span>
             {targetWord && (
-              <span className="text-xs sm:text-sm font-black text-sky-200 capitalize tracking-wide">
+              <span className="text-sm sm:text-base font-daybreak-serif font-bold text-[#0F172A] dark:font-sans dark:text-sm sm:dark:text-base dark:font-bold dark:text-white capitalize tracking-wide">
                 {targetWord}
               </span>
             )}
           </div>
 
           {targetMeaning ? (
-            <div className="text-xs text-slate-100 font-medium leading-relaxed pl-0.5">
-              <span className="text-sky-400 font-bold">Meaning: </span>
-              <span className="text-slate-200">{targetMeaning}</span>
+            <div className="text-xs dark:text-[13px] text-[#334155] dark:text-[#D1D5DB] font-medium dark:font-normal leading-relaxed pl-0.5">
+              <span className="text-[#0F172A] dark:text-[#FB923C] font-bold dark:font-semibold">Meaning: </span>
+              <span className="text-[#334155] dark:text-[#D1D5DB]">{targetMeaning}</span>
             </div>
           ) : !targetHindi && category !== 'ows' ? (
-            <div className="text-[11px] text-slate-500 italic pl-0.5">
+            <div className="text-[11px] text-[#64748B] dark:text-[#9CA3AF] italic pl-0.5">
               Meaning unavailable
             </div>
           ) : null}
 
           {targetHindi && (
-            <div className="text-xs text-amber-300/95 font-medium leading-relaxed pt-1 border-t border-slate-800/60 pl-0.5">
-              <span className="text-amber-400 font-bold">हिन्दी भावार्थ: </span>
-              <span className="text-amber-200/95">{targetHindi}</span>
+            <div className="text-xs dark:text-[13px] text-[#9B2F00] dark:text-[#FBBF24] font-medium leading-relaxed pt-1 dark:pt-0 border-t border-[#E2E8F0] dark:border-t-0 pl-0.5">
+              <span className="text-[#9B2F00] dark:text-[#FBBF24] font-bold dark:font-medium">हिन्दी भावार्थ: </span>
+              <span className="text-[#9B2F00] dark:text-[#FBBF24]">{targetHindi}</span>
             </div>
           )}
         </div>
       ) : cleanFallbackMeaning ? (
-        <div className="p-2.5 rounded-xl bg-slate-900/90 border border-slate-750/90 space-y-1">
-          <div className="text-xs text-slate-100 font-medium whitespace-pre-line leading-relaxed">
-            <span className="font-bold text-sky-400">Meaning: </span>
+        <div className="p-3 dark:p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] dark:bg-[#181B22] dark:border-[#272B36] space-y-1.5">
+          <div className="text-xs dark:text-[13px] text-[#334155] dark:text-[#D1D5DB] font-medium dark:font-normal whitespace-pre-line leading-relaxed">
+            <span className="font-bold dark:font-semibold text-[#0F172A] dark:text-[#FB923C]">Meaning: </span>
             <span>{cleanFallbackMeaning}</span>
           </div>
           {cleanFallbackHindi && (
-            <div className="text-xs text-amber-300/95 font-medium whitespace-pre-line leading-relaxed pt-1 border-t border-slate-800/60">
-              <span className="font-bold text-amber-400">हिन्दी भावार्थ: </span>
+            <div className="text-xs dark:text-[13px] text-[#9B2F00] dark:text-[#FBBF24] font-medium whitespace-pre-line leading-relaxed pt-1 dark:pt-0 border-t border-[#E2E8F0] dark:border-t-0">
+              <span className="font-bold dark:font-medium text-[#9B2F00] dark:text-[#FBBF24]">हिन्दी भावार्थ: </span>
               <span>{cleanFallbackHindi}</span>
             </div>
           )}
@@ -106,33 +206,33 @@ export const QuestionSolutionBreakdown: React.FC<QuestionSolutionBreakdownProps>
       {hasDistinctOption && (
         <div
           id="solution-answer-breakdown-card"
-          className="p-2.5 sm:p-3 rounded-xl bg-emerald-950/40 border border-emerald-800/60 space-y-1.5 shadow-xs animate-fadeIn"
+          className="p-3 dark:p-3.5 rounded-xl bg-[#E6F7F5] border border-[#B2E3DD] dark:bg-[#0D2C28] dark:border-[#14B8A6] space-y-1.5 dark:space-y-2 shadow-2xs dark:shadow-none animate-fadeIn"
         >
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 flex items-center gap-1">
-              <CheckCircle2 className="w-2.5 h-2.5" />
+            <span className="text-[10px] dark:text-[11px] font-bold dark:font-semibold uppercase tracking-wider px-2 py-0.5 rounded-md bg-[#006A63] border border-[#006A63] text-white dark:bg-[#111318] dark:border-[#14B8A6] dark:text-[#2DD4BF] flex items-center gap-1">
+              <CheckCircle2 className="w-2.5 h-2.5 dark:w-3 dark:h-3" />
               {categoryLabel}
             </span>
-            <span className="text-xs sm:text-sm font-black text-emerald-300 capitalize tracking-wide">
+            <span className="text-sm sm:text-base font-daybreak-serif font-bold text-[#003733] dark:font-sans dark:text-sm sm:dark:text-base dark:font-bold dark:text-[#2DD4BF] capitalize tracking-wide">
               {correctOption}
             </span>
           </div>
 
           {correctMeaning ? (
-            <div className="text-xs text-emerald-100/95 font-medium leading-relaxed pl-0.5">
-              <span className="text-emerald-400 font-bold">Meaning: </span>
-              <span className="text-slate-200">{correctMeaning}</span>
+            <div className="text-xs dark:text-[13px] text-[#003733] dark:text-[#D1D5DB] font-medium dark:font-normal leading-relaxed pl-0.5">
+              <span className="text-[#006A63] dark:text-[#2DD4BF] font-bold dark:font-semibold">Meaning: </span>
+              <span className="text-[#003733] dark:text-[#D1D5DB]">{correctMeaning}</span>
             </div>
           ) : !correctHindi && category !== 'idioms' ? (
-            <div className="text-[11px] text-emerald-300/50 italic pl-0.5">
+            <div className="text-[11px] text-[#006A63]/70 dark:text-[#2DD4BF]/60 italic pl-0.5">
               Meaning unavailable
             </div>
           ) : null}
 
           {correctHindi && (
-            <div className="text-xs text-amber-200/95 font-medium leading-relaxed pt-1 border-t border-emerald-800/40 pl-0.5">
-              <span className="text-amber-400 font-bold">हिन्दी भावार्थ: </span>
-              <span className="text-amber-200/90">{correctHindi}</span>
+            <div className="text-xs dark:text-[13px] text-[#006A63] dark:text-[#FBBF24] font-medium leading-relaxed pt-1 dark:pt-0 border-t border-[#B2E3DD] dark:border-t-0 pl-0.5">
+              <span className="text-[#006A63] dark:text-[#FBBF24] font-bold dark:font-medium">हिन्दी भावार्थ: </span>
+              <span className="text-[#006A63] dark:text-[#FBBF24]">{correctHindi}</span>
             </div>
           )}
         </div>
@@ -142,10 +242,10 @@ export const QuestionSolutionBreakdown: React.FC<QuestionSolutionBreakdownProps>
       {cleanRoot && (
         <div
           id="solution-root-diagnostic"
-          className="text-[11px] text-teal-300/95 bg-teal-950/30 border border-teal-800/40 rounded-lg p-2 leading-relaxed"
+          className="text-[11px] dark:text-xs text-[#334155] bg-[#F8FAFC] border border-[#E2E8F0] dark:text-[#D1D5DB] dark:bg-[#181B22] dark:border-[#272B36] rounded-xl p-2.5 dark:p-3 leading-relaxed"
         >
-          <span className="font-bold text-teal-400">Etymology / Root: </span>
-          <span className="text-teal-200/90">{cleanRoot}</span>
+          <span className="font-bold dark:font-semibold text-[#006A63] dark:text-[#2DD4BF]">Root Origin: </span>
+          <span className="text-[#334155] dark:text-[#D1D5DB]">{cleanRoot}</span>
         </div>
       )}
     </div>

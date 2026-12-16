@@ -1,0 +1,316 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>1v1 Live Duel — VocabPYQ Daybreak</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'streak-amber': '#B45309',
+        'streak-bg': '#FEF3C7',
+        'vip-violet': '#6D28D9',
+        'vip-bg': '#F3E8FF',
+        'light-primary': '#9B2F00',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#FFEDE8',
+        'light-on-primary-container': '#5D1800',
+        'light-secondary': '#006A63',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#E6F7F5',
+        'light-on-secondary-container': '#003733',
+        'light-tertiary': '#0051AF',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#EFF6FF',
+        'light-on-tertiary-container': '#002E69',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FEF2F2',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F8FAFC',
+        'light-on-background': '#0F172A',
+        'light-surface': '#FFFFFF',
+        'light-surface-dim': '#F1F5F9',
+        'light-surface-bright': '#FFFFFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F8FAFC',
+        'light-surface-container': '#F1F5F9',
+        'light-surface-container-high': '#E2E8F0',
+        'light-surface-container-highest': '#CBD5E1',
+        'light-on-surface': '#0F172A',
+        'light-surface-variant': '#F1F5F9',
+        'light-on-surface-variant': '#475569',
+        'light-outline': '#64748B',
+        'light-outline-variant': '#E2E8F0',
+        'light-inverse-surface': '#0F172A',
+        'light-inverse-on-surface': '#F8FAFC',
+        'light-inverse-primary': '#FFB59D',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '12px',
+        'xl': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '24px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Domine"', 'sans-serif'],
+        'headline': ['"Domine"', 'sans-serif'],
+        'title': ['"Outfit"', 'sans-serif'],
+        'body': ['"Outfit"', 'sans-serif'],
+        'label': ['"Outfit"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.4px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Domine:wght@600;700&amp;family=Outfit:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-background text-light-on-background font-body antialiased">
+  <div class="min-h-[884px] max-w-md mx-auto bg-light-background flex flex-col relative" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Persistent Top App Header -->
+    <header class="sticky top-0 z-20 bg-light-surface border-b border-light-outline-variant px-page-margin py-gutter-md flex items-center justify-between gap-gutter-sm">
+      <div class="flex items-center gap-gutter-md">
+        <div class="relative shrink-0">
+          <div class="w-10 h-10 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center">
+            <span data-design-text-token="title-md" class="font-title text-title-md">G</span>
+          </div>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm bg-light-inverse-surface text-light-inverse-on-surface px-gutter-xs rounded-full absolute -bottom-1 -right-1 tabular-nums">Lv.1</span>
+        </div>
+        <div class="flex flex-col">
+          <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">Govt Aspirant</span>
+          <div class="flex items-center gap-gutter-xs text-light-on-surface-variant">
+            <span class="material-symbols-outlined text-label-lg text-streak-amber" aria-hidden="true">shield</span>
+            <span data-design-text-token="mono-md" class="font-mono text-mono-md tabular-nums">0 LP</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-gutter-sm">
+        <div class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-streak-bg text-streak-amber">
+          <span class="material-symbols-outlined text-label-lg" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">local_fire_department</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md tabular-nums">1d</span>
+        </div>
+        <div class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-vip-bg text-vip-violet">
+          <span class="material-symbols-outlined text-label-lg" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">workspace_premium</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md">PRO</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Duel Content -->
+    <main class="flex-1 px-page-margin py-gutter-lg flex flex-col gap-gutter-md pb-28">
+
+      <!-- Match Control Bar -->
+      <div class="flex items-center justify-between gap-gutter-sm">
+        <button type="button" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-error-container text-light-error border border-light-outline-variant">
+          <span class="material-symbols-outlined text-label-md" aria-hidden="true">logout</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">Leave</span>
+        </button>
+
+        <span class="px-gutter-md py-gutter-xs rounded-full bg-light-surface border border-light-outline-variant">
+          <span data-design-text-token="label-sm" class="font-mono text-label-sm text-light-on-surface tabular-nums">Round 2/20 · IDIOMS</span>
+        </span>
+
+        <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-streak-bg text-streak-amber border border-light-outline-variant">
+          <span class="material-symbols-outlined text-label-md" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">auto_awesome</span>
+          <span data-design-text-token="label-sm" class="font-mono text-label-sm tabular-nums">1x</span>
+        </span>
+      </div>
+
+      <!-- Live Scoreboard Strip -->
+      <section data-component-id="card-outlined" data-component-type="card" data-component-variant="outlined" class="bg-light-surface border border-light-outline-variant rounded-xl p-gutter-md flex items-center justify-between gap-gutter-sm">
+        <!-- Player 1 (You) -->
+        <div class="flex items-center gap-gutter-sm">
+          <div class="w-10 h-10 rounded-full bg-light-primary-container text-light-primary border border-light-primary flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">person</span>
+          </div>
+          <div class="flex flex-col">
+            <span data-design-text-token="label-md" class="font-title text-label-md text-light-on-surface">Govt Aspirant</span>
+            <span data-design-text-token="title-md" class="font-mono text-title-md text-streak-amber tabular-nums">0</span>
+          </div>
+        </div>
+
+        <!-- Countdown Ring -->
+        <div class="w-11 h-11 rounded-full bg-streak-bg border-2 border-streak-amber flex items-center justify-center shrink-0">
+          <span data-design-text-token="headline-md" class="font-mono text-headline-md text-light-on-surface tabular-nums">9</span>
+        </div>
+
+        <!-- Player 2 (Opponent) -->
+        <div class="flex items-center gap-gutter-sm">
+          <div class="flex flex-col items-end">
+            <span data-design-text-token="label-md" class="font-title text-label-md text-light-on-surface">Aditya Tiwari</span>
+            <div class="flex items-center gap-gutter-xs">
+              <span data-design-text-token="title-md" class="font-mono text-title-md text-streak-amber tabular-nums">269</span>
+              <span class="px-gutter-xs rounded-sm bg-light-secondary-container text-light-secondary">
+                <span data-design-text-token="label-sm" class="font-mono text-label-sm">IN</span>
+              </span>
+            </div>
+          </div>
+          <div class="w-10 h-10 rounded-full bg-streak-bg text-streak-amber border border-streak-amber flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">school</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- PYQ Provenance Pills -->
+      <div class="flex items-center justify-center gap-gutter-sm flex-wrap">
+        <span class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-surface border border-light-outline-variant text-light-on-surface-variant">
+          <span class="material-symbols-outlined text-label-md text-light-tertiary" aria-hidden="true">account_balance</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">SSC CGL 2019 Tier-II</span>
+        </span>
+        <span class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-secondary-container text-light-secondary border border-light-outline-variant">
+          <span class="material-symbols-outlined text-label-md" aria-hidden="true">bolt</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">100% Guaranteed PYQ Pool</span>
+        </span>
+      </div>
+
+      <!-- Idiom Question Card -->
+      <section data-component-id="card-outlined" data-component-type="card" data-component-variant="outlined" class="bg-light-surface border border-light-outline-variant rounded-xl p-gutter-xl flex flex-col items-center text-center gap-gutter-md">
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant uppercase">
+          SELECT THE MOST APPROPRIATE MEANING OF THE GIVEN IDIOM:
+        </span>
+        <h1 data-design-text-token="display-lg-mobile" class="font-headline text-display-lg-mobile text-light-primary">
+          &#34;On the double&#34;
+        </h1>
+      </section>
+
+      <!-- 4 Answer Options -->
+      <section aria-label="Answer options" class="flex flex-col gap-gutter-sm">
+        <button type="button" data-correct="false" class="duel-opt w-full text-left bg-light-surface border border-light-outline-variant rounded-xl p-gutter-md flex items-center gap-gutter-md transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low">
+          <span class="w-9 h-9 rounded-lg bg-light-surface-container border border-light-outline-variant flex items-center justify-center shrink-0">
+            <span data-design-text-token="label-md" class="font-mono text-label-md text-light-on-surface-variant">A</span>
+          </span>
+          <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">on the verge of collapse</span>
+        </button>
+
+        <button type="button" data-correct="true" class="duel-opt w-full text-left bg-light-surface border border-light-outline-variant rounded-xl p-gutter-md flex items-center gap-gutter-md transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low">
+          <span class="w-9 h-9 rounded-lg bg-light-surface-container border border-light-outline-variant flex items-center justify-center shrink-0">
+            <span data-design-text-token="label-md" class="font-mono text-label-md text-light-on-surface-variant">B</span>
+          </span>
+          <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">at a fast pace</span>
+        </button>
+
+        <button type="button" data-correct="false" class="duel-opt w-full text-left bg-light-surface border border-light-outline-variant rounded-xl p-gutter-md flex items-center gap-gutter-md transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low">
+          <span class="w-9 h-9 rounded-lg bg-light-surface-container border border-light-outline-variant flex items-center justify-center shrink-0">
+            <span data-design-text-token="label-md" class="font-mono text-label-md text-light-on-surface-variant">C</span>
+          </span>
+          <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">out of order</span>
+        </button>
+
+        <button type="button" data-correct="false" class="duel-opt w-full text-left bg-light-surface border border-light-outline-variant rounded-xl p-gutter-md flex items-center gap-gutter-md transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low">
+          <span class="w-9 h-9 rounded-lg bg-light-surface-container border border-light-outline-variant flex items-center justify-center shrink-0">
+            <span data-design-text-token="label-md" class="font-mono text-label-md text-light-on-surface-variant">D</span>
+          </span>
+          <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">between two undesirable things</span>
+        </button>
+      </section>
+
+    </main>
+
+    <!-- Bottom Power-up Dock -->
+    <footer class="fixed bottom-0 left-0 right-0 max-w-md mx-auto z-20 bg-light-surface border-t border-light-outline-variant px-page-margin py-gutter-md grid grid-cols-4 gap-gutter-sm">
+      <button type="button" class="inline-flex items-center justify-center gap-gutter-xs py-gutter-sm px-gutter-xs rounded-xl bg-streak-bg text-streak-amber border border-light-outline-variant">
+        <span class="material-symbols-outlined text-label-lg" aria-hidden="true">bolt</span>
+        <span data-design-text-token="label-sm" class="font-mono text-label-sm">50-50</span>
+      </button>
+
+      <button type="button" class="inline-flex items-center justify-center gap-gutter-xs py-gutter-sm px-gutter-xs rounded-xl bg-light-tertiary-container text-light-tertiary border border-light-outline-variant">
+        <span class="material-symbols-outlined text-label-lg" aria-hidden="true">schedule</span>
+        <span data-design-text-token="label-sm" class="font-mono text-label-sm">+5s</span>
+      </button>
+
+      <button type="button" class="inline-flex items-center justify-center gap-gutter-xs py-gutter-sm px-gutter-xs rounded-xl bg-vip-bg text-vip-violet border border-light-outline-variant">
+        <span class="material-symbols-outlined text-label-lg" aria-hidden="true">help</span>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm">Hint</span>
+      </button>
+
+      <button type="button" aria-label="Send reaction" class="inline-flex items-center justify-center py-gutter-sm px-gutter-xs rounded-xl bg-light-surface-container text-light-on-surface-variant border border-light-outline-variant">
+        <span class="material-symbols-outlined text-title-md" aria-hidden="true">sentiment_satisfied</span>
+      </button>
+    </footer>
+
+  </div>
+
+  <script>
+    (function () {
+      const opts = document.querySelectorAll('.duel-opt');
+      opts.forEach(function (opt) {
+        opt.addEventListener('click', function () {
+          opts.forEach(function (o) {
+            o.classList.remove('bg-light-secondary-container', 'border-light-secondary', 'bg-light-error-container', 'border-light-error');
+            o.classList.add('bg-light-surface', 'border-light-outline-variant');
+          });
+          if (opt.getAttribute('data-correct') === 'true') {
+            opt.classList.remove('bg-light-surface', 'border-light-outline-variant');
+            opt.classList.add('bg-light-secondary-container', 'border-light-secondary');
+          } else {
+            opt.classList.remove('bg-light-surface', 'border-light-outline-variant');
+            opt.classList.add('bg-light-error-container', 'border-light-error');
+          }
+        });
+      });
+    })();
+  </script>
+
+
+</body></html>

@@ -1,6 +1,29 @@
 <!doctype html>
 <html lang="en">
   <head>
+    <!-- Synchronous Theme Initialization (Zero-Flash Startup: preserves dark default for existing users) -->
+    <script>
+      (function() {
+        try {
+          var pref = window.localStorage ? window.localStorage.getItem('vocabclash_theme_v1') : null;
+          var isDark = true;
+          if (pref === 'light') {
+            isDark = false;
+          } else if (pref === 'system') {
+            isDark = !(window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches);
+          } else {
+            isDark = true;
+          }
+          var root = document.documentElement;
+          root.classList.toggle('dark', isDark);
+          root.setAttribute('data-theme', isDark ? 'dark' : 'light');
+          root.style.colorScheme = isDark ? 'dark' : 'light';
+        } catch (e) {
+          document.documentElement.classList.add('dark');
+          document.documentElement.setAttribute('data-theme', 'dark');
+        }
+      })();
+    </script>
     <!-- Early error suppression for benign environment events (HMR/WebSocket disabled in preview, IndexedDB teardown) -->
     <script>
       (function() {
@@ -105,14 +128,14 @@
     <link rel="canonical" href="https://vocabclash.in/" />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Caveat:wght@600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Domine:wght@600;700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Outfit:wght@400;500;600;700&family=Caveat:wght@600;700&display=swap" rel="stylesheet">
     <link rel="icon" type="image/png" href="/favicon.png" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
     <link rel="apple-touch-icon" sizes="192x192" href="/icon-192.png" />
     <link rel="apple-touch-icon" sizes="512x512" href="/icon-512.png" />
     <link rel="manifest" href="/manifest.json" />
     <meta name="theme-color" content="#020617" />
-    <meta name="color-scheme" content="dark" />
+    <meta name="color-scheme" content="dark light" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -121,15 +144,9 @@
     <meta name="msapplication-TileColor" content="#020617" />
     <meta name="msapplication-navbutton-color" content="#020617" />
 
-    <!-- Critical Zero-Latency Startup Paint: Dark Navy Baseline (#020617) to eliminate all white/black flashes -->
+    <!-- Critical Zero-Latency Startup Paint: Theme-aware baseline (Daybreak #F8FAFC / Dark Navy #020617) -->
     <style>
-      :root {
-        color-scheme: dark;
-      }
       html, body {
-        background-color: #020617 !important;
-        background: #020617 !important;
-        color: #f8fafc;
         margin: 0;
         padding: 0;
         width: 100%;
@@ -139,9 +156,17 @@
         overflow-x: hidden;
         -webkit-tap-highlight-color: transparent;
       }
+      html.dark, html.dark body, html.dark #root {
+        background-color: #020617;
+        color: #f8fafc;
+        color-scheme: dark;
+      }
+      html:not(.dark), html:not(.dark) body, html:not(.dark) #root {
+        background-color: #F8FAFC;
+        color: #0F172A;
+        color-scheme: light;
+      }
       #root {
-        background-color: #020617 !important;
-        background: #020617 !important;
         width: 100%;
         height: 100%;
         min-height: 100%;
@@ -203,8 +228,8 @@
     <meta name="google-adsense-account" content="ca-pub-6402582146558440" />
     <!-- AdSense SDK is injected dynamically via adSenseService.ts on demand when ADS_ENABLED is true -->
   </head>
-  <body style="background-color: #020617; margin: 0; padding: 0;">
-    <div id="root" style="background-color: #020617;"></div>
+  <body style="margin: 0; padding: 0;">
+    <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

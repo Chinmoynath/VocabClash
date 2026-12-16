@@ -1,0 +1,138 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>1v1 Matchmaking — Opponent Found (Charcoal, White &amp; Brown) — VocabClash</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            'mono-bg': '#0A0B0E',
+            'mono-surface': '#111318',
+            'mono-elevated': '#181B22',
+            'mono-hover': '#222630',
+            'mono-border': '#272B36',
+            'mono-border-strong': '#3E4454',
+            'mono-white': '#FFFFFF',
+            'mono-secondary': '#D1D5DB',
+            'mono-muted': '#9CA3AF',
+            'terracotta': '#C2410C',
+            'terracotta-bright': '#FB923C',
+            'terracotta-bg': '#3A190A',
+            'terracotta-border': '#8A4423',
+            'teal-fill': '#0F766E',
+            'teal-bright': '#2DD4BF',
+            'teal-bg': '#0D2C28',
+            'teal-border': '#14B8A6',
+          },
+          borderRadius: {
+            'sm': '6px',
+            'DEFAULT': '8px',
+            'md': '10px',
+            'lg': '12px',
+            'xl': '16px',
+            'full': '9999px',
+          },
+          spacing: {
+            'gutter-xs': '4px',
+            'gutter-sm': '8px',
+            'gutter-md': '12px',
+            'gutter-lg': '16px',
+            'gutter-xl': '24px',
+            'page-margin': '16px',
+          },
+          fontFamily: {
+            'display': ['"Domine"', 'sans-serif'],
+            'headline': ['"Domine"', 'sans-serif'],
+            'title': ['"Outfit"', 'sans-serif'],
+            'body': ['"Outfit"', 'sans-serif'],
+            'label': ['"Outfit"', 'sans-serif'],
+            'mono': ['"JetBrains Mono"', 'monospace'],
+          },
+          fontSize: {
+            'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.2px', fontWeight: '700' }],
+            'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+            'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+            'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+            'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+            'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.3px', fontWeight: '600' }],
+            'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.4px', fontWeight: '600' }],
+            'mono-md': ['13px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '600' }],
+          },
+        },
+      },
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Domine:wght@600;700&amp;family=Outfit:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-mono-bg text-mono-white font-body antialiased">
+  <div class="min-h-[884px] max-w-md mx-auto bg-mono-bg px-page-margin py-gutter-xl flex flex-col justify-center" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Opponent Found Card -->
+    <main class="bg-mono-surface border border-mono-border rounded-xl p-gutter-xl flex flex-col items-center text-center gap-gutter-xl">
+
+      <!-- Status Pill -->
+      <div class="inline-flex items-center gap-gutter-xs px-gutter-lg py-gutter-xs rounded-full bg-teal-bg border border-teal-border text-teal-bright">
+        <span class="material-symbols-outlined text-label-lg" aria-hidden="true">swords</span>
+        <span class="font-label text-label-md uppercase tracking-wider">Opponent Found!</span>
+      </div>
+
+      <!-- VS Player Cards -->
+      <section aria-label="Matched players" class="w-full grid grid-cols-2 gap-gutter-md items-stretch relative">
+        <!-- You -->
+        <div class="h-full bg-mono-elevated border border-mono-border-strong rounded-xl p-gutter-md flex flex-col items-center gap-gutter-sm">
+          <div class="w-12 h-12 rounded-full bg-mono-surface border-2 border-mono-white text-mono-white flex items-center justify-center">
+            <span class="font-title text-headline-md">G</span>
+          </div>
+          <div class="flex flex-col gap-gutter-xs">
+            <span class="font-title text-label-lg text-mono-white">Govt Aspirant</span>
+            <span class="font-body text-label-sm text-mono-muted">SSC CGL - Assistant Section Officer</span>
+          </div>
+        </div>
+
+        <!-- Opponent -->
+        <div class="h-full bg-terracotta-bg border border-terracotta-border rounded-xl p-gutter-md flex flex-col items-center gap-gutter-sm">
+          <div class="w-12 h-12 rounded-full bg-terracotta border-2 border-terracotta-bright text-mono-white flex items-center justify-center">
+            <span class="font-title text-headline-md">A</span>
+          </div>
+          <div class="flex flex-col gap-gutter-xs">
+            <span class="font-title text-label-lg text-mono-white">Aditya Tiwari</span>
+            <span class="font-body text-label-sm text-mono-secondary">SSC CGL 2026 (Income Tax)</span>
+          </div>
+        </div>
+
+        <!-- VS Badge -->
+        <div class="w-8 h-8 rounded-full bg-terracotta border-2 border-mono-surface text-mono-white font-label text-label-sm flex items-center justify-center absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
+          VS
+        </div>
+      </section>
+
+      <!-- Countdown -->
+      <div class="flex flex-col items-center gap-gutter-xs">
+        <span class="font-mono text-headline-lg text-terracotta-bright tabular-nums">1</span>
+        <span class="font-body text-body-md text-mono-muted">Starting Vocab Duel...</span>
+      </div>
+
+    </main>
+
+  </div>
+
+
+</body></html>

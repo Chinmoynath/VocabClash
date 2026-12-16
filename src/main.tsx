@@ -4,11 +4,13 @@ import {SpeedInsights} from '@vercel/speed-insights/react';
 import {Analytics} from '@vercel/analytics/react';
 import App from './App.tsx';
 import './index.css';
+import { ThemeProvider, readStoredThemePreference, resolveTheme } from './contexts/ThemeContext';
 import { isWebBrowser, cleanupServiceWorkersIfNative, isNativeCapacitor, configureNativeStatusBar } from './utils/platform';
 
 // Early initialization for native Capacitor Android status bar
 if (typeof window !== 'undefined' && isNativeCapacitor()) {
-  configureNativeStatusBar().catch(() => {});
+  const initialTheme = resolveTheme(readStoredThemePreference());
+  configureNativeStatusBar(initialTheme).catch(() => {});
 }
 
 // Guard against benign browser iframe IndexedDB teardown / closing events and Vite HMR websocket closure
@@ -137,9 +139,11 @@ if (typeof window !== 'undefined') {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
-    <SpeedInsights />
-    <Analytics />
+    <ThemeProvider>
+      <App />
+      <SpeedInsights />
+      <Analytics />
+    </ThemeProvider>
   </StrictMode>,
 );
 

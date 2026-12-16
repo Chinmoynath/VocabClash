@@ -1,7 +1,10 @@
 import { collection, doc, getDoc, getDocs, limit, query, setDoc } from 'firebase/firestore';
 import {
+  auth,
   db,
   handleFirestoreError,
+  isActiveAuthenticatedOwner,
+  isFirestorePermissionDeniedError,
   isFirestoreQuotaExhausted,
   OperationType,
   sanitizeForFirestore,
@@ -260,7 +263,7 @@ class Top100ProgressService {
    * (bounded to 60 docs — single lightweight subcollection read, zero full-bank reads).
    */
   public async hydrateUserProgress(uid?: string | null): Promise<void> {
-    if (!isValidAuthenticatedUid(uid) || !db || isFirestoreQuotaExhausted()) {
+    if (!isActiveAuthenticatedOwner(uid) || !db || isFirestoreQuotaExhausted()) {
       return;
     }
     if (this.cloudHydratedUids.has(uid)) {
@@ -274,8 +277,10 @@ class Top100ProgressService {
     const promise = (async () => {
       const path = `users/${uid}/top100_progress`;
       try {
+        if (!isActiveAuthenticatedOwner(uid)) return;
         const colRef = collection(db, 'users', uid, 'top100_progress');
         const snap = await getDocs(query(colRef, limit(60)));
+        if (auth.currentUser?.uid !== uid) return;
         const map = this.getUserMap(uid);
 
         snap.forEach((docSnap) => {
@@ -296,6 +301,9 @@ class Top100ProgressService {
         this.saveLocalMap(uid);
         this.cloudHydratedUids.add(uid);
       } catch (err) {
+        if (!isActiveAuthenticatedOwner(uid) && isFirestorePermissionDeniedError(err)) {
+          return;
+        }
         handleFirestoreError(err, OperationType.LIST, path);
       } finally {
         this.inflightHydrations.delete(uid);
@@ -334,12 +342,12 @@ class Top100ProgressService {
     const key = buildTop100CollectionKey(examGroup, cleanSub, category);
     const map = this.getUserMap(uid);
 
-    if (isValidAuthenticatedUid(uid) && !this.cloudHydratedUids.has(uid) && db && !isFirestoreQuotaExhausted()) {
+    if (isActiveAuthenticatedOwner(uid) && !this.cloudHydratedUids.has(uid) && db && !isFirestoreQuotaExhausted()) {
       const path = `users/${uid}/top100_progress/${key}`;
       try {
         const ref = doc(db, 'users', uid, 'top100_progress', key);
         const snap = await getDoc(ref);
-        if (snap.exists()) {
+        if (auth.currentUser?.uid === uid && snap.exists()) {
           const cloud = sanitizeProgressRecord(snap.data(), examGroup, cleanSub, category);
           const local = map.get(key);
           if (!local || cloud.updatedAt >= local.updatedAt) {
@@ -348,6 +356,9 @@ class Top100ProgressService {
           }
         }
       } catch (err) {
+        if (!isActiveAuthenticatedOwner(uid) && isFirestorePermissionDeniedError(err)) {
+          return map.get(key) || createEmptyTop100Progress(examGroup, cleanSub, category);
+        }
         handleFirestoreError(err, OperationType.GET, path);
       }
     }
@@ -368,12 +379,15 @@ class Top100ProgressService {
     map.set(updated.collectionKey, updated);
     this.saveLocalMap(uid);
 
-    if (isValidAuthenticatedUid(uid) && db && !isFirestoreQuotaExhausted()) {
+    if (isActiveAuthenticatedOwner(uid) && db && !isFirestoreQuotaExhausted()) {
       const path = `users/${uid}/top100_progress/${updated.collectionKey}`;
       try {
         const ref = doc(db, 'users', uid, 'top100_progress', updated.collectionKey);
         await setDoc(ref, sanitizeForFirestore(updated), { merge: true });
       } catch (err) {
+        if (!isActiveAuthenticatedOwner(uid) && isFirestorePermissionDeniedError(err)) {
+          return updated;
+        }
         handleFirestoreError(err, OperationType.WRITE, path);
       }
     }
@@ -568,6 +582,7 @@ class Top100ProgressService {
    */
   public handleSignOut(): void {
     this.cloudHydratedUids.clear();
+    this.inflightHydrations.clear();
     this.memoryCache.clear();
   }
 }

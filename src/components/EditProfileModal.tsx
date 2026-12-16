@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { Target, Check, X } from 'lucide-react';
+import { Target, Check, CheckCircle2, X } from 'lucide-react';
 import { PlayerProfile } from '../types';
 import { User as FirebaseUser } from 'firebase/auth';
 import { soundManager } from '../utils/audio';
 import { parseTargetExam } from './CadreRankCard';
 import { TARGET_EXAM_GROUPS } from './ProfileModal';
 import { resolvePlayerName } from '../utils/nameHelper';
+import { useTheme } from '../contexts/ThemeContext';
 
 interface EditProfileModalProps {
   player: PlayerProfile;
@@ -20,6 +21,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
   onClose,
   onUpdatePlayer,
 }) => {
+  const { isDark } = useTheme();
   const resolvedInitialName = resolvePlayerName({
     cloudName: player.name,
     authDisplayName: currentUser?.displayName,
@@ -76,228 +78,525 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
 
   const parsedCadre = parseTargetExam(targetExam);
 
-  return (
-    <div className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 animate-fadeIn">
-      <div className="w-full max-w-sm bg-slate-900 border border-cyan-500/40 rounded-3xl p-4 sm:p-5 shadow-2xl relative max-h-[92vh] overflow-y-auto space-y-4 no-scrollbar">
-        {/* Modal Header */}
-        <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-[#00C4EE] shrink-0 shadow-inner">
-              <Target className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="font-black text-sm text-slate-100 flex items-center gap-1.5">
-                Edit Profile & Target Exam
-              </h3>
-              <p className="text-[10px] text-slate-400">
-                Set your target cadre post & aspirant details
-              </p>
-            </div>
-          </div>
-          <button
-            onClick={() => {
-              soundManager.playTap();
-              onClose();
-            }}
-            className="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-slate-200 flex items-center justify-center border border-slate-700 cursor-pointer transition-colors"
-            aria-label="Close"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Current Active Cadre Preview Card */}
-        <div className="bg-gradient-to-r from-slate-950 via-slate-900 to-slate-950 border border-cyan-500/40 rounded-2xl p-3.5 space-y-2 shadow-lg shadow-cyan-950/30">
-          <div className="text-[10px] uppercase font-bold text-slate-400 tracking-wider flex items-center justify-between">
-            <span className="flex items-center gap-1">
-              <Target className="w-3.5 h-3.5 text-[#00C4EE]" />
-              Active Target Cadre:
-            </span>
-            <span className="text-[9px] px-1.5 py-0.5 rounded bg-cyan-950 text-cyan-300 border border-cyan-500/40 font-mono font-bold">
-              2026 Target
-            </span>
-          </div>
-          <div className="flex items-center gap-2 flex-wrap">
-            <div className="px-2.5 py-1 rounded-lg bg-[#00C4EE] text-slate-950 font-black text-xs tracking-wider shrink-0 shadow-sm shadow-[#00C4EE]/30">
-              {parsedCadre.tag}
-            </div>
-            <div className="text-xs font-bold text-slate-100 leading-snug">
-              {parsedCadre.detail}
-            </div>
-          </div>
-        </div>
-
-        {/* Target Exam Dropdown Selection */}
-        <div className="space-y-1.5">
-          <label className="text-[11px] font-bold text-slate-300 flex items-center justify-between">
-            <span>Select Target Post / Exam:</span>
-            <span className="text-[10px] text-cyan-400 font-mono">All Govt Boards</span>
-          </label>
-          <select
-            value={targetExam}
-            onChange={e => setTargetExam(e.target.value)}
-            className="bg-slate-950 border border-slate-700 hover:border-cyan-500/60 focus:border-cyan-400 rounded-xl px-3 py-2 text-xs text-cyan-200 w-full font-semibold focus:outline-none shadow-inner cursor-pointer"
-          >
-            {TARGET_EXAM_GROUPS.map((groupObj, gIdx) => (
-              <optgroup
-                key={gIdx}
-                label={groupObj.group}
-                className="bg-slate-950 font-bold text-amber-300 py-1"
-              >
-                {groupObj.exams.map(ex => (
-                  <option
-                    key={ex}
-                    value={ex}
-                    className="bg-slate-900 text-slate-200 font-medium py-1"
-                  >
-                    {ex}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
-        </div>
-
-        {/* Quick Select Popular Cadres */}
-        <div className="space-y-1.5">
-          <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-            Popular Target Posts:
-          </label>
-          <div className="flex flex-wrap gap-1.5">
-            {popularCadres.map((item) => {
-              const isSelected = targetExam === item.full;
-              return (
-                <button
-                  key={item.label}
-                  type="button"
-                  onClick={() => {
-                    soundManager.playTap();
-                    setTargetExam(item.full);
-                  }}
-                  className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition-all cursor-pointer ${
-                    isSelected
-                      ? 'bg-cyan-500/20 text-cyan-300 border-cyan-400 shadow-sm shadow-cyan-500/30'
-                      : 'bg-slate-800/80 hover:bg-slate-750 text-slate-300 border-slate-700'
-                  }`}
+  if (!isDark) {
+    return (
+      <div
+        className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 animate-fadeIn"
+        onClick={onClose}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="edit-profile-modal-title"
+      >
+        <div
+          className="w-full max-w-md bg-[#F8FAFC] border border-[#E2E8F0] rounded-3xl shadow-2xl relative max-h-[92vh] flex flex-col overflow-hidden text-[#0F172A]"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {/* Sticky Sheet Header */}
+          <header className="sticky top-0 z-10 bg-white border-b border-[#E2E8F0] px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 shrink-0">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-[#E6F7F5] text-[#006A63] border border-[#E2E8F0] flex items-center justify-center shrink-0">
+                <Target className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <h3
+                  id="edit-profile-modal-title"
+                  className="font-['Domine',serif] font-bold text-[17px] sm:text-[18px] text-[#0F172A] leading-snug truncate"
                 >
-                  {item.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Aspirant Name Input */}
-        <div className="space-y-1.5 border-t border-slate-800 pt-3">
-          <label className="text-[11px] font-bold text-slate-300 block">
-            Aspirant Name:
-          </label>
-          <input
-            type="text"
-            value={name}
-            onChange={e => setName(e.target.value)}
-            placeholder="Enter Aspirant Name"
-            maxLength={30}
-            className="bg-slate-950 border border-slate-700 hover:border-slate-600 focus:border-cyan-400 rounded-xl px-3 py-2 text-xs font-bold text-slate-100 w-full focus:outline-none"
-          />
-          {currentUser?.displayName && currentUser.displayName !== name && (
+                  Edit Profile &amp; Target Exam
+                </h3>
+                <p className="text-[11px] font-medium text-[#475569] truncate">
+                  Set your target cadre post &amp; aspirant details
+                </p>
+              </div>
+            </div>
             <button
               type="button"
               onClick={() => {
                 soundManager.playTap();
-                setName(currentUser.displayName || name);
+                onClose();
               }}
-              className="text-[10px] text-sky-400 hover:underline font-medium cursor-pointer"
+              className="w-9 h-9 rounded-full bg-white hover:bg-[#F8FAFC] text-[#475569] hover:text-[#0F172A] flex items-center justify-center border border-[#E2E8F0] cursor-pointer transition-colors shrink-0"
+              aria-label="Close"
             >
-              Use Account Name: {currentUser.displayName}
+              <X className="w-4 h-4" />
             </button>
-          )}
-        </div>
+          </header>
 
-        {/* Aspirant Avatar / Photo Selection */}
-        <div className="space-y-1.5 border-t border-slate-800 pt-3">
-          <label className="text-[11px] font-bold text-slate-300 block">
-            Aspirant Avatar / Photo:
-          </label>
-          <div className="flex justify-center gap-1.5 flex-wrap pt-1">
-            {currentUser?.photoURL && (
+          {/* Scrollable Form Body */}
+          <div className="flex-1 overflow-y-auto overscroll-contain px-4 sm:px-5 py-4 space-y-5 no-scrollbar">
+            {/* Active Target Cadre Card */}
+            <section className="bg-white border border-[#E2E8F0] rounded-2xl p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-[#006A63]">
+                  <Target className="w-3.5 h-3.5 shrink-0" />
+                  <span className="text-[11px] font-semibold uppercase tracking-wide text-[#475569]">
+                    ACTIVE TARGET CADRE:
+                  </span>
+                </div>
+                <span className="px-2 py-0.5 rounded-md bg-[#E6F7F5] text-[#006A63] border border-[#E2E8F0] font-mono text-[11px] font-semibold tabular-nums shrink-0">
+                  2026 TARGET
+                </span>
+              </div>
+
+              <div className="flex items-start">
+                <span className="inline-flex items-center px-3 py-1 rounded-lg bg-[#006A63] text-white text-xs font-semibold tracking-wide">
+                  {parsedCadre.tag}
+                </span>
+              </div>
+
+              <p className="text-[15px] font-semibold text-[#0F172A] leading-snug">
+                {parsedCadre.detail}
+              </p>
+            </section>
+
+            {/* Select Target Post / Exam */}
+            <section className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor="day-target-post-select"
+                  className="text-xs font-semibold text-[#0F172A]"
+                >
+                  Select Target Post / Exam:
+                </label>
+                <span className="text-[11px] font-semibold text-[#006A63]">
+                  All Govt Boards
+                </span>
+              </div>
+              <select
+                id="day-target-post-select"
+                value={targetExam}
+                onChange={(e) => setTargetExam(e.target.value)}
+                className="w-full rounded-xl bg-white border border-[#E2E8F0] hover:border-[#CBD5E1] focus:border-[#9B2F00] focus:ring-1 focus:ring-[#9B2F00] px-3 py-2.5 text-sm text-[#0F172A] font-medium focus:outline-none cursor-pointer transition-colors"
+              >
+                {TARGET_EXAM_GROUPS.map((groupObj, gIdx) => (
+                  <optgroup
+                    key={gIdx}
+                    label={groupObj.group}
+                    className="bg-white font-semibold text-[#0F172A]"
+                  >
+                    {groupObj.exams.map((ex) => (
+                      <option
+                        key={ex}
+                        value={ex}
+                        className="bg-white text-[#0F172A] font-normal"
+                      >
+                        {ex}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+            </section>
+
+            {/* Popular Target Posts Chips */}
+            <section className="space-y-2">
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-[#475569] block">
+                POPULAR TARGET POSTS:
+              </span>
+              <div className="flex flex-wrap gap-2">
+                {popularCadres.map((item) => {
+                  const isSelected = targetExam === item.full;
+                  return (
+                    <button
+                      key={item.label}
+                      type="button"
+                      onClick={() => {
+                        soundManager.playTap();
+                        setTargetExam(item.full);
+                      }}
+                      className={`px-3 py-1.5 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer ${
+                        isSelected
+                          ? 'bg-[#E6F7F5] text-[#006A63] border-[#006A63]'
+                          : 'bg-white text-[#475569] border-[#E2E8F0] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* Aspirant Name Input */}
+            <section className="pt-4 border-t border-[#E2E8F0] space-y-2">
+              <label
+                htmlFor="day-aspirant-name"
+                className="text-xs font-semibold text-[#0F172A] block"
+              >
+                Aspirant Name:
+              </label>
+              <input
+                id="day-aspirant-name"
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Enter Aspirant Name"
+                maxLength={30}
+                className="w-full rounded-xl bg-white border border-[#E2E8F0] hover:border-[#CBD5E1] focus:border-[#9B2F00] focus:ring-1 focus:ring-[#9B2F00] px-3.5 py-2.5 text-[15px] font-medium text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none transition-colors"
+              />
+              {currentUser?.displayName && currentUser.displayName !== name && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundManager.playTap();
+                    setName(currentUser.displayName || name);
+                  }}
+                  className="text-[11px] text-[#0051AF] hover:underline font-semibold cursor-pointer"
+                >
+                  Use Account Name: {currentUser.displayName}
+                </button>
+              )}
+            </section>
+
+            {/* Aspirant Avatar / Photo Selection */}
+            <section className="pt-4 border-t border-[#E2E8F0] space-y-2.5">
+              <span className="text-xs font-semibold text-[#0F172A] block">
+                Aspirant Avatar / Photo:
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                {currentUser?.photoURL && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundManager.playTap();
+                      setSelectedPhotoURL(currentUser.photoURL || undefined);
+                    }}
+                    className={`h-11 px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-2 border cursor-pointer transition-colors ${
+                      selectedPhotoURL === currentUser.photoURL
+                        ? 'bg-[#FFEDE8] text-[#9B2F00] border-[#9B2F00]'
+                        : 'bg-white text-[#475569] border-[#E2E8F0] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
+                    }`}
+                  >
+                    <img
+                      src={currentUser.photoURL}
+                      alt="google avatar"
+                      className="w-5 h-5 rounded-full object-cover"
+                      referrerPolicy="no-referrer"
+                    />
+                    <span>Google Photo</span>
+                  </button>
+                )}
+                {avatars.map((av) => {
+                  const isSelected = !selectedPhotoURL && avatar === av;
+                  return (
+                    <button
+                      key={av}
+                      type="button"
+                      onClick={() => {
+                        soundManager.playTap();
+                        setAvatar(av);
+                        setSelectedPhotoURL(null);
+                      }}
+                      className={`w-11 h-11 rounded-xl text-lg flex items-center justify-center border transition-colors cursor-pointer ${
+                        isSelected
+                          ? 'bg-[#FFEDE8] border-[#9B2F00] shadow-xs'
+                          : 'bg-white border-[#E2E8F0] hover:bg-[#F1F5F9]'
+                      }`}
+                    >
+                      {av}
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* Save & Cancel Actions */}
+            <section className="pt-4 border-t border-[#E2E8F0] flex flex-col gap-2.5 pb-1">
+              <button
+                type="button"
+                disabled={isSaving || savedSuccess}
+                onClick={handleSave}
+                className={`w-full min-h-[46px] px-4 py-3 rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors disabled:opacity-75 ${
+                  savedSuccess
+                    ? 'bg-[#006A63] text-white'
+                    : 'bg-[#9B2F00] hover:bg-[#7A2400] active:scale-[0.99] text-white'
+                }`}
+              >
+                <Check className="w-4 h-4 shrink-0" />
+                <span>
+                  {savedSuccess
+                    ? 'SAVED!'
+                    : isSaving
+                    ? 'SAVING...'
+                    : 'SAVE CHANGES & SYNC'}
+                </span>
+              </button>
+
               <button
                 type="button"
                 onClick={() => {
                   soundManager.playTap();
-                  setSelectedPhotoURL(currentUser.photoURL || undefined);
+                  onClose();
                 }}
-                className={`px-2.5 py-1 rounded-xl text-[10px] font-bold flex items-center gap-1.5 border cursor-pointer transition-all ${
-                  selectedPhotoURL === currentUser.photoURL
-                    ? 'bg-indigo-900/80 text-indigo-200 border-indigo-400 ring-2 ring-indigo-400/40'
-                    : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-750'
-                }`}
+                className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-white hover:bg-[#F1F5F9] text-[#0F172A] font-semibold text-sm border border-[#E2E8F0] cursor-pointer transition-colors text-center"
               >
-                <img
-                  src={currentUser.photoURL}
-                  alt="google avatar"
-                  className="w-4 h-4 rounded-full object-cover"
-                  referrerPolicy="no-referrer"
-                />
-                <span>Google Photo</span>
+                Cancel
               </button>
-            )}
-            {avatars.map(av => {
-              const isSelected = !selectedPhotoURL && avatar === av;
-              return (
-                <button
-                  key={av}
-                  type="button"
-                  onClick={() => {
-                    soundManager.playTap();
-                    setAvatar(av);
-                    setSelectedPhotoURL(null);
-                  }}
-                  className={`w-9 h-9 rounded-xl text-lg flex items-center justify-center border transition-all cursor-pointer ${
-                    isSelected
-                      ? 'border-cyan-400 bg-cyan-950/60 scale-105 shadow-sm shadow-cyan-400/30 ring-2 ring-cyan-400/50'
-                      : 'border-slate-700 bg-slate-800 hover:bg-slate-750'
-                  }`}
-                >
-                  {av}
-                </button>
-              );
-            })}
+            </section>
           </div>
         </div>
+      </div>
+    );
+  }
 
-        {/* Save & Action Buttons */}
-        <div className="pt-2 space-y-2 border-t border-slate-800">
-          <button
-            type="button"
-            disabled={isSaving || savedSuccess}
-            onClick={handleSave}
-            className={`w-full font-black p-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 shadow-lg cursor-pointer transition-all disabled:opacity-75 ${
-              savedSuccess
-                ? 'bg-emerald-500 text-white shadow-emerald-950/50'
-                : 'bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] text-white shadow-emerald-950/50'
-            }`}
-          >
-            <Check className="w-4 h-4" />
-            <span>
-              {savedSuccess
-                ? 'SAVED!'
-                : isSaving
-                ? 'SAVING...'
-                : 'SAVE CHANGES & SYNC'}
-            </span>
-          </button>
-
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-[#0A0B0E]/92 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 animate-fadeIn"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="edit-profile-modal-title"
+    >
+      <div
+        className="w-full max-w-md bg-[#111318] border border-[#272B36] rounded-2xl shadow-2xl relative max-h-[92vh] flex flex-col overflow-hidden text-white"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Sticky Sheet Header */}
+        <header className="sticky top-0 z-10 bg-[#111318] px-4 sm:px-5 pt-4 sm:pt-5 pb-2 flex items-start justify-between gap-3 shrink-0">
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="w-11 h-11 rounded-xl bg-[#3A190A] border border-[#8A4423] text-[#FB923C] flex items-center justify-center shrink-0">
+              <Target className="w-5 h-5" />
+            </div>
+            <div className="min-w-0 space-y-0.5">
+              <h3
+                id="edit-profile-modal-title"
+                className="font-daybreak-serif font-semibold text-[18px] text-white leading-snug"
+              >
+                Edit Profile &amp; Target Exam
+              </h3>
+              <p className="text-xs text-[#9CA3AF]">
+                Set your target cadre post &amp; aspirant details
+              </p>
+            </div>
+          </div>
           <button
             type="button"
             onClick={() => {
               soundManager.playTap();
               onClose();
             }}
-            className="w-full bg-slate-800 hover:bg-slate-750 text-slate-300 font-bold py-2 rounded-xl text-xs border border-slate-700 cursor-pointer transition-colors text-center"
+            className="w-9 h-9 rounded-full bg-[#181B22] hover:bg-[#222630] text-[#D1D5DB] hover:text-white flex items-center justify-center border border-[#272B36] cursor-pointer transition-colors shrink-0"
+            aria-label="Close"
           >
-            Cancel
+            <X className="w-4 h-4" />
           </button>
+        </header>
+
+        {/* Scrollable Form Body */}
+        <div className="flex-1 overflow-y-auto overscroll-contain px-4 sm:px-5 pt-2 pb-4 sm:pb-5 space-y-4 no-scrollbar">
+          {/* Active Target Cadre Card */}
+          <section className="bg-[#181B22] border border-[#8A4423] rounded-xl p-4 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-[#D1D5DB]">
+                <Target className="w-3.5 h-3.5 text-[#FB923C] shrink-0" />
+                <span className="text-[11px] font-semibold uppercase tracking-wider">
+                  ACTIVE TARGET CADRE:
+                </span>
+              </div>
+              <span className="px-2 py-0.5 rounded-md bg-[#3A190A] border border-[#8A4423] text-[#FB923C] font-daybreak-mono text-[11px] font-semibold uppercase tabular-nums shrink-0">
+                2026 TARGET
+              </span>
+            </div>
+
+            <div className="flex items-start">
+              <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#C2410C] text-white text-xs font-semibold">
+                {parsedCadre.tag}
+              </span>
+            </div>
+
+            <p className="text-base font-semibold text-white leading-snug text-pretty">
+              {parsedCadre.detail}
+            </p>
+          </section>
+
+          {/* Select Target Post / Exam */}
+          <section className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="dark-target-post-select"
+                className="text-xs font-semibold text-white"
+              >
+                Select Target Post / Exam:
+              </label>
+              <span className="font-daybreak-mono text-[11px] font-semibold text-[#FB923C]">
+                All Govt Boards
+              </span>
+            </div>
+            <select
+              id="dark-target-post-select"
+              value={targetExam}
+              onChange={(e) => setTargetExam(e.target.value)}
+              className="w-full rounded-xl bg-[#0A0B0E] border border-[#272B36] hover:border-[#3E4454] focus:border-[#FB923C] px-3 py-2.5 text-sm text-white font-medium focus:outline-none cursor-pointer transition-colors"
+            >
+              {TARGET_EXAM_GROUPS.map((groupObj, gIdx) => (
+                <optgroup
+                  key={gIdx}
+                  label={groupObj.group}
+                  className="bg-[#111318] font-semibold text-[#FB923C]"
+                >
+                  {groupObj.exams.map((ex) => (
+                    <option
+                      key={ex}
+                      value={ex}
+                      className="bg-[#111318] text-white font-normal"
+                    >
+                      {ex}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          </section>
+
+          {/* Popular Target Posts Pills */}
+          <section className="space-y-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#9CA3AF] block">
+              POPULAR TARGET POSTS:
+            </span>
+            <div className="flex flex-wrap gap-2">
+              {popularCadres.map((item) => {
+                const isSelected = targetExam === item.full;
+                return (
+                  <button
+                    key={item.label}
+                    type="button"
+                    onClick={() => {
+                      soundManager.playTap();
+                      setTargetExam(item.full);
+                    }}
+                    className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'bg-[#3A190A] border-[#8A4423] text-[#FB923C]'
+                        : 'bg-[#181B22] border-[#272B36] text-[#D1D5DB] hover:text-white hover:bg-[#222630]'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Aspirant Name Input */}
+          <section className="space-y-2">
+            <label
+              htmlFor="dark-aspirant-name"
+              className="text-xs font-semibold text-white block"
+            >
+              Aspirant Name:
+            </label>
+            <input
+              id="dark-aspirant-name"
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Enter Aspirant Name"
+              maxLength={30}
+              className="w-full rounded-xl bg-[#0A0B0E] border border-[#272B36] hover:border-[#3E4454] focus:border-[#FB923C] px-3.5 py-2.5 text-base font-semibold text-white placeholder:text-[#9CA3AF] focus:outline-none transition-colors"
+            />
+            {currentUser?.displayName && currentUser.displayName !== name && (
+              <button
+                type="button"
+                onClick={() => {
+                  soundManager.playTap();
+                  setName(currentUser.displayName || name);
+                }}
+                className="text-[11px] text-[#FB923C] hover:underline font-semibold cursor-pointer"
+              >
+                Use Account Name: {currentUser.displayName}
+              </button>
+            )}
+          </section>
+
+          {/* Aspirant Avatar / Photo Selection */}
+          <section className="pt-4 border-t border-[#272B36] space-y-2.5">
+            <span className="text-xs font-semibold text-white block">
+              Aspirant Avatar / Photo:
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              {currentUser?.photoURL && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundManager.playTap();
+                    setSelectedPhotoURL(currentUser.photoURL || undefined);
+                  }}
+                  className={`h-11 px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-2 border cursor-pointer transition-colors ${
+                    selectedPhotoURL === currentUser.photoURL
+                      ? 'bg-[#3A190A] text-[#FB923C] border-[#8A4423]'
+                      : 'bg-[#181B22] text-[#D1D5DB] border-[#272B36] hover:bg-[#222630] hover:text-white'
+                  }`}
+                >
+                  <img
+                    src={currentUser.photoURL}
+                    alt="google avatar"
+                    className="w-5 h-5 rounded-full object-cover"
+                    referrerPolicy="no-referrer"
+                  />
+                  <span>Google Photo</span>
+                </button>
+              )}
+              {avatars.map((av) => {
+                const isSelected = !selectedPhotoURL && avatar === av;
+                return (
+                  <button
+                    key={av}
+                    type="button"
+                    onClick={() => {
+                      soundManager.playTap();
+                      setAvatar(av);
+                      setSelectedPhotoURL(null);
+                    }}
+                    className={`w-11 h-11 rounded-xl text-lg flex items-center justify-center border transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'bg-[#3A190A] border-[#FB923C]'
+                        : 'bg-[#181B22] border-[#272B36] hover:bg-[#222630]'
+                    }`}
+                  >
+                    {av}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Save & Cancel Actions */}
+          <section className="pt-1 flex flex-col gap-2.5">
+            <button
+              type="button"
+              disabled={isSaving || savedSuccess}
+              onClick={handleSave}
+              className={`w-full min-h-[46px] px-4 py-3 rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors disabled:opacity-75 ${
+                savedSuccess
+                  ? 'bg-[#0F766E] text-white'
+                  : 'bg-[#C2410C] hover:bg-[#9A3412] active:scale-[0.99] text-white'
+              }`}
+            >
+              {savedSuccess ? (
+                <Check className="w-4 h-4 shrink-0" />
+              ) : (
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+              )}
+              <span>
+                {savedSuccess
+                  ? 'Saved!'
+                  : isSaving
+                  ? 'Saving...'
+                  : 'Save Profile & Target'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                soundManager.playTap();
+                onClose();
+              }}
+              className="w-full min-h-[42px] px-4 py-2.5 rounded-xl bg-[#181B22] hover:bg-[#222630] text-[#D1D5DB] hover:text-white font-semibold text-sm border border-[#272B36] cursor-pointer transition-colors text-center"
+            >
+              Cancel
+            </button>
+          </section>
         </div>
       </div>
     </div>

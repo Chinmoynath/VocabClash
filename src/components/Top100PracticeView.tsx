@@ -331,8 +331,8 @@ export const Top100PracticeView: React.FC<Top100PracticeViewProps> = ({
 
   if (sessionItems.length === 0) {
     return (
-      <div className="w-full max-w-2xl mx-auto bg-zinc-950 border border-zinc-800 rounded-2xl p-8 text-center space-y-4">
-        <p className="text-base font-bold text-white">
+      <div className="w-full max-w-md mx-auto bg-white dark:bg-[#111318] border border-[#E5E0D8] dark:border-[#272B36] rounded-2xl p-8 text-center space-y-4">
+        <p className="font-daybreak-serif text-lg font-bold text-[#111318] dark:text-white">
           {practiceModeIncorrectOnly
             ? 'No incorrect questions remaining in this collection.'
             : 'No practice questions available for this filter yet.'}
@@ -342,7 +342,7 @@ export const Top100PracticeView: React.FC<Top100PracticeViewProps> = ({
             <button
               type="button"
               onClick={() => startStandardBatch(0)}
-              className="px-4 py-2.5 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-zinc-950 text-xs font-bold cursor-pointer"
+              className="px-4 py-2.5 rounded-xl bg-[#C2410C] hover:bg-[#9A3412] text-white text-xs font-semibold cursor-pointer transition-colors"
             >
               Start Batch 1
             </button>
@@ -350,7 +350,7 @@ export const Top100PracticeView: React.FC<Top100PracticeViewProps> = ({
           <button
             type="button"
             onClick={onBackToHub}
-            className="px-4 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-bold text-zinc-100 cursor-pointer"
+            className="px-4 py-2.5 rounded-xl bg-[#F3EFE9] dark:bg-[#181B22] hover:bg-[#EAE3D8] dark:hover:bg-[#222630] border border-[#E5E0D8] dark:border-[#272B36] text-xs font-semibold text-[#111318] dark:text-white cursor-pointer transition-colors"
           >
             Back to Top 100
           </button>
@@ -365,47 +365,53 @@ export const Top100PracticeView: React.FC<Top100PracticeViewProps> = ({
     const hasNextBatch = !practiceModeIncorrectOnly && batchIndex + 1 < totalBatches;
 
     return (
-      <div className="w-full max-w-2xl mx-auto space-y-4 pb-8">
-        <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-6 sm:p-8 space-y-6 shadow-xl">
-          <div className="space-y-1.5 text-center">
-            <div className="text-xs font-semibold uppercase tracking-wider text-cyan-300">
+      <div className="w-full max-w-md mx-auto py-4">
+        <section className="w-full bg-white dark:bg-[#111318] border border-[#E5E0D8] dark:border-[#272B36] rounded-2xl p-6 sm:p-7 flex flex-col items-center text-center gap-5">
+          {/* Completion Header */}
+          <header className="flex flex-col items-center gap-1.5">
+            <span className="font-daybreak-mono text-xs font-semibold text-[#9A3412] dark:text-[#FB923C] uppercase tracking-wider">
               {practiceModeIncorrectOnly
                 ? 'Incorrect Drill Complete'
                 : `Batch ${batchIndex + 1} of ${totalBatches} Complete`}
-            </div>
-            <h2 className="text-2xl font-black text-white">
-              {categoryMeta?.title} • {collection.examLabel}
+            </span>
+            <h2 className="font-daybreak-serif text-2xl font-bold text-[#111318] dark:text-white leading-snug">
+              {categoryMeta?.title} · {collection.examLabel}
             </h2>
-            <p className="text-xs sm:text-sm text-zinc-400">
-              {summary.attemptedCount} of {summary.totalAvailable} questions attempted across this
-              collection.
+            <p className="text-sm text-[#6B7280] dark:text-[#9CA3AF] tabular-nums">
+              {summary.attemptedCount} of {summary.totalAvailable} questions attempted across this collection.
             </p>
-          </div>
+          </header>
 
-          {/* Batch Metrics */}
-          <div className="grid grid-cols-3 gap-3 text-center tabular-nums">
-            <div className="p-3.5 rounded-xl bg-zinc-900/90 border border-zinc-800">
-              <div className="text-[11px] font-semibold text-zinc-400">Accuracy</div>
-              <div className="text-2xl font-black text-cyan-300 mt-1">{batchAccuracy}%</div>
-            </div>
-            <div className="p-3.5 rounded-xl bg-emerald-950/30 border border-emerald-500/30">
-              <div className="text-[11px] font-semibold text-emerald-400">Correct</div>
-              <div className="text-2xl font-black text-emerald-300 mt-1">{batchCorrect}</div>
-            </div>
-            <div className="p-3.5 rounded-xl bg-rose-950/30 border border-rose-500/30">
-              <div className="text-[11px] font-semibold text-rose-400">Incorrect</div>
-              <div className="text-2xl font-black text-rose-300 mt-1">{batchIncorrect}</div>
-            </div>
+          {/* 3-Column Result Stats */}
+          <div className="grid grid-cols-3 gap-2.5 w-full tabular-nums">
+            <article className="bg-[#F3EFE9] dark:bg-[#181B22] border border-[#E5E0D8] dark:border-[#272B36] rounded-xl p-3 flex flex-col items-center gap-1 min-w-0">
+              <span className="text-xs font-semibold text-[#374151] dark:text-[#9CA3AF]">Accuracy</span>
+              <span className="font-daybreak-serif text-2xl font-bold text-[#9A3412] dark:text-[#FB923C]">
+                {batchAccuracy}%
+              </span>
+            </article>
+            <article className="bg-[#F0FDFA] dark:bg-[#0D2C28] border border-[#5EEAD4] dark:border-[#14B8A6] rounded-xl p-3 flex flex-col items-center gap-1 min-w-0">
+              <span className="text-xs font-semibold text-[#0F766E] dark:text-[#2DD4BF]">Correct</span>
+              <span className="font-daybreak-serif text-2xl font-bold text-[#0F766E] dark:text-[#2DD4BF]">
+                {batchCorrect}
+              </span>
+            </article>
+            <article className="bg-[#FEF2F2] dark:bg-[#331517] border border-[#FCA5A5] dark:border-[#DC2626] rounded-xl p-3 flex flex-col items-center gap-1 min-w-0">
+              <span className="text-xs font-semibold text-[#B91C1C] dark:text-[#F87171]">Incorrect</span>
+              <span className="font-daybreak-serif text-2xl font-bold text-[#B91C1C] dark:text-[#F87171]">
+                {batchIncorrect}
+              </span>
+            </article>
           </div>
 
           {batchIncorrect > 0 && (
-            <p className="text-xs text-zinc-400 text-center">
+            <p className="text-sm text-[#374151] dark:text-[#D1D5DB] max-w-xs leading-relaxed">
               All missed words have been saved automatically to your Mistake Vault.
             </p>
           )}
 
-          {/* Actions */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          {/* Vertical Action Stack */}
+          <div className="w-full flex flex-col gap-2.5">
             {hasNextBatch && (
               <button
                 type="button"
@@ -413,7 +419,7 @@ export const Top100PracticeView: React.FC<Top100PracticeViewProps> = ({
                   soundManager.playTap();
                   startStandardBatch(batchIndex + 1);
                 }}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-zinc-950 text-sm font-bold transition-colors cursor-pointer sm:col-span-2"
+                className="w-full py-3 px-4 rounded-xl bg-[#C2410C] hover:bg-[#9A3412] dark:hover:bg-[#D94E14] text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
                 <span>Start Batch {batchIndex + 2}</span>
                 <ChevronRight className="w-4 h-4" />
@@ -427,9 +433,9 @@ export const Top100PracticeView: React.FC<Top100PracticeViewProps> = ({
                   soundManager.playTap();
                   startIncorrectDrill(progress);
                 }}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-200 text-xs sm:text-sm font-bold transition-colors cursor-pointer"
+                className="w-full py-3 px-4 rounded-xl bg-[#FEF2F2] dark:bg-[#331517] border border-[#FCA5A5] dark:border-[#DC2626] text-[#B91C1C] dark:text-white hover:opacity-90 text-sm font-semibold flex items-center justify-center gap-2 transition-opacity cursor-pointer tabular-nums"
               >
-                <Target className="w-4 h-4" />
+                <Target className="w-4 h-4 text-[#B91C1C] dark:text-[#F87171]" />
                 <span>Practise Incorrect ({summary.incorrectCount})</span>
               </button>
             )}
@@ -440,9 +446,9 @@ export const Top100PracticeView: React.FC<Top100PracticeViewProps> = ({
                 soundManager.playTap();
                 onOpenRevision();
               }}
-              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-100 text-xs sm:text-sm font-bold transition-colors cursor-pointer"
+              className="w-full py-3 px-4 rounded-xl bg-[#F3EFE9] dark:bg-[#181B22] hover:bg-[#EAE3D8] dark:hover:bg-[#222630] border border-[#E5E0D8] dark:border-[#272B36] hover:border-[#D1C7B8] dark:hover:border-[#3E4454] text-[#111318] dark:text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
-              <BookOpen className="w-4 h-4 text-cyan-300" />
+              <BookOpen className="w-4 h-4 text-[#9A3412] dark:text-[#FB923C]" />
               <span>Continue Revision</span>
             </button>
 
@@ -450,16 +456,16 @@ export const Top100PracticeView: React.FC<Top100PracticeViewProps> = ({
               <button
                 type="button"
                 onClick={() => setConfirmRestart(true)}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+                className="w-full py-3 px-4 rounded-xl bg-[#F3EFE9] dark:bg-[#181B22] hover:bg-[#EAE3D8] dark:hover:bg-[#222630] border border-[#E5E0D8] dark:border-[#272B36] hover:border-[#D1C7B8] dark:hover:border-[#3E4454] text-[#111318] dark:text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
-                <RotateCcw className="w-4 h-4" />
+                <RotateCcw className="w-4 h-4 text-[#374151] dark:text-[#D1D5DB]" />
                 <span>Restart Practice</span>
               </button>
             ) : (
               <button
                 type="button"
                 onClick={handleRestartPractice}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-200 text-xs sm:text-sm font-bold transition-colors cursor-pointer"
+                className="w-full py-3 px-4 rounded-xl bg-[#FFF7ED] dark:bg-[#3A190A] border border-[#FDBA74] dark:border-[#8A4423] text-[#9A3412] dark:text-[#FB923C] text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
                 <RotateCcw className="w-4 h-4" />
                 <span>Confirm Reset to Batch 1</span>
@@ -472,80 +478,92 @@ export const Top100PracticeView: React.FC<Top100PracticeViewProps> = ({
                 soundManager.playTap();
                 onBackToHub();
               }}
-              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+              className="w-full py-3 px-4 rounded-xl bg-[#F3EFE9] dark:bg-[#181B22] hover:bg-[#EAE3D8] dark:hover:bg-[#222630] border border-[#E5E0D8] dark:border-[#272B36] hover:border-[#D1C7B8] dark:hover:border-[#3E4454] text-[#374151] dark:text-[#D1D5DB] hover:text-[#111318] dark:hover:text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4" />
               <span>Back to Top 100</span>
             </button>
           </div>
-        </div>
+        </section>
       </div>
     );
   }
 
   return (
-    <div className="w-full max-w-3xl mx-auto space-y-4 pb-8">
-      {/* Header Bar */}
-      <div className="flex items-center justify-between gap-3 flex-wrap">
-        <button
-          type="button"
-          onClick={() => {
-            soundManager.playTap();
-            onBackToHub();
-          }}
-          className="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs sm:text-sm font-semibold text-zinc-200 transition-colors cursor-pointer"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          <span>Top 100</span>
-        </button>
+    <div className="w-full max-w-2xl mx-auto space-y-3.5 pb-8">
+      {/* Top Navigation Bar */}
+      <header className="flex items-start justify-between gap-3">
+        <div className="flex flex-col gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              soundManager.playTap();
+              onBackToHub();
+            }}
+            className="px-3 py-1.5 rounded-full bg-white dark:bg-[#111318] border border-[#E5E0D8] dark:border-[#272B36] text-[#111318] dark:text-white hover:bg-[#F3EFE9] dark:hover:bg-[#222630] inline-flex items-center gap-1.5 w-fit text-xs font-semibold transition-colors cursor-pointer"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Top 100</span>
+          </button>
 
-        <div className="text-center flex-1 min-w-[160px]">
-          <div className="text-xs font-semibold text-cyan-300 uppercase tracking-wider tabular-nums">
-            {practiceModeIncorrectOnly
-              ? `Incorrect Questions • Q ${questionIdx + 1}/${sessionItems.length}`
-              : `Batch ${batchIndex + 1}/${totalBatches} • Q ${questionIdx + 1}/${sessionItems.length}`}
-          </div>
-          <h1 className="text-sm sm:text-base font-extrabold text-white truncate">
-            {categoryMeta?.shortTitle} • {collection.examLabel}
-          </h1>
+          <button
+            type="button"
+            onClick={() => {
+              soundManager.playTap();
+              onOpenRevision();
+            }}
+            className="px-3 py-1.5 rounded-full bg-white dark:bg-[#111318] border border-[#E5E0D8] dark:border-[#272B36] text-[#374151] dark:text-[#D1D5DB] hover:text-[#111318] dark:hover:text-white hover:bg-[#F3EFE9] dark:hover:bg-[#222630] inline-flex items-center gap-1.5 w-fit text-xs font-semibold transition-colors cursor-pointer"
+          >
+            <BookOpen className="w-3.5 h-3.5 text-[#9A3412] dark:text-[#FB923C]" />
+            <span>Revise</span>
+          </button>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            soundManager.playTap();
-            onOpenRevision();
-          }}
-          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs sm:text-sm font-semibold text-zinc-200 transition-colors cursor-pointer"
-        >
-          <BookOpen className="w-3.5 h-3.5 text-cyan-300" />
-          <span>Revise</span>
-        </button>
-      </div>
+        <div className="flex flex-col items-end text-right tabular-nums min-w-0">
+          <span className="font-daybreak-mono text-xs font-semibold text-[#9A3412] dark:text-[#FB923C] uppercase tracking-wider">
+            {practiceModeIncorrectOnly
+              ? `Incorrect · Q ${questionIdx + 1}/${sessionItems.length}`
+              : `Batch ${batchIndex + 1}/${totalBatches} · Q ${questionIdx + 1}/${sessionItems.length}`}
+          </span>
+          <h1 className="text-sm sm:text-base font-semibold text-[#111318] dark:text-white truncate max-w-[220px] sm:max-w-xs mt-0.5">
+            {categoryMeta?.shortTitle} · {collection.examLabel}
+          </h1>
+        </div>
+      </header>
 
-      {/* Batch Progress Bar */}
+      {/* Progress & Batch Status */}
       <div className="space-y-1.5">
-        <div className="h-1.5 w-full rounded-full bg-zinc-900 overflow-hidden">
+        <div className="w-full h-1.5 rounded-full bg-[#F3EFE9] dark:bg-[#111318] overflow-hidden">
           <div
-            className="h-full rounded-full bg-cyan-400 transition-all duration-300"
+            className="h-full rounded-full bg-[#C2410C] dark:bg-[#FB923C] transition-all duration-300"
             style={{
               width: `${Math.round(((questionIdx + (isAnswered ? 1 : 0)) / sessionItems.length) * 100)}%`,
             }}
           />
         </div>
-        <div className="flex items-center justify-between text-[11px] text-zinc-400 tabular-nums">
-          <span>Rank #{currentItem.rank} of {collection.items.length}</span>
-          <span>
-            Batch: <strong className="text-emerald-400">{batchCorrect}</strong> right •{' '}
-            <strong className="text-rose-400">{batchIncorrect}</strong> wrong
+        <div className="flex items-center justify-between text-xs tabular-nums">
+          <span className="text-[#6B7280] dark:text-[#9CA3AF]">
+            Rank #{currentItem.rank} of {collection.items.length}
+          </span>
+          <span className="text-[#374151] dark:text-[#D1D5DB]">
+            Batch:{' '}
+            <strong className="font-daybreak-mono font-semibold text-[#0F766E] dark:text-[#2DD4BF]">
+              {batchCorrect}
+            </strong>{' '}
+            right ·{' '}
+            <strong className="font-daybreak-mono font-semibold text-[#B91C1C] dark:text-[#F87171]">
+              {batchIncorrect}
+            </strong>{' '}
+            wrong
           </span>
         </div>
       </div>
 
-      {/* Question Card */}
-      <div className="bg-zinc-950/95 border border-zinc-800 rounded-2xl p-5 sm:p-6 space-y-5 shadow-xl">
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <span className="text-xs font-semibold text-zinc-400">
+      {/* Main Question Card */}
+      <article className="bg-white dark:bg-[#111318] border border-[#E5E0D8] dark:border-[#272B36] rounded-2xl p-4 sm:p-6 space-y-5">
+        {/* Prompt & Controls */}
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+          <span className="text-xs sm:text-sm font-semibold text-[#374151] dark:text-[#D1D5DB]">
             {CATEGORY_PROMPT_PREFIX[collection.category] || 'Select the correct option:'}
           </span>
 
@@ -557,10 +575,10 @@ export const Top100PracticeView: React.FC<Top100PracticeViewProps> = ({
                   soundManager.playTap();
                   onToggleBookmarkQuestion(currentQuestion);
                 }}
-                className={`p-2 rounded-lg border transition-colors cursor-pointer ${
+                className={`w-9 h-9 rounded-lg border flex items-center justify-center transition-colors cursor-pointer ${
                   isBookmarked
-                    ? 'bg-cyan-400/15 border-cyan-400/40 text-cyan-300'
-                    : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200'
+                    ? 'bg-[#FFF7ED] dark:bg-[#3A190A] border-[#FDBA74] dark:border-[#8A4423] text-[#9A3412] dark:text-[#FB923C]'
+                    : 'bg-[#F3EFE9] dark:bg-[#181B22] border-[#E5E0D8] dark:border-[#272B36] text-[#374151] dark:text-[#D1D5DB] hover:text-[#111318] dark:hover:text-white'
                 }`}
                 aria-label={isBookmarked ? 'Remove bookmark' : 'Bookmark question'}
               >
@@ -572,21 +590,20 @@ export const Top100PracticeView: React.FC<Top100PracticeViewProps> = ({
               type="button"
               onClick={handlePrevQuestion}
               disabled={questionIdx === 0}
-              className="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg bg-zinc-900 hover:bg-zinc-800 disabled:opacity-35 disabled:cursor-not-allowed border border-zinc-800 text-xs font-semibold text-zinc-200 transition-colors cursor-pointer"
+              className="w-9 h-9 rounded-lg bg-[#F3EFE9] dark:bg-[#181B22] hover:bg-[#EAE3D8] dark:hover:bg-[#222630] disabled:opacity-35 disabled:cursor-not-allowed border border-[#E5E0D8] dark:border-[#272B36] text-[#374151] dark:text-[#D1D5DB] hover:text-[#111318] dark:hover:text-white flex items-center justify-center transition-colors cursor-pointer"
               aria-label="Previous question"
               title="Previous question"
             >
               <ChevronLeft className="w-4 h-4" />
-              <span className="hidden sm:inline">Prev</span>
             </button>
 
             <button
               type="button"
               onClick={handleNextQuestion}
-              className={`inline-flex items-center gap-1 px-3 py-2 rounded-lg border text-xs font-bold transition-colors cursor-pointer ${
+              className={`inline-flex items-center gap-1 px-3 h-9 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
                 isAnswered
-                  ? 'bg-cyan-400 hover:bg-cyan-300 border-cyan-300 text-zinc-950'
-                  : 'bg-zinc-900 hover:bg-zinc-800 border-zinc-700 text-zinc-100'
+                  ? 'bg-[#C2410C] hover:bg-[#9A3412] border-[#C2410C] text-white'
+                  : 'bg-[#F3EFE9] dark:bg-[#181B22] hover:bg-[#EAE3D8] dark:hover:bg-[#222630] border-[#E5E0D8] dark:border-[#272B36] text-[#111318] dark:text-white'
               }`}
               aria-label={questionIdx < sessionItems.length - 1 ? 'Next question' : 'Finish batch'}
               title={questionIdx < sessionItems.length - 1 ? 'Next question' : 'View Batch Summary'}
@@ -597,8 +614,9 @@ export const Top100PracticeView: React.FC<Top100PracticeViewProps> = ({
           </div>
         </div>
 
-        <div className="text-center py-2 space-y-3">
-          <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight break-words">
+        {/* Target Word + Exam Badges */}
+        <div className="flex flex-col items-center text-center py-1 space-y-3">
+          <h2 className="font-daybreak-serif text-2xl sm:text-3xl font-bold text-[#111318] dark:text-white tracking-tight break-words">
             {currentQuestion.wordOrPhrase}
           </h2>
 
@@ -614,26 +632,36 @@ export const Top100PracticeView: React.FC<Top100PracticeViewProps> = ({
                 showRepeatCount={currentItem.verifiedRepeatCount > 1}
                 align="center"
                 size="xs"
+                variant="warm"
               />
             </div>
           )}
         </div>
 
         {/* 4 MCQ Options */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div className="flex flex-col gap-2.5">
           {currentQuestion.options.map((opt, idx) => {
             const isSelected = selectedOption === idx;
             const isCorrectOpt = idx === currentQuestion.correctIndex;
 
-            let btnStyle =
-              'bg-zinc-900/90 hover:bg-zinc-800/90 border-zinc-800 hover:border-cyan-400/45 text-zinc-100';
+            let rowStyle =
+              'bg-[#F3EFE9] dark:bg-[#181B22] hover:bg-[#EAE3D8] dark:hover:bg-[#222630] border-[#E5E0D8] dark:border-[#272B36] hover:border-[#D1C7B8] dark:hover:border-[#8A4423] text-[#111318] dark:text-[#D1D5DB]';
+            let badgeStyle =
+              'bg-white dark:bg-[#111318] border border-[#E5E0D8] dark:border-[#272B36] text-[#6B7280] dark:text-[#9CA3AF]';
+
             if (isAnswered) {
               if (isCorrectOpt) {
-                btnStyle = 'bg-emerald-950/50 border-emerald-500/60 text-emerald-200';
+                rowStyle =
+                  'bg-[#F0FDFA] dark:bg-[#0D2C28] border-[#5EEAD4] dark:border-[#14B8A6] text-[#111318] dark:text-white';
+                badgeStyle = 'bg-[#0F766E] border border-[#0F766E] text-white';
               } else if (isSelected && !isCorrectOpt) {
-                btnStyle = 'bg-rose-950/50 border-rose-500/60 text-rose-200';
+                rowStyle =
+                  'bg-[#FEF2F2] dark:bg-[#331517] border-[#FCA5A5] dark:border-[#DC2626] text-[#111318] dark:text-white';
+                badgeStyle =
+                  'bg-[#B91C1C] dark:bg-[#DC2626] border border-[#B91C1C] dark:border-[#DC2626] text-white';
               } else {
-                btnStyle = 'bg-zinc-950/60 border-zinc-800/60 text-zinc-500';
+                rowStyle =
+                  'bg-[#F3EFE9]/65 dark:bg-[#181B22]/75 border-[#E5E0D8] dark:border-[#272B36] text-[#6B7280] dark:text-[#9CA3AF] opacity-80';
               }
             }
 
@@ -643,22 +671,24 @@ export const Top100PracticeView: React.FC<Top100PracticeViewProps> = ({
                 type="button"
                 disabled={isAnswered}
                 onClick={() => handleSelectOption(idx)}
-                className={`w-full text-left p-3.5 rounded-xl border transition-all flex items-center justify-between gap-3 ${btnStyle} ${
+                className={`w-full text-left p-3.5 rounded-xl border transition-all flex items-center justify-between gap-3 ${rowStyle} ${
                   isAnswered ? 'cursor-default' : 'cursor-pointer active:scale-[0.99]'
                 }`}
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <span className="w-7 h-7 rounded-lg bg-zinc-950/80 border border-zinc-700/80 text-xs font-mono font-bold flex items-center justify-center shrink-0">
+                  <span
+                    className={`w-8 h-8 rounded-lg font-daybreak-mono text-xs font-semibold flex items-center justify-center shrink-0 ${badgeStyle}`}
+                  >
                     {OPTION_LETTERS[idx] || idx + 1}
                   </span>
-                  <span className="text-sm font-semibold break-words">{opt}</span>
+                  <span className="text-sm sm:text-base font-semibold break-words">{opt}</span>
                 </div>
 
                 {isAnswered && isCorrectOpt && (
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <CheckCircle2 className="w-5 h-5 text-[#0F766E] dark:text-[#2DD4BF] shrink-0" />
                 )}
                 {isAnswered && isSelected && !isCorrectOpt && (
-                  <XCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                  <XCircle className="w-5 h-5 text-[#B91C1C] dark:text-[#F87171] shrink-0" />
                 )}
               </button>
             );
@@ -667,11 +697,13 @@ export const Top100PracticeView: React.FC<Top100PracticeViewProps> = ({
 
         {/* Instant Feedback & Detailed Explanation */}
         {isAnswered && (
-          <div className="pt-4 border-t border-zinc-800 space-y-4">
+          <div className="pt-4 border-t border-[#E5E0D8] dark:border-[#272B36] space-y-4">
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <div
-                className={`text-xs sm:text-sm font-bold flex items-center gap-1.5 ${
-                  isCorrectAnswer ? 'text-emerald-300' : 'text-rose-300'
+                className={`text-sm font-semibold flex items-center gap-1.5 ${
+                  isCorrectAnswer
+                    ? 'text-[#0F766E] dark:text-[#2DD4BF]'
+                    : 'text-[#B91C1C] dark:text-[#F87171]'
                 }`}
               >
                 {isCorrectAnswer ? (
@@ -690,13 +722,17 @@ export const Top100PracticeView: React.FC<Top100PracticeViewProps> = ({
               <button
                 type="button"
                 onClick={handleToggleMastered}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold transition-colors cursor-pointer ${
                   isMastered
-                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-                    : 'bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-700'
+                    ? 'bg-[#F0FDFA] dark:bg-[#0D2C28] border-[#5EEAD4] dark:border-[#14B8A6] text-[#0F766E] dark:text-[#2DD4BF]'
+                    : 'bg-[#F3EFE9] dark:bg-[#181B22] border-[#E5E0D8] dark:border-[#272B36] hover:border-[#FDBA74] dark:hover:border-[#8A4423] text-[#111318] dark:text-white'
                 }`}
               >
-                <CheckCircle2 className="w-3.5 h-3.5" />
+                <CheckCircle2
+                  className={`w-3.5 h-3.5 ${
+                    isMastered ? 'text-[#0F766E] dark:text-[#2DD4BF]' : 'text-[#9A3412] dark:text-[#FB923C]'
+                  }`}
+                />
                 <span>{isMastered ? 'Mastered' : 'Mark as Mastered'}</span>
               </button>
             </div>
@@ -708,16 +744,17 @@ export const Top100PracticeView: React.FC<Top100PracticeViewProps> = ({
                 hindiMeaning={education.hindiMeaning}
                 rootWordInfo={education.rootWordInfo}
                 category={collection.category}
+                variant="warm"
               />
             )}
 
             {cleanMnemonic && (
-              <div className="p-3 rounded-xl bg-zinc-900/90 border border-zinc-800 space-y-1">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-cyan-300">
+              <div className="p-3.5 rounded-xl bg-[#FFF7ED] dark:bg-[#3A190A] border border-[#FDBA74] dark:border-[#8A4423] space-y-1">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-[#9A3412] dark:text-[#FB923C]">
                   <Lightbulb className="w-3.5 h-3.5" />
                   <span>Memory Hook</span>
                 </div>
-                <p className="text-xs text-zinc-200 leading-relaxed">{cleanMnemonic}</p>
+                <p className="text-sm text-[#111318] dark:text-white leading-relaxed">{cleanMnemonic}</p>
               </div>
             )}
 
@@ -725,7 +762,7 @@ export const Top100PracticeView: React.FC<Top100PracticeViewProps> = ({
               <button
                 type="button"
                 onClick={handleNextQuestion}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-zinc-950 text-sm font-bold transition-colors cursor-pointer"
+                className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-[#C2410C] hover:bg-[#9A3412] dark:hover:bg-[#D94E14] text-white text-sm font-semibold transition-colors cursor-pointer"
               >
                 <span>
                   {questionIdx < sessionItems.length - 1 ? 'Next Question' : 'View Batch Summary'}
@@ -735,7 +772,7 @@ export const Top100PracticeView: React.FC<Top100PracticeViewProps> = ({
             </div>
           </div>
         )}
-      </div>
+      </article>
     </div>
   );
 };

@@ -1,0 +1,188 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Edit Profile &amp; Target Exam (Charcoal, White &amp; Brown) — VocabClash</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            'mono-bg': '#0A0B0E',
+            'mono-surface': '#111318',
+            'mono-elevated': '#181B22',
+            'mono-hover': '#222630',
+            'mono-border': '#272B36',
+            'mono-border-strong': '#3E4454',
+            'mono-white': '#FFFFFF',
+            'mono-secondary': '#D1D5DB',
+            'mono-muted': '#9CA3AF',
+            'terracotta': '#C2410C',
+            'terracotta-bright': '#FB923C',
+            'terracotta-bg': '#3A190A',
+            'terracotta-border': '#8A4423',
+            'teal-fill': '#0F766E',
+            'teal-bright': '#2DD4BF',
+            'teal-bg': '#0D2C28',
+            'teal-border': '#14B8A6',
+            'crimson-fill': '#DC2626',
+            'crimson-bright': '#F87171',
+            'crimson-bg': '#331517',
+          },
+          borderRadius: {
+            'sm': '6px',
+            'DEFAULT': '8px',
+            'md': '10px',
+            'lg': '12px',
+            'xl': '16px',
+            'full': '9999px',
+          },
+          spacing: {
+            'gutter-xs': '4px',
+            'gutter-sm': '8px',
+            'gutter-md': '12px',
+            'gutter-lg': '16px',
+            'gutter-xl': '24px',
+            'page-margin': '16px',
+          },
+          fontFamily: {
+            'display': ['"Domine"', 'sans-serif'],
+            'headline': ['"Domine"', 'sans-serif'],
+            'title': ['"Outfit"', 'sans-serif'],
+            'body': ['"Outfit"', 'sans-serif'],
+            'label': ['"Outfit"', 'sans-serif'],
+            'mono': ['"JetBrains Mono"', 'monospace'],
+          },
+          fontSize: {
+            'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.2px', fontWeight: '700' }],
+            'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+            'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+            'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+            'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+            'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.3px', fontWeight: '600' }],
+            'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.4px', fontWeight: '600' }],
+            'mono-md': ['13px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '600' }],
+          },
+        },
+      },
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Domine:wght@600;700&amp;family=Outfit:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-mono-bg text-mono-white font-body antialiased">
+  <main class="min-h-[884px] max-w-md mx-auto bg-mono-bg p-page-margin flex items-center justify-center" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <section class="w-full bg-mono-surface border border-mono-border rounded-xl p-gutter-lg flex flex-col gap-gutter-lg">
+
+      <!-- Modal Header -->
+      <header class="flex items-start justify-between gap-gutter-md">
+        <div class="flex items-start gap-gutter-md min-w-0">
+          <div class="w-11 h-11 rounded-xl bg-terracotta-bg border border-terracotta-border text-terracotta-bright flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true">track_changes</span>
+          </div>
+          <div class="flex flex-col gap-gutter-xs min-w-0">
+            <h1 class="font-headline text-headline-md text-mono-white">Edit Profile &amp; Target Exam</h1>
+            <p class="font-body text-label-md text-mono-muted">Set your target cadre post &amp; aspirant details</p>
+          </div>
+        </div>
+        <button type="button" aria-label="Close modal" class="w-9 h-9 rounded-full bg-mono-elevated border border-mono-border text-mono-secondary hover:text-mono-white flex items-center justify-center shrink-0">
+          <span class="material-symbols-outlined text-title-md">close</span>
+        </button>
+      </header>
+
+      <!-- Active Target Cadre Card -->
+      <article class="bg-mono-elevated border border-terracotta-border rounded-xl p-gutter-md flex flex-col gap-gutter-sm">
+        <div class="flex items-center justify-between gap-gutter-sm">
+          <div class="flex items-center gap-gutter-xs text-mono-secondary">
+            <span class="material-symbols-outlined text-label-lg text-terracotta-bright" aria-hidden="true">track_changes</span>
+            <span class="font-label text-label-sm uppercase tracking-wider">Active Target Cadre:</span>
+          </div>
+          <span class="px-gutter-sm py-gutter-xs rounded-md bg-terracotta-bg border border-terracotta-border text-terracotta-bright font-mono text-label-sm uppercase tabular-nums">
+            2026 Target
+          </span>
+        </div>
+
+        <span class="px-gutter-md py-gutter-xs rounded-full bg-terracotta text-mono-white font-label text-label-md w-fit">
+          SSC CGL
+        </span>
+
+        <h2 class="font-title text-title-md text-mono-white text-pretty">
+          Assistant Section Officer (ASO - CSS / MEA / IB / 4600 GP)
+        </h2>
+      </article>
+
+      <!-- Select Target Post / Exam -->
+      <div class="flex flex-col gap-gutter-sm">
+        <div class="flex items-center justify-between gap-gutter-sm">
+          <label for="target-post" class="font-label text-label-md text-mono-white">Select Target Post / Exam:</label>
+          <span class="font-mono text-label-sm text-terracotta-bright">All Govt Boards</span>
+        </div>
+        <select id="target-post" class="w-full rounded-xl bg-mono-bg border border-mono-border px-gutter-md py-gutter-sm font-body text-body-md text-mono-white focus:border-terracotta-bright focus:ring-0">
+          <option selected>SSC CGL - Assistant Section Officer (ASO - CSS / MEA)</option>
+          <option>SSC CGL - GST &amp; Customs Inspector</option>
+          <option>SSC CGL - Income Tax Inspector</option>
+          <option>SSC CPO - Sub-Inspector</option>
+          <option>Bank PO (SBI / IBPS)</option>
+        </select>
+      </div>
+
+      <!-- Popular Target Posts -->
+      <div class="flex flex-col gap-gutter-sm">
+        <span class="font-label text-label-sm text-mono-muted uppercase tracking-wider">Popular Target Posts:</span>
+        <div class="flex flex-wrap gap-gutter-sm">
+          <button type="button" class="px-gutter-md py-gutter-xs rounded-full bg-mono-elevated border border-mono-border text-mono-secondary hover:text-mono-white font-label text-label-md">
+            SSC CPO - Sub-Inspector
+          </button>
+          <button type="button" class="px-gutter-md py-gutter-xs rounded-full bg-mono-elevated border border-mono-border text-mono-secondary hover:text-mono-white font-label text-label-md">
+            CGL GST Inspector
+          </button>
+          <button type="button" class="px-gutter-md py-gutter-xs rounded-full bg-mono-elevated border border-mono-border text-mono-secondary hover:text-mono-white font-label text-label-md">
+            CGL Income Tax
+          </button>
+          <button type="button" class="px-gutter-md py-gutter-xs rounded-full bg-terracotta-bg border border-terracotta-border text-terracotta-bright font-label text-label-md">
+            CGL ASO (CSS/MEA)
+          </button>
+          <button type="button" class="px-gutter-md py-gutter-xs rounded-full bg-mono-elevated border border-mono-border text-mono-secondary hover:text-mono-white font-label text-label-md">
+            SSC CHSL (10+2)
+          </button>
+          <button type="button" class="px-gutter-md py-gutter-xs rounded-full bg-mono-elevated border border-mono-border text-mono-secondary hover:text-mono-white font-label text-label-md">
+            RRB NTPC Station Master
+          </button>
+          <button type="button" class="px-gutter-md py-gutter-xs rounded-full bg-mono-elevated border border-mono-border text-mono-secondary hover:text-mono-white font-label text-label-md">
+            Bank PO (SBI / IBPS)
+          </button>
+        </div>
+      </div>
+
+      <!-- Aspirant Name -->
+      <div class="flex flex-col gap-gutter-sm">
+        <label for="aspirant-name" class="font-label text-label-md text-mono-white">Aspirant Name:</label>
+        <input id="aspirant-name" type="text" value="Chinmoy Nath" class="w-full rounded-xl bg-mono-bg border border-mono-border px-gutter-md py-gutter-sm font-title text-title-md text-mono-white focus:border-terracotta-bright focus:ring-0">
+      </div>
+
+      <!-- Save Button -->
+      <button type="button" class="w-full py-gutter-md px-gutter-lg rounded-xl bg-terracotta text-mono-white hover:opacity-95 flex items-center justify-center gap-gutter-sm">
+        <span class="material-symbols-outlined text-title-md" aria-hidden="true">check_circle</span>
+        <span class="font-label text-label-lg">Save Profile &amp; Target</span>
+      </button>
+
+    </section>
+  </main>
+
+
+</body></html>

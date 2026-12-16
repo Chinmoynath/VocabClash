@@ -224,28 +224,28 @@ export const AuthCard: React.FC<AuthCardProps> = ({
   };
 
   return (
-    <div className="bg-[#151224] border border-indigo-900/70 rounded-2xl p-3.5 sm:p-4 space-y-3 shadow-xl">
+    <div className="bg-white border border-[#E2E8F0] shadow-[0_1px_3px_rgba(15,23,42,0.04)] dark:bg-[#181B22] dark:border-[#272B36] rounded-2xl dark:rounded-xl p-3.5 sm:p-4 space-y-3 dark:shadow-none">
       {/* Top Header info */}
       <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-xl bg-indigo-950/90 border border-indigo-500/40 flex items-center justify-center text-indigo-400">
-            <Cloud className="w-4 h-4" />
+        <div className="flex items-center gap-2.5">
+          <div className="w-10 h-10 rounded-lg dark:rounded-lg bg-[#EFF6FF] border border-[#BFDBFE] text-[#0051AF] dark:bg-[#3A190A] dark:border-[#8A4423] dark:text-[#FB923C] flex items-center justify-center shrink-0">
+            <Cloud className="w-5 h-5" />
           </div>
           <div>
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs font-black text-slate-100">Aspirant Cloud Sync</span>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="text-[15px] dark:text-sm font-semibold text-[#0F172A] dark:text-white">Aspirant Cloud Sync</span>
               {currentUser ? (
-                <span className="text-[9px] bg-emerald-950/90 text-emerald-300 border border-emerald-600/60 px-1.5 py-0.2 rounded font-bold flex items-center gap-0.5">
-                  <ShieldCheck className="w-2.5 h-2.5" />
+                <span className="text-[10px] bg-[#E6F7F5] text-[#006A63] border border-[#CCF0EC] rounded-full dark:bg-[#111318] dark:text-white dark:border-[#3E4454] px-2 py-0.5 font-semibold flex items-center gap-1">
+                  <ShieldCheck className="w-2.5 h-2.5 hidden dark:inline-block dark:text-[#FB923C]" />
                   Synced
                 </span>
               ) : (
-                <span className="text-[9px] bg-amber-950/80 text-amber-300 border border-amber-600/50 px-1.5 py-0.2 rounded font-bold">
+                <span className="text-[10px] bg-[#FEF3C7] text-[#B45309] border border-[#FDE68A] rounded-full dark:bg-[#3A190A] dark:text-[#FB923C] dark:border-[#8A4423] px-2 py-0.5 font-semibold">
                   Guest Mode
                 </span>
               )}
             </div>
-            <p className="text-[10px] text-slate-400">
+            <p className="text-xs dark:text-[11px] text-[#475569] dark:text-[#9CA3AF] mt-0.5">
               {currentUser
                 ? `Logged in as ${extractCleanUserName(currentUser.displayName, currentUser.email)}`
                 : 'Sign in or register directly to protect your rank & streak.'}
@@ -256,17 +256,17 @@ export const AuthCard: React.FC<AuthCardProps> = ({
 
       {/* Alert Banners */}
       {errorMsg && (
-        <div className="bg-rose-950/90 border border-rose-600 text-rose-200 text-[11px] p-2.5 rounded-xl animate-fadeIn space-y-2">
+        <div className="bg-[#FEF2F2] border border-[#FECACA] text-[#93000A] dark:bg-[#331517] dark:border-[#DC2626] dark:text-[#FECACA] text-[11px] p-2.5 rounded-xl animate-fadeIn space-y-2">
           <div className="flex items-start gap-1.5">
-            <AlertCircle className="w-3.5 h-3.5 text-rose-400 shrink-0 mt-0.5" />
+            <AlertCircle className="w-3.5 h-3.5 text-[#BA1A1A] dark:text-[#F87171] shrink-0 mt-0.5" />
             <span className="leading-tight">{errorMsg}</span>
           </div>
           {(errorMsg.toLowerCase().includes('popup') || errorMsg.toLowerCase().includes('domain') || errorMsg.toLowerCase().includes('browser') || errorMsg.toLowerCase().includes('dismissed') || errorMsg.toLowerCase().includes('storage')) && (
-            <div className="pt-1.5 border-t border-rose-800/60 flex flex-wrap items-center justify-between gap-1.5">
+            <div className="pt-1.5 border-t border-[#FECACA] dark:border-[#DC2626]/50 flex flex-wrap items-center justify-between gap-1.5">
               <button
                 type="button"
                 onClick={() => handleGoogleSignIn(true)}
-                className="text-[10px] bg-indigo-700 hover:bg-indigo-600 text-white font-bold px-2.5 py-1 rounded-lg flex items-center gap-1 transition-all active:scale-95"
+                className="text-[10px] bg-[#9B2F00] hover:bg-[#832700] dark:bg-[#C2410C] dark:hover:bg-[#D94E14] text-white font-bold px-2.5 py-1 rounded-lg flex items-center gap-1 transition-all active:scale-95 cursor-pointer"
               >
                 <span>Try Google Full Redirect</span>
               </button>
@@ -274,7 +274,7 @@ export const AuthCard: React.FC<AuthCardProps> = ({
                 href={window.location.href}
                 target="_blank"
                 rel="noreferrer"
-                className="text-[10px] bg-rose-800 hover:bg-rose-700 text-white font-bold px-2.5 py-1 rounded-lg flex items-center gap-1 transition-all"
+                className="text-[10px] bg-[#BA1A1A] hover:bg-[#93000A] dark:bg-[#991B1B] dark:hover:bg-[#7F1D1D] text-white font-bold px-2.5 py-1 rounded-lg flex items-center gap-1 transition-all"
               >
                 <span>Open in Tab</span>
                 <ExternalLink className="w-2.5 h-2.5" />
@@ -285,39 +285,39 @@ export const AuthCard: React.FC<AuthCardProps> = ({
       )}
 
       {successMsg && (
-        <div className="bg-emerald-950/90 border border-emerald-500 text-emerald-200 text-[11px] p-2.5 rounded-xl animate-fadeIn flex items-center gap-1.5">
-          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+        <div className="bg-[#E6F7F5] border border-[#CCF0EC] text-[#003733] dark:bg-[#0D2C28] dark:border-[#14B8A6] dark:text-[#CCFBF1] text-[11px] p-2.5 rounded-xl animate-fadeIn flex items-center gap-1.5">
+          <CheckCircle2 className="w-3.5 h-3.5 text-[#006A63] dark:text-[#2DD4BF] shrink-0" />
           <span className="leading-tight">{successMsg}</span>
         </div>
       )}
 
       {/* Authenticated View */}
       {currentUser ? (
-        <div className="space-y-2 pt-1 border-t border-slate-800/80">
-          <div className="flex items-center justify-between text-xs bg-slate-900/90 p-2.5 rounded-xl border border-slate-800">
-            <div className="flex items-center gap-2 overflow-hidden">
+        <div className="space-y-2 pt-0.5">
+          <div className="flex items-center justify-between gap-2 text-xs bg-[#F8FAFC] dark:bg-[#111318] p-2.5 dark:p-3 rounded-xl dark:rounded-lg border border-[#F1F5F9] dark:border-[#272B36]">
+            <div className="flex items-center gap-2.5 overflow-hidden min-w-0">
               {currentUser.photoURL ? (
                 <img
                   src={currentUser.photoURL}
                   alt="avatar"
-                  className="w-8 h-8 rounded-full border border-indigo-400 shrink-0 object-cover"
+                  className="w-9 h-9 rounded-full border border-[#9B2F00]/40 dark:border-[#8A4423] shrink-0 object-cover"
                   referrerPolicy="no-referrer"
                 />
               ) : (
-                <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-indigo-600 to-purple-600 text-white flex items-center justify-center text-xs font-black shrink-0 shadow-sm">
+                <div className="w-9 h-9 rounded-full bg-[#9B2F00] dark:bg-[#C2410C] dark:border dark:border-[#8A4423] text-white flex items-center justify-center text-xs font-bold shrink-0 shadow-xs dark:shadow-none">
                   {extractCleanUserName(currentUser.displayName, currentUser.email).charAt(0).toUpperCase()}
                 </div>
               )}
-              <div className="truncate">
-                <div className="text-xs text-slate-100 font-bold truncate flex items-center gap-1">
-                  <span>{extractCleanUserName(currentUser.displayName, currentUser.email)}</span>
+              <div className="truncate min-w-0">
+                <div className="text-xs dark:text-[13px] text-[#0F172A] dark:text-white font-semibold truncate flex items-center gap-1">
+                  <span className="truncate">{extractCleanUserName(currentUser.displayName, currentUser.email)}</span>
                   {currentUser.emailVerified && (
-                    <span title="Email Verified">
-                      <ShieldCheck className="w-3 h-3 text-emerald-400" />
+                    <span title="Email Verified" className="shrink-0">
+                      <ShieldCheck className="w-3.5 h-3.5 text-[#006A63] dark:text-[#FB923C]" />
                     </span>
                   )}
                 </div>
-                <div className="text-[10px] text-slate-400 font-mono truncate">
+                <div className="text-[10px] dark:text-[11px] text-[#475569] dark:text-[#9CA3AF] font-mono truncate">
                   {currentUser.email || 'Cloud Account Active'}
                 </div>
               </div>
@@ -331,18 +331,18 @@ export const AuthCard: React.FC<AuthCardProps> = ({
                     onManualSync();
                   }}
                   disabled={isSyncing}
-                  className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] font-medium flex items-center gap-1 border border-slate-700 active:scale-95 transition-all"
+                  className="w-8 h-8 dark:w-9 dark:h-9 p-1.5 rounded-lg bg-white hover:bg-[#F1F5F9] text-[#475569] border border-[#E2E8F0] dark:bg-[#181B22] dark:hover:bg-[#222630] dark:text-[#D1D5DB] dark:hover:text-white dark:border-[#272B36] text-[10px] font-medium flex items-center justify-center gap-1 active:scale-95 transition-all cursor-pointer"
                   title="Force Cloud Sync"
                 >
-                  <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin text-amber-400' : ''}`} />
+                  <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin text-[#9B2F00] dark:text-[#FB923C]' : ''}`} />
                 </button>
               )}
               <button
                 onClick={handleSignOut}
                 disabled={loading}
-                className="px-2.5 py-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-900 border border-rose-800/60 text-rose-300 text-[10px] font-bold flex items-center gap-1 active:scale-95 transition-all"
+                className="px-2.5 dark:px-3 py-1.5 dark:py-2 rounded-lg bg-[#FEF2F2] hover:bg-[#FEE2E2] border border-[#FECACA] text-[#BA1A1A] dark:bg-[#3A190A] dark:hover:bg-[#4D220E] dark:border-[#8A4423] dark:text-white text-[11px] font-semibold flex items-center gap-1.5 active:scale-95 transition-all cursor-pointer"
               >
-                <LogOut className="w-3 h-3" />
+                <LogOut className="w-3 h-3 dark:text-[#FB923C]" />
                 <span>Sign Out</span>
               </button>
             </div>
@@ -352,7 +352,7 @@ export const AuthCard: React.FC<AuthCardProps> = ({
         /* Unauthenticated View: Direct Tabbed Email Auth */
         <div className="space-y-3 pt-1">
           {/* Mode Switcher Tabs */}
-          <div className="grid grid-cols-2 bg-slate-900/90 p-0.5 rounded-xl border border-slate-800 text-xs">
+          <div className="grid grid-cols-2 bg-[#F1F5F9] dark:bg-[#111318] p-0.5 rounded-xl border border-[#E2E8F0] dark:border-[#272B36] text-xs">
             <button
               type="button"
               onClick={() => {
@@ -361,10 +361,10 @@ export const AuthCard: React.FC<AuthCardProps> = ({
                 setErrorMsg(null);
                 setSuccessMsg(null);
               }}
-              className={`py-1.5 text-xs font-bold rounded-lg transition-all ${
+              className={`py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer border ${
                 authMode === 'signin'
-                  ? 'bg-indigo-600 text-white shadow-md'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-white text-[#9B2F00] border-[#E2E8F0] shadow-xs dark:bg-[#C2410C] dark:text-white dark:border-transparent dark:shadow-none'
+                  : 'border-transparent text-[#475569] hover:text-[#0F172A] dark:text-[#9CA3AF] dark:hover:text-white'
               }`}
             >
               Sign In
@@ -377,10 +377,10 @@ export const AuthCard: React.FC<AuthCardProps> = ({
                 setErrorMsg(null);
                 setSuccessMsg(null);
               }}
-              className={`py-1.5 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1 ${
+              className={`py-1.5 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1 cursor-pointer border ${
                 authMode === 'signup'
-                  ? 'bg-indigo-600 text-white shadow-md'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-white text-[#9B2F00] border-[#E2E8F0] shadow-xs dark:bg-[#C2410C] dark:text-white dark:border-transparent dark:shadow-none'
+                  : 'border-transparent text-[#475569] hover:text-[#0F172A] dark:text-[#9CA3AF] dark:hover:text-white'
               }`}
             >
               <span>Sign Up</span>
@@ -393,7 +393,7 @@ export const AuthCard: React.FC<AuthCardProps> = ({
               <div className="space-y-2">
                 {/* Email input */}
                 <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-slate-500">
+                  <div className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-[#64748B] dark:text-[#9CA3AF]">
                     <Mail className="w-3.5 h-3.5" />
                   </div>
                   <input
@@ -402,13 +402,13 @@ export const AuthCard: React.FC<AuthCardProps> = ({
                     value={email}
                     onChange={e => setEmail(e.target.value)}
                     placeholder="Email address"
-                    className="w-full bg-slate-900/90 border border-slate-700/90 rounded-xl pl-8 pr-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all font-mono"
+                    className="w-full bg-white dark:bg-[#111318] border border-[#E2E8F0] dark:border-[#272B36] rounded-xl pl-8 pr-3 py-2 text-xs text-[#0F172A] dark:text-white placeholder-[#64748B] dark:placeholder-[#9CA3AF] focus:outline-none focus:border-[#9B2F00] focus:ring-1 focus:ring-[#9B2F00]/20 dark:focus:border-[#8A4423] dark:focus:ring-[#FB923C]/20 transition-all font-mono"
                   />
                 </div>
 
                 {/* Password input */}
                 <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-slate-500">
+                  <div className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-[#64748B] dark:text-[#9CA3AF]">
                     <Lock className="w-3.5 h-3.5" />
                   </div>
                   <input
@@ -417,12 +417,12 @@ export const AuthCard: React.FC<AuthCardProps> = ({
                     value={password}
                     onChange={e => setPassword(e.target.value)}
                     placeholder="Password"
-                    className="w-full bg-slate-900/90 border border-slate-700/90 rounded-xl pl-8 pr-8 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all"
+                    className="w-full bg-white dark:bg-[#111318] border border-[#E2E8F0] dark:border-[#272B36] rounded-xl pl-8 pr-8 py-2 text-xs text-[#0F172A] dark:text-white placeholder-[#64748B] dark:placeholder-[#9CA3AF] focus:outline-none focus:border-[#9B2F00] focus:ring-1 focus:ring-[#9B2F00]/20 dark:focus:border-[#8A4423] dark:focus:ring-[#FB923C]/20 transition-all"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute inset-y-0 right-0 pr-2.5 flex items-center text-slate-500 hover:text-slate-300"
+                    className="absolute inset-y-0 right-0 pr-2.5 flex items-center text-[#64748B] hover:text-[#0F172A] dark:text-[#9CA3AF] dark:hover:text-white cursor-pointer"
                   >
                     {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                   </button>
@@ -439,7 +439,7 @@ export const AuthCard: React.FC<AuthCardProps> = ({
                     setErrorMsg(null);
                     setSuccessMsg(null);
                   }}
-                  className="text-[10px] text-indigo-400 hover:text-indigo-300 font-semibold transition-colors"
+                  className="text-[10px] text-[#0051AF] hover:text-[#003D87] dark:text-[#FB923C] dark:hover:text-white font-semibold transition-colors cursor-pointer"
                 >
                   Forgot password?
                 </button>
@@ -449,7 +449,7 @@ export const AuthCard: React.FC<AuthCardProps> = ({
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 text-white font-bold py-2 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 shadow-md active:scale-98 transition-all disabled:opacity-50"
+                className="w-full bg-[#9B2F00] hover:bg-[#832700] dark:bg-[#C2410C] dark:hover:bg-[#D94E14] text-white font-bold py-2 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 shadow-sm dark:shadow-none active:scale-98 transition-all disabled:opacity-50 cursor-pointer"
               >
                 {loading ? (
                   <Loader2 className="w-4 h-4 animate-spin text-white" />
@@ -469,7 +469,7 @@ export const AuthCard: React.FC<AuthCardProps> = ({
               <div className="space-y-2">
                 {/* Name */}
                 <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-slate-500">
+                  <div className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-[#64748B] dark:text-[#9CA3AF]">
                     <UserIcon className="w-3.5 h-3.5" />
                   </div>
                   <input
@@ -478,14 +478,14 @@ export const AuthCard: React.FC<AuthCardProps> = ({
                     value={name}
                     onChange={e => setName(e.target.value)}
                     placeholder="Aspirant Full Name"
-                    className="w-full bg-slate-900/90 border border-slate-700/90 rounded-xl pl-8 pr-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all font-semibold"
+                    className="w-full bg-white dark:bg-[#111318] border border-[#E2E8F0] dark:border-[#272B36] rounded-xl pl-8 pr-3 py-2 text-xs text-[#0F172A] dark:text-white placeholder-[#64748B] dark:placeholder-[#9CA3AF] focus:outline-none focus:border-[#9B2F00] focus:ring-1 focus:ring-[#9B2F00]/20 dark:focus:border-[#8A4423] dark:focus:ring-[#FB923C]/20 transition-all font-semibold"
                   />
                 </div>
 
                 {/* Email */}
                 <div className="space-y-1">
                   <div className="relative">
-                    <div className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-slate-500">
+                    <div className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-[#64748B] dark:text-[#9CA3AF]">
                       <Mail className="w-3.5 h-3.5" />
                     </div>
                     <input
@@ -494,7 +494,7 @@ export const AuthCard: React.FC<AuthCardProps> = ({
                       value={email}
                       onChange={e => setEmail(e.target.value)}
                       placeholder="yourname@gmail.com"
-                      className="w-full bg-slate-900/90 border border-slate-700/90 rounded-xl pl-8 pr-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all font-mono"
+                      className="w-full bg-white dark:bg-[#111318] border border-[#E2E8F0] dark:border-[#272B36] rounded-xl pl-8 pr-3 py-2 text-xs text-[#0F172A] dark:text-white placeholder-[#64748B] dark:placeholder-[#9CA3AF] focus:outline-none focus:border-[#9B2F00] focus:ring-1 focus:ring-[#9B2F00]/20 dark:focus:border-[#8A4423] dark:focus:ring-[#FB923C]/20 transition-all font-mono"
                     />
                   </div>
 
@@ -506,7 +506,7 @@ export const AuthCard: React.FC<AuthCardProps> = ({
                           key={dom}
                           type="button"
                           onClick={() => setEmail(`${email.trim()}@${dom}`)}
-                          className="px-1.5 py-0.5 rounded bg-slate-800/80 hover:bg-indigo-900/60 border border-slate-700 text-[10px] text-indigo-300 font-mono transition-colors"
+                          className="px-1.5 py-0.5 rounded bg-[#EFF6FF] hover:bg-[#DBEAFE] border border-[#BFDBFE] text-[#0051AF] dark:bg-[#3A190A] dark:hover:bg-[#4A210D] dark:border-[#8A4423] text-[10px] dark:text-[#FB923C] font-mono transition-colors cursor-pointer"
                         >
                           @{dom}
                         </button>
@@ -517,7 +517,7 @@ export const AuthCard: React.FC<AuthCardProps> = ({
 
                 {/* Password */}
                 <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-slate-500">
+                  <div className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-[#64748B] dark:text-[#9CA3AF]">
                     <Lock className="w-3.5 h-3.5" />
                   </div>
                   <input
@@ -527,12 +527,12 @@ export const AuthCard: React.FC<AuthCardProps> = ({
                     value={password}
                     onChange={e => setPassword(e.target.value)}
                     placeholder="Create Password (min 6 chars)"
-                    className="w-full bg-slate-900/90 border border-slate-700/90 rounded-xl pl-8 pr-8 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all"
+                    className="w-full bg-white dark:bg-[#111318] border border-[#E2E8F0] dark:border-[#272B36] rounded-xl pl-8 pr-8 py-2 text-xs text-[#0F172A] dark:text-white placeholder-[#64748B] dark:placeholder-[#9CA3AF] focus:outline-none focus:border-[#9B2F00] focus:ring-1 focus:ring-[#9B2F00]/20 dark:focus:border-[#8A4423] dark:focus:ring-[#FB923C]/20 transition-all"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute inset-y-0 right-0 pr-2.5 flex items-center text-slate-500 hover:text-slate-300"
+                    className="absolute inset-y-0 right-0 pr-2.5 flex items-center text-[#64748B] hover:text-[#0F172A] dark:text-[#9CA3AF] dark:hover:text-white cursor-pointer"
                   >
                     {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                   </button>
@@ -543,7 +543,7 @@ export const AuthCard: React.FC<AuthCardProps> = ({
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-600 text-white font-black py-2.5 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 shadow-md active:scale-98 transition-all disabled:opacity-50"
+                className="w-full bg-[#006A63] hover:bg-[#005650] dark:bg-[#0F766E] dark:hover:bg-[#0D9488] text-white font-bold py-2.5 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 shadow-sm dark:shadow-none active:scale-98 transition-all disabled:opacity-50 cursor-pointer"
               >
                 {loading ? (
                   <Loader2 className="w-4 h-4 animate-spin text-white" />
@@ -561,14 +561,14 @@ export const AuthCard: React.FC<AuthCardProps> = ({
           {authMode === 'forgot_password' && (
             <form onSubmit={handlePasswordReset} onKeyDown={e => e.stopPropagation()} className="space-y-2.5 animate-fadeIn">
               <div className="space-y-1 text-center">
-                <div className="text-xs font-bold text-slate-200">Reset Your Password</div>
-                <div className="text-[10px] text-slate-400">
+                <div className="text-xs font-bold text-[#0F172A] dark:text-white">Reset Your Password</div>
+                <div className="text-[10px] text-[#475569] dark:text-[#9CA3AF]">
                   Enter your registered email to receive a password reset link.
                 </div>
               </div>
 
               <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-slate-500">
+                <div className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-[#64748B] dark:text-[#9CA3AF]">
                   <Mail className="w-3.5 h-3.5" />
                 </div>
                 <input
@@ -577,7 +577,7 @@ export const AuthCard: React.FC<AuthCardProps> = ({
                   value={email}
                   onChange={e => setEmail(e.target.value)}
                   placeholder="Your registered email"
-                  className="w-full bg-slate-900/90 border border-slate-700/90 rounded-xl pl-8 pr-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all font-mono"
+                  className="w-full bg-white dark:bg-[#111318] border border-[#E2E8F0] dark:border-[#272B36] rounded-xl pl-8 pr-3 py-2 text-xs text-[#0F172A] dark:text-white placeholder-[#64748B] dark:placeholder-[#9CA3AF] focus:outline-none focus:border-[#9B2F00] focus:ring-1 focus:ring-[#9B2F00]/20 dark:focus:border-[#8A4423] dark:focus:ring-[#FB923C]/20 transition-all font-mono"
                 />
               </div>
 
@@ -585,14 +585,14 @@ export const AuthCard: React.FC<AuthCardProps> = ({
                 <button
                   type="button"
                   onClick={() => setAuthMode('signin')}
-                  className="flex-1 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold py-2 rounded-xl text-xs"
+                  className="flex-1 bg-[#F1F5F9] hover:bg-[#E2E8F0] text-[#0F172A] border border-[#E2E8F0] dark:bg-[#111318] dark:hover:bg-[#222630] dark:text-[#D1D5DB] dark:border-[#272B36] font-bold py-2 rounded-xl text-xs cursor-pointer"
                 >
                   Back to Sign In
                 </button>
                 <button
                   type="submit"
                   disabled={loading}
-                  className="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-2 rounded-xl text-xs flex items-center justify-center gap-1"
+                  className="flex-1 bg-[#9B2F00] hover:bg-[#832700] dark:bg-[#C2410C] dark:hover:bg-[#D94E14] text-white font-bold py-2 rounded-xl text-xs flex items-center justify-center gap-1 cursor-pointer"
                 >
                   {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Send Reset Link'}
                 </button>
@@ -603,10 +603,10 @@ export const AuthCard: React.FC<AuthCardProps> = ({
           {/* Social Divider */}
           <div className="relative py-1">
             <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-slate-800"></div>
+              <div className="w-full border-t border-[#E2E8F0] dark:border-[#272B36]"></div>
             </div>
             <div className="relative flex justify-center text-[10px] uppercase font-bold tracking-wider">
-              <span className="bg-[#151224] px-2 text-slate-500">Or continue with</span>
+              <span className="bg-white dark:bg-[#181B22] px-2 text-[#64748B] dark:text-[#9CA3AF]">Or continue with</span>
             </div>
           </div>
 
@@ -616,7 +616,7 @@ export const AuthCard: React.FC<AuthCardProps> = ({
               type="button"
               onClick={() => handleGoogleSignIn(false)}
               disabled={loading}
-              className="w-full bg-white hover:bg-slate-100 text-slate-900 font-extrabold py-2.5 px-3 rounded-xl text-xs flex items-center justify-center gap-2 shadow-md transition-all active:scale-98"
+              className="w-full bg-white hover:bg-[#F8FAFC] border border-[#E2E8F0] text-[#0F172A] dark:border-transparent dark:bg-white dark:hover:bg-[#F3F4F6] dark:text-[#0A0B0E] font-bold py-2.5 px-3 rounded-xl text-xs flex items-center justify-center gap-2 shadow-xs dark:shadow-none transition-all active:scale-98 cursor-pointer"
             >
               {loading ? (
                 <Loader2 className="w-4 h-4 animate-spin text-slate-800" />

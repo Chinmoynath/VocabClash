@@ -144,13 +144,13 @@ export const ArenaHome: React.FC<ArenaHomeProps> = ({
           />
 
           {/* Target Govt Exam Filter Pills */}
-          <div className="space-y-1.5 bg-slate-900/70 border border-slate-800/90 rounded-2xl p-3 sm:p-3.5 shadow-sm">
-            <div className="flex items-center justify-between text-xs text-slate-300 font-semibold px-1">
+          <div className="space-y-2 bg-white dark:bg-[#12151C] border border-[#E2E8F0] dark:border-[#1F2430] rounded-2xl p-3.5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] dark:shadow-none">
+            <div className="flex items-center justify-between text-xs text-[#475569] dark:text-[#E2E8F0] font-semibold px-0.5">
               <span className="flex items-center gap-1.5">
-                <Filter className="w-3.5 h-3.5 text-cyan-400" />
-                Target Govt Exam:
+                <Filter className="w-3.5 h-3.5 text-[#9B2F00] dark:text-[#FB923C]" />
+                Target Govt Exam
               </span>
-              <span className="text-[11px] text-slate-400 font-mono">
+              <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8] font-medium">
                 {activeFamily === 'all'
                   ? 'All Board PYQs'
                   : activeFamily === 'ssc'
@@ -175,10 +175,10 @@ export const ArenaHome: React.FC<ArenaHomeProps> = ({
                       soundManager.playTap();
                       onSelectExam(pill.id);
                     }}
-                    className={`px-3.5 py-1.5 rounded-xl whitespace-nowrap transition-all border text-xs font-bold cursor-pointer shrink-0 ${
+                    className={`px-3.5 py-1.5 rounded-full whitespace-nowrap transition-all border text-xs font-semibold cursor-pointer shrink-0 ${
                       isFamilyActive
-                        ? 'bg-cyan-500 text-slate-950 border-cyan-300 shadow-md shadow-cyan-950/60 font-black ring-1 ring-cyan-400/40'
-                        : 'bg-slate-900/90 text-slate-300 hover:bg-slate-800 hover:text-white border-slate-750 font-semibold'
+                        ? 'bg-[#9B2F00] text-white border-[#9B2F00] shadow-xs dark:bg-[#C8430D] dark:text-white dark:border-[#C8430D] dark:shadow-none dark:font-bold'
+                        : 'bg-[#F1F5F9] text-[#475569] hover:bg-[#E2E8F0] hover:text-[#0F172A] border-transparent dark:bg-[#171B24] dark:text-[#94A3B8] dark:hover:bg-[#1E2430] dark:hover:text-[#F8FAFC] dark:border-[#262C3A] dark:font-medium'
                     }`}
                   >
                     <span>{pill.label}</span>
@@ -189,13 +189,13 @@ export const ArenaHome: React.FC<ArenaHomeProps> = ({
 
             {/* Subtle non-touchable preview tags (Compact, no extra vertical bloat) */}
             {activeFamily !== 'all' && EXAM_FAMILY_SUB_TAGS[activeFamily]?.length > 0 && (
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5 text-slate-400 select-none pointer-events-none">
-                <span className="text-slate-500 font-semibold shrink-0 text-[10px] uppercase tracking-wider">Includes:</span>
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5 text-[#64748B] dark:text-[#94A3B8] select-none pointer-events-none">
+                <span className="text-[#64748B] dark:text-[#64748B] font-semibold shrink-0 text-[10px] uppercase tracking-wider">Includes:</span>
                 <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
                   {EXAM_FAMILY_SUB_TAGS[activeFamily].map((tag, idx) => (
                     <span
                       key={idx}
-                      className="px-2 py-0.5 rounded-md bg-slate-950/70 border border-slate-800 text-slate-300 font-medium text-[10px] whitespace-nowrap shrink-0"
+                      className="px-2 py-0.5 rounded-md bg-[#F8FAFC] border border-[#E2E8F0] text-[#475569] dark:bg-[#171B24] dark:border-[#262C3A] dark:text-[#CBD5E1] font-medium text-[10px] whitespace-nowrap shrink-0"
                     >
                       {tag}
                     </span>
@@ -206,7 +206,7 @@ export const ArenaHome: React.FC<ArenaHomeProps> = ({
           </div>
 
           {/* Hero Action: 1v1 Live Arena Card with 30-Day Stats */}
-          <div className="space-y-2.5 pt-1">
+          <div className="space-y-3 dark:space-y-2.5 pt-1">
             <OneVsOneArenaCard
               player={player}
               onStartMatchmaking={onStartMatchmaking}
@@ -215,7 +215,7 @@ export const ArenaHome: React.FC<ArenaHomeProps> = ({
             />
 
             {/* Secondary Quick Modes Grid: Speed Blitz, Play Friend, Review Mistakes */}
-            <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
+            <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
               {/* Play Online Quick Blitz */}
               <button
                 type="button"
@@ -223,17 +223,19 @@ export const ArenaHome: React.FC<ArenaHomeProps> = ({
                   soundManager.playTap();
                   onStartMatchmaking('quick_duel');
                 }}
-                className="bg-slate-800/90 hover:bg-slate-750 active:scale-[0.97] border border-slate-700 p-2.5 sm:p-3 rounded-xl text-left transition-all flex flex-col justify-between cursor-pointer min-w-0"
+                className="bg-white hover:bg-[#F8FAFC] border border-[#E2E8F0] shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:bg-[#12151C] dark:hover:bg-[#171B24] dark:border-[#1F2430] dark:hover:border-[#2B3242] dark:shadow-none active:scale-[0.97] p-3 rounded-2xl text-left transition-all flex flex-col justify-between cursor-pointer min-w-0"
               >
                 <div className="flex items-center justify-between gap-1 w-full">
-                  <span className="text-base sm:text-lg leading-none">⚡</span>
-                  <span className="text-[9px] sm:text-[10px] bg-slate-700/90 text-slate-300 font-mono px-1.5 py-0.5 rounded font-bold tabular-nums whitespace-nowrap">
+                  <span className="w-8 h-8 rounded-lg bg-[#FEF3C7] text-[#B45309] dark:bg-[#2B160C] dark:border dark:border-[#7C2D12]/60 dark:text-[#FB923C] flex items-center justify-center shrink-0">
+                    <Zap className="w-4 h-4" />
+                  </span>
+                  <span className="text-[10px] bg-[#F1F5F9] text-[#475569] dark:bg-[#171B24] dark:text-[#94A3B8] dark:border dark:border-[#262C3A] font-daybreak-mono px-1.5 py-0.5 rounded font-semibold tabular-nums whitespace-nowrap">
                     10 Qs
                   </span>
                 </div>
-                <div className="mt-2 min-w-0">
-                  <div className="font-bold text-[11px] sm:text-xs text-slate-100 truncate">Speed Blitz</div>
-                  <div className="text-[9px] sm:text-[10px] text-slate-400 truncate">Instant Queue</div>
+                <div className="mt-2.5 min-w-0">
+                  <div className="font-semibold text-xs text-[#0F172A] dark:text-[#F8FAFC] truncate">Speed Blitz</div>
+                  <div className="text-[10px] text-[#64748B] dark:text-[#94A3B8] truncate mt-0.5">Instant Queue</div>
                 </div>
               </button>
 
@@ -244,17 +246,19 @@ export const ArenaHome: React.FC<ArenaHomeProps> = ({
                   soundManager.playTap();
                   onOpenFriendLobby();
                 }}
-                className="bg-gradient-to-br from-sky-950/80 to-slate-850 hover:bg-sky-900/40 active:scale-[0.97] border border-sky-600/50 hover:border-sky-400 p-2.5 sm:p-3 rounded-xl text-left transition-all flex flex-col justify-between cursor-pointer group shadow-sm min-w-0"
+                className="bg-white hover:bg-[#F8FAFC] border border-[#E2E8F0] shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:bg-[#12151C] dark:hover:bg-[#171B24] dark:border-[#1F2430] dark:hover:border-[#2B3242] dark:shadow-none active:scale-[0.97] p-3 rounded-2xl text-left transition-all flex flex-col justify-between cursor-pointer group min-w-0"
               >
                 <div className="flex items-center justify-between gap-1 w-full">
-                  <span className="text-base sm:text-lg leading-none">👥</span>
-                  <span className="text-[9px] sm:text-[10px] bg-sky-950 text-sky-300 font-mono px-1.5 py-0.5 rounded border border-sky-700/60 font-bold whitespace-nowrap">
+                  <span className="w-8 h-8 rounded-lg bg-[#EFF6FF] text-[#0051AF] dark:bg-[#2B160C] dark:border dark:border-[#7C2D12]/60 dark:text-[#FB923C] flex items-center justify-center shrink-0">
+                    <Users className="w-4 h-4" />
+                  </span>
+                  <span className="text-[10px] bg-[#EFF6FF] text-[#0051AF] border-[#DBEAFE] dark:bg-[#171B24] dark:text-[#94A3B8] dark:border-[#262C3A] font-daybreak-mono px-1.5 py-0.5 rounded border font-semibold whitespace-nowrap">
                     6-Digit
                   </span>
                 </div>
-                <div className="mt-2 min-w-0">
-                  <div className="font-bold text-[11px] sm:text-xs text-sky-200 group-hover:text-sky-100 truncate">Play Friend</div>
-                  <div className="text-[9px] sm:text-[10px] text-sky-400/80 truncate">Custom Lobby</div>
+                <div className="mt-2.5 min-w-0">
+                  <div className="font-semibold text-xs text-[#0F172A] dark:text-[#F8FAFC] truncate">Play Friend</div>
+                  <div className="text-[10px] text-[#64748B] dark:text-[#94A3B8] truncate mt-0.5">6-Digit Code</div>
                 </div>
               </button>
 
@@ -270,21 +274,21 @@ export const ArenaHome: React.FC<ArenaHomeProps> = ({
                     onNavigateTab('mistakes');
                   }
                 }}
-                className="bg-zinc-950/90 hover:bg-zinc-900/95 active:scale-[0.97] border border-zinc-800 hover:border-cyan-400/60 p-2.5 sm:p-3 rounded-xl text-left transition-all flex flex-col justify-between cursor-pointer group shadow-sm min-w-0"
+                className="bg-white hover:bg-[#F8FAFC] border border-[#E2E8F0] shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:bg-[#12151C] dark:hover:bg-[#171B24] dark:border-[#1F2430] dark:hover:border-[#2B3242] dark:shadow-none active:scale-[0.97] p-3 rounded-2xl text-left transition-all flex flex-col justify-between cursor-pointer group min-w-0"
               >
                 <div className="flex items-center justify-between gap-1 w-full">
-                  <span className="w-6 h-6 rounded-lg bg-cyan-400/10 border border-cyan-400/25 flex items-center justify-center text-cyan-300 group-hover:text-cyan-200 shrink-0">
-                    <RotateCcw className="w-3.5 h-3.5 transition-transform duration-200 group-hover:-rotate-45" />
+                  <span className="w-8 h-8 rounded-lg bg-[#E6F7F5] border border-[#CCF0EC] text-[#006A63] dark:bg-[#2B160C] dark:border-[#7C2D12]/60 dark:text-[#FB923C] flex items-center justify-center shrink-0">
+                    <RotateCcw className="w-4 h-4 transition-transform duration-200 group-hover:-rotate-45" />
                   </span>
-                  <span className="text-[9px] sm:text-[10px] font-mono px-1.5 py-0.5 rounded border font-bold tabular-nums whitespace-nowrap bg-zinc-900 text-cyan-300 border-zinc-700/80">
+                  <span className="text-[10px] font-daybreak-mono px-1.5 py-0.5 rounded border font-semibold tabular-nums whitespace-nowrap bg-[#E6F7F5] text-[#006A63] border-[#CCF0EC] dark:bg-[#171B24] dark:text-[#94A3B8] dark:border-[#262C3A]">
                     {mistakeCount > 0 ? `${mistakeCount} Qs` : 'Clear'}
                   </span>
                 </div>
-                <div className="mt-2 min-w-0">
-                  <div className="font-bold text-[11px] sm:text-xs text-white truncate">
-                    Review Mistakes
+                <div className="mt-2.5 min-w-0">
+                  <div className="font-semibold text-xs text-[#0F172A] dark:text-[#F8FAFC] truncate">
+                    Mistakes
                   </div>
-                  <div className="text-[9px] sm:text-[10px] text-cyan-300/80 truncate">
+                  <div className="text-[10px] text-[#64748B] dark:text-[#94A3B8] truncate mt-0.5">
                     {mistakeCount > 0 ? 'Option Quiz' : 'Vault Clear'}
                   </div>
                 </div>
@@ -345,23 +349,23 @@ export const ArenaHome: React.FC<ArenaHomeProps> = ({
                 soundManager.playTap();
                 onOpenProfile();
               }}
-              className="bg-gradient-to-r from-indigo-950/90 via-slate-900 to-indigo-900/80 border border-indigo-500/50 rounded-2xl p-3 flex items-center justify-between cursor-pointer hover:border-indigo-400 transition-all shadow-md active:scale-99"
+              className="bg-white hover:border-[#0051AF]/50 border border-[#DBEAFE] shadow-[0_1px_3px_rgba(15,23,42,0.04)] dark:bg-[#12151C] dark:border-[#1F2430] dark:hover:border-[#9A3412]/70 dark:shadow-none rounded-2xl p-3.5 flex items-center justify-between cursor-pointer transition-all active:scale-99"
             >
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-indigo-600/90 text-white flex items-center justify-center shrink-0 shadow-sm">
+                <div className="w-9 h-9 rounded-xl bg-[#EFF6FF] text-[#0051AF] dark:bg-[#2B160C] dark:border dark:border-[#7C2D12]/60 dark:text-[#FB923C] flex items-center justify-center shrink-0 shadow-xs">
                   <LogIn className="w-4 h-4" />
                 </div>
                 <div>
                   <div className="flex items-center gap-1.5">
-                    <span className="text-xs font-bold text-slate-100">Sign In to Save Progress</span>
+                    <span className="text-xs font-bold text-[#0F172A] dark:text-[#F8FAFC]">Sign In to Save Progress</span>
                   </div>
-                  <p className="text-[10px] text-indigo-300/90">
+                  <p className="text-[10px] text-[#475569] dark:text-[#94A3B8]">
                     Protect your LP, win streaks & mistake vault across devices
                   </p>
                 </div>
               </div>
 
-              <div className="bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] font-bold px-2.5 py-1 rounded-lg shrink-0 flex items-center gap-1">
+              <div className="bg-[#0051AF] hover:bg-[#00408C] dark:bg-[#C8430D] dark:hover:bg-[#D94E14] text-white text-[10px] font-bold px-3 py-1.5 rounded-lg shrink-0 flex items-center gap-1">
                 <span>Sign In</span>
                 <ChevronRight className="w-3 h-3" />
               </div>

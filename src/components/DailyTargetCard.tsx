@@ -28,6 +28,7 @@ import {
   computeMilestoneProgress,
 } from '../utils/dailyMilestoneUtils';
 import { soundManager } from '../utils/audio';
+import { useTheme } from '../contexts/ThemeContext';
 
 interface DailyTargetCardProps {
   userId?: string | null;
@@ -50,6 +51,7 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
   onNavigateTab,
   onRewardLP,
 }) => {
+  const { isDark } = useTheme();
   const [state, setState] = useState<DailyTargetState>(() => getDailyTargetState(userId));
   const [timeLeft, setTimeLeft] = useState<string>(() => formatCompactCountdown());
   const [showSettings, setShowSettings] = useState<boolean>(false);
@@ -190,21 +192,21 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
   return (
     <div
       id="daily-target-journey-card"
-      className={`relative overflow-hidden rounded-2xl p-3.5 sm:p-4 shadow-lg space-y-2.5 transition-colors border ${
+      className={`relative overflow-hidden rounded-2xl p-4 sm:p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] dark:shadow-none space-y-3 transition-colors border ${
         isCompleted
-          ? 'bg-gradient-to-b from-[#0b1524] via-[#0e1a2b] to-[#0a121f] border-amber-500/35'
-          : 'bg-gradient-to-b from-[#0b1322] via-[#0e1729] to-[#0a101e] border-slate-800/90 hover:border-cyan-500/30'
+          ? 'bg-white border-[#FDE68A] dark:bg-[#12151C] dark:border-[#854D0E]/70'
+          : 'bg-white border-[#E2E8F0] hover:border-[#CBD5E1] dark:bg-[#12151C] dark:border-[#1F2430] dark:hover:border-[#2B3242]'
       }`}
     >
-      {/* Subtle ambient depth without visual clutter */}
+      {/* Subtle ambient depth (Dark Mode only) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -top-12 -left-12 h-28 w-28 rounded-full bg-cyan-500/8 blur-2xl"
+        className="hidden dark:block pointer-events-none absolute -top-12 -left-12 h-28 w-28 rounded-full bg-[#14B8A6]/6 blur-2xl"
       />
       <div
         aria-hidden="true"
-        className={`pointer-events-none absolute -top-10 -right-10 h-28 w-28 rounded-full blur-2xl transition-opacity duration-500 ${
-          isCompleted ? 'bg-amber-400/16 opacity-100' : 'bg-amber-500/8 opacity-75'
+        className={`hidden dark:block pointer-events-none absolute -top-10 -right-10 h-28 w-28 rounded-full blur-2xl transition-opacity duration-500 ${
+          isCompleted ? 'bg-[#F59E0B]/14 opacity-100' : 'bg-[#F59E0B]/6 opacity-75'
         }`}
       />
 
@@ -213,9 +215,9 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
         <div
           role="status"
           aria-live="polite"
-          className="fixed top-14 left-1/2 -translate-x-1/2 z-50 bg-gradient-to-r from-cyan-400 via-amber-400 to-amber-500 text-slate-950 font-bold px-4 py-2 rounded-full shadow-xl text-xs flex items-center gap-2 border border-amber-200 animate-fadeIn"
+          className="fixed top-14 left-1/2 -translate-x-1/2 z-50 bg-[#006A63] text-white border-[#005751] dark:bg-[#0E7C71] dark:text-white font-bold px-4 py-2 rounded-full shadow-xl text-xs flex items-center gap-2 border dark:border-[#2DD4BF]/50 animate-fadeIn"
         >
-          <Sparkles className="w-3.5 h-3.5 fill-slate-950 shrink-0" />
+          <Sparkles className="w-3.5 h-3.5 fill-white shrink-0" />
           <span>{claimToast.message}</span>
         </div>
       )}
@@ -226,17 +228,17 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
           <div
             className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 border transition-colors ${
               isCompleted
-                ? 'bg-amber-500/12 border-amber-400/35 text-amber-400'
-                : 'bg-cyan-500/12 border-cyan-500/25 text-cyan-400'
+                ? 'bg-[#FEF3C7] border-[#FDE68A] text-[#B45309] dark:bg-[#261D0B] dark:border-[#854D0E]/60 dark:text-[#FBBF24]'
+                : 'bg-[#E6F7F5] border-[#CCF0EC] text-[#006A63] dark:bg-[#0B2524] dark:border-[#0F766E]/60 dark:text-[#2DD4BF]'
             }`}
           >
             <Target className="w-4 h-4" />
           </div>
           <div className="min-w-0">
-            <h3 className="text-xs sm:text-[13px] font-bold uppercase tracking-wider text-slate-100 leading-tight truncate">
+            <h3 className="text-xs sm:text-[13px] font-bold uppercase tracking-wider text-[#0F172A] dark:text-[#F8FAFC] leading-tight truncate">
               Daily Target
             </h3>
-            <p className="text-[11px] text-slate-400 font-medium tabular-nums leading-tight mt-0.5 truncate">
+            <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8] font-medium tabular-nums leading-tight mt-0.5 truncate">
               Resets in {timeLeft}
             </p>
           </div>
@@ -248,31 +250,31 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
             soundManager.playTap();
             setShowSettings((prev) => !prev);
           }}
-          className={`px-2.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all shrink-0 active:scale-95 cursor-pointer whitespace-nowrap border ${
+          className={`px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 transition-all shrink-0 active:scale-95 cursor-pointer whitespace-nowrap border ${
             showSettings
-              ? 'bg-cyan-500 text-slate-950 border-cyan-300'
-              : 'bg-cyan-500/12 hover:bg-cyan-500/20 text-cyan-300 border-cyan-500/30'
+              ? 'bg-[#9B2F00] text-white border-[#9B2F00] dark:bg-[#C8430D] dark:text-white dark:border-[#C8430D]'
+              : 'bg-[#F1F5F9] hover:bg-[#E2E8F0] text-[#0F172A] border-[#E2E8F0] dark:bg-[#171B24] dark:hover:bg-[#1E2430] dark:text-[#E2E8F0] dark:border-[#262C3A]'
           }`}
           title="Customize Daily Target (20 to 500 questions)"
           aria-expanded={showSettings}
         >
           <Sliders className="w-3.5 h-3.5 shrink-0" />
-          <span className="tabular-nums">{target} Qs</span>
+          <span className="font-daybreak-mono tabular-nums">{target} Qs</span>
         </button>
       </div>
 
       {/* Collapsible Target Customization Drawer (preserves exact existing controls & limits) */}
       {showSettings && (
-        <div className="bg-slate-950/90 border border-cyan-500/35 rounded-xl p-3 space-y-2.5 animate-fadeIn relative z-20 shadow-lg">
+        <div className="bg-[#F8FAFC] dark:bg-[#171B24] border border-[#E2E8F0] dark:border-[#262C3A] rounded-xl p-3 space-y-2.5 animate-fadeIn relative z-20 shadow-md dark:shadow-lg">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
-              <Settings2 className="w-3.5 h-3.5 text-cyan-400" />
+            <span className="text-xs font-bold text-[#0F172A] dark:text-[#F8FAFC] flex items-center gap-1.5">
+              <Settings2 className="w-3.5 h-3.5 text-[#9B2F00] dark:text-[#FB923C]" />
               Customize Daily Target
             </span>
             <button
               type="button"
               onClick={() => setShowSettings(false)}
-              className="text-slate-400 hover:text-slate-200 p-1 rounded-lg cursor-pointer"
+              className="text-[#64748B] hover:text-[#0F172A] dark:text-[#94A3B8] dark:hover:text-[#F8FAFC] p-1 rounded-lg cursor-pointer"
               aria-label="Close target settings"
             >
               <X className="w-3.5 h-3.5" />
@@ -291,8 +293,8 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
                 }}
                 className={`px-2.5 py-1 rounded-lg border text-xs font-bold transition-all shrink-0 active:scale-95 cursor-pointer whitespace-nowrap tabular-nums ${
                   target === val
-                    ? 'bg-cyan-500 text-slate-950 border-cyan-300'
-                    : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border-slate-700'
+                    ? 'bg-[#9B2F00] text-white border-[#9B2F00] dark:bg-[#C8430D] dark:text-white dark:border-[#C8430D]'
+                    : 'bg-white hover:bg-[#F1F5F9] text-[#475569] border-[#E2E8F0] dark:bg-[#12151C] dark:hover:bg-[#1E2430] dark:text-[#CBD5E1] dark:border-[#262C3A]'
                 }`}
               >
                 {val === 30 ? '30 (Default)' : val}
@@ -309,7 +311,7 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
               step={5}
               value={customTargetInput}
               onChange={(e) => setCustomTargetInput(Number(e.target.value))}
-              className="flex-1 accent-cyan-400 h-2 bg-slate-800 rounded-lg cursor-pointer"
+              className="flex-1 accent-[#9B2F00] dark:accent-[#C8430D] h-2 bg-[#E2E8F0] dark:bg-[#1E2430] rounded-lg cursor-pointer"
               aria-label="Daily question target slider"
             />
             <div className="flex items-center gap-1.5 shrink-0">
@@ -319,13 +321,13 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
                 max={MAX_DAILY_TARGET}
                 value={customTargetInput}
                 onChange={(e) => setCustomTargetInput(Number(e.target.value))}
-                className="w-16 bg-slate-900 border border-slate-700 text-cyan-300 font-bold text-xs p-1.5 rounded-lg text-center font-mono tabular-nums"
+                className="w-16 bg-white dark:bg-[#12151C] border border-[#CBD5E1] dark:border-[#262C3A] text-[#0F172A] dark:text-[#F8FAFC] font-bold text-xs p-1.5 rounded-lg text-center font-daybreak-mono tabular-nums"
                 aria-label="Custom daily question target"
               />
               <button
                 type="button"
                 onClick={() => handleSaveSettings()}
-                className="bg-cyan-500 hover:bg-cyan-400 active:scale-95 text-slate-950 font-bold text-xs px-3 py-1.5 rounded-lg transition-all cursor-pointer"
+                className="bg-[#9B2F00] hover:bg-[#832700] text-white dark:bg-[#C8430D] dark:hover:bg-[#D94E14] dark:text-white active:scale-95 font-bold text-xs px-3 py-1.5 rounded-lg transition-all cursor-pointer"
               >
                 Save
               </button>
@@ -334,24 +336,24 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
         </div>
       )}
 
-      {/* 2. Compact Progress Summary Row: "20 / 30 questions" | "67%" */}
+      {/* 2. Compact Progress Summary Row: "2 / 30 questions" | "+65 LP reward" / percentage */}
       <div className="flex items-baseline justify-between gap-2 relative z-10 px-0.5">
         <div className="flex items-baseline gap-1.5 min-w-0">
           <span
-            className={`text-2xl sm:text-[26px] font-extrabold tabular-nums tracking-tight leading-none ${
-              isCompleted ? 'text-amber-300' : 'text-cyan-400'
+            className={`text-2xl sm:text-[26px] font-bold font-daybreak-mono tabular-nums tracking-tight leading-none ${
+              isCompleted ? 'text-[#B45309] dark:text-[#FBBF24]' : 'text-[#0F172A] dark:text-[#F8FAFC]'
             }`}
           >
             {solved}
           </span>
-          <span className="text-xs sm:text-[13px] font-medium text-slate-400 tabular-nums truncate">
+          <span className="text-xs sm:text-[13px] font-medium text-[#475569] dark:text-[#94A3B8] tabular-nums truncate">
             / {target} questions
           </span>
         </div>
 
         <span
-          className={`text-xs sm:text-sm font-bold tabular-nums shrink-0 ${
-            isCompleted ? 'text-emerald-400' : 'text-amber-400'
+          className={`text-xs sm:text-sm font-bold font-daybreak-mono tabular-nums shrink-0 ${
+            isCompleted ? 'text-[#006A63] dark:text-[#2DD4BF]' : 'text-[#B45309] dark:text-[#FBBF24]'
           }`}
         >
           {percentage}%
@@ -369,15 +371,18 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
         >
           <defs>
             <linearGradient id="journeyCompletedGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stopColor="#0891b2" />
-              <stop offset="60%" stopColor="#06b6d4" />
-              <stop offset="100%" stopColor={isCompleted ? '#fbbf24' : '#22d3ee'} />
+              <stop offset="0%" stopColor={isDark ? '#0E7C71' : '#006A63'} />
+              <stop offset="60%" stopColor={isDark ? '#14B8A6' : '#0D9488'} />
+              <stop
+                offset="100%"
+                stopColor={isDark ? (isCompleted ? '#FBBF24' : '#2DD4BF') : (isCompleted ? '#B45309' : '#006A63')}
+              />
             </linearGradient>
 
             <linearGradient id="journeyTrophyRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#fde68a" />
-              <stop offset="50%" stopColor="#f59e0b" />
-              <stop offset="100%" stopColor="#d97706" />
+              <stop offset="0%" stopColor={isDark ? '#FDE68A' : '#FDE68A'} />
+              <stop offset="50%" stopColor={isDark ? '#F59E0B' : '#D97706'} />
+              <stop offset="100%" stopColor={isDark ? '#D97706' : '#B45309'} />
             </linearGradient>
 
             <filter id="journeySoftGlow" x="-30%" y="-30%" width="160%" height="160%">
@@ -391,16 +396,16 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
             </filter>
           </defs>
 
-          {/* Remaining Path Track (Muted Dark Slate) */}
+          {/* Remaining Path Track */}
           <path
             d={JOURNEY_PATH_D}
             fill="none"
-            stroke="#1e293b"
+            stroke={isDark ? '#1E2430' : '#E2E8F0'}
             strokeWidth="8.5"
             strokeLinecap="round"
           />
 
-          {/* Completed Path Fill (Vibrant Cyan/Teal, smoothly animated along curve) */}
+          {/* Completed Path Fill */}
           <path
             d={JOURNEY_PATH_D}
             fill="none"
@@ -409,7 +414,7 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
             strokeLinecap="round"
             strokeDasharray={JOURNEY_TOTAL_LENGTH}
             strokeDashoffset={strokeDashoffset}
-            filter={pathRatio > 0 ? 'url(#journeySoftGlow)' : undefined}
+            filter={isDark && pathRatio > 0 ? 'url(#journeySoftGlow)' : undefined}
             className="journey-path-transition transition-[stroke-dashoffset] duration-700 ease-out"
           />
 
@@ -419,7 +424,7 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
               x={finalMilestone.x}
               y={Math.max(18, finalMilestone.y - 29)}
               textAnchor="middle"
-              fill={isCompleted ? '#fde047' : '#fbbf24'}
+              fill={isDark ? (isCompleted ? '#FDE047' : '#FBBF24') : '#B45309'}
               fontSize="13.5"
               fontWeight="800"
               style={{ fontVariantNumeric: 'tabular-nums' }}
@@ -435,8 +440,8 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
                 cx="0"
                 cy="0"
                 r="10.5"
-                fill="#22d3ee"
-                opacity="0.24"
+                fill={isDark ? '#2DD4BF' : '#006A63'}
+                opacity={isDark ? '0.24' : '0.18'}
               >
                 {!prefersReducedMotion && (
                   <>
@@ -459,10 +464,10 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
                 cx="0"
                 cy="0"
                 r="6"
-                fill="#0891b2"
-                stroke="#cffafe"
+                fill={isDark ? '#0E7C71' : '#006A63'}
+                stroke={isDark ? '#99F6E4' : '#CCF0EC'}
                 strokeWidth="2"
-                filter="url(#journeySoftGlow)"
+                filter={isDark ? 'url(#journeySoftGlow)' : undefined}
               />
               <circle cx="0" cy="0" r="2.2" fill="#ffffff" />
             </g>
@@ -475,7 +480,7 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
             if (m.isFinal) {
               return (
                 <g key={`milestone-${m.value}`} data-milestone="final">
-                  {/* Unified Final Trophy Group: glow, burst, circular medallion, trophy glyph, and completion checkmark anchored together at the exact SVG path endpoint (m.x, m.y) */}
+                  {/* Unified Final Trophy Group */}
                   <g transform={`translate(${m.x}, ${m.y})`}>
                     {/* Golden ambient glow halo centered at (0, 0) */}
                     {isCompleted && (
@@ -484,18 +489,18 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
                         cy="0"
                         r="23"
                         fill="#f59e0b"
-                        opacity="0.14"
+                        opacity={isDark ? '0.14' : '0.16'}
                       />
                     )}
 
-                    {/* One-shot golden celebration burst originating strictly from the final milestone center (0, 0) */}
+                    {/* One-shot golden celebration burst */}
                     {isCompleted && showCelebrationBurst && !prefersReducedMotion && (
                       <circle
                         cx="0"
                         cy="0"
                         r="18"
                         fill="none"
-                        stroke="#fde047"
+                        stroke={isDark ? '#fde047' : '#D97706'}
                         strokeWidth="2"
                         strokeDasharray="4 6"
                         opacity="0"
@@ -517,7 +522,7 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
                       </circle>
                     )}
 
-                    {/* Trophy medallion + glyph + completion checkmark — pure SVG coordinates, zero CSS transform override */}
+                    {/* Trophy medallion + glyph + completion checkmark */}
                     <g>
                       {isCompleted && showCelebrationBurst && !prefersReducedMotion && (
                         <animateTransform
@@ -534,16 +539,16 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
                         cx="0"
                         cy="0"
                         r="17.5"
-                        fill={isCompleted ? '#451a03' : '#141923'}
-                        stroke={isCompleted ? 'url(#journeyTrophyRingGrad)' : '#d97706'}
+                        fill={isDark ? (isCompleted ? '#451a03' : '#141923') : (isCompleted ? '#FEF3C7' : '#FFFFFF')}
+                        stroke={isCompleted ? 'url(#journeyTrophyRingGrad)' : (isDark ? '#d97706' : '#D97706')}
                         strokeWidth={isCompleted ? '2.8' : '2.2'}
-                        filter={isCompleted ? 'url(#journeyGoldGlow)' : undefined}
+                        filter={isDark && isCompleted ? 'url(#journeyGoldGlow)' : undefined}
                       />
 
                       {/* Crisp Vector Trophy Glyph centered at (0, 0) */}
                       <g
                         fill="none"
-                        stroke={isCompleted ? '#fde047' : '#f59e0b'}
+                        stroke={isDark ? (isCompleted ? '#fde047' : '#f59e0b') : '#B45309'}
                         strokeWidth="1.9"
                         strokeLinecap="round"
                         strokeLinejoin="round"
@@ -556,11 +561,11 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
                         <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" />
                         <path
                           d="M18 2H6v7a6 6 0 0 0 12 0V2Z"
-                          fill={isCompleted ? 'rgba(253, 224, 71, 0.22)' : 'none'}
+                          fill={isCompleted ? (isDark ? 'rgba(253, 224, 71, 0.22)' : 'rgba(180, 83, 9, 0.16)') : 'none'}
                         />
                       </g>
 
-                      {/* Completion checkmark badge anchored cleanly to bottom-right of trophy medallion */}
+                      {/* Completion checkmark badge */}
                       {isCompleted && (
                         <g transform="translate(12, 12)">
                           <g>
@@ -574,7 +579,14 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
                                 fill="remove"
                               />
                             )}
-                            <circle cx="0" cy="0" r="6.5" fill="#10b981" stroke="#0b1524" strokeWidth="1.8" />
+                            <circle
+                              cx="0"
+                              cy="0"
+                              r="6.5"
+                              fill={isDark ? '#10b981' : '#006A63'}
+                              stroke={isDark ? '#0b1524' : '#FFFFFF'}
+                              strokeWidth="1.8"
+                            />
                             <path
                               d="M -2.6 0.2 L -0.7 2.2 L 2.8 -1.8"
                               fill="none"
@@ -593,7 +605,7 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
                     x={m.x}
                     y={m.labelY}
                     textAnchor="middle"
-                    fill={isCompleted ? '#fde68a' : '#94a3b8'}
+                    fill={isDark ? (isCompleted ? '#fde68a' : '#94a3b8') : (isCompleted ? '#B45309' : '#475569')}
                     fontSize="11.5"
                     fontWeight="700"
                     style={{ fontVariantNumeric: 'tabular-nums' }}
@@ -614,8 +626,8 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
                       cx="0"
                       cy="0"
                       r="19"
-                      fill="#22d3ee"
-                      opacity="0.16"
+                      fill={isDark ? '#2DD4BF' : '#006A63'}
+                      opacity={isDark ? '0.16' : '0.14'}
                     >
                       {!prefersReducedMotion && (
                         <>
@@ -639,15 +651,15 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
                       cy="0"
                       r="15.5"
                       fill="none"
-                      stroke="#67e8f9"
+                      stroke={isDark ? '#5EEAD4' : '#006A63'}
                       strokeWidth="1.2"
-                      opacity="0.45"
+                      opacity="0.38"
                     />
                   </g>
                 )}
 
                 {m.reached ? (
-                  /* Completed Checkpoint: Glowing Cyan Circle with Checkmark */
+                  /* Completed Checkpoint */
                   <g transform={`translate(${m.x}, ${m.y})`}>
                     <g>
                       {justReached && !prefersReducedMotion && (
@@ -664,10 +676,10 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
                         cx="0"
                         cy="0"
                         r="12.5"
-                        fill="#0891b2"
-                        stroke={m.isCurrentCheckpoint ? '#a5f3fc' : '#22d3ee'}
+                        fill={isDark ? '#0E7C71' : '#006A63'}
+                        stroke={isDark ? (m.isCurrentCheckpoint ? '#99F6E4' : '#2DD4BF') : (m.isCurrentCheckpoint ? '#CCF0EC' : '#006A63')}
                         strokeWidth={m.isCurrentCheckpoint ? '2.4' : '2'}
-                        filter="url(#journeySoftGlow)"
+                        filter={isDark ? 'url(#journeySoftGlow)' : undefined}
                       />
                       <path
                         d="M -4.4 0.4 L -1.2 3.6 L 4.8 -3"
@@ -680,26 +692,26 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
                     </g>
                   </g>
                 ) : m.isStart && solved === 0 ? (
-                  /* Starting Point at 0% (Active ready state — NOT falsely marked complete) */
+                  /* Starting Point at 0% (Active ready state) */
                   <g transform={`translate(${m.x}, ${m.y})`}>
                     <circle
                       r="12.5"
-                      fill="#0f172a"
-                      stroke="#22d3ee"
+                      fill={isDark ? '#12151C' : '#FFFFFF'}
+                      stroke={isDark ? '#14B8A6' : '#006A63'}
                       strokeWidth="2.2"
                     />
-                    <circle r="4" fill="#22d3ee" />
+                    <circle r="4" fill={isDark ? '#2DD4BF' : '#006A63'} />
                   </g>
                 ) : (
-                  /* Incomplete Checkpoint: Subtle Muted Outlined Circle */
+                  /* Incomplete Checkpoint */
                   <g transform={`translate(${m.x}, ${m.y})`}>
                     <circle
                       r="11.5"
-                      fill="#0f172a"
-                      stroke="#334155"
+                      fill={isDark ? '#12151C' : '#FFFFFF'}
+                      stroke={isDark ? '#2B3242' : '#CBD5E1'}
                       strokeWidth="2"
                     />
-                    <circle r="3" fill="#334155" />
+                    <circle r="3" fill={isDark ? '#2B3242' : '#CBD5E1'} />
                   </g>
                 )}
 
@@ -707,7 +719,15 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
                   x={m.x}
                   y={m.labelY}
                   textAnchor="middle"
-                  fill={m.reached || m.isCurrentCheckpoint ? '#cbd5e1' : '#64748b'}
+                  fill={
+                    isDark
+                      ? m.reached || m.isCurrentCheckpoint
+                        ? '#cbd5e1'
+                        : '#64748b'
+                      : m.reached || m.isCurrentCheckpoint
+                        ? '#0F172A'
+                        : '#64748B'
+                  }
                   fontSize="11.5"
                   fontWeight={m.reached || m.isCurrentCheckpoint ? '700' : '600'}
                   style={{ fontVariantNumeric: 'tabular-nums' }}
@@ -724,31 +744,31 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
       <div className="relative z-10 text-center px-1">
         {isCompleted ? (
           <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 text-xs">
-            <span className="font-bold text-amber-300 inline-flex items-center gap-1">
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+            <span className="font-bold text-[#B45309] dark:text-[#FBBF24] inline-flex items-center gap-1">
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#006A63] dark:text-[#2DD4BF] shrink-0" />
               <span>Daily Target Completed!</span>
             </span>
-            <span aria-hidden="true" className="text-slate-600">·</span>
-            <span className={`font-semibold tabular-nums ${isClaimed ? 'text-emerald-400' : 'text-amber-400'}`}>
+            <span aria-hidden="true" className="text-[#CBD5E1] dark:text-[#334155]">·</span>
+            <span className={`font-semibold tabular-nums ${isClaimed ? 'text-[#006A63] dark:text-[#2DD4BF]' : 'text-[#B45309] dark:text-[#FBBF24]'}`}>
               {isClaimed ? `+${potentialRewardLP} LP earned` : `+${potentialRewardLP} LP ready`}
             </span>
             {snapshot.exceededBy > 0 && (
               <>
-                <span aria-hidden="true" className="text-slate-600">·</span>
-                <span className="text-cyan-300 font-medium tabular-nums">
+                <span aria-hidden="true" className="text-[#CBD5E1] dark:text-[#334155]">·</span>
+                <span className="text-[#006A63] dark:text-[#2DD4BF] font-medium tabular-nums">
                   +{snapshot.exceededBy} extra Qs
                 </span>
               </>
             )}
           </div>
         ) : (
-          <p className="text-xs font-semibold text-cyan-300/95 leading-snug">
+          <p className="text-xs font-semibold text-[#006A63] dark:text-[#2DD4BF] leading-snug">
             {snapshot.motivationalText}
           </p>
         )}
       </div>
 
-      {/* 5. Clean Action Footer */}
+      {/* 5. Clean Action Footer (Deep Teal #006A63 in Day Mode, #0E7C71 in Night Mode) */}
       <div className="relative z-10 pt-0.5">
         {isCompleted && !isClaimed ? (
           <div className="flex flex-col sm:flex-row items-stretch gap-2">
@@ -756,7 +776,7 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
               type="button"
               onClick={handleClaim}
               id="claim-daily-target-reward-btn"
-              className="flex-1 min-h-[42px] bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 active:scale-[0.99] text-slate-950 font-bold text-xs sm:text-sm py-2.5 px-4 rounded-xl shadow-sm shadow-amber-500/20 flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap"
+              className="flex-1 min-h-[42px] bg-[#B45309] hover:bg-[#92400E] text-white dark:bg-[#C8430D] dark:hover:bg-[#D94E14] dark:text-white active:scale-[0.99] font-bold text-xs sm:text-sm py-2.5 px-4 rounded-xl shadow-sm dark:shadow-none flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap"
             >
               <Gift className="w-4 h-4 shrink-0" />
               <span>Claim +{potentialRewardLP} LP</span>
@@ -764,20 +784,20 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
             <button
               type="button"
               onClick={handleQuickAction}
-              className="flex-1 min-h-[42px] bg-cyan-500/14 hover:bg-cyan-500/22 active:scale-[0.99] text-cyan-200 border border-cyan-500/35 font-bold text-xs sm:text-sm py-2.5 px-4 rounded-xl flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap"
+              className="flex-1 min-h-[42px] bg-[#E6F7F5] hover:bg-[#D2F2EE] text-[#003733] border border-[#B2E6DF] dark:bg-[#0B2524] dark:hover:bg-[#0F3331] dark:text-[#2DD4BF] dark:border-[#0F766E]/60 active:scale-[0.99] font-bold text-xs sm:text-sm py-2.5 px-4 rounded-xl flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap"
             >
-              <Zap className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+              <Zap className="w-3.5 h-3.5 text-[#006A63] dark:text-[#2DD4BF] shrink-0" />
               <span>Keep Practising</span>
-              <ArrowRight className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+              <ArrowRight className="w-3.5 h-3.5 text-[#006A63] dark:text-[#2DD4BF] shrink-0" />
             </button>
           </div>
         ) : isCompleted ? (
           <button
             type="button"
             onClick={handleQuickAction}
-            className="w-full min-h-[42px] bg-gradient-to-r from-cyan-600/90 to-teal-600/90 hover:from-cyan-500 hover:to-teal-500 active:scale-[0.99] text-white font-bold text-xs sm:text-sm py-2.5 px-4 rounded-xl shadow-sm shadow-cyan-950/40 border border-cyan-400/25 flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap"
+            className="w-full min-h-[42px] bg-[#006A63] hover:bg-[#005751] text-white border border-[#006A63] dark:bg-[#0E7C71] dark:hover:bg-[#118C80] dark:border-[#0F766E]/70 active:scale-[0.99] font-bold text-xs sm:text-sm py-2.5 px-4 rounded-xl shadow-sm dark:shadow-none flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap"
           >
-            <Zap className="w-4 h-4 text-cyan-200 shrink-0" />
+            <Zap className="w-4 h-4 text-white shrink-0" />
             <span>Keep Practising</span>
             <ArrowRight className="w-4 h-4 shrink-0" />
           </button>
@@ -785,7 +805,7 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
           <button
             type="button"
             onClick={handleQuickAction}
-            className="w-full min-h-[42px] bg-gradient-to-r from-cyan-500 to-teal-500 hover:from-cyan-400 hover:to-teal-400 active:scale-[0.99] text-slate-950 font-bold text-xs sm:text-sm py-2.5 px-4 rounded-xl shadow-sm shadow-cyan-500/20 flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap"
+            className="w-full min-h-[42px] bg-[#006A63] hover:bg-[#005751] text-white dark:bg-[#0E7C71] dark:hover:bg-[#118C80] dark:text-white active:scale-[0.99] font-bold text-xs sm:text-sm py-2.5 px-4 rounded-xl shadow-sm dark:shadow-none flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap"
           >
             <Zap className="w-4 h-4 shrink-0" />
             <span>Continue Practice</span>

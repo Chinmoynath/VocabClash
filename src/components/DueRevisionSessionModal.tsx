@@ -147,30 +147,30 @@ export const DueRevisionSessionModal: React.FC<DueRevisionSessionModalProps> = (
     : null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/85 backdrop-blur-md animate-fadeIn">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/50 dark:bg-[#0A0B0E]/90 backdrop-blur-md animate-fadeIn">
       <div 
-        className="bg-slate-900 border border-slate-800 rounded-2xl sm:rounded-3xl shadow-2xl max-w-xl w-full max-h-[90vh] flex flex-col overflow-hidden text-slate-100"
+        className="bg-[#F8FAFC] border border-[#E2E8F0] dark:bg-[#111318] dark:border-[#272B36] rounded-2xl sm:rounded-3xl dark:rounded-xl shadow-2xl max-w-xl w-full max-h-[90vh] flex flex-col overflow-hidden text-[#0F172A] dark:text-white"
         onClick={e => e.stopPropagation()}
       >
         {/* Header Bar */}
-        <div className="px-4 sm:px-6 py-4 border-b border-slate-800/80 flex items-center justify-between bg-slate-900/90 shrink-0">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-blue-500/10 border border-blue-500/30 flex items-center justify-center text-blue-400 font-bold">
-              <Brain className="w-5 h-5 text-blue-400" />
+        <div className="px-4 sm:px-6 py-4 border-b border-[#E2E8F0] bg-white dark:border-[#272B36] dark:bg-[#111318] flex items-center justify-between shrink-0">
+          <div className="flex items-center gap-2.5 sm:gap-3">
+            <div className="w-9 h-9 dark:w-10 dark:h-10 rounded-xl dark:rounded-lg bg-[#E6F7F5] border border-[#B2E3DD] text-[#006A63] dark:bg-[#3A190A] dark:border-[#8A4423] dark:text-[#FB923C] flex items-center justify-center font-bold shrink-0">
+              <Brain className="w-5 h-5 text-[#006A63] dark:text-[#FB923C]" />
             </div>
             <div>
-              <h2 className="text-sm sm:text-base font-black text-slate-100 uppercase tracking-wide">
+              <h2 className="text-sm sm:text-base font-daybreak-serif dark:font-sans font-bold dark:font-semibold text-[#0F172A] dark:text-white dark:uppercase tracking-tight dark:tracking-wide">
                 Due Mistake Revision
               </h2>
-              <p className="text-[11px] text-slate-400">
+              <p className="text-[11px] dark:text-xs text-[#475569] dark:text-[#9CA3AF] dark:tabular-nums">
                 {dueWords.length > BATCH_SIZE ? `Micro-Session (${totalInBatch} of ${dueWords.length} due)` : 'Spaced Repetition Flashcards'}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 shrink-0">
             {!isCompleted && (
-              <span className="text-xs font-mono font-bold px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-blue-300">
+              <span className="text-xs font-daybreak-mono dark:font-mono font-bold dark:font-semibold px-2.5 py-1 rounded-lg bg-[#F1F5F9] border border-[#E2E8F0] text-[#006A63] dark:bg-[#181B22] dark:border-[#272B36] dark:text-[#D1D5DB] tabular-nums">
                 {currentIndex + 1} / {totalInBatch}
               </span>
             )}
@@ -179,9 +179,10 @@ export const DueRevisionSessionModal: React.FC<DueRevisionSessionModalProps> = (
                 soundManager.playTap();
                 onClose();
               }}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+              className="w-8 h-8 rounded-full dark:rounded-lg bg-white border border-[#E2E8F0] text-[#475569] hover:text-[#0F172A] hover:bg-[#F1F5F9] dark:bg-transparent dark:border-transparent dark:text-[#9CA3AF] dark:hover:text-white dark:hover:bg-[#222630] flex items-center justify-center transition-colors cursor-pointer"
+              aria-label="Close revision session"
             >
-              <X className="w-5 h-5" />
+              <X className="w-4 h-4" />
             </button>
           </div>
         </div>
@@ -191,39 +192,39 @@ export const DueRevisionSessionModal: React.FC<DueRevisionSessionModalProps> = (
           {!isCompleted && cardData ? (
             <div className="space-y-4">
               {/* Progress Bar */}
-              <div className="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden">
+              <div className="w-full bg-[#E2E8F0] dark:bg-[#181B22] h-1.5 rounded-full overflow-hidden">
                 <div 
-                  className="bg-blue-500 h-full transition-all duration-300 rounded-full"
+                  className="bg-[#006A63] dark:bg-[#FB923C] h-full transition-all duration-300 rounded-full"
                   style={{ width: `${((currentIndex + 1) / totalInBatch) * 100}%` }}
                 />
               </div>
 
               {/* Revision Flashcard */}
-              <div className="bg-slate-850 border border-slate-750 rounded-2xl p-4 sm:p-5 space-y-4 shadow-md">
+              <div className="bg-white border border-[#E2E8F0] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:bg-[#181B22] dark:border-[#272B36] dark:shadow-none rounded-2xl dark:rounded-xl p-4 sm:p-5 space-y-4">
                 {/* Word & Category */}
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <span className="text-[10px] font-bold text-sky-400 uppercase tracking-wider">
+                    <span className="text-[11px] dark:text-xs font-bold dark:font-semibold text-[#0051AF] dark:text-[#2DD4BF] uppercase tracking-wider">
                       {cardData.categoryDisplay}
                     </span>
-                    <h3 className="text-xl sm:text-2xl font-black text-slate-100 uppercase tracking-wide mt-0.5">
+                    <h3 className="text-2xl font-daybreak-serif font-bold text-[#0F172A] dark:text-white uppercase tracking-wide mt-0.5 dark:mt-1.5">
                       {cardData.target}
                     </h3>
                   </div>
 
-                  <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-rose-950/80 text-rose-300 border border-rose-800/80">
+                  <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#FEF2F2] text-[#BA1A1A] border border-[#FECACA] dark:bg-[#331517] dark:text-[#F87171] dark:border-[#DC2626] tabular-nums shrink-0">
                     {cardData.mistakeCount}× Missed
                   </span>
                 </div>
 
                 {/* Target Hindi / Meaning Clue if available */}
                 {(cardData.targetMeaning || cardData.targetHindiMeaning) && (
-                  <div className="bg-slate-900/80 rounded-xl p-3 border border-slate-800 text-xs sm:text-sm text-slate-300 space-y-1">
+                  <div className="bg-[#F8FAFC] border border-[#E2E8F0] dark:bg-[#111318] dark:border-[#272B36] rounded-xl dark:rounded-lg p-3 text-xs sm:text-sm text-[#475569] dark:text-[#D1D5DB] space-y-1">
                     {cardData.targetMeaning && (
-                      <p className="leading-relaxed">{cardData.targetMeaning}</p>
+                      <p className="leading-relaxed text-[#0F172A] dark:text-[#D1D5DB]">{cardData.targetMeaning}</p>
                     )}
                     {cardData.targetHindiMeaning && (
-                      <p className="text-sky-300 font-medium">{cardData.targetHindiMeaning}</p>
+                      <p className="text-[#9B2F00] dark:text-[#FB923C] font-medium">{cardData.targetHindiMeaning}</p>
                     )}
                   </div>
                 )}
@@ -235,10 +236,10 @@ export const DueRevisionSessionModal: React.FC<DueRevisionSessionModalProps> = (
                       soundManager.playTap();
                       setIsRevealed(true);
                     }}
-                    className="w-full py-4 rounded-xl border border-dashed border-slate-700 hover:border-blue-400/80 bg-slate-900/40 hover:bg-blue-950/20 text-blue-300 flex items-center justify-center gap-2 font-bold text-sm transition-all cursor-pointer group active:scale-99"
+                    className="w-full py-4 dark:py-3 rounded-xl dark:rounded-lg border border-dashed border-[#CBD5E1] hover:border-[#006A63] bg-[#F8FAFC] hover:bg-[#E6F7F5]/60 text-[#006A63] dark:border-[#3E4454] dark:hover:border-[#8A4423] dark:bg-[#111318] dark:hover:bg-[#222630] dark:text-white flex items-center justify-center gap-2 font-bold dark:font-semibold text-sm transition-all cursor-pointer group active:scale-99"
                   >
-                    <Eye className="w-4 h-4 group-hover:scale-110 transition-transform" />
-                    <span>Tap to Reveal Meaning & Answer</span>
+                    <Eye className="w-4 h-4 dark:text-[#FB923C] group-hover:scale-110 transition-transform" />
+                    <span>Tap to Reveal Meaning &amp; Answer</span>
                   </button>
                 ) : (
                   <motion.div
@@ -247,21 +248,21 @@ export const DueRevisionSessionModal: React.FC<DueRevisionSessionModalProps> = (
                     className="space-y-3"
                   >
                     {/* Answer & Meaning */}
-                    <div className="bg-slate-900 rounded-xl p-3.5 border border-emerald-500/40 space-y-1.5">
-                      <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-400">
+                    <div className="bg-[#E6F7F5] border border-[#B2E3DD] dark:bg-[#0D2C28] dark:border-[#14B8A6] rounded-xl dark:rounded-lg p-3.5 space-y-1.5">
+                      <div className="text-[10px] dark:text-[11px] font-bold uppercase tracking-wider text-[#006A63] dark:text-[#2DD4BF]">
                         {cardData.relation}
                       </div>
-                      <div className="text-base sm:text-lg font-black text-emerald-300 tracking-wide uppercase flex items-center gap-2">
+                      <div className="text-base sm:text-lg font-daybreak-serif dark:font-sans font-bold text-[#003733] dark:text-white tracking-wide uppercase flex items-center gap-2">
                         <span>{cardData.answer}</span>
-                        <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                        <CheckCircle2 className="w-4 h-4 text-[#006A63] dark:text-[#2DD4BF] shrink-0" />
                       </div>
                       {cardData.answerMeaning && (
-                        <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
+                        <p className="text-xs sm:text-sm text-[#003733] dark:text-[#D1D5DB] leading-relaxed">
                           {cardData.answerMeaning}
                         </p>
                       )}
                       {cardData.answerHindiMeaning && (
-                        <p className="text-xs text-amber-300/90 font-medium">
+                        <p className="text-xs text-[#006A63] dark:text-[#FB923C] font-medium">
                           {cardData.answerHindiMeaning}
                         </p>
                       )}
@@ -269,11 +270,11 @@ export const DueRevisionSessionModal: React.FC<DueRevisionSessionModalProps> = (
 
                     {/* Memory Hook */}
                     {cardData.mnemonic && (
-                      <div className="bg-amber-950/30 rounded-xl p-3 border border-amber-500/30 text-xs">
-                        <span className="font-bold text-amber-400 flex items-center gap-1.5">
+                      <div className="bg-[#FEF3C7] border border-[#FDE68A] dark:bg-[#2E2008] dark:border-[#92400E] rounded-xl dark:rounded-lg p-3 text-xs">
+                        <span className="font-bold text-[#B45309] dark:text-[#FBBF24] flex items-center gap-1.5">
                           💡 Memory Hook
                         </span>
-                        <p className="text-slate-300 mt-1 leading-relaxed">
+                        <p className="text-[#0F172A] dark:text-[#D1D5DB] mt-1 leading-relaxed">
                           {cardData.mnemonic}
                         </p>
                       </div>
@@ -289,32 +290,32 @@ export const DueRevisionSessionModal: React.FC<DueRevisionSessionModalProps> = (
                   animate={{ opacity: 1, y: 0 }}
                   className="space-y-2 pt-1"
                 >
-                  <p className="text-center text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                  <p className="text-center text-[11px] font-bold text-[#475569] dark:text-[#9CA3AF] uppercase tracking-wider">
                     How well did you recall this word?
                   </p>
                   <div className="grid grid-cols-3 gap-2">
                     <button
                       onClick={() => handleRateCard('again')}
-                      className="p-3 rounded-xl bg-rose-950/60 hover:bg-rose-900/80 border border-rose-600/60 hover:border-rose-400 text-rose-200 flex flex-col items-center justify-center gap-1 transition-all active:scale-97 cursor-pointer"
+                      className="p-3 rounded-xl dark:rounded-lg bg-[#FEF2F2] hover:bg-[#FEE2E2] border border-[#FECACA] hover:border-[#BA1A1A] text-[#93000A] dark:bg-[#331517] dark:hover:bg-[#451A1D] dark:border-[#DC2626] dark:text-white flex flex-col items-center justify-center gap-1 transition-all active:scale-97 cursor-pointer"
                     >
-                      <span className="text-sm font-black">❌ Forgot</span>
-                      <span className="text-[10px] text-rose-300/80 font-mono">Repeat soon</span>
+                      <span className="text-sm font-bold">❌ Forgot</span>
+                      <span className="text-[10px] text-[#BA1A1A] dark:text-[#F87171] font-mono">Repeat soon</span>
                     </button>
 
                     <button
                       onClick={() => handleRateCard('good')}
-                      className="p-3 rounded-xl bg-sky-950/60 hover:bg-sky-900/80 border border-sky-600/60 hover:border-sky-400 text-sky-200 flex flex-col items-center justify-center gap-1 transition-all active:scale-97 cursor-pointer"
+                      className="p-3 rounded-xl dark:rounded-lg bg-[#EFF6FF] hover:bg-[#DBEAFE] border border-[#BFDBFE] hover:border-[#0051AF] text-[#002E69] dark:bg-[#3A190A] dark:hover:bg-[#4A210D] dark:border-[#8A4423] dark:hover:border-[#FB923C] dark:text-white flex flex-col items-center justify-center gap-1 transition-all active:scale-97 cursor-pointer"
                     >
-                      <span className="text-sm font-black">👍 Recalled</span>
-                      <span className="text-[10px] text-sky-300/80 font-mono">+3-7 Days</span>
+                      <span className="text-sm font-bold">👍 Recalled</span>
+                      <span className="text-[10px] text-[#0051AF] dark:text-[#FB923C] font-mono">+3-7 Days</span>
                     </button>
 
                     <button
                       onClick={() => handleRateCard('easy')}
-                      className="p-3 rounded-xl bg-emerald-950/60 hover:bg-emerald-900/80 border border-emerald-600/60 hover:border-emerald-400 text-emerald-200 flex flex-col items-center justify-center gap-1 transition-all active:scale-97 cursor-pointer"
+                      className="p-3 rounded-xl dark:rounded-lg bg-[#E6F7F5] hover:bg-[#CCF0EB] border border-[#B2E3DD] hover:border-[#006A63] text-[#003733] dark:bg-[#0D2C28] dark:hover:bg-[#123B36] dark:border-[#14B8A6] dark:text-white flex flex-col items-center justify-center gap-1 transition-all active:scale-97 cursor-pointer"
                     >
-                      <span className="text-sm font-black">⭐ Mastered</span>
-                      <span className="text-[10px] text-emerald-300/80 font-mono">+14-30 Days</span>
+                      <span className="text-sm font-bold">⭐ Mastered</span>
+                      <span className="text-[10px] text-[#006A63] dark:text-[#2DD4BF] font-mono">+14-30 Days</span>
                     </button>
                   </div>
                 </motion.div>
@@ -323,15 +324,15 @@ export const DueRevisionSessionModal: React.FC<DueRevisionSessionModalProps> = (
           ) : isCompleted ? (
             /* Session Completed Screen */
             <div className="text-center py-6 space-y-5 animate-fadeIn">
-              <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 text-slate-950 mx-auto flex items-center justify-center text-3xl shadow-lg shadow-orange-950/60 animate-bounce">
+              <div className="w-16 h-16 rounded-2xl dark:rounded-xl bg-[#FEF3C7] border border-[#FDE68A] dark:bg-[#3A190A] dark:border-[#8A4423] text-slate-950 dark:text-[#FB923C] mx-auto flex items-center justify-center text-3xl shadow-sm dark:shadow-none animate-bounce">
                 🏆
               </div>
 
               <div className="space-y-1">
-                <h3 className="text-xl sm:text-2xl font-black text-slate-100 uppercase tracking-wide">
+                <h3 className="text-xl sm:text-2xl font-daybreak-serif dark:font-sans font-bold text-[#0F172A] dark:text-white dark:uppercase tracking-tight dark:tracking-wide">
                   {remainingDueCount > 0 ? 'Batch Completed!' : 'Revision Completed!'}
                 </h3>
-                <p className="text-xs sm:text-sm text-slate-300">
+                <p className="text-xs sm:text-sm text-[#475569] dark:text-[#9CA3AF]">
                   {remainingDueCount > 0 
                     ? `Great focus! ${remainingDueCount} more due in queue.`
                     : 'Your spaced repetition schedule has been updated.'}
@@ -340,19 +341,19 @@ export const DueRevisionSessionModal: React.FC<DueRevisionSessionModalProps> = (
 
               {/* Outcome Metrics */}
               <div className="grid grid-cols-3 gap-2.5 max-w-sm mx-auto">
-                <div className="bg-slate-800/80 border border-slate-700/80 rounded-xl p-3 text-center">
-                  <div className="text-lg font-black text-slate-100">{sessionResults.reviewed}</div>
-                  <div className="text-[10px] text-slate-400 uppercase font-bold">Reviewed</div>
+                <div className="bg-white border border-[#E2E8F0] dark:bg-[#181B22] dark:border-[#272B36] rounded-xl dark:rounded-lg p-3 text-center">
+                  <div className="text-lg font-daybreak-mono dark:font-mono font-bold text-[#0F172A] dark:text-white tabular-nums">{sessionResults.reviewed}</div>
+                  <div className="text-[10px] text-[#475569] dark:text-[#9CA3AF] uppercase font-bold">Reviewed</div>
                 </div>
 
-                <div className="bg-emerald-950/60 border border-emerald-700/60 rounded-xl p-3 text-center">
-                  <div className="text-lg font-black text-emerald-300">{sessionResults.strengthened}</div>
-                  <div className="text-[10px] text-emerald-400 uppercase font-bold">Strengthened</div>
+                <div className="bg-[#E6F7F5] border border-[#B2E3DD] dark:bg-[#0D2C28] dark:border-[#14B8A6] rounded-xl dark:rounded-lg p-3 text-center">
+                  <div className="text-lg font-daybreak-mono dark:font-mono font-bold text-[#006A63] dark:text-[#2DD4BF] tabular-nums">{sessionResults.strengthened}</div>
+                  <div className="text-[10px] text-[#006A63] dark:text-[#D1D5DB] uppercase font-bold">Strengthened</div>
                 </div>
 
-                <div className="bg-rose-950/60 border border-rose-700/60 rounded-xl p-3 text-center">
-                  <div className="text-lg font-black text-rose-300">{sessionResults.stillWeak}</div>
-                  <div className="text-[10px] text-rose-400 uppercase font-bold">Still Weak</div>
+                <div className="bg-[#FEF2F2] border border-[#FECACA] dark:bg-[#331517] dark:border-[#DC2626] rounded-xl dark:rounded-lg p-3 text-center">
+                  <div className="text-lg font-daybreak-mono dark:font-mono font-bold text-[#BA1A1A] dark:text-[#F87171] tabular-nums">{sessionResults.stillWeak}</div>
+                  <div className="text-[10px] text-[#BA1A1A] dark:text-[#D1D5DB] uppercase font-bold">Still Weak</div>
                 </div>
               </div>
 
@@ -368,10 +369,10 @@ export const DueRevisionSessionModal: React.FC<DueRevisionSessionModalProps> = (
                       setSessionResults({ reviewed: 0, strengthened: 0, stillWeak: 0 });
                       setCardStartTime(Date.now());
                     }}
-                    className="w-full py-3.5 px-6 rounded-xl bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white font-bold text-sm uppercase tracking-wide shadow-md cursor-pointer transition-all flex items-center justify-center gap-2"
+                    className="w-full py-3.5 px-6 rounded-xl dark:rounded-lg bg-[#006A63] hover:bg-[#00554F] dark:bg-[#C2410C] dark:hover:bg-[#D94E14] text-white font-bold text-sm uppercase tracking-wide shadow-sm dark:shadow-none cursor-pointer transition-all flex items-center justify-center gap-2"
                   >
                     <span>Review {Math.min(10, remainingDueCount)} More</span>
-                    <ChevronRight className="w-4 h-4 text-blue-200" />
+                    <ChevronRight className="w-4 h-4 text-white/90 dark:text-white" />
                   </button>
 
                   <button
@@ -379,7 +380,7 @@ export const DueRevisionSessionModal: React.FC<DueRevisionSessionModalProps> = (
                       soundManager.playTap();
                       onClose();
                     }}
-                    className="w-full py-2.5 px-4 rounded-xl bg-slate-800/80 hover:bg-slate-750 text-slate-300 hover:text-white font-bold text-xs uppercase tracking-wider cursor-pointer transition-colors"
+                    className="w-full py-2.5 px-4 rounded-xl dark:rounded-lg bg-white hover:bg-[#F1F5F9] border border-[#E2E8F0] text-[#475569] hover:text-[#0F172A] dark:border-[#272B36] dark:bg-[#181B22] dark:hover:bg-[#222630] dark:text-[#D1D5DB] dark:hover:text-white font-bold text-xs uppercase tracking-wider cursor-pointer transition-colors"
                   >
                     Back to Home
                   </button>
@@ -390,10 +391,10 @@ export const DueRevisionSessionModal: React.FC<DueRevisionSessionModalProps> = (
                     soundManager.playTap();
                     onClose();
                   }}
-                  className="w-full max-w-sm mx-auto py-3.5 px-6 rounded-xl bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white font-bold text-sm uppercase tracking-wide shadow-md cursor-pointer transition-all flex items-center justify-center gap-2"
+                  className="w-full max-w-sm mx-auto py-3.5 px-6 rounded-xl dark:rounded-lg bg-[#006A63] hover:bg-[#00554F] dark:bg-[#C2410C] dark:hover:bg-[#D94E14] text-white font-bold text-sm uppercase tracking-wide shadow-sm dark:shadow-none cursor-pointer transition-all flex items-center justify-center gap-2"
                 >
                   <span>Return to Arena</span>
-                  <ChevronRight className="w-4 h-4 text-blue-200" />
+                  <ChevronRight className="w-4 h-4 text-white/90 dark:text-white" />
                 </button>
               )}
             </div>

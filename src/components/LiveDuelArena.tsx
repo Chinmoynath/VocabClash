@@ -25,6 +25,7 @@ import { formatRepeatCount } from '../utils/questionFingerprint';
 import { useNetworkStatus } from '../hooks/useNetworkStatus';
 import { recordBattleAbandoned } from '../services/battleAnalyticsService';
 import { UserAvatar } from './UserAvatar';
+import { useTheme } from '../contexts/ThemeContext';
 import { 
   Zap, 
   Clock, 
@@ -43,7 +44,9 @@ import {
   Signal,
   CheckCircle2,
   BookOpen,
-  Sparkles
+  Sparkles,
+  Landmark,
+  Swords
 } from 'lucide-react';
 
 interface LiveDuelArenaProps {
@@ -72,6 +75,7 @@ export const LiveDuelArena: React.FC<LiveDuelArenaProps> = ({
   onSendEmote,
   onLeaveMatch,
 }) => {
+  const { isDark } = useTheme();
   const currentQIndex = matchState.currentQuestionIndex;
   const isOutOfBounds = !matchState.questions || matchState.questions.length === 0 || currentQIndex >= matchState.questions.length;
   const currentQuestion = matchState.questions?.[currentQIndex] || matchState.questions?.[matchState.questions.length - 1] || ({
@@ -919,10 +923,10 @@ export const LiveDuelArena: React.FC<LiveDuelArenaProps> = ({
 
   if (isOutOfBounds && !isWaitingForOpponent) {
     return (
-      <div className="flex-1 min-h-0 h-full flex flex-col items-center justify-center p-6 text-center text-slate-300">
-        <div className="w-10 h-10 border-4 border-amber-400 border-t-transparent rounded-full animate-spin mb-3" />
-        <p className="text-sm font-bold text-slate-200">Syncing final round...</p>
-        <p className="text-xs text-slate-400 mt-1">Waiting for opponent to complete remaining questions...</p>
+      <div className={`flex-1 min-h-0 h-full flex flex-col items-center justify-center p-6 text-center ${isDark ? 'bg-[#0A0B0E] text-[#D1D5DB]' : 'text-[#475569] bg-[#F8FAFC]'}`}>
+        <div className={`w-10 h-10 border-4 ${isDark ? 'border-[#FB923C]' : 'border-[#B45309]'} border-t-transparent rounded-full animate-spin mb-3`} />
+        <p className={`text-sm font-bold ${isDark ? 'text-white' : 'text-[#0F172A]'}`}>Syncing final round...</p>
+        <p className={`text-xs mt-1 ${isDark ? 'text-[#9CA3AF]' : 'text-[#475569]'}`}>Waiting for opponent to complete remaining questions...</p>
       </div>
     );
   }
@@ -931,17 +935,21 @@ export const LiveDuelArena: React.FC<LiveDuelArenaProps> = ({
   const totalQuestionsInDuel = matchState.questions.length;
 
   return (
-    <div className="flex-1 h-full min-h-0 flex flex-col justify-between p-3 sm:p-5 lg:p-6 space-y-2 sm:space-y-3 pb-2 sm:pb-4 relative max-w-4xl mx-auto w-full overflow-hidden">
+    <div className={`flex-1 h-full min-h-0 flex flex-col justify-between p-3 sm:p-5 lg:p-6 space-y-2 sm:space-y-3 pb-0 sm:pb-0 relative max-w-4xl mx-auto w-full overflow-hidden ${isDark ? 'bg-[#0A0B0E]' : 'bg-[#F8FAFC]'}`}>
       {/* Floating Reaction Emotes */}
       <div className="absolute inset-0 pointer-events-none z-40 overflow-hidden">
         {floatingEmotes.map(emote => (
           <div
             key={emote.id}
             className={`absolute animate-bounce transition-all ${
-              emote.sender === 'player'
-                ? 'left-6 bottom-28 bg-slate-900/95 border-2 border-amber-400 text-amber-300'
-                : 'right-6 bottom-28 bg-slate-900/95 border-2 border-orange-400 text-orange-300'
-            } px-3 py-1.5 rounded-2xl shadow-2xl flex items-center gap-1.5 text-xs font-bold`}
+              isDark
+                ? emote.sender === 'player'
+                  ? 'left-6 bottom-28 bg-[#181B22] border-2 border-[#8A4423] text-[#FB923C] shadow-2xl'
+                  : 'right-6 bottom-28 bg-[#3A190A] border-2 border-[#FB923C] text-white shadow-2xl'
+                : emote.sender === 'player'
+                  ? 'left-6 bottom-28 bg-white border-2 border-[#9B2F00] text-[#9B2F00] shadow-lg'
+                  : 'right-6 bottom-28 bg-white border-2 border-[#B45309] text-[#B45309] shadow-lg'
+            } px-3 py-1.5 rounded-2xl flex items-center gap-1.5 text-xs font-bold`}
           >
             <span className="text-2xl">{emote.emoji}</span>
             {emote.text && <span>{emote.text}</span>}
@@ -951,43 +959,43 @@ export const LiveDuelArena: React.FC<LiveDuelArenaProps> = ({
 
       {/* Waiting for Opponent Finalize Overlay */}
       {isWaitingForOpponent && (
-        <div className="fixed inset-0 z-50 bg-slate-950/92 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-700 rounded-3xl p-6 sm:p-8 max-w-md w-full text-center space-y-5 shadow-2xl relative overflow-hidden">
-            <div className="w-16 h-16 rounded-2xl bg-amber-500/10 border-2 border-amber-500/30 flex items-center justify-center text-amber-400 mx-auto shadow-inner">
+        <div className={`fixed inset-0 z-50 flex items-center justify-center p-4 ${isDark ? 'bg-[#0A0B0E]/92 backdrop-blur-md' : 'bg-[#0F172A]/45 backdrop-blur-sm'}`}>
+          <div className={`rounded-xl p-6 sm:p-8 max-w-md w-full text-center space-y-5 relative overflow-hidden ${isDark ? 'bg-[#111318] border border-[#272B36] shadow-2xl' : 'bg-white border border-[#E2E8F0] shadow-xl rounded-3xl'}`}>
+            <div className={`w-16 h-16 rounded-xl flex items-center justify-center mx-auto ${isDark ? 'bg-[#3A190A] border border-[#8A4423] text-[#FB923C]' : 'bg-[#FEF3C7] border border-[#B45309]/40 text-[#B45309] rounded-2xl'}`}>
               <Loader2 className="w-8 h-8 animate-spin" />
             </div>
             <div className="space-y-1.5">
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold uppercase tracking-wider">
+              <div className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold uppercase tracking-wider ${isDark ? 'bg-[#0D2C28] border border-[#14B8A6] text-[#2DD4BF]' : 'bg-[#E6F7F5] border border-[#006A63]/30 text-[#006A63]'}`}>
                 <span>✓ You Completed All Questions</span>
               </div>
-              <h3 className="text-lg font-black text-slate-100">
+              <h3 className={`font-['Domine',serif] text-xl font-bold ${isDark ? 'text-white' : 'text-[#0F172A]'}`}>
                 Waiting for {matchState.opponent.name}
               </h3>
-              <p className="text-xs text-slate-400 max-w-xs mx-auto">
+              <p className={`text-xs max-w-xs mx-auto ${isDark ? 'text-[#9CA3AF]' : 'text-[#475569]'}`}>
                 Your friend is solving the remaining questions. The final scoreboard will sync the instant they finish!
               </p>
             </div>
 
             {/* Live Synchronized Scores Card */}
-            <div className="grid grid-cols-2 gap-3 p-3 bg-slate-950/80 rounded-2xl border border-slate-800">
-              <div className="text-center p-2 rounded-xl bg-slate-900/80 border border-slate-800/80">
-                <div className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Your Score</div>
-                <div className="text-lg font-black text-amber-400 font-mono mt-0.5">{livePlayerScore}</div>
-                <div className="text-[10px] text-emerald-400 font-semibold mt-0.5">Finished (100%)</div>
+            <div className={`grid grid-cols-2 gap-3 p-3 rounded-xl border ${isDark ? 'bg-[#181B22] border-[#272B36]' : 'bg-[#F8FAFC] border-[#E2E8F0] rounded-2xl'}`}>
+              <div className={`text-center p-2.5 rounded-xl border ${isDark ? 'bg-[#111318] border-[#272B36]' : 'bg-white border-[#E2E8F0]'}`}>
+                <div className={`text-[10px] uppercase font-semibold tracking-wider ${isDark ? 'text-[#9CA3AF]' : 'text-[#64748B]'}`}>Your Score</div>
+                <div className={`text-lg font-bold font-mono mt-0.5 tabular-nums ${isDark ? 'text-white' : 'text-[#B45309]'}`}>{livePlayerScore}</div>
+                <div className={`text-[10px] font-semibold mt-0.5 ${isDark ? 'text-[#2DD4BF]' : 'text-[#006A63]'}`}>Finished (100%)</div>
               </div>
-              <div className="text-center p-2 rounded-xl bg-slate-900/80 border border-slate-800/80">
-                <div className="text-[10px] uppercase font-bold text-slate-400 tracking-wider truncate">
+              <div className={`text-center p-2.5 rounded-xl border ${isDark ? 'bg-[#111318] border-[#272B36]' : 'bg-white border-[#E2E8F0]'}`}>
+                <div className={`text-[10px] uppercase font-semibold tracking-wider truncate ${isDark ? 'text-[#9CA3AF]' : 'text-[#64748B]'}`}>
                   {matchState.opponent.name}
                 </div>
-                <div className="text-lg font-black text-orange-400 font-mono mt-0.5">{liveOpponentScore}</div>
-                <div className="text-[10px] text-amber-400 font-semibold mt-0.5">
+                <div className={`text-lg font-bold font-mono mt-0.5 tabular-nums ${isDark ? 'text-[#FB923C]' : 'text-[#9B2F00]'}`}>{liveOpponentScore}</div>
+                <div className={`text-[10px] font-semibold mt-0.5 ${isDark ? 'text-[#D1D5DB]' : 'text-[#B45309]'}`}>
                   Question {Math.min(totalQuestionsInDuel, oppQuestionsAnswered + 1)} of {totalQuestionsInDuel}
                 </div>
               </div>
             </div>
 
-            <div className="flex items-center justify-center gap-2 text-[11px] text-slate-500">
-              <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping" />
+            <div className={`flex items-center justify-center gap-2 text-[11px] ${isDark ? 'text-[#9CA3AF]' : 'text-[#64748B]'}`}>
+              <span className={`w-2 h-2 rounded-full animate-pulse ${isDark ? 'bg-[#FB923C]' : 'bg-[#B45309]'}`} />
               <span>Real-time lobby sync active</span>
             </div>
           </div>
@@ -996,44 +1004,40 @@ export const LiveDuelArena: React.FC<LiveDuelArenaProps> = ({
 
       {/* 1. MID-MATCH DISCONNECTION OVERLAY (Chess.com Style Grace Period) */}
       {isDisconnected && !isForfeitedDueToDisconnect && (
-        <div className="fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-lg flex items-center justify-center p-4 animate-in fade-in duration-200">
-          <div className="w-full max-w-sm bg-gradient-to-b from-slate-900 to-slate-950 border border-rose-500/40 rounded-3xl p-6 shadow-2xl relative overflow-hidden text-center space-y-4">
-            {/* Ambient disconnect pulse */}
-            <div className="absolute -top-16 -right-16 w-36 h-36 bg-rose-500/20 rounded-full blur-3xl pointer-events-none animate-pulse" />
-
+        <div className={`fixed inset-0 z-50 flex items-center justify-center p-4 animate-in fade-in duration-200 ${isDark ? 'bg-[#0A0B0E]/92 backdrop-blur-lg' : 'bg-[#0F172A]/45 backdrop-blur-sm'}`}>
+          <div className={`w-full max-w-sm rounded-xl p-6 relative overflow-hidden text-center space-y-4 ${isDark ? 'bg-[#111318] border border-[#DC2626] shadow-2xl' : 'bg-white border border-[#BA1A1A]/30 shadow-xl rounded-3xl'}`}>
             {/* Disconnect Icon with radar pulse */}
-            <div className="relative mx-auto w-16 h-16 rounded-2xl bg-rose-500/20 border-2 border-rose-500/50 flex items-center justify-center text-rose-400 shadow-xl shadow-rose-950/60">
+            <div className={`relative mx-auto w-16 h-16 rounded-xl flex items-center justify-center ${isDark ? 'bg-[#331517] border border-[#DC2626] text-[#F87171]' : 'bg-[#FEF2F2] border border-[#BA1A1A]/30 text-[#BA1A1A] rounded-2xl'}`}>
               <WifiOff className="w-8 h-8 animate-pulse" />
-              <div className="absolute -inset-1 rounded-2xl border border-rose-400/30 animate-ping pointer-events-none" />
+              <div className={`absolute -inset-1 rounded-xl border animate-ping pointer-events-none ${isDark ? 'border-[#DC2626]/40' : 'border-[#BA1A1A]/25 rounded-2xl'}`} />
             </div>
 
             <div className="space-y-1.5">
-              <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-rose-500/15 border border-rose-500/30 text-rose-300 text-[10px] font-bold uppercase tracking-wider">
-                <AlertTriangle className="w-3 h-3 text-rose-400" />
+              <div className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold uppercase tracking-wider border ${isDark ? 'bg-[#331517] border-[#DC2626] text-[#F87171]' : 'bg-[#FEF2F2] border-[#BA1A1A]/25 text-[#BA1A1A]'}`}>
+                <AlertTriangle className={`w-3 h-3 ${isDark ? 'text-[#F87171]' : 'text-[#BA1A1A]'}`} />
                 <span>Connection Lost</span>
               </div>
-              <h3 className="text-lg font-black text-white">
+              <h3 className={`font-['Domine',serif] text-xl font-bold ${isDark ? 'text-white' : 'text-[#0F172A]'}`}>
                 Reconnecting to 1v1 Battle...
               </h3>
-              <p className="text-xs text-slate-300 leading-relaxed">
+              <p className={`text-xs leading-relaxed ${isDark ? 'text-[#D1D5DB]' : 'text-[#475569]'}`}>
                 Match clock is paused. Please check your Wi-Fi or mobile data.
               </p>
             </div>
 
             {/* Grace period countdown badge */}
-            <div className="p-3.5 bg-slate-950/90 rounded-2xl border border-slate-800 space-y-2">
+            <div className={`p-3.5 rounded-xl border space-y-2 ${isDark ? 'bg-[#181B22] border-[#272B36]' : 'bg-[#F8FAFC] border-[#E2E8F0] rounded-2xl'}`}>
               <div className="flex items-center justify-between text-xs">
-                <span className="text-slate-400 font-medium">Reconnection Grace Timer:</span>
-                <span className="text-rose-400 font-mono font-black text-base">{reconnectSecondsLeft}s</span>
+                <span className={`font-medium ${isDark ? 'text-[#9CA3AF]' : 'text-[#475569]'}`}>Reconnection Grace Timer:</span>
+                <span className={`font-mono font-bold text-base tabular-nums ${isDark ? 'text-[#F87171]' : 'text-[#BA1A1A]'}`}>{reconnectSecondsLeft}s</span>
               </div>
-              {/* Progress bar */}
-              <div className="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
+              <div className={`w-full h-2 rounded-full overflow-hidden ${isDark ? 'bg-[#111318]' : 'bg-[#E2E8F0]'}`}>
                 <div 
-                  className="bg-gradient-to-r from-rose-500 to-amber-500 h-full transition-all duration-1000"
+                  className={`h-full transition-all duration-1000 ${isDark ? 'bg-[#DC2626]' : 'bg-[#BA1A1A]'}`}
                   style={{ width: `${(reconnectSecondsLeft / 30) * 100}%` }}
                 />
               </div>
-              <div className="text-[10px] text-slate-400 text-left">
+              <div className={`text-[10px] text-left ${isDark ? 'text-[#9CA3AF]' : 'text-[#64748B]'}`}>
                 If not reconnected within 30s, this match will be forfeited (-15 LP).
               </div>
             </div>
@@ -1043,7 +1047,11 @@ export const LiveDuelArena: React.FC<LiveDuelArenaProps> = ({
               <button
                 onClick={handleManualReconnectCheck}
                 disabled={isReconnectingCheck}
-                className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 active:scale-[0.98] text-slate-950 font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg transition-all cursor-pointer disabled:opacity-60"
+                className={`w-full py-3 px-4 rounded-xl font-semibold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60 active:scale-[0.98] ${
+                  isDark
+                    ? 'bg-[#C2410C] hover:bg-[#9A3412] text-white'
+                    : 'bg-[#9B2F00] hover:bg-[#7A2400] text-white shadow-sm'
+                }`}
               >
                 <RefreshCw className={`w-4 h-4 ${isReconnectingCheck ? 'animate-spin' : ''}`} />
                 <span>{isReconnectingCheck ? 'Testing Connection...' : 'Retry Connection Now'}</span>
@@ -1053,7 +1061,11 @@ export const LiveDuelArena: React.FC<LiveDuelArenaProps> = ({
                 onClick={() => {
                   handleDisconnectTimeout();
                 }}
-                className="w-full py-2.5 px-4 rounded-xl bg-slate-800/80 hover:bg-rose-950/60 border border-slate-700 hover:border-rose-600/50 text-slate-300 hover:text-rose-200 text-xs font-bold transition-all cursor-pointer"
+                className={`w-full py-2.5 px-4 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${
+                  isDark
+                    ? 'bg-[#181B22] hover:bg-[#331517] border-[#272B36] hover:border-[#DC2626] text-[#D1D5DB] hover:text-[#F87171]'
+                    : 'bg-white hover:bg-[#FEF2F2] border-[#E2E8F0] hover:border-[#BA1A1A]/40 text-[#475569] hover:text-[#BA1A1A]'
+                }`}
               >
                 Surrender & Exit
               </button>
@@ -1064,27 +1076,27 @@ export const LiveDuelArena: React.FC<LiveDuelArenaProps> = ({
 
       {/* 2. FORFEITED BY DISCONNECTION RESULT SCREEN */}
       {isForfeitedDueToDisconnect && (
-        <div className="fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-lg flex items-center justify-center p-4 animate-in fade-in duration-200">
-          <div className="w-full max-w-sm bg-slate-900 border border-rose-500/40 rounded-3xl p-6 shadow-2xl text-center space-y-4">
-            <div className="w-16 h-16 rounded-2xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-400 mx-auto text-3xl">
-              ⚔️
+        <div className={`fixed inset-0 z-50 flex items-center justify-center p-4 animate-in fade-in duration-200 ${isDark ? 'bg-[#0A0B0E]/95 backdrop-blur-lg' : 'bg-[#0F172A]/45 backdrop-blur-sm'}`}>
+          <div className={`w-full max-w-sm rounded-xl p-6 text-center space-y-4 ${isDark ? 'bg-[#111318] border border-[#DC2626] shadow-2xl' : 'bg-white border border-[#E2E8F0] shadow-xl rounded-3xl'}`}>
+            <div className={`w-16 h-16 rounded-xl flex items-center justify-center mx-auto text-3xl ${isDark ? 'bg-[#331517] border border-[#DC2626] text-[#F87171]' : 'bg-[#FEF2F2] border border-[#BA1A1A]/25 text-[#BA1A1A] rounded-2xl'}`}>
+              <Swords className="w-7 h-7" />
             </div>
 
             <div className="space-y-1">
-              <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30">
+              <span className={`inline-block text-[11px] font-semibold uppercase tracking-wider px-3 py-1 rounded-full border ${isDark ? 'bg-[#331517] text-[#F87171] border-[#DC2626]' : 'bg-[#FEF2F2] text-[#BA1A1A] border-[#BA1A1A]/25'}`}>
                 Match Forfeited
               </span>
-              <h3 className="text-xl font-black text-white">
+              <h3 className={`font-['Domine',serif] text-xl font-bold ${isDark ? 'text-white' : 'text-[#0F172A]'}`}>
                 Defeat by Disconnection
               </h3>
-              <p className="text-xs text-slate-400">
+              <p className={`text-xs ${isDark ? 'text-[#9CA3AF]' : 'text-[#475569]'}`}>
                 The 30-second reconnection grace period expired while device was offline.
               </p>
             </div>
 
-            <div className="p-3 bg-slate-950/80 rounded-2xl border border-slate-800 flex items-center justify-between text-xs">
-              <span className="text-slate-400">LP Rating Change:</span>
-              <span className="text-rose-400 font-mono font-black text-sm">-15 LP</span>
+            <div className={`p-3 rounded-xl border flex items-center justify-between text-xs ${isDark ? 'bg-[#181B22] border-[#272B36]' : 'bg-[#F8FAFC] border-[#E2E8F0] rounded-2xl'}`}>
+              <span className={isDark ? 'text-[#9CA3AF]' : 'text-[#475569]'}>LP Rating Change:</span>
+              <span className={`font-mono font-bold text-sm ${isDark ? 'text-[#F87171]' : 'text-[#BA1A1A]'}`}>-15 LP</span>
             </div>
 
             <div className="space-y-2 pt-2">
@@ -1093,7 +1105,11 @@ export const LiveDuelArena: React.FC<LiveDuelArenaProps> = ({
                   soundManager.playTap();
                   onLeaveMatch();
                 }}
-                className="w-full py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-750 border border-slate-700 text-white font-black text-xs uppercase tracking-wider transition-all cursor-pointer"
+                className={`w-full py-3 px-4 rounded-xl border font-semibold text-xs uppercase tracking-wider transition-colors cursor-pointer ${
+                  isDark
+                    ? 'bg-white hover:bg-[#D1D5DB] border-white text-[#0A0B0E]'
+                    : 'bg-[#9B2F00] hover:bg-[#7A2400] border-[#9B2F00] text-white'
+                }`}
               >
                 Return to Arena Lobby
               </button>
@@ -1104,8 +1120,12 @@ export const LiveDuelArena: React.FC<LiveDuelArenaProps> = ({
 
       {/* 3. RECONNECTED TOAST */}
       {showReconnectedToast && (
-        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-50 bg-emerald-950/95 border border-emerald-500/60 text-emerald-200 px-4 py-2 rounded-full shadow-2xl flex items-center gap-2 text-xs font-bold animate-in slide-in-from-top duration-300">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+        <div className={`fixed top-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full flex items-center gap-2 text-xs font-bold animate-in slide-in-from-top duration-300 border ${
+          isDark
+            ? 'bg-[#0D2C28] border-[#14B8A6] text-[#2DD4BF] shadow-2xl'
+            : 'bg-[#E6F7F5] border-[#006A63] text-[#003733] shadow-lg'
+        }`}>
+          <CheckCircle2 className={`w-4 h-4 ${isDark ? 'text-[#2DD4BF]' : 'text-[#006A63]'}`} />
           <span>Connection Restored! Resuming 1v1 Battle...</span>
         </div>
       )}
@@ -1113,81 +1133,131 @@ export const LiveDuelArena: React.FC<LiveDuelArenaProps> = ({
       {/* Opponent Disconnected Notice Banner (Real Player Match - displays for 5s then fades out) */}
       {isRealMatch && showOpponentLeftNotice && (
         <div 
-          className={`bg-amber-950/90 border border-amber-500/50 rounded-2xl p-2.5 text-amber-200 text-xs flex items-center justify-between gap-2 shadow-md transition-all duration-800 ease-out ${
+          className={`rounded-xl p-2.5 text-xs flex items-center justify-between gap-2 transition-all duration-800 ease-out border ${
+            isDark
+              ? 'bg-[#3A190A] border-[#8A4423] text-[#FB923C]'
+              : 'bg-[#FEF3C7] border-[#B45309]/40 text-[#5D1800] shadow-xs rounded-2xl'
+          } ${
             isOpponentLeftNoticeFading ? 'opacity-0 -translate-y-2 pointer-events-none' : 'opacity-100 translate-y-0'
           }`}
         >
           <div className="flex items-center gap-2">
-            <Radio className="w-4 h-4 text-amber-400 animate-pulse" />
-            <span className="font-bold">Opponent left the match! Your final score will determine the victory.</span>
+            <Radio className={`w-4 h-4 animate-pulse ${isDark ? 'text-[#FB923C]' : 'text-[#B45309]'}`} />
+            <span className="font-semibold">Opponent left the match! Your final score will determine the victory.</span>
           </div>
         </div>
       )}
 
       {/* TOP: Split Live Score Arena Header & Leave Match Option */}
-      <div className="space-y-2 sm:space-y-2.5 shrink-0">
-        {/* Round number, Leave Match Button & Exam tag */}
-        <div className="flex items-center justify-between text-xs sm:text-sm">
-          <div className="flex items-center gap-1.5 sm:gap-2">
-            {/* Leave Match / Exit Button */}
-            <button
-              onClick={() => {
-                soundManager.playTap();
-                setShowLeaveConfirm(true);
-              }}
-              className="flex items-center gap-1.5 bg-rose-950/90 hover:bg-rose-900 border border-rose-600/70 text-rose-200 px-3 py-1 sm:px-3.5 sm:py-1.5 rounded-full text-xs sm:text-sm font-extrabold transition-all active:scale-95 shadow-sm"
-              title="Leave match and return to lobby"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span>Leave</span>
-            </button>
+      <div className="space-y-2.5 shrink-0">
+        {/* Round number, Leave Match Button & Repeat tag */}
+        <div className="flex items-center justify-between gap-2 text-xs sm:text-sm">
+          {/* Leave Match / Exit Button */}
+          <button
+            onClick={() => {
+              soundManager.playTap();
+              setShowLeaveConfirm(true);
+            }}
+            className={
+              isDark
+                ? 'inline-flex items-center gap-1.5 bg-[#331517] hover:bg-[#451A1D] border border-[#DC2626] text-[#F87171] px-3 py-1.5 rounded-full text-xs font-semibold transition-colors active:scale-95 cursor-pointer'
+                : 'inline-flex items-center gap-1.5 bg-[#FEF2F2] hover:bg-[#FEE2E2] border border-[#E2E8F0] text-[#BA1A1A] px-3 py-1.5 rounded-full text-xs font-semibold transition-colors active:scale-95 cursor-pointer'
+            }
+            title="Leave match and return to lobby"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span>Leave</span>
+          </button>
 
-            <div className="flex items-center gap-1.5 bg-slate-800/95 border border-slate-700 px-3 py-1 sm:px-3.5 sm:py-1.5 rounded-full text-slate-100 font-extrabold text-xs sm:text-sm">
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <div
+              className={
+                isDark
+                  ? 'inline-flex items-center gap-1.5 bg-[#111318] border border-[#272B36] px-3.5 py-1.5 rounded-full text-white font-semibold text-xs tabular-nums'
+                  : 'inline-flex items-center gap-1.5 bg-white border border-[#E2E8F0] px-3.5 py-1.5 rounded-full text-[#0F172A] font-mono font-semibold text-[11px] sm:text-xs tabular-nums'
+              }
+            >
               <span>Round {currentQIndex + 1}/{matchState.questions.length}</span>
-              <span className="text-slate-500">•</span>
-              <span className="text-amber-400 uppercase font-mono text-[10px] sm:text-xs">
+              <span className={isDark ? 'text-[#9CA3AF]' : 'text-[#94A3B8]'}>·</span>
+              <span className={isDark ? 'text-[#FB923C] uppercase text-[11px] font-semibold' : 'uppercase text-[#0F172A]'}>
                 {currentQuestion.category}
               </span>
             </div>
 
             {/* Network Latency & Quality Pill */}
-            <div className={`hidden xs:flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-mono font-bold border ${
-              network.isOnline 
-                ? 'bg-emerald-950/80 text-emerald-400 border-emerald-500/40' 
-                : 'bg-rose-950/80 text-rose-400 border-rose-500/40'
-            }`}>
-              <span className={`w-1.5 h-1.5 rounded-full ${network.isOnline ? 'bg-emerald-400 animate-pulse' : 'bg-rose-400'}`} />
+            <div
+              className={`hidden sm:flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-mono font-semibold border ${
+                isDark
+                  ? network.isOnline
+                    ? 'bg-[#0D2C28] text-[#2DD4BF] border-[#14B8A6]'
+                    : 'bg-[#331517] text-[#F87171] border-[#DC2626]'
+                  : network.isOnline
+                    ? 'bg-[#E6F7F5] text-[#006A63] border-[#E2E8F0]'
+                    : 'bg-[#FEF2F2] text-[#BA1A1A] border-[#E2E8F0]'
+              }`}
+            >
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  network.isOnline
+                    ? isDark
+                      ? 'bg-[#2DD4BF] animate-pulse'
+                      : 'bg-[#006A63] animate-pulse'
+                    : isDark
+                      ? 'bg-[#F87171]'
+                      : 'bg-[#BA1A1A]'
+                }`}
+              />
               <span>{network.isOnline ? (network.pingMs ? `${network.pingMs}ms` : 'Online') : 'Offline'}</span>
             </div>
           </div>
 
-          <div 
+          <div
             title={currentQuestion.repeatCount > 5 ? `Repeated ${currentQuestion.repeatCount} times in exams` : undefined}
-            className="flex items-center gap-1.5 bg-amber-950/90 border border-amber-600/70 text-amber-400 px-2.5 py-1 sm:px-3 sm:py-1 rounded-full text-xs sm:text-sm font-extrabold shadow-sm"
+            className={
+              isDark
+                ? 'inline-flex items-center gap-1.5 bg-[#3A190A] border border-[#8A4423] text-[#FB923C] px-3 py-1.5 rounded-full text-xs font-mono font-semibold tabular-nums'
+                : 'inline-flex items-center gap-1 bg-[#FEF3C7] border border-[#E2E8F0] text-[#B45309] px-2.5 py-1.5 rounded-full text-xs font-mono font-semibold tabular-nums'
+            }
           >
-            <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-400 shrink-0" />
+            <Sparkles className={`w-3.5 h-3.5 shrink-0 ${isDark ? 'text-[#FB923C]' : 'text-[#B45309]'}`} />
             <span>{formatRepeatCount(currentQuestion.repeatCount)}</span>
           </div>
         </div>
 
         {/* Dynamic Head-to-Head Scorebar */}
-        <div className="bg-slate-950/85 border border-slate-800 rounded-2xl p-2.5 sm:p-3 shadow-md flex items-center justify-between gap-2">
+        <div
+          className={
+            isDark
+              ? 'bg-[#111318] border border-[#272B36] rounded-xl p-3 flex items-center justify-between gap-2'
+              : 'bg-white border border-[#E2E8F0] rounded-2xl p-3 flex items-center justify-between gap-2'
+          }
+        >
           {/* Player Side */}
-          <div className="flex items-center gap-2 flex-1 min-w-0">
+          <div className="flex items-center gap-2.5 flex-1 min-w-0">
             <UserAvatar
               photoURL={player.photoURL}
               avatar={player.avatar}
               name={player.name}
-              className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-amber-500/20 border border-amber-400 flex items-center justify-center text-lg shadow-sm shrink-0 overflow-hidden"
+              className={
+                isDark
+                  ? 'w-10 h-10 rounded-full bg-[#181B22] border border-[#3E4454] text-white flex items-center justify-center text-base font-semibold shrink-0 overflow-hidden'
+                  : 'w-10 h-10 rounded-full bg-[#FFEDE8] text-[#9B2F00] border border-[#9B2F00] flex items-center justify-center text-lg shrink-0 overflow-hidden'
+              }
             />
             <div className="min-w-0 flex-1">
-              <div className="text-xs sm:text-sm font-extrabold text-slate-100 truncate">{player.name}</div>
+              <div className={isDark ? 'text-xs sm:text-sm font-semibold text-white truncate' : 'text-xs sm:text-sm font-semibold text-[#0F172A] truncate'}>
+                {player.name}
+              </div>
               <div className="flex items-center gap-1.5">
-                <span className="text-sm sm:text-base font-black text-amber-400 font-mono">
+                <span className={isDark ? 'text-base sm:text-lg font-semibold text-white font-mono tabular-nums' : 'text-base sm:text-lg font-bold text-[#B45309] font-mono tabular-nums'}>
                   {livePlayerScore}
                 </span>
                 {livePlayerCombo > 1 && (
-                  <span className="text-[9px] sm:text-[10px] bg-orange-600/90 text-white font-bold px-1.5 py-0.2 rounded flex items-center">
+                  <span
+                    className={`text-[9px] sm:text-[10px] font-semibold px-1.5 py-0.5 rounded flex items-center ${
+                      isDark ? 'bg-[#C2410C] text-white' : 'bg-[#9B2F00] text-white'
+                    }`}
+                  >
                     <Flame className="w-2.5 h-2.5 mr-0.5 fill-white" />
                     {livePlayerCombo}x
                   </span>
@@ -1197,54 +1267,55 @@ export const LiveDuelArena: React.FC<LiveDuelArenaProps> = ({
           </div>
 
           {/* Center Timer Ring */}
-          <div className="relative w-10 h-10 sm:w-12 sm:h-12 flex items-center justify-center shrink-0">
-            <svg className="w-full h-full transform -rotate-90">
+          <div
+            className={`relative w-12 h-12 flex items-center justify-center shrink-0 rounded-full ${
+              isDark
+                ? 'bg-[#181B22]'
+                : isTimerCritical
+                  ? 'bg-[#FEF2F2]'
+                  : isTimeFrozen
+                    ? 'bg-[#EFF6FF]'
+                    : 'bg-[#FEF3C7]'
+            }`}
+          >
+            <svg className="w-full h-full transform -rotate-90" viewBox="0 0 48 48">
               <circle
-                cx="20"
-                cy="20"
-                r="16"
-                className="stroke-slate-800 sm:hidden"
+                cx="24"
+                cy="24"
+                r="20"
+                className={isDark ? 'stroke-[#272B36]' : 'stroke-[#E2E8F0]'}
                 strokeWidth="3.5"
-                fill="transparent"
-              />
-              <circle
-                cx="20"
-                cy="20"
-                r="16"
-                className={`sm:hidden transition-all duration-300 ${
-                  isTimerCritical ? 'stroke-rose-500' : isTimeFrozen ? 'stroke-sky-400' : 'stroke-amber-400'
-                }`}
-                strokeWidth="3.5"
-                strokeDasharray={100.5}
-                strokeDashoffset={100.5 * (1 - timerFraction)}
-                strokeLinecap="round"
                 fill="transparent"
               />
               <circle
                 cx="24"
                 cy="24"
-                r="19"
-                className="stroke-slate-800 hidden sm:block"
-                strokeWidth="4"
-                fill="transparent"
-              />
-              <circle
-                cx="24"
-                cy="24"
-                r="19"
-                className={`hidden sm:block transition-all duration-300 ${
-                  isTimerCritical ? 'stroke-rose-500' : isTimeFrozen ? 'stroke-sky-400' : 'stroke-amber-400'
+                r="20"
+                className={`transition-all duration-300 ${
+                  isDark
+                    ? isTimerCritical
+                      ? 'stroke-[#DC2626]'
+                      : isTimeFrozen
+                        ? 'stroke-[#2DD4BF]'
+                        : 'stroke-[#FB923C]'
+                    : isTimerCritical
+                      ? 'stroke-[#BA1A1A]'
+                      : isTimeFrozen
+                        ? 'stroke-[#0051AF]'
+                        : 'stroke-[#B45309]'
                 }`}
-                strokeWidth="4"
-                strokeDasharray={119.4}
-                strokeDashoffset={119.4 * (1 - timerFraction)}
+                strokeWidth="3.5"
+                strokeDasharray={125.66}
+                strokeDashoffset={125.66 * (1 - timerFraction)}
                 strokeLinecap="round"
                 fill="transparent"
               />
             </svg>
             <span
-              className={`absolute text-xs sm:text-sm font-black font-mono ${
-                isTimerCritical ? 'text-rose-400 animate-ping' : isTimeFrozen ? 'text-sky-300' : 'text-slate-100'
+              className={`absolute text-base font-mono tabular-nums ${
+                isDark
+                  ? `font-semibold ${isTimerCritical ? 'text-[#F87171] animate-pulse' : isTimeFrozen ? 'text-[#2DD4BF]' : 'text-white'}`
+                  : `font-bold ${isTimerCritical ? 'text-[#BA1A1A] animate-pulse' : isTimeFrozen ? 'text-[#0051AF]' : 'text-[#0F172A]'}`
               }`}
             >
               {timeRemaining}
@@ -1252,29 +1323,41 @@ export const LiveDuelArena: React.FC<LiveDuelArenaProps> = ({
           </div>
 
           {/* Opponent Side */}
-          <div className="flex items-center justify-end gap-2 flex-1 min-w-0 text-right">
+          <div className="flex items-center justify-end gap-2.5 flex-1 min-w-0 text-right">
             <div className="min-w-0 flex-1">
               <div className="flex items-center justify-end gap-1 truncate">
                 {opponentLeft && (
-                  <span className="text-[9px] bg-rose-950 border border-rose-600/60 text-rose-300 font-bold px-1.5 py-0.5 rounded-full shrink-0">
+                  <span
+                    className={`text-[9px] font-semibold px-1.5 py-0.5 rounded-full shrink-0 border ${
+                      isDark
+                        ? 'bg-[#331517] border-[#DC2626] text-[#F87171]'
+                        : 'bg-[#FEF2F2] border-[#BA1A1A]/30 text-[#BA1A1A]'
+                    }`}
+                  >
                     Left
                   </span>
                 )}
-                <span className="text-xs sm:text-sm font-extrabold text-slate-100 truncate">
+                <span className={isDark ? 'text-xs sm:text-sm font-semibold text-white truncate' : 'text-xs sm:text-sm font-semibold text-[#0F172A] truncate'}>
                   {matchState.opponent.name}
                 </span>
               </div>
               <div className="flex items-center justify-end gap-1.5">
-                <span className="text-sm sm:text-base font-black text-orange-400 font-mono">
+                <span className={isDark ? 'text-base sm:text-lg font-semibold text-[#FB923C] font-mono tabular-nums' : 'text-base sm:text-lg font-bold text-[#B45309] font-mono tabular-nums'}>
                   {liveOpponentScore}
                 </span>
                 {opponentAnsweredState.answered && (
                   <span
-                    className={`text-[9px] sm:text-[10px] font-bold px-1.5 py-0.2 rounded ${
-                      opponentAnsweredState.isCorrect ? 'bg-emerald-800 text-emerald-100' : 'bg-rose-900 text-rose-200'
+                    className={`text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded border ${
+                      isDark
+                        ? opponentAnsweredState.isCorrect
+                          ? 'bg-[#0D2C28] border-[#14B8A6] text-[#2DD4BF]'
+                          : 'bg-[#331517] border-[#DC2626] text-[#F87171]'
+                        : opponentAnsweredState.isCorrect
+                          ? 'bg-[#E6F7F5] border-transparent text-[#006A63]'
+                          : 'bg-[#FEF2F2] border-transparent text-[#BA1A1A]'
                     }`}
                   >
-                    {opponentAnsweredState.isCorrect ? '✓ IN' : '✗ OUT'}
+                    {opponentAnsweredState.isCorrect ? (isDark ? '✓ IN' : 'IN') : (isDark ? '✗ OUT' : 'OUT')}
                   </span>
                 )}
               </div>
@@ -1283,74 +1366,147 @@ export const LiveDuelArena: React.FC<LiveDuelArenaProps> = ({
               photoURL={matchState.opponent.photoURL}
               avatar={matchState.opponent.avatar}
               name={matchState.opponent.name}
-              className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-orange-500/20 border border-orange-400 flex items-center justify-center text-lg shadow-sm shrink-0 overflow-hidden"
+              className={
+                isDark
+                  ? 'w-10 h-10 rounded-full bg-[#3A190A] border border-[#8A4423] text-[#FB923C] flex items-center justify-center text-base font-semibold shrink-0 overflow-hidden'
+                  : 'w-10 h-10 rounded-full bg-[#FEF3C7] text-[#B45309] border border-[#B45309] flex items-center justify-center text-lg shrink-0 overflow-hidden'
+              }
             />
           </div>
         </div>
       </div>
 
       {/* CENTER: Main Question Card & Options (Occupies remaining height stably) */}
-      <div className="flex-1 min-h-0 flex flex-col justify-center space-y-2.5 sm:space-y-3.5 py-1 overflow-y-auto no-scrollbar">
+      <div className="flex-1 min-h-0 flex flex-col justify-center space-y-3 sm:space-y-3.5 py-1 overflow-y-auto no-scrollbar">
         {/* Exam Past Occurrences Pill */}
-        <div className="flex items-center justify-center gap-1.5 flex-wrap shrink-0">
+        <div className="flex items-center justify-center gap-2 flex-wrap shrink-0">
           {currentQuestion.examHistory.slice(0, 2).map((examTag, idx) => (
             <span
               key={idx}
-              className="text-[10px] sm:text-xs bg-slate-800 text-sky-300 border border-slate-700/80 px-2 py-0.5 rounded-md font-semibold"
+              className={
+                isDark
+                  ? 'inline-flex items-center gap-1.5 text-[11px] sm:text-xs bg-[#111318] text-[#D1D5DB] border border-[#272B36] px-3 py-1 rounded-lg font-semibold'
+                  : 'inline-flex items-center gap-1.5 text-[11px] sm:text-xs bg-white text-[#475569] border border-[#E2E8F0] px-3 py-1 rounded-full font-semibold'
+              }
             >
-              🏛️ {examTag}
+              <Landmark className={`w-3.5 h-3.5 shrink-0 ${isDark ? 'text-[#FB923C]' : 'text-[#0051AF]'}`} />
+              <span>{examTag}</span>
             </span>
           ))}
-          <span className="text-[10px] sm:text-xs bg-emerald-950/80 text-emerald-300 border border-emerald-800/80 px-2 py-0.5 rounded-md font-bold">
-            ⚡ 100% Guaranteed PYQ Pool
+          <span
+            className={
+              isDark
+                ? 'inline-flex items-center gap-1 text-[11px] sm:text-xs bg-[#0D2C28] text-[#2DD4BF] border border-[#14B8A6] px-3 py-1 rounded-lg font-semibold'
+                : 'inline-flex items-center gap-1 text-[11px] sm:text-xs bg-[#E6F7F5] text-[#006A63] border border-[#E2E8F0] px-3 py-1 rounded-full font-semibold'
+            }
+          >
+            <Zap className={`w-3.5 h-3.5 shrink-0 ${isDark ? 'text-[#2DD4BF]' : 'text-[#006A63]'}`} />
+            <span>100% Guaranteed PYQ Pool</span>
           </span>
         </div>
 
         {/* Question Statement Box */}
-        <div className="shrink-0 bg-gradient-to-br from-slate-800/90 to-slate-900/90 border border-slate-700/90 rounded-2xl p-3.5 sm:p-5 text-center shadow-lg relative">
-          <div className="text-[11px] sm:text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">
+        <div
+          className={
+            isDark
+              ? 'shrink-0 bg-[#111318] border border-[#272B36] rounded-xl p-5 sm:p-6 text-center flex flex-col items-center gap-2.5 relative'
+              : 'shrink-0 bg-white border border-[#E2E8F0] rounded-2xl p-5 sm:p-6 text-center flex flex-col items-center gap-2.5 relative'
+          }
+        >
+          <div
+            className={
+              isDark
+                ? 'text-[11px] sm:text-xs font-semibold text-[#D1D5DB] uppercase tracking-wide leading-snug max-w-md'
+                : 'text-[11px] sm:text-xs font-semibold text-[#475569] uppercase tracking-wider leading-snug max-w-md'
+            }
+          >
             {currentQuestion.instruction || 'Select the most appropriate answer:'}
           </div>
 
-          <h2 className="text-xl sm:text-2xl font-black text-amber-300 tracking-wide break-words">
+          <h2
+            className={
+              isDark
+                ? "font-['Domine',serif] text-2xl sm:text-[26px] leading-snug font-bold text-[#FB923C] tracking-tight break-words"
+                : "font-['Domine',serif] text-2xl sm:text-[28px] leading-snug font-bold text-[#9B2F00] tracking-tight break-words"
+            }
+          >
             "{currentQuestion.wordOrPhrase}"
           </h2>
 
           {/* Hindi Clue Reveal if powerup used */}
           {showHindiHint && (
-            <div className="mt-2 p-2.5 rounded-xl bg-amber-950/60 border border-amber-600/50 text-amber-200 text-xs animate-fadeIn">
-              <span className="font-bold">हिन्दी अर्थ: </span>
+            <div
+              className={
+                isDark
+                  ? 'w-full mt-1 p-3 rounded-xl bg-[#3A190A] border border-[#8A4423] text-[#D1D5DB] text-xs animate-fadeIn'
+                  : 'w-full mt-1 p-3 rounded-xl bg-[#FEF3C7]/60 border border-[#B45309]/30 text-[#5D1800] text-xs animate-fadeIn'
+              }
+            >
+              <span className={`font-bold ${isDark ? 'text-white' : ''}`}>हिन्दी अर्थ: </span>
               <span>{currentQuestion.hindiMeaning}</span>
-              <div className="text-[10px] text-amber-300/80 mt-1 italic">
-                💡 {currentQuestion.mnemonic}
-              </div>
+              {currentQuestion.mnemonic && (
+                <div className={`text-[11px] mt-1 italic ${isDark ? 'text-[#FB923C]' : 'text-[#9B2F00]'}`}>
+                  💡 {currentQuestion.mnemonic}
+                </div>
+              )}
             </div>
           )}
         </div>
 
         {/* 4 Answer Option Buttons */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-2.5 shrink-0">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 shrink-0">
           {currentQuestion.options.map((option, idx) => {
             const isEliminated = eliminatedOptions.includes(idx);
             const isChosen = selectedOption === idx;
             const isCorrectOption = idx === currentQuestion.correctIndex;
 
-            let buttonStyle = 'bg-slate-800/90 border-slate-700/80 text-slate-200 hover:bg-slate-750 active:scale-[0.99] cursor-pointer';
+            let buttonStyle = isDark
+              ? 'bg-[#111318] border-[#272B36] text-white hover:bg-[#181B22] active:scale-[0.99] cursor-pointer'
+              : 'bg-white border-[#E2E8F0] text-[#0F172A] hover:bg-[#F8FAFC] active:scale-[0.99] cursor-pointer';
+
             let iconElement = (
-              <span className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-slate-900 border border-slate-700 text-xs sm:text-sm font-mono font-bold text-slate-400 flex items-center justify-center shrink-0">
+              <span
+                className={
+                  isDark
+                    ? 'w-8 h-8 rounded-lg bg-[#181B22] border border-[#272B36] text-xs font-mono font-semibold text-[#9CA3AF] flex items-center justify-center shrink-0'
+                    : 'w-9 h-9 rounded-xl bg-[#F1F5F9] border border-[#E2E8F0] text-xs font-mono font-semibold text-[#475569] flex items-center justify-center shrink-0'
+                }
+              >
                 {String.fromCharCode(65 + idx)}
               </span>
             );
 
             if (isEliminated) {
-              buttonStyle = 'bg-slate-900/40 border-slate-800/40 text-slate-600 line-through opacity-40 pointer-events-none cursor-default';
+              buttonStyle = isDark
+                ? 'bg-[#111318]/40 border-[#272B36]/40 text-[#9CA3AF]/40 line-through opacity-40 pointer-events-none cursor-default'
+                : 'bg-[#F8FAFC] border-[#E2E8F0]/70 text-[#94A3B8] line-through opacity-45 pointer-events-none cursor-default';
             } else if (isAnswered) {
               if (isCorrectOption) {
-                buttonStyle = 'bg-emerald-900/80 border-emerald-500 text-emerald-100 shadow-md shadow-emerald-950 font-bold ring-1 ring-emerald-400';
-                iconElement = <Check className="w-5 h-5 text-emerald-400 shrink-0" />;
+                buttonStyle = isDark
+                  ? 'bg-[#0D2C28] border-[#14B8A6] text-white font-semibold'
+                  : 'bg-[#E6F7F5] border-[#006A63] text-[#003733] font-semibold ring-1 ring-[#006A63]/30';
+                iconElement = isDark ? (
+                  <span className="w-8 h-8 rounded-lg bg-[#0F766E] text-white flex items-center justify-center shrink-0">
+                    <Check className="w-4 h-4 stroke-[2.5]" />
+                  </span>
+                ) : (
+                  <span className="w-9 h-9 rounded-xl bg-[#006A63] text-white flex items-center justify-center shrink-0">
+                    <Check className="w-4 h-4 stroke-[2.5]" />
+                  </span>
+                );
               } else if (isChosen && !isCorrectOption) {
-                buttonStyle = 'bg-rose-900/80 border-rose-500 text-rose-100 shadow-md shadow-rose-950 font-bold ring-1 ring-rose-400 animate-shake';
-                iconElement = <X className="w-5 h-5 text-rose-400 shrink-0" />;
+                buttonStyle = isDark
+                  ? 'bg-[#331517] border-[#DC2626] text-[#F87171] font-semibold animate-shake'
+                  : 'bg-[#FEF2F2] border-[#BA1A1A] text-[#93000A] font-semibold ring-1 ring-[#BA1A1A]/30 animate-shake';
+                iconElement = isDark ? (
+                  <span className="w-8 h-8 rounded-lg bg-[#DC2626] text-white flex items-center justify-center shrink-0">
+                    <X className="w-4 h-4 stroke-[2.5]" />
+                  </span>
+                ) : (
+                  <span className="w-9 h-9 rounded-xl bg-[#BA1A1A] text-white flex items-center justify-center shrink-0">
+                    <X className="w-4 h-4 stroke-[2.5]" />
+                  </span>
+                );
               }
             }
 
@@ -1359,11 +1515,19 @@ export const LiveDuelArena: React.FC<LiveDuelArenaProps> = ({
                 key={`${currentQuestion.id}-opt-${idx}`}
                 disabled={isAnswered || isEliminated || isWaitingForOpponent}
                 onClick={() => handleSelectOption(idx)}
-                className={`w-full p-3 sm:p-4 rounded-xl border text-left flex items-center gap-3 transition-all duration-150 relative min-h-[48px] sm:min-h-[54px] ${buttonStyle}`}
+                className={`w-full p-3 sm:p-3.5 ${isDark ? 'rounded-xl' : 'rounded-2xl'} border text-left flex items-center gap-3 transition-all duration-150 relative min-h-[54px] ${buttonStyle}`}
               >
                 {iconElement}
-                <span className="text-xs sm:text-sm font-bold flex-1 leading-snug">{option}</span>
-                <span className="hidden md:inline-flex text-[10px] font-mono text-slate-500 bg-slate-900/60 px-1.5 py-0.5 rounded border border-slate-800 shrink-0">
+                <span className={isDark ? 'text-[15px] font-semibold flex-1 leading-snug' : 'text-[15px] font-semibold flex-1 leading-snug'}>
+                  {option}
+                </span>
+                <span
+                  className={`hidden md:inline-flex text-[10px] font-mono px-1.5 py-0.5 rounded border shrink-0 ${
+                    isDark
+                      ? 'text-[#9CA3AF] bg-[#181B22] border-[#272B36]'
+                      : 'text-[#64748B] bg-[#F1F5F9] border-[#E2E8F0]'
+                  }`}
+                >
                   {idx + 1}
                 </span>
               </button>
@@ -1373,20 +1537,34 @@ export const LiveDuelArena: React.FC<LiveDuelArenaProps> = ({
       </div>
 
       {/* BOTTOM: Powerups & Emote Trigger Bar (Firmly pinned to bottom) */}
-      <div className="pt-2 sm:pt-3 pb-1 shrink-0 relative">
+      <div
+        className={
+          isDark
+            ? 'bg-[#111318] border-t border-[#272B36] -mx-3 sm:-mx-5 lg:-mx-6 px-3 sm:px-5 lg:px-6 py-3 shrink-0 relative'
+            : 'bg-white border-t border-[#E2E8F0] -mx-3 sm:-mx-5 lg:-mx-6 px-3 sm:px-5 lg:px-6 py-3 shrink-0 relative'
+        }
+      >
         {/* Lifelines / Combat Powerups */}
-        <div className="flex items-center justify-between gap-2 sm:gap-2.5">
+        <div className={isDark ? 'flex items-center justify-between gap-2' : 'grid grid-cols-4 gap-2'}>
           {/* 50-50 Lifeline */}
           <button
             disabled={matchState.powerups.fiftyFiftyUsed || isAnswered || isWaitingForOpponent}
             onClick={handleUseFiftyFifty}
-            className={`flex-1 py-2 sm:py-2.5 px-2 sm:px-3 rounded-xl border text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all min-h-[42px] sm:min-h-[46px] ${
-              matchState.powerups.fiftyFiftyUsed
-                ? 'bg-slate-900/50 border-slate-800 text-slate-600 opacity-50'
-                : 'bg-slate-800 hover:bg-slate-700 border-amber-500/50 text-amber-300 shadow-sm active:scale-95'
-            }`}
+            className={
+              isDark
+                ? `flex-1 py-2.5 px-2.5 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors min-h-[44px] ${
+                    matchState.powerups.fiftyFiftyUsed
+                      ? 'bg-[#111318] border-[#272B36] text-[#9CA3AF] opacity-45 cursor-not-allowed'
+                      : 'bg-[#3A190A] hover:bg-[#4A200D] border-[#8A4423] text-white active:scale-95 cursor-pointer'
+                  }`
+                : `inline-flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-2xl border text-xs font-mono font-semibold transition-all min-h-[44px] ${
+                    matchState.powerups.fiftyFiftyUsed
+                      ? 'bg-[#F8FAFC] border-[#E2E8F0] text-[#94A3B8] opacity-55 cursor-not-allowed'
+                      : 'bg-[#FEF3C7] hover:bg-[#FDE68A]/80 border-[#E2E8F0] text-[#B45309] active:scale-95 cursor-pointer'
+                  }`
+            }
           >
-            <Zap className="w-4 h-4" />
+            <Zap className={`w-4 h-4 shrink-0 ${isDark && !matchState.powerups.fiftyFiftyUsed ? 'text-[#FB923C]' : ''}`} />
             <span>50-50</span>
           </button>
 
@@ -1394,28 +1572,44 @@ export const LiveDuelArena: React.FC<LiveDuelArenaProps> = ({
           <button
             disabled={matchState.powerups.freezeTimeUsed || isTimeFrozen || isAnswered || isWaitingForOpponent}
             onClick={handleUseFreezeTime}
-            className={`flex-1 py-2 sm:py-2.5 px-2 sm:px-3 rounded-xl border text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all min-h-[42px] sm:min-h-[46px] ${
-              matchState.powerups.freezeTimeUsed
-                ? 'bg-slate-900/50 border-slate-800 text-slate-600 opacity-50'
-                : 'bg-slate-800 hover:bg-slate-700 border-sky-500/50 text-sky-300 shadow-sm active:scale-95'
-            }`}
+            className={
+              isDark
+                ? `flex-1 py-2.5 px-2.5 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors min-h-[44px] ${
+                    matchState.powerups.freezeTimeUsed
+                      ? 'bg-[#111318] border-[#272B36] text-[#9CA3AF] opacity-45 cursor-not-allowed'
+                      : 'bg-[#181B22] hover:bg-[#222630] border-[#3E4454] text-white active:scale-95 cursor-pointer'
+                  }`
+                : `inline-flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-2xl border text-xs font-mono font-semibold transition-all min-h-[44px] ${
+                    matchState.powerups.freezeTimeUsed
+                      ? 'bg-[#F8FAFC] border-[#E2E8F0] text-[#94A3B8] opacity-55 cursor-not-allowed'
+                      : 'bg-[#EFF6FF] hover:bg-[#DBEAFE]/80 border-[#E2E8F0] text-[#0051AF] active:scale-95 cursor-pointer'
+                  }`
+            }
           >
-            <Clock className="w-4 h-4" />
-            <span>+5s Freeze</span>
+            <Clock className={`w-4 h-4 shrink-0 ${isDark && !matchState.powerups.freezeTimeUsed ? 'text-[#FB923C]' : ''}`} />
+            <span>{isDark ? '+5s Freeze' : '+5s'}</span>
           </button>
 
           {/* Hindi Clue Lifeline */}
           <button
             disabled={matchState.powerups.hintUsed || showHindiHint || isAnswered || isWaitingForOpponent}
             onClick={handleUseHint}
-            className={`flex-1 py-2 sm:py-2.5 px-2 sm:px-3 rounded-xl border text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all min-h-[42px] sm:min-h-[46px] ${
-              matchState.powerups.hintUsed
-                ? 'bg-slate-900/50 border-slate-800 text-slate-600 opacity-50'
-                : 'bg-slate-800 hover:bg-slate-700 border-purple-500/50 text-purple-300 shadow-sm active:scale-95'
-            }`}
+            className={
+              isDark
+                ? `flex-1 py-2.5 px-2.5 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors min-h-[44px] ${
+                    matchState.powerups.hintUsed
+                      ? 'bg-[#111318] border-[#272B36] text-[#9CA3AF] opacity-45 cursor-not-allowed'
+                      : 'bg-[#181B22] hover:bg-[#222630] border-[#3E4454] text-white active:scale-95 cursor-pointer'
+                  }`
+                : `inline-flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-2xl border text-xs font-semibold transition-all min-h-[44px] ${
+                    matchState.powerups.hintUsed
+                      ? 'bg-[#F8FAFC] border-[#E2E8F0] text-[#94A3B8] opacity-55 cursor-not-allowed'
+                      : 'bg-[#F3E8FF] hover:bg-[#E9D5FF]/80 border-[#E2E8F0] text-[#6D28D9] active:scale-95 cursor-pointer'
+                  }`
+            }
           >
-            <HelpCircle className="w-4 h-4" />
-            <span>हिन्दी Hint</span>
+            <HelpCircle className={`w-4 h-4 shrink-0 ${isDark && !matchState.powerups.hintUsed ? 'text-[#FB923C]' : ''}`} />
+            <span>{isDark ? 'हिन्दी Hint' : 'Hint'}</span>
           </button>
 
           {/* Live Emote / Taunt Launcher */}
@@ -1425,12 +1619,21 @@ export const LiveDuelArena: React.FC<LiveDuelArenaProps> = ({
               soundManager.playTap();
               setShowEmotePicker(prev => !prev);
             }}
-            className={`p-2.5 sm:p-3 rounded-xl border transition-all active:scale-90 min-h-[42px] sm:min-h-[46px] flex items-center justify-center ${
-              showEmotePicker
-                ? 'bg-amber-400 text-slate-950 border-amber-300 ring-2 ring-amber-400/50 shadow-md'
-                : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-amber-400'
-            }`}
+            className={
+              isDark
+                ? `w-11 h-11 rounded-xl border transition-colors active:scale-95 flex items-center justify-center shrink-0 cursor-pointer ${
+                    showEmotePicker
+                      ? 'bg-[#C2410C] text-white border-[#FB923C]'
+                      : 'bg-[#181B22] hover:bg-[#222630] border-[#272B36] text-[#FB923C]'
+                  }`
+                : `inline-flex items-center justify-center py-2.5 px-2 rounded-2xl border transition-all active:scale-95 min-h-[44px] cursor-pointer ${
+                    showEmotePicker
+                      ? 'bg-[#FFEDE8] text-[#9B2F00] border-[#9B2F00]'
+                      : 'bg-[#F1F5F9] hover:bg-[#E2E8F0]/70 border-[#E2E8F0] text-[#475569]'
+                  }`
+            }
             title="Send Reaction Emote"
+            aria-label="Send reaction"
           >
             <Smile className="w-4 h-4 sm:w-5 sm:h-5" />
           </button>
@@ -1438,12 +1641,22 @@ export const LiveDuelArena: React.FC<LiveDuelArenaProps> = ({
 
         {/* Emote Quick Bar Popup (Floats directly above the emoji button) */}
         {showEmotePicker && (
-          <div className="absolute right-0 bottom-14 z-50 bg-slate-900/95 border-2 border-amber-500/80 rounded-2xl p-2.5 shadow-2xl backdrop-blur-md animate-fadeIn flex flex-col gap-1.5 min-w-[220px]">
-            <div className="flex items-center justify-between text-[10px] font-bold text-slate-400 px-1 border-b border-slate-800 pb-1">
+          <div
+            className={`absolute right-3 bottom-16 z-50 rounded-xl p-2.5 animate-fadeIn flex flex-col gap-1.5 min-w-[220px] ${
+              isDark
+                ? 'bg-[#111318] border border-[#8A4423] shadow-2xl'
+                : 'bg-white border border-[#E2E8F0] shadow-xl rounded-2xl'
+            }`}
+          >
+            <div
+              className={`flex items-center justify-between text-[10px] font-semibold px-1 border-b pb-1 ${
+                isDark ? 'text-[#9CA3AF] border-[#272B36]' : 'text-[#475569] border-[#E2E8F0]'
+              }`}
+            >
               <span>Send Reaction</span>
-              <button 
+              <button
                 onClick={() => setShowEmotePicker(false)}
-                className="text-slate-400 hover:text-white"
+                className={isDark ? 'text-[#9CA3AF] hover:text-white cursor-pointer' : 'text-[#64748B] hover:text-[#0F172A] cursor-pointer'}
               >
                 ✕
               </button>
@@ -1453,7 +1666,11 @@ export const LiveDuelArena: React.FC<LiveDuelArenaProps> = ({
                 <button
                   key={emoji}
                   onClick={() => handleSendEmote(emoji)}
-                  className="w-9 h-9 rounded-xl bg-slate-800/90 hover:bg-amber-500/30 active:scale-125 border border-slate-700 hover:border-amber-400 text-xl flex items-center justify-center transition-all"
+                  className={
+                    isDark
+                      ? 'w-9 h-9 rounded-lg bg-[#181B22] hover:bg-[#3A190A] active:scale-110 border border-[#272B36] hover:border-[#8A4423] text-xl flex items-center justify-center transition-all cursor-pointer'
+                      : 'w-9 h-9 rounded-xl bg-[#F8FAFC] hover:bg-[#FEF3C7] active:scale-125 border border-[#E2E8F0] hover:border-[#B45309] text-xl flex items-center justify-center transition-all cursor-pointer'
+                  }
                   title={`Send ${emoji}`}
                 >
                   {emoji}
@@ -1466,17 +1683,17 @@ export const LiveDuelArena: React.FC<LiveDuelArenaProps> = ({
 
       {/* Leave Match Confirmation Modal */}
       {showLeaveConfirm && (
-        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-fadeIn">
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 w-full max-w-xs space-y-4 text-center shadow-2xl">
-            <div className="w-12 h-12 rounded-2xl bg-rose-950/80 border border-rose-600/50 flex items-center justify-center text-rose-400 mx-auto shadow-md">
+        <div className={`fixed inset-0 z-50 flex items-center justify-center p-4 animate-fadeIn ${isDark ? 'bg-[#0A0B0E]/85 backdrop-blur-sm' : 'bg-[#0F172A]/45 backdrop-blur-sm'}`}>
+          <div className={`rounded-xl p-5 w-full max-w-xs space-y-4 text-center ${isDark ? 'bg-[#111318] border border-[#272B36] shadow-2xl' : 'bg-white border border-[#E2E8F0] shadow-xl rounded-3xl'}`}>
+            <div className={`w-12 h-12 rounded-xl flex items-center justify-center mx-auto ${isDark ? 'bg-[#331517] border border-[#DC2626] text-[#F87171]' : 'bg-[#FEF2F2] border border-[#BA1A1A]/30 text-[#BA1A1A] rounded-2xl'}`}>
               <AlertTriangle className="w-6 h-6" />
             </div>
 
             <div className="space-y-1.5">
-              <h3 className="text-base font-black text-slate-100">
+              <h3 className={`font-['Domine',serif] text-lg font-bold ${isDark ? 'text-white' : 'text-[#0F172A]'}`}>
                 Forfeit Active Duel?
               </h3>
-              <p className="text-xs text-rose-400 font-bold">
+              <p className={`text-xs font-semibold ${isDark ? 'text-[#F87171]' : 'text-[#BA1A1A]'}`}>
                 You will lose -15 LP by leaving now.
               </p>
             </div>
@@ -1491,7 +1708,9 @@ export const LiveDuelArena: React.FC<LiveDuelArenaProps> = ({
                   }
                   onLeaveMatch();
                 }}
-                className="w-full bg-rose-600 hover:bg-rose-500 active:scale-98 text-white font-black py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-rose-950 transition-all"
+                className={`w-full active:scale-[0.98] text-white font-semibold py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                  isDark ? 'bg-[#DC2626] hover:bg-[#B91C1C]' : 'bg-[#BA1A1A] hover:bg-[#93000A] shadow-sm'
+                }`}
               >
                 <LogOut className="w-4 h-4" />
                 <span>Yes, Forfeit (-15 LP)</span>
@@ -1502,7 +1721,11 @@ export const LiveDuelArena: React.FC<LiveDuelArenaProps> = ({
                   soundManager.playTap();
                   setShowLeaveConfirm(false);
                 }}
-                className="w-full bg-slate-800 hover:bg-slate-700 active:scale-98 text-slate-300 font-bold py-2 rounded-xl text-xs transition-all border border-slate-700"
+                className={`w-full active:scale-[0.98] font-semibold py-2.5 rounded-xl text-xs transition-colors border cursor-pointer ${
+                  isDark
+                    ? 'bg-[#181B22] hover:bg-[#222630] text-white border-[#272B36]'
+                    : 'bg-white hover:bg-[#F8FAFC] text-[#0F172A] border-[#E2E8F0]'
+                }`}
               >
                 Continue Playing
               </button>

@@ -21,6 +21,7 @@ import {
 import { computeDailyChallengeChartLayout } from '../utils/dailyChallengeHistoryUtils';
 import { DailyChallengeReviewModal } from './DailyChallengeReviewModal';
 import { soundManager } from '../utils/audio';
+import { useTheme } from '../contexts/ThemeContext';
 
 interface DailyChallengePerformanceModalProps {
   isOpen: boolean;
@@ -53,6 +54,7 @@ export const DailyChallengePerformanceModal: React.FC<DailyChallengePerformanceM
   initialReviewAttempt = null,
   onInitialReviewConsumed,
 }) => {
+  const { isDark } = useTheme();
   const [activeTab, setActiveTab] = useState<ReportMetricTab>('accuracy');
   const [selectedPointIndex, setSelectedPointIndex] = useState<number | null>(null);
   const [showAllHistory, setShowAllHistory] = useState<boolean>(false);
@@ -194,8 +196,18 @@ export const DailyChallengePerformanceModal: React.FC<DailyChallengePerformanceM
   if (!isOpen) return null;
 
   const isAccuracy = activeTab === 'accuracy';
-  const accentStroke = isAccuracy ? '#2dd4bf' : '#f59e0b';
-  const gradientId = isAccuracy ? 'dc-area-accuracy' : 'dc-area-score';
+  const accentStroke = isDark
+    ? '#FB923C'
+    : isAccuracy
+    ? '#006A63'
+    : '#B45309';
+  const gradientId = isAccuracy
+    ? isDark
+      ? 'dc-area-accuracy-dark'
+      : 'dc-area-accuracy-light'
+    : isDark
+    ? 'dc-area-score-dark'
+    : 'dc-area-score-light';
 
   // Active point for the top detail readout (selected point or latest point by default)
   const effectiveSelectedIdx =
@@ -238,7 +250,7 @@ export const DailyChallengePerformanceModal: React.FC<DailyChallengePerformanceM
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-slate-950/80 backdrop-blur-md animate-fadeIn"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-slate-900/50 dark:bg-[#0A0B0E]/90 backdrop-blur-md animate-fadeIn"
       onClick={() => {
         soundManager.playTap();
         onClose();
@@ -248,24 +260,24 @@ export const DailyChallengePerformanceModal: React.FC<DailyChallengePerformanceM
       aria-labelledby="daily-performance-modal-title"
     >
       <div
-        className="relative w-full sm:max-w-xl bg-[#0c1322] sm:border sm:border-slate-800/70 rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92dvh] sm:max-h-[88vh]"
+        className="relative w-full sm:max-w-xl bg-[#F8FAFC] sm:border sm:border-[#E2E8F0] dark:bg-[#0A0B0E] sm:dark:border-[#272B36] rounded-t-3xl sm:rounded-3xl dark:rounded-t-3xl sm:dark:rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92dvh] sm:max-h-[88vh]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Mobile drag handle indicator */}
-        <div className="sm:hidden flex justify-center pt-2.5 pb-0.5 shrink-0">
-          <div className="w-9 h-1 rounded-full bg-slate-700/70" />
+        <div className="sm:hidden flex justify-center pt-2.5 pb-0.5 bg-white dark:bg-[#0A0B0E] shrink-0">
+          <div className="w-9 h-1 rounded-full bg-[#CBD5E1] dark:bg-[#3E4454]" />
         </div>
 
         {/* Section 1: Clean Minimal Header */}
-        <div className="px-5 sm:px-7 pt-4 sm:pt-6 pb-4 border-b border-slate-800/60 flex items-start justify-between gap-4 shrink-0">
+        <div className="px-5 sm:px-7 pt-3.5 sm:pt-5 pb-4 bg-white border-b border-[#E2E8F0] dark:bg-[#0A0B0E] dark:border-[#272B36] flex items-center justify-between gap-4 shrink-0">
           <div className="min-w-0">
             <h2
               id="daily-performance-modal-title"
-              className="text-lg sm:text-xl font-bold tracking-tight text-slate-50"
+              className="text-lg sm:text-xl font-daybreak-serif font-bold tracking-tight text-[#0F172A] dark:text-white"
             >
               Your Daily Performance
             </h2>
-            <p className="text-xs sm:text-sm text-slate-400 mt-0.5">
+            <p className="text-xs sm:text-sm text-[#475569] dark:text-[#9CA3AF] mt-0.5 font-medium dark:font-normal">
               Daily Challenge · Last 30 days
             </p>
           </div>
@@ -276,27 +288,27 @@ export const DailyChallengePerformanceModal: React.FC<DailyChallengePerformanceM
               soundManager.playTap();
               onClose();
             }}
-            className="w-11 h-11 sm:w-10 sm:h-10 -mr-1.5 -mt-1 rounded-xl text-slate-400 hover:text-slate-100 hover:bg-slate-800/70 active:bg-slate-800 flex items-center justify-center transition-colors shrink-0"
+            className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white border border-[#E2E8F0] text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A] dark:w-9 dark:h-9 dark:rounded-full dark:bg-[#111318] dark:border-[#272B36] dark:text-[#D1D5DB] dark:hover:text-white dark:hover:bg-[#222630] flex items-center justify-center transition-colors shrink-0 cursor-pointer"
             aria-label="Close performance report"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4 sm:w-5 sm:h-5" />
           </button>
         </div>
 
         {/* Scrollable Report Body */}
         <div
           ref={scrollContainerRef}
-          className="px-5 sm:px-7 pt-5 pb-[max(2.25rem,env(safe-area-inset-bottom))] sm:pb-7 overflow-y-auto overflow-x-hidden space-y-6 sm:space-y-7"
+          className="px-4 sm:px-7 pt-5 pb-[max(2.25rem,env(safe-area-inset-bottom))] sm:pb-7 overflow-y-auto overflow-x-hidden space-y-5 sm:space-y-6"
         >
           {/* Section 2: Today's Challenge Hero */}
           <section aria-label="Today's Challenge">
             {canonicalTodayAttempt ? (
-              <div className="rounded-2xl bg-slate-900/75 px-4 py-4 sm:px-5 sm:py-5 space-y-3">
+              <div className="rounded-2xl dark:rounded-xl bg-white border border-[#E2E8F0] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:border-[#272B36] dark:shadow-none dark:bg-[#111318] px-4 py-4 sm:px-5 sm:py-5 space-y-3">
                 <div className="flex items-center justify-between gap-3">
-                  <span className="text-xs font-medium text-slate-400">
+                  <span className="text-xs font-semibold dark:font-medium text-[#475569] dark:text-[#9CA3AF]">
                     Today&apos;s Challenge
                   </span>
-                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-teal-300">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#E6F7F5] text-[#006A63] dark:px-2.5 dark:py-0.5 dark:rounded-full dark:bg-[#0D2C28] dark:border dark:border-[#14B8A6]/40 dark:text-[#2DD4BF] text-xs font-semibold">
                     <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                     <span>Completed</span>
                   </span>
@@ -304,27 +316,27 @@ export const DailyChallengePerformanceModal: React.FC<DailyChallengePerformanceM
 
                 <div className="flex items-baseline justify-between gap-3 flex-wrap">
                   <div className="flex items-baseline gap-1.5 tabular-nums">
-                    <span className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-50">
+                    <span className="text-3xl sm:text-4xl font-daybreak-mono font-bold tracking-tight text-[#0F172A] dark:text-white">
                       {canonicalTodayAttempt.score}
                     </span>
-                    <span className="text-base sm:text-lg font-medium text-slate-400">
+                    <span className="text-base sm:text-lg font-medium text-[#475569] dark:text-[#9CA3AF]">
                       / {canonicalTodayAttempt.maxMarks}
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-2 text-xs sm:text-sm text-slate-300 tabular-nums flex-wrap">
-                    <span className="font-semibold text-teal-300">
+                  <div className="flex items-center gap-2 text-xs sm:text-sm font-daybreak-mono text-[#475569] dark:text-[#D1D5DB] tabular-nums flex-wrap">
+                    <span className="font-semibold text-[#006A63] dark:text-[#2DD4BF]">
                       {canonicalTodayAttempt.percentage}% accuracy
                     </span>
-                    <span className="text-slate-600" aria-hidden="true">·</span>
-                    <span className="text-slate-300">
+                    <span className="text-[#CBD5E1] dark:text-[#3E4454]" aria-hidden="true">·</span>
+                    <span className="text-[#475569] dark:text-[#D1D5DB]">
                       {formatDuration(canonicalTodayAttempt.timeTakenSeconds)}
                     </span>
                     {typeof canonicalTodayAttempt.rankPointsAwarded === 'number' &&
                       canonicalTodayAttempt.rankPointsAwarded > 0 && (
                         <>
-                          <span className="text-slate-600" aria-hidden="true">·</span>
-                          <span className="text-amber-300 font-medium">
+                          <span className="text-[#CBD5E1] dark:text-[#3E4454]" aria-hidden="true">·</span>
+                          <span className="text-[#B45309] dark:text-[#FB923C] font-semibold">
                             +{canonicalTodayAttempt.rankPointsAwarded} LP
                           </span>
                         </>
@@ -332,43 +344,43 @@ export const DailyChallengePerformanceModal: React.FC<DailyChallengePerformanceM
                   </div>
                 </div>
 
-                <div className="pt-2.5 border-t border-slate-800/60 flex items-center justify-between gap-2 flex-wrap">
+                <div className="pt-2.5 border-t border-[#E2E8F0] dark:border-[#272B36] flex items-center justify-between gap-2 flex-wrap">
                   {accuracyDelta !== null && previousAttemptBeforeToday ? (
                     <div className="flex items-center gap-1.5 text-xs min-w-0">
                       {accuracyDelta > 0 ? (
                         <>
-                          <ArrowUpRight className="w-3.5 h-3.5 text-teal-300 shrink-0" />
-                          <span className="text-teal-300 font-medium tabular-nums">
+                          <ArrowUpRight className="w-3.5 h-3.5 text-[#006A63] dark:text-[#2DD4BF] shrink-0" />
+                          <span className="text-[#006A63] dark:text-[#2DD4BF] font-semibold tabular-nums">
                             +{accuracyDelta} pts
                           </span>
-                          <span className="text-slate-400 truncate">
+                          <span className="text-[#475569] dark:text-[#9CA3AF] truncate">
                             vs {formatDisplayDate(previousAttemptBeforeToday.date)}
                           </span>
                         </>
                       ) : accuracyDelta < 0 ? (
                         <>
-                          <ArrowDownRight className="w-3.5 h-3.5 text-rose-300 shrink-0" />
-                          <span className="text-rose-300 font-medium tabular-nums">
+                          <ArrowDownRight className="w-3.5 h-3.5 text-[#BA1A1A] dark:text-[#F87171] shrink-0" />
+                          <span className="text-[#BA1A1A] dark:text-[#F87171] font-semibold tabular-nums">
                             {accuracyDelta} pts
                           </span>
-                          <span className="text-slate-400 truncate">
+                          <span className="text-[#475569] dark:text-[#9CA3AF] truncate">
                             vs {formatDisplayDate(previousAttemptBeforeToday.date)}
                           </span>
                         </>
                       ) : (
                         <>
-                          <Minus className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                          <span className="text-slate-300 font-medium">
+                          <Minus className="w-3.5 h-3.5 text-[#64748B] dark:text-[#9CA3AF] shrink-0" />
+                          <span className="text-[#475569] dark:text-[#D1D5DB] font-semibold">
                             Same accuracy
                           </span>
-                          <span className="text-slate-400 truncate">
+                          <span className="text-[#475569] dark:text-[#9CA3AF] truncate">
                             as {formatDisplayDate(previousAttemptBeforeToday.date)}
                           </span>
                         </>
                       )}
                     </div>
                   ) : (
-                    <span className="text-xs text-slate-400">
+                    <span className="text-xs text-[#475569] dark:text-[#9CA3AF]">
                       Tap to inspect answers &amp; explanations
                     </span>
                   )}
@@ -376,7 +388,7 @@ export const DailyChallengePerformanceModal: React.FC<DailyChallengePerformanceM
                   <button
                     type="button"
                     onClick={() => handleOpenAttemptReview(canonicalTodayAttempt)}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-teal-300 hover:text-teal-200 transition-colors shrink-0 ml-auto"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#006A63] hover:text-[#004D47] dark:text-[#FB923C] dark:hover:text-white transition-colors shrink-0 ml-auto cursor-pointer"
                   >
                     <span>Review solutions</span>
                     <ChevronRight className="w-3.5 h-3.5" />
@@ -384,44 +396,44 @@ export const DailyChallengePerformanceModal: React.FC<DailyChallengePerformanceM
                 </div>
               </div>
             ) : (
-              <div className="rounded-2xl bg-slate-900/55 px-4 py-4 sm:px-5 sm:py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="rounded-2xl dark:rounded-xl bg-white border border-[#E2E8F0] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:border-[#272B36] dark:shadow-none dark:bg-[#111318] px-4 py-4 sm:px-5 sm:py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
-                  <div className="text-sm font-semibold text-slate-100">
+                  <div className="text-sm font-semibold text-[#0F172A] dark:text-white">
                     Today&apos;s Challenge is ready
                   </div>
-                  <p className="text-xs text-slate-400 mt-0.5">
+                  <p className="text-xs text-[#475569] dark:text-[#9CA3AF] mt-0.5">
                     20 questions in 2 minutes · Complete today&apos;s drill to record your score.
                   </p>
                 </div>
-                <span className="text-xs font-medium text-amber-300 shrink-0">
+                <span className="inline-flex items-center self-start sm:self-center px-2.5 py-1 rounded-full bg-[#FEF3C7] text-[#B45309] dark:rounded-full dark:bg-[#3A190A] dark:border dark:border-[#8A4423] dark:text-[#FB923C] text-xs font-semibold shrink-0">
                   Not attempted yet
                 </span>
               </div>
             )}
           </section>
 
-          {/* Section 3: Unified Performance Summary Strip */}
+          {/* Section 3: 2x2 Summary Metrics Grid (4 Cards in Light / Unified Strip in Dark) */}
           <section aria-label="30-day performance summary">
-            <div className="rounded-2xl bg-slate-900/50 border border-slate-800/50 overflow-hidden">
-              <div className="grid grid-cols-2 sm:grid-cols-4">
-                <div className="px-4 py-3.5 sm:py-4 border-b sm:border-b-0 border-r border-slate-800/50">
-                  <div className="text-[11px] font-medium text-slate-400">
+            <div className="dark:rounded-xl dark:bg-[#111318] dark:border dark:border-[#272B36] dark:overflow-hidden">
+              <div className="grid grid-cols-2 sm:dark:grid-cols-4 gap-2.5 dark:gap-0">
+                <div className="rounded-xl bg-white border border-[#E2E8F0] shadow-[0_1px_2px_rgba(15,23,42,0.03)] px-4 py-3.5 sm:py-4 dark:rounded-none dark:bg-transparent dark:shadow-none dark:border-0 dark:border-b sm:dark:border-b-0 dark:border-r dark:border-[#272B36]">
+                  <div className="text-[11px] font-semibold dark:font-medium text-[#475569] dark:text-[#9CA3AF]">
                     Avg Accuracy
                   </div>
-                  <div className="text-lg sm:text-xl font-bold text-slate-50 tabular-nums mt-1">
+                  <div className="text-xl sm:text-2xl font-daybreak-mono font-bold text-[#0F172A] dark:text-white tabular-nums mt-1">
                     {stats.avgAccuracy !== null ? `${stats.avgAccuracy}%` : '—'}
                   </div>
                 </div>
 
-                <div className="px-4 py-3.5 sm:py-4 border-b sm:border-b-0 sm:border-r border-slate-800/50">
-                  <div className="text-[11px] font-medium text-slate-400">
+                <div className="rounded-xl bg-white border border-[#E2E8F0] shadow-[0_1px_2px_rgba(15,23,42,0.03)] px-4 py-3.5 sm:py-4 dark:rounded-none dark:bg-transparent dark:shadow-none dark:border-0 dark:border-b sm:dark:border-b-0 sm:dark:border-r dark:border-[#272B36]">
+                  <div className="text-[11px] font-semibold dark:font-medium text-[#475569] dark:text-[#9CA3AF]">
                     Best Score
                   </div>
-                  <div className="text-lg sm:text-xl font-bold text-slate-50 tabular-nums mt-1">
+                  <div className="text-xl sm:text-2xl font-daybreak-mono font-bold text-[#0F172A] dark:text-white tabular-nums mt-1">
                     {stats.totalAttempts > 0 ? (
                       <>
                         {stats.bestScore}
-                        <span className="text-xs font-medium text-slate-400 ml-0.5">/ 20</span>
+                        <span className="text-xs font-sans font-medium text-[#475569] dark:text-[#9CA3AF] ml-1">/ 20</span>
                       </>
                     ) : (
                       '—'
@@ -429,21 +441,21 @@ export const DailyChallengePerformanceModal: React.FC<DailyChallengePerformanceM
                   </div>
                 </div>
 
-                <div className="px-4 py-3.5 sm:py-4 border-r border-slate-800/50">
-                  <div className="text-[11px] font-medium text-slate-400">
+                <div className="rounded-xl bg-white border border-[#E2E8F0] shadow-[0_1px_2px_rgba(15,23,42,0.03)] px-4 py-3.5 sm:py-4 dark:rounded-none dark:bg-transparent dark:shadow-none dark:border-0 dark:border-r dark:border-[#272B36]">
+                  <div className="text-[11px] font-semibold dark:font-medium text-[#475569] dark:text-[#9CA3AF]">
                     Completed
                   </div>
-                  <div className="text-lg sm:text-xl font-bold text-slate-50 tabular-nums mt-1">
+                  <div className="text-xl sm:text-2xl font-daybreak-mono font-bold text-[#0F172A] dark:text-white tabular-nums mt-1">
                     {stats.completedDays}
-                    <span className="text-xs font-medium text-slate-400 ml-0.5">/ 30</span>
+                    <span className="text-xs font-sans font-medium text-[#475569] dark:text-[#9CA3AF] ml-1">/ 30</span>
                   </div>
                 </div>
 
-                <div className="px-4 py-3.5 sm:py-4">
-                  <div className="text-[11px] font-medium text-slate-400">
+                <div className="rounded-xl bg-white border border-[#E2E8F0] shadow-[0_1px_2px_rgba(15,23,42,0.03)] px-4 py-3.5 sm:py-4 dark:rounded-none dark:bg-transparent dark:shadow-none dark:border-0">
+                  <div className="text-[11px] font-semibold dark:font-medium text-[#475569] dark:text-[#9CA3AF]">
                     Avg Time
                   </div>
-                  <div className="text-lg sm:text-xl font-bold text-slate-50 tabular-nums mt-1">
+                  <div className="text-xl sm:text-2xl font-daybreak-mono font-bold text-[#0F172A] dark:text-white tabular-nums mt-1">
                     {stats.totalAttempts > 0 ? formatDuration(stats.avgTimeSeconds) : '—'}
                   </div>
                 </div>
@@ -455,17 +467,17 @@ export const DailyChallengePerformanceModal: React.FC<DailyChallengePerformanceM
           <section aria-label="Performance trend graph" className="space-y-3">
             <div className="flex items-center justify-between gap-3 flex-wrap">
               <div className="min-w-0">
-                <h3 className="text-sm font-semibold text-slate-100">
+                <h3 className="text-base dark:text-lg font-bold dark:font-semibold dark:font-daybreak-serif text-[#0F172A] dark:text-white">
                   Progress Trend
                 </h3>
-                <p className="text-xs text-slate-400 mt-0.5">
+                <p className="text-xs text-[#475569] dark:text-[#9CA3AF] mt-0.5">
                   Completed attempts in last 30 days
                 </p>
               </div>
 
               {/* Lightweight Segmented Control */}
               <div
-                className="inline-flex items-center rounded-xl bg-slate-900/90 p-1 border border-slate-800/60"
+                className="inline-flex items-center rounded-xl bg-[#F1F5F9] border border-[#E2E8F0] dark:bg-[#111318] p-1 dark:border-[#272B36]"
                 role="tablist"
                 aria-label="Chart metric"
               >
@@ -477,10 +489,10 @@ export const DailyChallengePerformanceModal: React.FC<DailyChallengePerformanceM
                     soundManager.playTap();
                     setActiveTab('accuracy');
                   }}
-                  className={`px-3.5 py-2 sm:py-1.5 rounded-lg text-xs font-semibold transition-colors min-h-[36px] sm:min-h-[32px] ${
+                  className={`px-3.5 py-2 sm:py-1.5 rounded-lg text-xs font-semibold transition-colors min-h-[36px] sm:min-h-[32px] cursor-pointer ${
                     isAccuracy
-                      ? 'bg-slate-800 text-teal-300 shadow-sm'
-                      : 'text-slate-400 hover:text-slate-200'
+                      ? 'bg-white text-[#006A63] border border-[#E2E8F0] shadow-2xs dark:bg-[#C2410C] dark:text-white dark:border-transparent dark:shadow-sm'
+                      : 'text-[#475569] hover:text-[#0F172A] border border-transparent dark:text-[#D1D5DB] dark:hover:text-white'
                   }`}
                 >
                   Accuracy
@@ -493,10 +505,10 @@ export const DailyChallengePerformanceModal: React.FC<DailyChallengePerformanceM
                     soundManager.playTap();
                     setActiveTab('score');
                   }}
-                  className={`px-3.5 py-2 sm:py-1.5 rounded-lg text-xs font-semibold transition-colors min-h-[36px] sm:min-h-[32px] ${
+                  className={`px-3.5 py-2 sm:py-1.5 rounded-lg text-xs font-semibold transition-colors min-h-[36px] sm:min-h-[32px] cursor-pointer ${
                     !isAccuracy
-                      ? 'bg-slate-800 text-amber-300 shadow-sm'
-                      : 'text-slate-400 hover:text-slate-200'
+                      ? 'bg-white text-[#B45309] border border-[#E2E8F0] shadow-2xs dark:bg-[#C2410C] dark:text-white dark:border-transparent dark:shadow-sm'
+                      : 'text-[#475569] hover:text-[#0F172A] border border-transparent dark:text-[#D1D5DB] dark:hover:text-white'
                   }`}
                 >
                   Score
@@ -504,13 +516,13 @@ export const DailyChallengePerformanceModal: React.FC<DailyChallengePerformanceM
               </div>
             </div>
 
-            <div className="rounded-2xl bg-slate-900/45 px-3.5 sm:px-4 pt-3.5 pb-3 space-y-2">
+            <div className="rounded-2xl dark:rounded-xl bg-white border border-[#E2E8F0] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:border-[#272B36] dark:shadow-none dark:bg-[#111318] px-3.5 sm:px-4 pt-4 pb-3 space-y-2.5">
               {chartLayout.points.length === 0 ? (
                 <div className="py-12 px-4 text-center space-y-1.5">
-                  <p className="text-sm font-medium text-slate-300">
+                  <p className="text-sm font-semibold dark:font-medium text-[#0F172A] dark:text-white">
                     No completed challenges yet
                   </p>
-                  <p className="text-xs text-slate-400 max-w-xs mx-auto">
+                  <p className="text-xs text-[#475569] dark:text-[#9CA3AF] max-w-xs mx-auto">
                     Complete your first 2-minute Daily Challenge to start tracking your accuracy and score over the last 30 days.
                   </p>
                 </div>
@@ -521,31 +533,31 @@ export const DailyChallengePerformanceModal: React.FC<DailyChallengePerformanceM
                     {inspectedPoint ? (
                       <>
                         <div className="flex items-center gap-2 min-w-0">
-                          <span className="font-semibold text-slate-200 truncate">
+                          <span className="font-bold dark:font-semibold text-sm dark:text-base text-[#0F172A] dark:text-white truncate">
                             {inspectedPoint.label}
                           </span>
                           {inspectedPoint.isToday && (
-                            <span className="text-[11px] font-medium text-teal-300/90">
+                            <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#E6F7F5] text-[#006A63] dark:px-2 dark:py-0.5 dark:rounded-full dark:bg-[#3A190A] dark:border dark:border-[#8A4423] dark:text-[#FB923C]">
                               Today
                             </span>
                           )}
                         </div>
-                        <div className="flex items-center gap-2.5 tabular-nums shrink-0">
+                        <div className="flex items-center gap-2 font-daybreak-mono tabular-nums shrink-0">
                           <span
-                            className="font-semibold"
+                            className="font-bold dark:font-semibold"
                             style={{ color: accentStroke }}
                           >
                             {isAccuracy
                               ? `${inspectedPoint.attempt.percentage}%`
                               : `${inspectedPoint.attempt.score} / ${inspectedPoint.attempt.maxMarks}`}
                           </span>
-                          <span className="text-slate-400">
+                          <span className="text-[#475569] dark:text-[#D1D5DB]">
                             {isAccuracy
                               ? `${inspectedPoint.attempt.score}/${inspectedPoint.attempt.maxMarks}`
                               : `${inspectedPoint.attempt.percentage}%`}
                           </span>
-                          <span className="text-slate-500">·</span>
-                          <span className="text-slate-400">
+                          <span className="text-[#94A3B8] dark:text-[#9CA3AF]">·</span>
+                          <span className="text-[#475569] dark:text-[#D1D5DB]">
                             {formatDuration(inspectedPoint.attempt.timeTakenSeconds)}
                           </span>
                         </div>
@@ -565,8 +577,8 @@ export const DailyChallengePerformanceModal: React.FC<DailyChallengePerformanceM
                     >
                       <defs>
                         <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor={accentStroke} stopOpacity="0.18" />
-                          <stop offset="100%" stopColor={accentStroke} stopOpacity="0" />
+                          <stop offset="0%" stopColor={isDark ? accentStroke : (isAccuracy ? '#006A63' : '#B45309')} stopOpacity={isDark ? '0.22' : '0.18'} />
+                          <stop offset="100%" stopColor={isDark ? accentStroke : (isAccuracy ? '#E6F7F5' : '#FEF3C7')} stopOpacity={isDark ? '0' : '0.45'} />
                         </linearGradient>
                       </defs>
 
@@ -576,6 +588,7 @@ export const DailyChallengePerformanceModal: React.FC<DailyChallengePerformanceM
                           chartLayout.padTop +
                           chartLayout.plotHeight -
                           (tick / chartLayout.maxY) * chartLayout.plotHeight;
+                        const isBaseline = tick === 0;
                         return (
                           <g key={tick}>
                             <line
@@ -583,15 +596,21 @@ export const DailyChallengePerformanceModal: React.FC<DailyChallengePerformanceM
                               y1={y}
                               x2={chartLayout.width - chartLayout.padRight}
                               y2={y}
-                              stroke="rgba(148, 163, 184, 0.12)"
+                              stroke={
+                                isDark
+                                  ? '#272B36'
+                                  : isBaseline
+                                  ? '#CBD5E1'
+                                  : '#E2E8F0'
+                              }
                               strokeWidth="1"
                             />
                             <text
                               x={chartLayout.padLeft - 8}
                               y={y + 3.5}
-                              fill="#64748b"
+                              fill={isDark ? '#9CA3AF' : '#64748b'}
                               fontSize="10"
-                              fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+                              fontFamily="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace"
                               textAnchor="end"
                             >
                               {isAccuracy ? `${tick}%` : tick}
@@ -608,7 +627,7 @@ export const DailyChallengePerformanceModal: React.FC<DailyChallengePerformanceM
                           x2={chartLayout.width - chartLayout.padRight}
                           y2={chartLayout.points[0].y}
                           stroke={accentStroke}
-                          strokeOpacity="0.25"
+                          strokeOpacity={isDark ? '0.35' : '0.35'}
                           strokeDasharray="4 4"
                           strokeWidth="1.25"
                         />
@@ -625,7 +644,7 @@ export const DailyChallengePerformanceModal: React.FC<DailyChallengePerformanceM
                           d={chartLayout.linePath}
                           fill="none"
                           stroke={accentStroke}
-                          strokeWidth="2.25"
+                          strokeWidth="2.5"
                           strokeLinecap="round"
                           strokeLinejoin="round"
                         />
@@ -638,10 +657,10 @@ export const DailyChallengePerformanceModal: React.FC<DailyChallengePerformanceM
                           y1={chartLayout.padTop}
                           x2={inspectedPoint.x}
                           y2={chartLayout.padTop + chartLayout.plotHeight}
-                          stroke={accentStroke}
-                          strokeOpacity="0.22"
+                          stroke={isDark ? '#8A4423' : accentStroke}
+                          strokeOpacity={isDark ? '1' : '0.65'}
                           strokeDasharray="3 3"
-                          strokeWidth="1"
+                          strokeWidth={isDark ? '1.2' : '1'}
                         />
                       )}
 
@@ -674,14 +693,16 @@ export const DailyChallengePerformanceModal: React.FC<DailyChallengePerformanceM
                               }}
                             />
 
-                            {/* Subtle Highlight Ring on Inspected / Latest Point */}
-                            {(isInspected || pt.isLatest) && (
+                            {/* Highlight Ring on Inspected / Latest Point */}
+                            {(isInspected || (!isDark && pt.isLatest)) && (
                               <circle
                                 cx={pt.x}
                                 cy={pt.y}
                                 r={isInspected ? 8 : 6.5}
-                                fill={accentStroke}
-                                fillOpacity={isInspected ? 0.2 : 0.12}
+                                fill={isDark && isInspected ? '#3A190A' : accentStroke}
+                                fillOpacity={isDark && isInspected ? 1 : isInspected ? 0.14 : 0.1}
+                                stroke={isDark && isInspected ? accentStroke : 'none'}
+                                strokeWidth={isDark && isInspected ? 2 : 0}
                                 pointerEvents="none"
                               />
                             )}
@@ -690,10 +711,10 @@ export const DailyChallengePerformanceModal: React.FC<DailyChallengePerformanceM
                             <circle
                               cx={pt.x}
                               cy={pt.y}
-                              r={isInspected ? 4.5 : pt.isLatest ? 3.8 : 3}
-                              fill={isInspected ? '#0c1322' : accentStroke}
-                              stroke={accentStroke}
-                              strokeWidth={isInspected ? 2.25 : 1.5}
+                              r={isInspected ? (isDark ? 3.5 : 6) : isDark ? 4 : pt.isLatest ? 3.8 : 3.5}
+                              fill={isInspected ? '#FFFFFF' : accentStroke}
+                              stroke={isDark ? 'none' : accentStroke}
+                              strokeWidth={isDark ? 0 : isInspected ? 2.5 : 1.5}
                               pointerEvents="none"
                             />
 
@@ -702,9 +723,18 @@ export const DailyChallengePerformanceModal: React.FC<DailyChallengePerformanceM
                               <text
                                 x={pt.x}
                                 y={chartLayout.padTop + chartLayout.plotHeight + 19}
-                                fill={isInspected ? '#e2e8f0' : '#94a3b8'}
+                                fill={
+                                  isInspected
+                                    ? isDark
+                                      ? '#FFFFFF'
+                                      : '#0F172A'
+                                    : isDark
+                                    ? '#9CA3AF'
+                                    : '#64748B'
+                                }
                                 fontSize="10.5"
-                                fontWeight={isInspected ? '600' : '400'}
+                                fontFamily="JetBrains Mono, ui-monospace, monospace"
+                                fontWeight={isInspected ? '600' : '500'}
                                 textAnchor="middle"
                                 pointerEvents="none"
                               >
@@ -718,13 +748,13 @@ export const DailyChallengePerformanceModal: React.FC<DailyChallengePerformanceM
                   </div>
 
                   {/* Quiet Footer Clarification */}
-                  <div className="pt-1.5 border-t border-slate-800/40 flex items-center justify-between gap-2 text-[11px] text-slate-400">
+                  <div className="pt-2 border-t border-[#E2E8F0] dark:border-[#272B36] flex items-center justify-between gap-2 text-[11px] dark:text-xs text-[#475569] dark:text-[#9CA3AF]">
                     <span>
                       {chartLayout.hasDateGaps
                         ? 'Only completed days shown · Skipped days omitted'
                         : 'Tap any point to inspect details'}
                     </span>
-                    <span className="tabular-nums text-slate-500 shrink-0">
+                    <span className="font-daybreak-mono tabular-nums text-[#64748B] dark:text-[#D1D5DB] shrink-0">
                       {chartLayout.points.length}{' '}
                       {chartLayout.points.length === 1 ? 'attempt' : 'attempts'}
                     </span>
@@ -737,11 +767,11 @@ export const DailyChallengePerformanceModal: React.FC<DailyChallengePerformanceM
           {/* Section 5: Lightweight Challenge History List */}
           <section aria-label="Challenge history" className="space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-slate-100">
+              <h3 className="text-base dark:text-lg font-bold dark:font-semibold dark:font-daybreak-serif text-[#0F172A] dark:text-white">
                 Challenge History
               </h3>
               {thirtyDayAttempts.length > 0 && (
-                <span className="text-xs text-slate-400 tabular-nums">
+                <span className="text-xs font-medium dark:font-semibold text-[#475569] dark:text-[#9CA3AF] tabular-nums">
                   {thirtyDayAttempts.length}{' '}
                   {thirtyDayAttempts.length === 1 ? 'completed day' : 'completed days'}
                 </span>
@@ -749,8 +779,8 @@ export const DailyChallengePerformanceModal: React.FC<DailyChallengePerformanceM
             </div>
 
             {reversedHistory.length > 0 ? (
-              <div className="rounded-2xl bg-slate-900/40 overflow-hidden">
-                <ul className="divide-y divide-slate-800/60">
+              <div className="rounded-2xl dark:rounded-xl bg-white border border-[#E2E8F0] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:border-[#272B36] dark:shadow-none dark:bg-[#111318] overflow-hidden">
+                <ul className="divide-y divide-[#E2E8F0] dark:divide-[#272B36]">
                   {visibleHistory.map((att) => {
                     const isToday = att.date === todayStr;
                     return (
@@ -758,50 +788,60 @@ export const DailyChallengePerformanceModal: React.FC<DailyChallengePerformanceM
                         <button
                           type="button"
                           onClick={() => handleOpenAttemptReview(att)}
-                          className={`w-full text-left px-4 py-3 flex items-center justify-between gap-3 transition-colors group cursor-pointer focus-visible:outline-none focus-visible:bg-slate-800/70 ${
+                          className={`w-full text-left px-4 py-3.5 dark:py-4 flex items-center justify-between gap-3 transition-colors group cursor-pointer focus-visible:outline-none focus-visible:bg-[#F8FAFC] dark:focus-visible:bg-[#181B22] ${
                             isToday
-                              ? 'bg-slate-800/35 hover:bg-slate-800/55 active:bg-slate-800/70'
-                              : 'hover:bg-slate-800/45 active:bg-slate-800/65'
+                              ? 'bg-white hover:bg-[#F8FAFC] active:bg-[#F1F5F9] dark:bg-transparent dark:hover:bg-[#181B22] dark:active:bg-[#222630]'
+                              : 'bg-white hover:bg-[#F8FAFC] active:bg-[#F1F5F9] dark:bg-transparent dark:hover:bg-[#181B22] dark:active:bg-[#222630]'
                           }`}
                           aria-label={`Review solutions for ${formatDisplayDate(att.date)}, score ${att.score} out of ${att.maxMarks}, ${att.percentage}% accuracy`}
                         >
-                          <div className="min-w-0 space-y-0.5">
+                          <div className="min-w-0 space-y-1">
                             <div className="flex items-center gap-2">
-                              <span className="text-sm font-medium text-slate-100">
+                              <span className="text-sm dark:text-base font-bold dark:font-semibold text-[#0F172A] dark:text-white">
                                 {formatDisplayDate(att.date)}
                               </span>
                               {isToday && (
-                                <span className="text-[11px] font-medium text-teal-300">
+                                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#E6F7F5] text-[#006A63] dark:px-2 dark:py-0.5 dark:rounded-full dark:bg-[#3A190A] dark:border dark:border-[#8A4423] dark:font-semibold dark:text-[#FB923C]">
                                   Today
                                 </span>
                               )}
                             </div>
-                            <div className="text-xs text-slate-400 tabular-nums truncate">
+                            <div className="text-xs dark:text-sm text-[#475569] dark:text-[#D1D5DB] tabular-nums truncate">
                               {att.correctCount} correct · {att.wrongCount} wrong ·{' '}
                               {formatDuration(att.timeTakenSeconds)}
                             </div>
-                            <div className="text-[11px] font-medium text-teal-400/90 group-hover:text-teal-300 transition-colors">
+                            <div className="text-xs font-semibold text-[#006A63] group-hover:text-[#004D47] dark:text-[#FB923C] dark:group-hover:underline transition-colors">
                               Review solutions
                             </div>
                           </div>
 
-                          <div className="flex items-center gap-2.5 shrink-0">
-                            <div className="text-right tabular-nums space-y-0.5">
-                              <div className="text-sm font-semibold text-slate-100 leading-tight">
+                          <div className="flex items-center gap-2.5 dark:gap-3 shrink-0">
+                            <div className="text-right font-daybreak-mono tabular-nums space-y-0.5">
+                              <div className="text-sm dark:text-base font-bold dark:font-semibold text-[#0F172A] dark:text-white leading-tight">
                                 {att.score}/{att.maxMarks}
                               </div>
-                              <div className="text-xs font-medium text-teal-300 leading-tight">
+                              <div
+                                className={`text-xs font-semibold leading-tight ${
+                                  att.percentage >= 25
+                                    ? 'text-[#006A63] dark:text-[#2DD4BF]'
+                                    : 'text-[#006A63] dark:text-[#FB923C]'
+                                }`}
+                              >
                                 {att.percentage}%
                               </div>
                               {typeof att.rankPointsAwarded === 'number' &&
                                 att.rankPointsAwarded > 0 && (
-                                  <div className="text-[11px] text-slate-400 leading-tight">
+                                  <div className="text-[11px] font-semibold dark:font-medium text-[#B45309] dark:text-[#9CA3AF] leading-tight">
                                     +{att.rankPointsAwarded} LP
                                   </div>
                                 )}
                             </div>
                             <ChevronRight
-                              className="w-4 h-4 text-slate-500 group-hover:text-teal-300 group-hover:translate-x-0.5 transition-all shrink-0"
+                              className={`w-4 h-4 transition-all shrink-0 group-hover:translate-x-0.5 ${
+                                isToday
+                                  ? 'text-[#006A63] dark:text-[#FB923C] dark:group-hover:text-white'
+                                  : 'text-[#64748B] group-hover:text-[#006A63] dark:text-[#9CA3AF] dark:group-hover:text-white'
+                              }`}
                               aria-hidden="true"
                             />
                           </div>
@@ -812,14 +852,14 @@ export const DailyChallengePerformanceModal: React.FC<DailyChallengePerformanceM
                 </ul>
 
                 {reversedHistory.length > INITIAL_HISTORY_LIMIT && (
-                  <div className="border-t border-slate-800/60">
+                  <div className="border-t border-[#E2E8F0] dark:border-[#272B36]">
                     <button
                       type="button"
                       onClick={() => {
                         soundManager.playTap();
                         setShowAllHistory((prev) => !prev);
                       }}
-                      className="w-full min-h-[44px] px-4 py-2.5 text-xs font-semibold text-teal-300 hover:text-teal-200 hover:bg-slate-800/40 transition-colors flex items-center justify-center gap-1.5"
+                      className="w-full min-h-[44px] px-4 py-2.5 text-xs font-semibold text-[#006A63] hover:text-[#004D47] hover:bg-[#F8FAFC] dark:text-[#FB923C] dark:hover:text-white dark:hover:bg-[#181B22] transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       {showAllHistory ? (
                         <>
@@ -837,7 +877,7 @@ export const DailyChallengePerformanceModal: React.FC<DailyChallengePerformanceM
                 )}
               </div>
             ) : (
-              <div className="rounded-2xl bg-slate-900/35 px-4 py-6 text-center text-xs text-slate-400">
+              <div className="rounded-2xl dark:rounded-xl bg-white border border-[#E2E8F0] dark:border-[#272B36] dark:bg-[#111318] px-4 py-6 text-center text-xs text-[#475569] dark:text-[#9CA3AF]">
                 Your completed Daily Challenge attempts from the last 30 days will appear here.
               </div>
             )}

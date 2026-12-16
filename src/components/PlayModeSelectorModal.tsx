@@ -15,6 +15,7 @@ import {
 import { soundManager } from '../utils/audio';
 import { PlayerProfile, QuestionCategory, ExamType } from '../types';
 import { User as FirebaseUser } from 'firebase/auth';
+import { useTheme } from '../contexts/ThemeContext';
 
 interface PlayModeSelectorModalProps {
   player: PlayerProfile;
@@ -35,6 +36,147 @@ export const PlayModeSelectorModal: React.FC<PlayModeSelectorModalProps> = ({
   onSelectPlayWithFriend,
   onClose,
 }) => {
+  const { isDark } = useTheme();
+
+  if (!isDark) {
+    return (
+      <div className="fixed inset-0 z-50 bg-[#0F172A]/45 backdrop-blur-sm flex items-center justify-center p-3.5 sm:p-4 animate-in fade-in duration-200">
+        <div className="w-full max-w-md bg-white border border-[#E2E8F0] rounded-2xl p-5 sm:p-6 shadow-xl relative overflow-hidden text-[#0F172A]">
+          {/* Close Button */}
+          <button
+            type="button"
+            onClick={() => {
+              soundManager.playTap();
+              onClose();
+            }}
+            aria-label="Close match mode selector"
+            className="absolute top-4 right-4 w-9 h-9 rounded-full bg-white hover:bg-[#F8FAFC] text-[#475569] hover:text-[#0F172A] flex items-center justify-center border border-[#E2E8F0] transition-colors cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+
+          {/* Header */}
+          <div className="text-center space-y-1.5 pb-4">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FEF3C7] border border-[#E2E8F0] text-[#B45309] font-mono text-[11px] font-semibold tracking-wider uppercase">
+              <Sparkles className="w-3.5 h-3.5 text-[#B45309]" />
+              <span>Select Match Mode</span>
+            </div>
+            <h2 className="font-['Domine',serif] text-2xl font-bold tracking-tight text-[#0F172A]">
+              How do you want to play?
+            </h2>
+            <p className="text-sm text-[#475569]">
+              Choose online ranked matchmaking or a private room with a friend
+            </p>
+          </div>
+
+          {/* 2 Action Cards */}
+          <div className="space-y-3 pt-1">
+            {/* OPTION 1: Play Online */}
+            <button
+              type="button"
+              onClick={() => {
+                soundManager.playTap();
+                onSelectPlayOnline();
+              }}
+              className="w-full text-left p-4 rounded-2xl bg-[#F8FAFC] hover:bg-[#FEF3C7]/40 border border-[#E2E8F0] hover:border-[#B45309] transition-all group cursor-pointer active:scale-[0.98]"
+            >
+              <div className="flex items-start gap-3.5">
+                <div className="w-12 h-12 rounded-xl bg-[#FFEDE8] border border-[#9B2F00]/30 text-[#9B2F00] flex items-center justify-center shrink-0">
+                  <Globe className="w-6 h-6" />
+                </div>
+
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-base font-semibold text-[#0F172A] group-hover:text-[#9B2F00] transition-colors">
+                      Play Online
+                    </span>
+                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#E6F7F5] text-[#006A63] border border-[#006A63]/20 shrink-0">
+                      <Radio className="w-2.5 h-2.5 text-[#006A63] animate-pulse" />
+                      Instant Queue
+                    </span>
+                  </div>
+
+                  <p className="text-xs text-[#475569] mt-1 leading-relaxed">
+                    Battle real aspirants in 1v1
+                  </p>
+
+                  <div className="flex items-center gap-2.5 mt-2 text-[11px] text-[#64748B] font-medium">
+                    <span className="flex items-center gap-1 text-[#B45309] font-semibold font-mono">
+                      <Zap className="w-3 h-3 text-[#B45309]" /> +30 LP on Victory
+                    </span>
+                    <span>•</span>
+                    <span>Avg Queue: ~5.0s</span>
+                  </div>
+                </div>
+
+                <ChevronRight className="w-5 h-5 text-[#64748B] group-hover:text-[#9B2F00] group-hover:translate-x-0.5 transition-all shrink-0 mt-3" />
+              </div>
+            </button>
+
+            {/* OPTION 2: Play with Friend */}
+            <button
+              type="button"
+              onClick={() => {
+                soundManager.playTap();
+                onSelectPlayWithFriend();
+              }}
+              className="w-full text-left p-4 rounded-2xl bg-[#F8FAFC] hover:bg-[#EFF6FF]/60 border border-[#E2E8F0] hover:border-[#0051AF] transition-all group cursor-pointer active:scale-[0.98]"
+            >
+              <div className="flex items-start gap-3.5">
+                <div className="w-12 h-12 rounded-xl bg-[#EFF6FF] border border-[#0051AF]/30 text-[#0051AF] flex items-center justify-center shrink-0">
+                  <Users className="w-6 h-6" />
+                </div>
+
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-base font-semibold text-[#0F172A] group-hover:text-[#0051AF] transition-colors">
+                      Play with Friend
+                    </span>
+                    <div className="flex items-center gap-1">
+                      {currentUser ? (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#E6F7F5] text-[#006A63] border border-[#006A63]/20 shrink-0 font-mono">
+                          <CheckCircle2 className="w-2.5 h-2.5 text-[#006A63]" />
+                          Signed In
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#EFF6FF] text-[#0051AF] border border-[#0051AF]/20 shrink-0 font-mono">
+                          <Lock className="w-2.5 h-2.5 text-[#0051AF]" />
+                          Requires Login
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <p className="text-xs text-[#475569] mt-1 leading-relaxed">
+                    Create a room or join with a 6-digit code
+                  </p>
+
+                  <div className="flex items-center gap-2.5 mt-2 text-[11px] text-[#64748B] font-medium">
+                    <span className="text-[#0051AF] font-semibold flex items-center gap-1">
+                      <Share2 className="w-3 h-3 text-[#0051AF]" /> Share invite link
+                    </span>
+                    <span>•</span>
+                    <span>{currentUser ? 'Ready to Duel' : 'Google 1-Tap Sign-In'}</span>
+                  </div>
+                </div>
+
+                <ChevronRight className="w-5 h-5 text-[#64748B] group-hover:text-[#0051AF] group-hover:translate-x-0.5 transition-all shrink-0 mt-3" />
+              </div>
+            </button>
+          </div>
+
+          {/* Footer info */}
+          <div className="mt-4 pt-3 border-t border-[#E2E8F0] text-center">
+            <div className="text-[11px] text-[#475569] flex items-center justify-center gap-1.5">
+              <ShieldCheck className="w-3.5 h-3.5 text-[#006A63]" />
+              <span>Both players answer the exact same questions with real-time sync</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-3.5 sm:p-4 animate-in fade-in duration-200">
       <div className="w-full max-w-md bg-gradient-to-b from-slate-900 via-slate-900 to-slate-950 border border-slate-700/90 rounded-3xl p-5 sm:p-6 shadow-2xl relative overflow-hidden text-slate-100">

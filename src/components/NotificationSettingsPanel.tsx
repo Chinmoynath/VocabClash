@@ -171,10 +171,10 @@ export const NotificationSettingsPanel: React.FC<NotificationSettingsPanelProps>
   return (
     <div className="space-y-3">
       {canEnableThisDevice && (
-        <div className="bg-slate-950/75 border border-slate-800 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2">
+        <div className="bg-white dark:bg-[#111318] border border-[#E2E8F0] dark:border-[#272B36] rounded-2xl dark:rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <BellRing className="w-4 h-4 text-amber-400 shrink-0" />
-            <span className="text-xs font-semibold text-slate-200 truncate">
+            <BellRing className="w-4 h-4 text-[#B45309] dark:text-[#FB923C] shrink-0" />
+            <span className="text-xs font-semibold text-[#0F172A] dark:text-white truncate">
               Push alerts on this device
             </span>
           </div>
@@ -182,7 +182,7 @@ export const NotificationSettingsPanel: React.FC<NotificationSettingsPanelProps>
             type="button"
             disabled={isBusy}
             onClick={handleEnableThisDevice}
-            className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-slate-950 font-black text-[11px] transition cursor-pointer shrink-0"
+            className="px-3 py-1.5 rounded-xl bg-[#9B2F00] hover:bg-[#832700] text-white dark:bg-[#C2410C] dark:hover:bg-[#D94E14] dark:text-white disabled:opacity-60 font-bold text-[11px] transition cursor-pointer shrink-0"
           >
             {isBusy ? 'Enabling…' : 'Enable'}
           </button>
@@ -190,7 +190,7 @@ export const NotificationSettingsPanel: React.FC<NotificationSettingsPanelProps>
       )}
 
       {currentUserUid && diagnostics?.permissionStatus === 'denied' && (
-        <p className="text-[11px] text-slate-400 px-1">
+        <p className="text-[11px] text-[#475569] dark:text-[#9CA3AF] px-1">
           {diagnostics.isNativeAndroid
             ? 'Push alerts are blocked in Android App Settings -> VocabClash -> Notifications.'
             : 'Push alerts are blocked in browser site settings.'}
@@ -201,27 +201,27 @@ export const NotificationSettingsPanel: React.FC<NotificationSettingsPanelProps>
         <p
           className={`text-[11px] rounded-xl px-3 py-2 border ${
             feedback.ok
-              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-              : 'bg-amber-500/10 border-amber-500/30 text-amber-300'
+              ? 'bg-[#E6F7F5] border-[#CCF0EC] text-[#003733] dark:bg-[#0D2C28] dark:border-[#14B8A6] dark:text-[#CCFBF1]'
+              : 'bg-[#FEF3C7] border-[#FDE68A] text-[#B45309] dark:bg-[#3A190A] dark:border-[#8A4423] dark:text-[#FB923C]'
           }`}
         >
           {feedback.text}
         </p>
       )}
 
-      <div className={`bg-slate-950/75 border border-slate-800 rounded-2xl ${compact ? 'p-3' : 'p-3.5'} space-y-2.5`}>
+      <div className={`bg-white dark:bg-[#111318] border border-[#E2E8F0] dark:border-[#272B36] rounded-2xl dark:rounded-xl ${compact ? 'p-3' : 'p-3.5'} space-y-2.5`}>
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <SlidersHorizontal className="w-3.5 h-3.5 text-amber-400" />
-            <span className="text-xs font-bold text-slate-100">Notification Preferences</span>
+            <SlidersHorizontal className="w-3.5 h-3.5 text-[#B45309] dark:text-[#FB923C]" />
+            <span className="text-xs font-bold text-[#0F172A] dark:text-white">Notification Preferences</span>
           </div>
           <button
             type="button"
             onClick={handleToggleMaster}
             className={`px-2.5 py-1 rounded-xl text-[11px] font-bold border transition cursor-pointer flex items-center gap-1 ${
               snapshot.preferences.masterEnabled
-                ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
-                : 'bg-slate-800 text-slate-400 border-slate-700'
+                ? 'bg-[#E6F7F5] text-[#006A63] border-[#CCF0EC] dark:bg-[#0D2C28] dark:text-[#2DD4BF] dark:border-[#14B8A6]/60'
+                : 'bg-[#F1F5F9] text-[#475569] border-[#E2E8F0] dark:bg-[#181B22] dark:text-[#9CA3AF] dark:border-[#272B36]'
             }`}
           >
             {snapshot.preferences.masterEnabled ? (
@@ -250,16 +250,16 @@ export const NotificationSettingsPanel: React.FC<NotificationSettingsPanelProps>
                 key={row.id}
                 type="button"
                 onClick={() => handleToggleKeys(row.keys)}
-                className="w-full flex items-center justify-between gap-2 bg-slate-900/70 hover:bg-slate-900 border border-slate-800/90 rounded-xl px-2.5 py-2 text-left transition cursor-pointer"
+                className="w-full flex items-center justify-between gap-2 bg-[#F8FAFC] hover:bg-[#F1F5F9] border border-[#E2E8F0] dark:bg-[#181B22] dark:hover:bg-[#222630] dark:border-[#272B36] rounded-xl px-2.5 py-2 text-left transition cursor-pointer"
               >
-                <span className="text-[11px] font-semibold text-slate-100 truncate">
+                <span className="text-[11px] font-semibold text-[#0F172A] dark:text-white truncate">
                   {row.label}
                 </span>
                 <span
-                  className={`text-[10px] font-bold px-2 py-0.5 rounded-md border shrink-0 ${
+                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full dark:rounded-md border shrink-0 ${
                     enabled
-                      ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
-                      : 'bg-slate-800 text-slate-500 border-slate-700'
+                      ? 'bg-[#E6F7F5] text-[#006A63] border-[#CCF0EC] dark:bg-[#0D2C28] dark:text-[#2DD4BF] dark:border-[#14B8A6]/60'
+                      : 'bg-white text-[#64748B] border-[#E2E8F0] dark:bg-[#111318] dark:text-[#9CA3AF] dark:border-[#272B36]'
                   }`}
                 >
                   {enabled ? 'On' : 'Off'}
@@ -271,8 +271,8 @@ export const NotificationSettingsPanel: React.FC<NotificationSettingsPanelProps>
       </div>
 
       {currentUserUid && devices.length > 0 && (
-        <div className={`bg-slate-950/75 border border-slate-800 rounded-2xl ${compact ? 'p-3' : 'p-3.5'} space-y-2`}>
-          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
+        <div className={`bg-white dark:bg-[#111318] border border-[#E2E8F0] dark:border-[#272B36] rounded-2xl dark:rounded-xl ${compact ? 'p-3' : 'p-3.5'} space-y-2`}>
+          <span className="text-[11px] font-bold uppercase tracking-wider text-[#64748B] dark:text-[#9CA3AF] block">
             Registered Devices
           </span>
           <div className="space-y-1.5">
@@ -281,14 +281,14 @@ export const NotificationSettingsPanel: React.FC<NotificationSettingsPanelProps>
               return (
                 <div
                   key={dev.installationId}
-                  className="flex items-center justify-between gap-2 bg-slate-900/80 border border-slate-800 rounded-xl px-2.5 py-2"
+                  className="flex items-center justify-between gap-2 bg-[#F8FAFC] dark:bg-[#181B22] border border-[#E2E8F0] dark:border-[#272B36] rounded-xl px-2.5 py-2"
                 >
                   <div className="min-w-0 flex items-center gap-1.5">
-                    <span className="text-[11px] font-semibold text-slate-100 truncate">
+                    <span className="text-[11px] font-semibold text-[#0F172A] dark:text-white truncate">
                       {dev.deviceLabel}
                     </span>
                     {isThisDevice && (
-                      <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30 shrink-0">
+                      <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-[#EFF6FF] text-[#0051AF] border border-[#BFDBFE] dark:bg-[#3A190A] dark:text-[#FB923C] dark:border-[#8A4423] shrink-0">
                         This Device
                       </span>
                     )}
@@ -299,8 +299,8 @@ export const NotificationSettingsPanel: React.FC<NotificationSettingsPanelProps>
                     onClick={() => handleToggleDevice(dev)}
                     className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border transition cursor-pointer shrink-0 ${
                       dev.isActive
-                        ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35 hover:bg-rose-500/15 hover:text-rose-300 hover:border-rose-500/35'
-                        : 'bg-slate-800 text-slate-400 border-slate-700 hover:bg-emerald-500/15 hover:text-emerald-300'
+                        ? 'bg-[#E6F7F5] text-[#006A63] border-[#CCF0EC] hover:bg-[#FEF2F2] hover:text-[#BA1A1A] hover:border-[#FECACA] dark:bg-[#0D2C28] dark:text-[#2DD4BF] dark:border-[#14B8A6]/60 dark:hover:bg-[#331517] dark:hover:text-[#F87171] dark:hover:border-[#DC2626]'
+                        : 'bg-white text-[#475569] border-[#E2E8F0] hover:bg-[#E6F7F5] hover:text-[#006A63] dark:bg-[#111318] dark:text-[#9CA3AF] dark:border-[#272B36] dark:hover:bg-[#0D2C28] dark:hover:text-[#2DD4BF]'
                     }`}
                   >
                     {togglingDeviceId === dev.installationId

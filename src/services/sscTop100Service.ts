@@ -1,5 +1,5 @@
 import { doc, getDoc, setDoc, collection, getDocs, writeBatch } from 'firebase/firestore';
-import { db } from './firebaseService';
+import { db, isActiveAuthenticatedOwner } from './firebaseService';
 import { Question } from '../types';
 import {
   SscTop100Category,
@@ -153,11 +153,14 @@ class SscTop100Service {
       }
     }
 
-    // Try Firestore if user is logged in
-    if (uid && db) {
+    // Try Firestore if user is logged in and actively authenticated
+    if (isActiveAuthenticatedOwner(uid) && db) {
       try {
         const progressRef = doc(db, 'users', uid, 'ssc_top100_progress', category);
         const snapshot = await getDoc(progressRef);
+        if (!isActiveAuthenticatedOwner(uid)) {
+          return defaultProgress;
+        }
         if (snapshot.exists()) {
           const data = snapshot.data() as SscTop100Progress;
           if (isFromToday(data.lastAttemptAt, data.lastUpdatedDate)) {
@@ -166,7 +169,9 @@ class SscTop100Service {
           } else {
             // Day has passed! Reset in Firestore and cache
             this.progressMemoryCache.set(cacheKey, defaultProgress);
-            setDoc(progressRef, defaultProgress, { merge: true }).catch(() => {});
+            if (isActiveAuthenticatedOwner(uid)) {
+              setDoc(progressRef, defaultProgress, { merge: true }).catch(() => {});
+            }
             return defaultProgress;
           }
         }
@@ -225,12 +230,14 @@ class SscTop100Service {
     this.progressMemoryCache.set(cacheKey, progressWithDate);
 
     // Save to Firestore if authenticated
-    if (uid && db) {
+    if (isActiveAuthenticatedOwner(uid) && db) {
       try {
         const progressRef = doc(db, 'users', uid, 'ssc_top100_progress', category);
         await setDoc(progressRef, progressWithDate, { merge: true });
       } catch (err) {
-        console.warn('Could not sync SSC Top 100 progress to Firestore:', err);
+        if (isActiveAuthenticatedOwner(uid)) {
+          console.warn('Could not sync SSC Top 100 progress to Firestore:', err);
+        }
       }
     }
 
@@ -270,7 +277,7 @@ class SscTop100Service {
     const cacheKey = `${uid || 'guest'}_${category}`;
     this.progressMemoryCache.set(cacheKey, resetProgress);
 
-    if (uid && db) {
+    if (isActiveAuthenticatedOwner(uid) && db) {
       try {
         const progressRef = doc(db, 'users', uid, 'ssc_top100_progress', category);
         await setDoc(progressRef, resetProgress);

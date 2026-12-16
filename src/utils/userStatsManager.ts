@@ -8,7 +8,7 @@ import {
 } from '../types';
 import { questionReviewScheduler } from '../services/questionReviewScheduler';
 import { recordAttemptEvent, AttemptSource, normalizeCategory } from '../services/attemptTrackingService';
-import { auth, db } from '../services/firebaseService';
+import { auth, db, isActiveAuthenticatedOwner } from '../services/firebaseService';
 import { doc, setDoc, getDoc } from 'firebase/firestore';
 
 const STORAGE_KEY_DAILY_STATS_PREFIX = 'vocabclash_daily_stats_v3_';
@@ -287,18 +287,19 @@ export function recordQuestionAttempt(params: {
 
 let syncTimeout: any = null;
 async function syncStatsToCloud(): Promise<void> {
-  const user = auth.currentUser;
-  if (!user) return;
+  const uid = auth.currentUser?.uid;
+  if (!isActiveAuthenticatedOwner(uid)) return;
 
   if (syncTimeout) clearTimeout(syncTimeout);
   syncTimeout = setTimeout(async () => {
     try {
-      const totals = getPersistentTotals();
-      const dailyMap = getDailyStatsMap();
+      if (!isActiveAuthenticatedOwner(uid)) return;
+      const totals = getPersistentTotals(uid);
+      const dailyMap = getDailyStatsMap(uid);
       const today = getTodayStr();
       const todayRecord = dailyMap[today];
 
-      const statsDocRef = doc(db, 'users', user.uid, 'stats_summary', 'main');
+      const statsDocRef = doc(db, 'users', uid, 'stats_summary', 'main');
       await setDoc(
         statsDocRef,
         {
@@ -310,7 +311,9 @@ async function syncStatsToCloud(): Promise<void> {
         { merge: true }
       );
     } catch (e) {
-      console.warn('Error saving stats to cloud:', e);
+      if (isActiveAuthenticatedOwner(uid)) {
+        console.warn('Error saving stats to cloud:', e);
+      }
     }
   }, 4000);
 }
@@ -622,11 +625,12 @@ export function getUserStatsSummary(
  * Hydrates cloud stats when user logs in
  */
 export async function hydrateStatsFromCloud(uid: string): Promise<void> {
-  if (!uid) return;
+  if (!isActiveAuthenticatedOwner(uid)) return;
   setUserStatsAuthUid(uid);
   try {
     const statsDocRef = doc(db, 'users', uid, 'stats_summary', 'main');
     const snap = await getDoc(statsDocRef);
+    if (!isActiveAuthenticatedOwner(uid)) return;
     if (snap.exists()) {
       const data = snap.data();
       if (data?.totals) {

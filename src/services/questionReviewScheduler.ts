@@ -1,5 +1,5 @@
 import { Question, QuestionCategory } from '../types';
-import { db, auth } from './firebaseService';
+import { db, auth, isActiveAuthenticatedOwner } from './firebaseService';
 import { collection, doc, writeBatch, getDocs, query, orderBy, limit, startAfter, DocumentData, QueryDocumentSnapshot } from 'firebase/firestore';
 import { syncHistoryWithReviewStates, setHistoryAuthUid } from '../utils/questionHistoryManager';
 
@@ -500,8 +500,8 @@ class QuestionReviewScheduler {
   }
 
   public async flushCloudSync(): Promise<void> {
-    const user = auth.currentUser;
-    if (!user || this.pendingSyncKeys.size === 0) return;
+    const uid = auth.currentUser?.uid;
+    if (!isActiveAuthenticatedOwner(uid) || this.pendingSyncKeys.size === 0) return;
 
     if (this.syncTimer) {
       clearTimeout(this.syncTimer);
@@ -521,7 +521,7 @@ class QuestionReviewScheduler {
         if (state) {
           // Sanitize key for Firestore doc ID
           const safeDocId = encodeURIComponent(key).replace(/\./g, '_').slice(0, 100);
-          const docRef = doc(db, 'users', user.uid, 'review_progress', safeDocId);
+          const docRef = doc(db, 'users', uid, 'review_progress', safeDocId);
           const payload = {
             ...state,
             dueAt: state.dueAt || state.nextReviewAt || now,
@@ -534,11 +534,13 @@ class QuestionReviewScheduler {
         }
       }
 
-      if (opCount > 0) {
+      if (opCount > 0 && isActiveAuthenticatedOwner(uid)) {
         await batch.commit();
       }
     } catch (err) {
-      console.warn('Error syncing review progress to Firestore:', err);
+      if (isActiveAuthenticatedOwner(uid)) {
+        console.warn('Error syncing review progress to Firestore:', err);
+      }
       // Re-add unsynced keys on failure so they are retried on next sync/lifecycle
       for (const k of keysToSync) this.pendingSyncKeys.add(k);
     }
@@ -593,6 +595,7 @@ class QuestionReviewScheduler {
    * Merges authoritative cloud review state into local Map deterministically.
    */
   public async hydrateUserProgressFromCloud(uid: string): Promise<number> {
+    if (!isActiveAuthenticatedOwner(uid)) return 0;
     try {
       const colRef = collection(db, 'users', uid, 'review_progress');
       let count = 0;
@@ -601,12 +604,13 @@ class QuestionReviewScheduler {
       const PAGE_SIZE = 500;
 
       while (hasMore) {
+        if (!isActiveAuthenticatedOwner(uid)) return count;
         const q = lastDoc
           ? query(colRef, orderBy('updatedAt', 'desc'), startAfter(lastDoc), limit(PAGE_SIZE))
           : query(colRef, orderBy('updatedAt', 'desc'), limit(PAGE_SIZE));
 
         const snap = await getDocs(q);
-        if (snap.empty) {
+        if (!isActiveAuthenticatedOwner(uid) || snap.empty) {
           hasMore = false;
           break;
         }

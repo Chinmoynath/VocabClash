@@ -261,19 +261,21 @@ export const Top100Page: React.FC<Top100PageProps> = ({
     const col = collections[subView.category];
     const prog = categoryProgressMap[subView.category];
     return (
-      <div className="w-full max-w-5xl mx-auto px-3 sm:px-4 pt-3 pb-10">
-        <Top100RevisionView
-          collection={col}
-          progress={prog}
-          userId={userId}
-          bookmarkedIds={bookmarkedSet}
-          onProgressChange={handleProgressUpdated}
-          onToggleBookmarkQuestion={onToggleBookmarkQuestion}
-          onStartPractice={() =>
-            setSubView({ mode: 'practice', category: subView.category, incorrectOnly: false })
-          }
-          onBackToHub={() => setSubView({ mode: 'hub' })}
-        />
+      <div className="min-h-full w-full bg-[#FAF8F5] dark:bg-[#0A0B0E] text-[#111318] dark:text-white">
+        <div className="w-full max-w-4xl mx-auto px-4 pt-4 pb-12">
+          <Top100RevisionView
+            collection={col}
+            progress={prog}
+            userId={userId}
+            bookmarkedIds={bookmarkedSet}
+            onProgressChange={handleProgressUpdated}
+            onToggleBookmarkQuestion={onToggleBookmarkQuestion}
+            onStartPractice={() =>
+              setSubView({ mode: 'practice', category: subView.category, incorrectOnly: false })
+            }
+            onBackToHub={() => setSubView({ mode: 'hub' })}
+          />
+        </div>
       </div>
     );
   }
@@ -283,320 +285,329 @@ export const Top100Page: React.FC<Top100PageProps> = ({
     const col = collections[subView.category];
     const prog = categoryProgressMap[subView.category];
     return (
-      <div className="w-full max-w-5xl mx-auto px-3 sm:px-4 pt-3 pb-10">
-        <Top100PracticeView
-          collection={col}
-          progress={prog}
-          userId={userId}
-          incorrectOnly={subView.incorrectOnly}
-          bookmarkedIds={bookmarkedSet}
-          onProgressChange={handleProgressUpdated}
-          onSaveMistakeToVault={onSaveMistakeToVault}
-          onToggleBookmarkQuestion={onToggleBookmarkQuestion}
-          onOpenRevision={() => setSubView({ mode: 'revision', category: subView.category })}
-          onBackToHub={() => setSubView({ mode: 'hub' })}
-        />
+      <div className="min-h-full w-full bg-[#FAF8F5] dark:bg-[#0A0B0E] text-[#111318] dark:text-white">
+        <div className="w-full max-w-4xl mx-auto px-4 pt-4 pb-12">
+          <Top100PracticeView
+            collection={col}
+            progress={prog}
+            userId={userId}
+            incorrectOnly={subView.incorrectOnly}
+            bookmarkedIds={bookmarkedSet}
+            onProgressChange={handleProgressUpdated}
+            onSaveMistakeToVault={onSaveMistakeToVault}
+            onToggleBookmarkQuestion={onToggleBookmarkQuestion}
+            onOpenRevision={() => setSubView({ mode: 'revision', category: subView.category })}
+            onBackToHub={() => setSubView({ mode: 'hub' })}
+          />
+        </div>
       </div>
     );
   }
 
-  // Main Standalone Top 100 Hub
+  // Main Standalone Top 100 Hub (Day & Night)
   return (
-    <div className="w-full max-w-5xl mx-auto px-3 sm:px-4 pt-3 pb-12 space-y-5">
-      {/* Header */}
-      <div className="flex items-start justify-between gap-3 flex-wrap">
-        <div className="flex items-start gap-3">
-          <button
-            type="button"
-            onClick={() => {
-              soundManager.playTap();
-              onBackToArena();
-            }}
-            className="mt-0.5 p-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 hover:text-white transition-colors cursor-pointer"
-            aria-label="Back to Arena"
-          >
-            <ArrowLeft className="w-4 h-4" />
-          </button>
-          <div>
-            <div className="flex items-center gap-2">
-              <Flame className="w-5 h-5 text-cyan-300 shrink-0" />
-              <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight">
-                Top 100
-              </h1>
+    <div className="min-h-full w-full bg-[#FAF8F5] dark:bg-[#0A0B0E] text-[#111318] dark:text-white">
+      <div className="w-full max-w-4xl mx-auto px-4 pt-4 pb-12 space-y-4">
+        {/* Header */}
+        <header className="flex items-start justify-between gap-3 flex-wrap">
+          <div className="flex items-start gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                soundManager.playTap();
+                onBackToArena();
+              }}
+              className="w-10 h-10 rounded-full bg-white dark:bg-[#111318] border border-[#E5E0D8] dark:border-[#272B36] hover:border-[#D1C7B8] dark:hover:border-[#3E4454] text-[#374151] dark:text-[#D1D5DB] hover:text-[#111318] dark:hover:text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+              aria-label="Back to Arena"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <Flame className="w-5 h-5 text-[#C2410C] dark:text-[#FB923C] fill-[#C2410C] dark:fill-[#FB923C] shrink-0" />
+                <h1 className="font-daybreak-serif text-2xl font-bold text-[#111318] dark:text-white tracking-tight">
+                  Top 100
+                </h1>
+              </div>
+              <p className="text-sm text-[#6B7280] dark:text-[#9CA3AF] mt-0.5">
+                Master the most important vocabulary for your exam.
+              </p>
             </div>
-            <p className="text-xs sm:text-sm text-zinc-400 mt-0.5">
-              Master the most important vocabulary for your exam.
-            </p>
           </div>
-        </div>
 
-        {isHydrating && (
-          <div className="inline-flex items-center gap-1.5 text-xs text-zinc-400">
-            <Loader2 className="w-3.5 h-3.5 animate-spin text-cyan-400" />
-            <span>Syncing progress</span>
-          </div>
-        )}
-      </div>
-
-      {/* Examination Group & Sub-Exam Filters */}
-      <div className="bg-zinc-950/95 border border-zinc-800 rounded-2xl p-4 space-y-3.5">
-        <div className="space-y-2">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
-            Examination Group
-          </div>
-          <div className="flex items-center gap-2 flex-wrap">
-            {availableGroups.map((group) => {
-              const active = group.id === examGroup;
-              return (
-                <button
-                  key={group.id}
-                  type="button"
-                  onClick={() => handleSelectExamGroup(group.id)}
-                  className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold border transition-colors cursor-pointer ${
-                    active
-                      ? 'bg-cyan-400 text-zinc-950 border-cyan-300'
-                      : 'bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border-zinc-800'
-                  }`}
-                >
-                  {group.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Optional Sub-Exam Filters */}
-        {activeGroupConfig.subExams.length > 1 && (
-          <div className="space-y-2 pt-3 border-t border-zinc-800/80">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
-              Specific Exam (Optional)
+          {isHydrating && (
+            <div className="inline-flex items-center gap-1.5 text-xs font-medium text-[#6B7280] dark:text-[#9CA3AF] pt-2">
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#C2410C] dark:text-[#FB923C]" />
+              <span>Syncing progress</span>
             </div>
-            <div className="flex items-center gap-1.5 flex-wrap">
-              {activeGroupConfig.subExams.map((sub) => {
-                const active = sub.id === subExam;
+          )}
+        </header>
+
+        {/* Examination Group & Sub-Exam Filters */}
+        <section className="bg-white dark:bg-[#111318] border border-[#E5E0D8] dark:border-[#272B36] rounded-2xl p-4 space-y-3.5">
+          <div className="space-y-2">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#6B7280] dark:text-[#9CA3AF]">
+              Examination Group
+            </div>
+            <div className="flex items-center gap-2 flex-wrap">
+              {availableGroups.map((group) => {
+                const active = group.id === examGroup;
                 return (
                   <button
-                    key={sub.id}
+                    key={group.id}
                     type="button"
-                    onClick={() => handleSelectSubExam(sub.id)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                    onClick={() => handleSelectExamGroup(group.id)}
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
                       active
-                        ? 'bg-cyan-400/15 text-cyan-300 border-cyan-400/45'
-                        : 'bg-zinc-900/70 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200 border-zinc-800'
+                        ? 'bg-[#C2410C] text-white border-[#C2410C]'
+                        : 'bg-[#F3EFE9] dark:bg-[#181B22] border-[#E5E0D8] dark:border-[#272B36] hover:border-[#D1C7B8] dark:hover:border-[#3E4454] text-[#374151] dark:text-[#D1D5DB] hover:text-[#111318] dark:hover:text-white'
                     }`}
                   >
-                    {sub.shortLabel}
+                    {group.label}
                   </button>
                 );
               })}
             </div>
           </div>
-        )}
-      </div>
 
-      {/* Exam-Level Progress Summary Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 tabular-nums">
-        <div className="bg-zinc-950/90 border border-zinc-800 rounded-xl p-3.5">
-          <div className="text-[11px] font-semibold text-zinc-500">Attempted</div>
-          <div className="text-lg sm:text-xl font-black text-white mt-0.5">
-            {aggregateStats.attempted}
-            <span className="text-xs font-semibold text-zinc-500">
-              /{aggregateStats.totalAvailable}
+          {/* Optional Sub-Exam Filters */}
+          {activeGroupConfig.subExams.length > 1 && (
+            <div className="space-y-2 pt-3 border-t border-[#E5E0D8] dark:border-[#272B36]">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#6B7280] dark:text-[#9CA3AF]">
+                Specific Exam (Optional)
+              </div>
+              <div className="flex items-center gap-2 flex-wrap">
+                {activeGroupConfig.subExams.map((sub) => {
+                  const active = sub.id === subExam;
+                  return (
+                    <button
+                      key={sub.id}
+                      type="button"
+                      onClick={() => handleSelectSubExam(sub.id)}
+                      className={`px-3 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-[#FFF7ED] dark:bg-[#3A190A] border-[#FDBA74] dark:border-[#8A4423] text-[#9A3412] dark:text-[#FB923C]'
+                          : 'bg-[#F3EFE9] dark:bg-[#181B22] border-[#E5E0D8] dark:border-[#272B36] hover:border-[#D1C7B8] dark:hover:border-[#3E4454] text-[#374151] dark:text-[#D1D5DB] hover:text-[#111318] dark:hover:text-white'
+                      }`}
+                    >
+                      {sub.shortLabel}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* Exam-Level Progress Summary Strip */}
+        <section className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 tabular-nums">
+          <article className="bg-white dark:bg-[#111318] border border-[#E5E0D8] dark:border-[#272B36] rounded-2xl p-3.5 flex flex-col gap-1">
+            <span className="text-xs font-semibold text-[#6B7280] dark:text-[#9CA3AF]">Attempted</span>
+            <div className="font-daybreak-serif text-2xl font-bold leading-tight">
+              <span className="text-[#111318] dark:text-white">{aggregateStats.attempted}</span>
+              <span className="text-base font-semibold text-[#6B7280] dark:text-[#9CA3AF]">
+                /{aggregateStats.totalAvailable}
+              </span>
+            </div>
+          </article>
+          <article className="bg-white dark:bg-[#111318] border border-[#E5E0D8] dark:border-[#272B36] rounded-2xl p-3.5 flex flex-col gap-1">
+            <span className="text-xs font-semibold text-[#6B7280] dark:text-[#9CA3AF]">Accuracy</span>
+            <span className="font-daybreak-serif text-2xl font-bold leading-tight text-[#9A3412] dark:text-[#FB923C]">
+              {aggregateStats.accuracy}%
             </span>
-          </div>
-        </div>
-        <div className="bg-zinc-950/90 border border-zinc-800 rounded-xl p-3.5">
-          <div className="text-[11px] font-semibold text-zinc-500">Accuracy</div>
-          <div className="text-lg sm:text-xl font-black text-cyan-300 mt-0.5">
-            {aggregateStats.accuracy}%
-          </div>
-        </div>
-        <div className="bg-zinc-950/90 border border-zinc-800 rounded-xl p-3.5">
-          <div className="text-[11px] font-semibold text-zinc-500">Words Mastered</div>
-          <div className="text-lg sm:text-xl font-black text-emerald-300 mt-0.5">
-            {aggregateStats.mastered}
-          </div>
-        </div>
-        <div className="bg-zinc-950/90 border border-zinc-800 rounded-xl p-3.5">
-          <div className="text-[11px] font-semibold text-zinc-500">Remaining</div>
-          <div className="text-lg sm:text-xl font-black text-zinc-200 mt-0.5">
-            {aggregateStats.remaining}
-          </div>
-        </div>
-      </div>
+          </article>
+          <article className="bg-white dark:bg-[#111318] border border-[#E5E0D8] dark:border-[#272B36] rounded-2xl p-3.5 flex flex-col gap-1">
+            <span className="text-xs font-semibold text-[#6B7280] dark:text-[#9CA3AF]">Words Mastered</span>
+            <span className="font-daybreak-serif text-2xl font-bold leading-tight text-[#0F766E] dark:text-[#2DD4BF]">
+              {aggregateStats.mastered}
+            </span>
+          </article>
+          <article className="bg-white dark:bg-[#111318] border border-[#E5E0D8] dark:border-[#272B36] rounded-2xl p-3.5 flex flex-col gap-1">
+            <span className="text-xs font-semibold text-[#6B7280] dark:text-[#9CA3AF]">Remaining</span>
+            <span className="font-daybreak-serif text-2xl font-bold leading-tight text-[#111318] dark:text-white">
+              {aggregateStats.remaining}
+            </span>
+          </article>
+        </section>
 
-      {/* 4 Independent Vocabulary Category Collections */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {TOP100_CATEGORIES.map((cat) => {
-          const col = collections[cat.id];
-          const prog = categoryProgressMap[cat.id];
-          const summary = computeTop100ProgressSummary(prog, col.questionIds);
-          const availableCount = col.items.length;
-          const isUnavailable = availableCount === 0;
-          const hasStartedRevision = prog.revisionCursorIndex > 0;
-          const hasStartedPractice = summary.attemptedCount > 0;
+        {/* 4 Independent Vocabulary Category Collections */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+          {TOP100_CATEGORIES.map((cat) => {
+            const col = collections[cat.id];
+            const prog = categoryProgressMap[cat.id];
+            const summary = computeTop100ProgressSummary(prog, col.questionIds);
+            const availableCount = col.items.length;
+            const isUnavailable = availableCount === 0;
+            const hasStartedRevision = prog.revisionCursorIndex > 0;
+            const hasStartedPractice = summary.attemptedCount > 0;
 
-          return (
-            <div
-              key={`${col.collectionKey}`}
-              className="bg-zinc-950/95 border border-zinc-800 rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4 shadow-lg"
-            >
-              <div className="space-y-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <h2 className="text-base sm:text-lg font-extrabold text-white tracking-tight">
-                      {cat.title}
-                    </h2>
-                    <p className="text-xs text-zinc-400 mt-0.5">{cat.description}</p>
-                  </div>
-                  <div className="text-right shrink-0 tabular-nums">
-                    <div className="text-xs font-bold text-cyan-300">
-                      {availableCount === 100
-                        ? '100 Qs'
-                        : availableCount > 0
-                        ? `${availableCount} available`
-                        : '0 available'}
+            return (
+              <article
+                key={`${col.collectionKey}`}
+                className="bg-white dark:bg-[#111318] border border-[#E5E0D8] dark:border-[#272B36] rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4"
+              >
+                <div className="space-y-3.5">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <h2 className="font-daybreak-serif text-lg font-semibold text-[#111318] dark:text-white tracking-tight">
+                        {cat.title}
+                      </h2>
+                      <p className="text-sm text-[#6B7280] dark:text-[#9CA3AF] mt-0.5 leading-snug">
+                        {cat.description}
+                      </p>
                     </div>
-                    {col.verifiedPyqCount > 0 && (
-                      <div className="text-[10px] text-emerald-400 font-semibold mt-0.5">
-                        {col.verifiedPyqCount} verified PYQ
+                    <div className="text-right shrink-0 tabular-nums">
+                      <div className="text-sm font-semibold text-[#9A3412] dark:text-[#FB923C]">
+                        {availableCount === 100
+                          ? '100 Qs'
+                          : availableCount > 0
+                          ? `${availableCount} available`
+                          : '0 available'}
                       </div>
-                    )}
+                      {col.verifiedPyqCount > 0 && (
+                        <div className="text-[11px] font-semibold text-[#0F766E] dark:text-[#2DD4BF] mt-0.5">
+                          {col.verifiedPyqCount} verified PYQ
+                        </div>
+                      )}
+                    </div>
                   </div>
-                </div>
 
-                {isUnavailable ? (
-                  <div className="p-3 rounded-xl bg-zinc-900/70 border border-zinc-800/80 text-xs text-zinc-400">
-                    No reliable {cat.shortTitle.toLowerCase()} are available for{' '}
-                    <span className="text-zinc-200 font-semibold">{activeExamLabel}</span> yet. Try
-                    selecting <span className="text-cyan-300 font-semibold">All {activeGroupConfig.label}</span>.
-                  </div>
-                ) : (
-                  <>
-                    {/* Progress Bar */}
-                    <div className="space-y-1.5">
-                      <div className="h-1.5 w-full rounded-full bg-zinc-900 overflow-hidden">
+                  {isUnavailable ? (
+                    <div className="p-3 rounded-xl bg-[#F3EFE9] dark:bg-[#181B22] border border-[#E5E0D8] dark:border-[#272B36] text-xs text-[#6B7280] dark:text-[#9CA3AF]">
+                      No reliable {cat.shortTitle.toLowerCase()} are available for{' '}
+                      <span className="text-[#111318] dark:text-white font-semibold">{activeExamLabel}</span> yet. Try
+                      selecting{' '}
+                      <span className="text-[#9A3412] dark:text-[#FB923C] font-semibold">
+                        All {activeGroupConfig.label}
+                      </span>
+                      .
+                    </div>
+                  ) : (
+                    <>
+                      {/* Progress Bar */}
+                      <div className="w-full h-1.5 rounded-full bg-[#F3EFE9] dark:bg-[#181B22] overflow-hidden">
                         <div
-                          className="h-full rounded-full bg-cyan-400 transition-all duration-300"
+                          className="h-full rounded-full bg-[#C2410C] dark:bg-[#FB923C] transition-all duration-300"
                           style={{ width: `${summary.completionPercent}%` }}
                         />
                       </div>
 
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 text-[11px] tabular-nums">
-                        <div>
-                          <span className="text-zinc-500 block">Attempted</span>
-                          <span className="font-bold text-zinc-100">
+                      {/* 2x2 Sub-stats */}
+                      <div className="grid grid-cols-2 gap-x-4 gap-y-2.5 text-xs tabular-nums">
+                        <div className="flex flex-col gap-0.5">
+                          <span className="text-[#6B7280] dark:text-[#9CA3AF]">Attempted</span>
+                          <span className="font-daybreak-mono font-semibold text-[#111318] dark:text-white">
                             {summary.attemptedCount}/{summary.totalAvailable}
                           </span>
                         </div>
-                        <div>
-                          <span className="text-zinc-500 block">Right / Wrong</span>
-                          <span className="font-bold">
-                            <span className="text-emerald-400">{summary.correctCount}</span>
-                            <span className="text-zinc-600"> / </span>
-                            <span className="text-rose-400">{summary.incorrectCount}</span>
+                        <div className="flex flex-col gap-0.5">
+                          <span className="text-[#6B7280] dark:text-[#9CA3AF]">Right / Wrong</span>
+                          <span className="font-daybreak-mono font-semibold">
+                            <span className="text-[#0F766E] dark:text-[#2DD4BF]">{summary.correctCount}</span>
+                            <span className="text-[#6B7280] dark:text-[#9CA3AF]"> / </span>
+                            <span className="text-[#B91C1C] dark:text-[#F87171]">{summary.incorrectCount}</span>
                           </span>
                         </div>
-                        <div>
-                          <span className="text-zinc-500 block">Accuracy</span>
-                          <span className="font-bold text-cyan-300">
+                        <div className="flex flex-col gap-0.5">
+                          <span className="text-[#6B7280] dark:text-[#9CA3AF]">Accuracy</span>
+                          <span className="font-daybreak-mono font-semibold text-[#9A3412] dark:text-[#FB923C]">
                             {summary.accuracyPercent}%
                           </span>
                         </div>
-                        <div>
-                          <span className="text-zinc-500 block">Mastered</span>
-                          <span className="font-bold text-emerald-300 inline-flex items-center gap-1">
-                            <CheckCircle2 className="w-3 h-3" />
+                        <div className="flex flex-col gap-0.5">
+                          <span className="text-[#6B7280] dark:text-[#9CA3AF]">Mastered</span>
+                          <span className="font-daybreak-mono font-semibold text-[#0F766E] dark:text-[#2DD4BF] inline-flex items-center gap-1">
+                            <CheckCircle2 className="w-3.5 h-3.5" />
                             {summary.masteredCount}
                           </span>
                         </div>
                       </div>
-                    </div>
-                  </>
-                )}
-              </div>
-
-              {/* Action Buttons */}
-              {!isUnavailable && (
-                <div className="space-y-2 pt-2 border-t border-zinc-800/80">
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleOpenCategory(cat.id, 'revision')}
-                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-bold text-zinc-100 transition-colors cursor-pointer"
-                    >
-                      <BookOpen className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
-                      <span className="truncate">
-                        {hasStartedRevision ? 'Continue Revision' : 'Start Revision'}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleOpenCategory(cat.id, 'practice', false)}
-                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-zinc-950 text-xs font-bold transition-colors cursor-pointer"
-                    >
-                      <Play className="w-3.5 h-3.5 fill-current shrink-0" />
-                      <span className="truncate">
-                        {hasStartedPractice && summary.remainingCount > 0
-                          ? 'Continue Practice'
-                          : 'Start Practice'}
-                      </span>
-                    </button>
-                  </div>
-
-                  {(summary.incorrectCount > 0 || hasStartedPractice) && (
-                    <div className="flex items-center justify-between gap-2 flex-wrap pt-0.5">
-                      {summary.incorrectCount > 0 ? (
-                        <button
-                          type="button"
-                          onClick={() => handleOpenCategory(cat.id, 'practice', true)}
-                          className="inline-flex items-center gap-1.5 text-xs font-semibold text-rose-300 hover:text-rose-200 transition-colors cursor-pointer"
-                        >
-                          <Target className="w-3.5 h-3.5" />
-                          <span>Practise Incorrect ({summary.incorrectCount})</span>
-                        </button>
-                      ) : (
-                        <span className="text-[11px] text-zinc-500 tabular-nums">
-                          {summary.remainingCount} remaining
-                        </span>
-                      )}
-
-                      {hasStartedPractice &&
-                        (confirmRestartCategory === cat.id ? (
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => handleRestartCategoryPractice(cat.id)}
-                              className="text-xs font-bold text-amber-300 hover:text-amber-200 cursor-pointer"
-                            >
-                              Confirm Reset
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setConfirmRestartCategory(null)}
-                              className="text-xs text-zinc-500 hover:text-zinc-300 cursor-pointer"
-                            >
-                              Cancel
-                            </button>
-                          </div>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => setConfirmRestartCategory(cat.id)}
-                            className="inline-flex items-center gap-1 text-xs font-semibold text-zinc-400 hover:text-zinc-200 transition-colors cursor-pointer"
-                          >
-                            <RotateCcw className="w-3 h-3" />
-                            <span>Restart Practice</span>
-                          </button>
-                        ))}
-                    </div>
+                    </>
                   )}
                 </div>
-              )}
-            </div>
-          );
-        })}
+
+                {/* Action Buttons */}
+                {!isUnavailable && (
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenCategory(cat.id, 'revision')}
+                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-[#F3EFE9] dark:bg-[#181B22] hover:bg-[#EAE3D8] dark:hover:bg-[#222630] border border-[#E5E0D8] dark:border-[#272B36] hover:border-[#D1C7B8] dark:hover:border-[#3E4454] text-xs font-semibold text-[#111318] dark:text-white transition-colors cursor-pointer"
+                      >
+                        <BookOpen className="w-3.5 h-3.5 text-[#9A3412] dark:text-[#FB923C] shrink-0" />
+                        <span className="truncate">
+                          {hasStartedRevision ? 'Continue Revision' : 'Start Revision'}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleOpenCategory(cat.id, 'practice', false)}
+                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-[#C2410C] hover:bg-[#9A3412] dark:hover:bg-[#D94E14] text-white text-xs font-semibold transition-colors cursor-pointer"
+                      >
+                        <Play className="w-3.5 h-3.5 fill-current shrink-0" />
+                        <span className="truncate">
+                          {hasStartedPractice && summary.remainingCount > 0
+                            ? 'Continue Practice'
+                            : 'Start Practice'}
+                        </span>
+                      </button>
+                    </div>
+
+                    {(summary.incorrectCount > 0 || hasStartedPractice) && (
+                      <div className="flex items-center justify-between gap-2 flex-wrap pt-2.5 border-t border-[#E5E0D8] dark:border-[#272B36]">
+                        {summary.incorrectCount > 0 ? (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenCategory(cat.id, 'practice', true)}
+                            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#B91C1C] dark:text-[#F87171] hover:opacity-80 transition-opacity cursor-pointer tabular-nums"
+                          >
+                            <Target className="w-3.5 h-3.5" />
+                            <span>Practise Incorrect ({summary.incorrectCount})</span>
+                          </button>
+                        ) : (
+                          <span className="text-[11px] font-medium text-[#6B7280] dark:text-[#9CA3AF] tabular-nums">
+                            {summary.remainingCount} remaining
+                          </span>
+                        )}
+
+                        {hasStartedPractice &&
+                          (confirmRestartCategory === cat.id ? (
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => handleRestartCategoryPractice(cat.id)}
+                                className="text-xs font-semibold text-[#C2410C] dark:text-[#FB923C] hover:underline cursor-pointer"
+                              >
+                                Confirm Reset
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmRestartCategory(null)}
+                                className="text-xs font-medium text-[#6B7280] dark:text-[#9CA3AF] hover:text-[#111318] dark:hover:text-white cursor-pointer"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmRestartCategory(cat.id)}
+                              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#374151] dark:text-[#D1D5DB] hover:text-[#111318] dark:hover:text-white transition-colors cursor-pointer"
+                            >
+                              <RotateCcw className="w-3.5 h-3.5" />
+                              <span>Restart Practice</span>
+                            </button>
+                          ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </article>
+            );
+          })}
+        </div>
       </div>
     </div>
   );
