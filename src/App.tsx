@@ -152,6 +152,7 @@ import {
   LEGACY_ONBOARDING_SEEN_KEY,
   ONBOARDING_VERSION,
   getStoredOnboardingState,
+  isOnboardingPendingOnFreshLaunch,
   resolveOnboardingExamPreferences,
   resolveOnboardingTransferForAuth,
   saveStoredOnboardingState,
@@ -1004,8 +1005,8 @@ export default function App() {
   const [showStreakModal, setShowStreakModal] = useState<boolean>(false);
   const [showStatsModal, setShowStatsModal] = useState<boolean>(false);
   const [showAppGuideModal, setShowAppGuideModal] = useState<boolean>(false);
-  // Personalized first-time onboarding modal — gated strictly on auth/profile resolution (no banner flash)
-  const [showTourModal, setShowTourModal] = useState<boolean>(false);
+  // Personalized first-time onboarding modal — evaluated synchronously on launch so first-time visitors never see an Arena flash
+  const [showTourModal, setShowTourModal] = useState<boolean>(() => isOnboardingPendingOnFreshLaunch());
   const [onboardingEntryPoint, setOnboardingEntryPoint] = useState<'first_launch' | 'manual'>('first_launch');
   const onboardingBackHandlerRef = useRef<(() => boolean) | null>(null);
   const resumeOnboardingAfterProfileCloseRef = useRef<boolean>(false);
@@ -2372,6 +2373,8 @@ export default function App() {
           if (!bypass && !signingOutUid) {
             setOnboardingEntryPoint('first_launch');
             setShowTourModal(true);
+          } else if (bypass && !resumeOnboardingAfterProfileCloseRef.current) {
+            setShowTourModal(false);
           }
         }
       }

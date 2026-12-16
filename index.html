@@ -1,26 +1,27 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <!-- Synchronous Theme Initialization (Zero-Flash Startup: preserves dark default for existing users) -->
+    <!-- Synchronous Theme Initialization (Zero-Flash Startup: Day mode default for new visitors) -->
     <script>
       (function() {
         try {
           var pref = window.localStorage ? window.localStorage.getItem('vocabclash_theme_v1') : null;
-          var isDark = true;
-          if (pref === 'light') {
-            isDark = false;
-          } else if (pref === 'system') {
-            isDark = !(window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches);
-          } else {
+          var isDark = false;
+          if (pref === 'dark') {
             isDark = true;
+          } else if (pref === 'system') {
+            isDark = Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          } else {
+            isDark = false;
           }
           var root = document.documentElement;
           root.classList.toggle('dark', isDark);
           root.setAttribute('data-theme', isDark ? 'dark' : 'light');
           root.style.colorScheme = isDark ? 'dark' : 'light';
         } catch (e) {
-          document.documentElement.classList.add('dark');
-          document.documentElement.setAttribute('data-theme', 'dark');
+          document.documentElement.classList.remove('dark');
+          document.documentElement.setAttribute('data-theme', 'light');
+          document.documentElement.style.colorScheme = 'light';
         }
       })();
     </script>
@@ -134,15 +135,15 @@
     <link rel="apple-touch-icon" sizes="192x192" href="/icon-192.png" />
     <link rel="apple-touch-icon" sizes="512x512" href="/icon-512.png" />
     <link rel="manifest" href="/manifest.json" />
-    <meta name="theme-color" content="#020617" />
-    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" content="#FFFFFF" />
+    <meta name="color-scheme" content="light dark" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="VocabClash" />
     <meta name="application-name" content="VocabClash" />
-    <meta name="msapplication-TileColor" content="#020617" />
-    <meta name="msapplication-navbutton-color" content="#020617" />
+    <meta name="msapplication-TileColor" content="#FAF8F5" />
+    <meta name="msapplication-navbutton-color" content="#FAF8F5" />
 
     <!-- Critical Zero-Latency Startup Paint: Theme-aware baseline (Daybreak #F8FAFC / Dark Navy #020617) -->
     <style>

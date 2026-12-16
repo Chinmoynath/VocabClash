@@ -1,0 +1,183 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Onboarding Ready (Day) — VocabClash</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            'day-bg': '#FAF8F5',
+            'day-surface': '#FFFFFF',
+            'day-elevated': '#F3EFE9',
+            'day-border': '#E5E0D8',
+            'day-border-strong': '#D1C7B8',
+            'day-ink': '#111318',
+            'day-secondary': '#374151',
+            'day-muted': '#6B7280',
+            'terracotta': '#C2410C',
+            'terracotta-deep': '#9A3412',
+            'terracotta-tint': '#FFF7ED',
+            'terracotta-border': '#FDBA74',
+            'teal-deep': '#0F766E',
+            'teal-tint': '#F0FDFA',
+            'teal-border': '#5EEAD4',
+            'mono-white': '#FFFFFF',
+          },
+          borderRadius: {
+            'sm': '6px',
+            'DEFAULT': '8px',
+            'md': '10px',
+            'lg': '12px',
+            'xl': '16px',
+            'full': '9999px',
+          },
+          spacing: {
+            'gutter-xs': '4px',
+            'gutter-sm': '8px',
+            'gutter-md': '12px',
+            'gutter-lg': '16px',
+            'gutter-xl': '24px',
+            'page-margin': '16px',
+          },
+          fontFamily: {
+            'display': ['"Domine"', 'sans-serif'],
+            'headline': ['"Domine"', 'sans-serif'],
+            'title': ['"Outfit"', 'sans-serif'],
+            'body': ['"Outfit"', 'sans-serif'],
+            'label': ['"Outfit"', 'sans-serif'],
+            'mono': ['"JetBrains Mono"', 'monospace'],
+          },
+          fontSize: {
+            'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.3px', fontWeight: '700' }],
+            'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.2px', fontWeight: '700' }],
+            'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+            'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+            'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+            'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+            'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.3px', fontWeight: '600' }],
+            'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.4px', fontWeight: '600' }],
+          },
+        },
+      },
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Domine:wght@600;700&amp;family=Outfit:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-day-bg text-day-ink font-body antialiased">
+  <div class="min-h-[884px] max-w-md mx-auto bg-day-bg px-page-margin py-gutter-xl flex flex-col justify-between gap-gutter-xl" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Top Navigation & Stepper -->
+    <header class="grid grid-cols-3 items-center gap-gutter-sm">
+      <div class="flex justify-start">
+        <button type="button" class="inline-flex items-center gap-gutter-xs text-day-secondary hover:text-day-ink transition-colors">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_back</span>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Back</span>
+        </button>
+      </div>
+      <div class="flex items-center justify-center gap-gutter-xs" aria-label="Step 4 of 4">
+        <span class="w-7 h-1.5 rounded-full bg-terracotta"></span>
+        <span class="w-7 h-1.5 rounded-full bg-terracotta"></span>
+        <span class="w-7 h-1.5 rounded-full bg-terracotta"></span>
+        <span class="w-7 h-1.5 rounded-full bg-terracotta"></span>
+      </div>
+      <div aria-hidden="true"></div>
+    </header>
+
+    <!-- Completion Hero & Summary -->
+    <main class="flex flex-col gap-gutter-xl">
+      <section class="flex flex-col items-center text-center gap-gutter-md">
+        <div class="w-16 h-16 rounded-xl bg-teal-tint border border-teal-border text-teal-deep flex items-center justify-center">
+          <span class="material-symbols-outlined text-headline-lg" aria-hidden="true">check_circle</span>
+        </div>
+
+        <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-day-ink">You&#39;re all set!</h1>
+        <p data-design-text-token="body-md" class="font-body text-body-md text-day-secondary text-pretty">
+          Your vocabulary preparation starts today.
+        </p>
+      </section>
+
+      <!-- Setup Summary Card -->
+      <section aria-label="Your setup summary" data-component-id="card-outlined" data-component-type="card" data-component-variant="outlined" class="bg-day-surface border border-day-border rounded-xl overflow-hidden flex flex-col">
+        <div class="p-gutter-lg border-b border-day-border flex items-center gap-gutter-md">
+          <div class="w-10 h-10 rounded-lg bg-terracotta-tint border border-terracotta-border text-terracotta-deep flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">track_changes</span>
+          </div>
+          <div class="flex flex-col gap-gutter-xs min-w-0">
+            <span data-design-text-token="label-sm" class="font-mono text-label-sm text-day-muted tracking-wider">TARGET EXAM</span>
+            <span data-design-text-token="title-md" class="font-title text-title-md text-day-ink">SSC CGL</span>
+          </div>
+        </div>
+
+        <div class="p-gutter-lg border-b border-day-border flex items-center gap-gutter-md">
+          <div class="w-10 h-10 rounded-lg bg-terracotta-tint border border-terracotta-border text-terracotta-deep flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-title-md" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">local_fire_department</span>
+          </div>
+          <div class="flex flex-col gap-gutter-xs min-w-0">
+            <span data-design-text-token="label-sm" class="font-mono text-label-sm text-day-muted tracking-wider">DAILY PRACTICE GOAL</span>
+            <span data-design-text-token="title-md" class="font-title text-title-md text-day-ink tabular-nums">
+              30 questions / day <span class="text-day-secondary font-body font-normal">(900 in 30 days)</span>
+            </span>
+          </div>
+        </div>
+
+        <div class="p-gutter-lg flex flex-col gap-gutter-md">
+          <div class="flex items-center gap-gutter-sm">
+            <span class="material-symbols-outlined text-title-md text-terracotta" aria-hidden="true">layers</span>
+            <span data-design-text-token="label-sm" class="font-mono text-label-sm text-day-muted tracking-wider">INCLUDED VOCABULARY MODULES</span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-gutter-sm">
+            <div class="bg-day-elevated border border-day-border rounded-lg px-gutter-md py-gutter-sm flex items-center gap-gutter-xs min-w-0">
+              <span class="material-symbols-outlined text-label-lg text-teal-deep shrink-0" aria-hidden="true">check</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md text-day-ink">Synonyms</span>
+            </div>
+            <div class="bg-day-elevated border border-day-border rounded-lg px-gutter-md py-gutter-sm flex items-center gap-gutter-xs min-w-0">
+              <span class="material-symbols-outlined text-label-lg text-teal-deep shrink-0" aria-hidden="true">check</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md text-day-ink">Antonyms</span>
+            </div>
+            <div class="bg-day-elevated border border-day-border rounded-lg px-gutter-md py-gutter-sm flex items-center gap-gutter-xs min-w-0">
+              <span class="material-symbols-outlined text-label-lg text-teal-deep shrink-0" aria-hidden="true">check</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md text-day-ink">One Word Substitution</span>
+            </div>
+            <div class="bg-day-elevated border border-day-border rounded-lg px-gutter-md py-gutter-sm flex items-center gap-gutter-xs min-w-0">
+              <span class="material-symbols-outlined text-label-lg text-teal-deep shrink-0" aria-hidden="true">check</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md text-day-ink">Idioms &amp; Phrases</span>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Action Buttons -->
+    <footer class="flex flex-col gap-gutter-md pt-gutter-sm">
+      <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-md rounded-full bg-terracotta text-mono-white transition-colors hover:bg-terracotta-deep">
+        <span data-design-text-token="label-lg" class="font-label text-label-lg">Start My First Quiz</span>
+        <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_forward</span>
+      </button>
+
+      <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="w-full inline-flex items-center justify-center px-gutter-lg py-gutter-md rounded-full bg-day-surface border border-day-border text-day-ink transition-colors hover:bg-day-elevated">
+        <span data-design-text-token="label-lg" class="font-label text-label-lg">Explore VocabClash</span>
+      </button>
+    </footer>
+
+  </div>
+
+
+</body></html>

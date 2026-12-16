@@ -13,7 +13,6 @@ import {
   Layers,
   Loader2,
   RotateCcw,
-  Sparkles,
   Swords,
   Target,
   Trophy,
@@ -21,6 +20,7 @@ import {
 } from 'lucide-react';
 import { ExamType, OnboardingPreferencesState, Question, QuestionCategory } from '../types';
 import { VocabClashLogo } from './VocabClashLogo';
+import { useTheme } from '../contexts/ThemeContext';
 import {
   ONBOARDING_DAILY_GOALS,
   ONBOARDING_EXAM_SECTIONS,
@@ -91,12 +91,21 @@ const CATEGORY_LABELS: Record<QuestionCategory, string> = {
   idioms: 'Idioms & Phrases',
 };
 
-const CATEGORY_BADGE_STYLES: Record<QuestionCategory, string> = {
-  synonyms: 'text-cyan-300 bg-cyan-500/10 border-cyan-500/25',
-  antonyms: 'text-amber-300 bg-amber-500/10 border-amber-500/25',
-  ows: 'text-emerald-300 bg-emerald-500/10 border-emerald-500/25',
-  idioms: 'text-sky-300 bg-sky-500/10 border-sky-500/25',
-};
+function getCategoryBadgeClasses(category: QuestionCategory, isDark: boolean): string {
+  if (category === 'ows') {
+    return isDark
+      ? 'bg-[#0D2C28] text-[#2DD4BF] border-[#14B8A6]'
+      : 'bg-[#F0FDFA] text-[#0F766E] border-[#5EEAD4]';
+  }
+  if (category === 'antonyms') {
+    return isDark
+      ? 'bg-[#2A1B0A] text-[#FBBF24] border-[#8A4423]'
+      : 'bg-[#FFFBEB] text-[#B45309] border-[#FCD34D]';
+  }
+  return isDark
+    ? 'bg-[#3A190A] text-[#FB923C] border-[#8A4423]'
+    : 'bg-[#FFF7ED] text-[#9A3412] border-[#FDBA74]';
+}
 
 const OPTION_LETTERS = ['A', 'B', 'C', 'D'];
 
@@ -115,6 +124,7 @@ export const PersonalizedOnboardingFlow: React.FC<PersonalizedOnboardingFlowProp
   onFinishToDashboard,
   onFinishToPyqDrill,
 }) => {
+  const { isDark } = useTheme();
   const restoredDraft = useMemo(() => (isOpen ? getOnboardingDraft() : null), [isOpen]);
 
   const [step, setStep] = useState<OnboardingStep>(() => {
@@ -444,30 +454,58 @@ export const PersonalizedOnboardingFlow: React.FC<PersonalizedOnboardingFlowProp
   const quizAccuracy =
     quizQuestions.length > 0 ? Math.round((quizCorrectCount / quizQuestions.length) * 100) : 0;
 
+  // Shared design tokens (Day: Warm Cream / Terracotta / Teal; Night: Deep Charcoal / Terracotta / Teal)
+  const canvasCls = isDark ? 'bg-[#0A0B0E] text-white' : 'bg-[#FAF8F5] text-[#111318]';
+  const surfaceCardCls = isDark
+    ? 'bg-[#111318] border-[#272B36]'
+    : 'bg-white border-[#E5E0D8]';
+  const unselectedCardHoverCls = isDark
+    ? 'bg-[#111318] border-[#272B36] hover:bg-[#181B22]'
+    : 'bg-white border-[#E5E0D8] hover:bg-[#F3EFE9]';
+  const selectedCardCls = isDark
+    ? 'bg-[#3A190A] border-2 border-[#FB923C]'
+    : 'bg-[#FFF7ED] border-2 border-[#C2410C]';
+  const secondaryTextCls = isDark ? 'text-[#D1D5DB]' : 'text-[#374151]';
+  const mutedTextCls = isDark ? 'text-[#9CA3AF]' : 'text-[#6B7280]';
+  const iconBadgeCls = isDark
+    ? 'bg-[#3A190A] border border-[#8A4423] text-[#FB923C]'
+    : 'bg-[#FFF7ED] border border-[#FDBA74] text-[#9A3412]';
+  const primaryPillBtnCls =
+    'w-full min-h-[48px] rounded-full bg-[#C2410C] hover:bg-[#9A3412] active:scale-[0.99] disabled:opacity-50 text-white font-semibold text-sm flex items-center justify-center gap-2 transition-all cursor-pointer';
+  const secondaryPillBtnCls = isDark
+    ? 'w-full min-h-[48px] rounded-full bg-[#111318] hover:bg-[#181B22] border border-[#272B36] text-white font-semibold text-sm flex items-center justify-center transition-colors cursor-pointer'
+    : 'w-full min-h-[48px] rounded-full bg-white hover:bg-[#F3EFE9] border border-[#E5E0D8] text-[#111318] font-semibold text-sm flex items-center justify-center transition-colors cursor-pointer';
+
   return (
     <div
-      className="fixed inset-0 z-50 flex flex-col bg-[#020617] text-slate-100 pt-safe pb-safe overflow-hidden"
+      className={`fixed inset-0 z-[70] flex flex-col pt-safe pb-safe overflow-hidden font-daybreak-sans transition-colors duration-200 ${canvasCls}`}
       role="dialog"
       aria-modal="true"
       aria-label="VocabClash Onboarding"
     >
       {/* Top Progress & Navigation Header */}
-      <header className="shrink-0 w-full max-w-xl mx-auto px-4 pt-3 pb-2.5 flex items-center justify-between gap-3">
-        <div className="w-16 flex items-center justify-start">
+      <header className="shrink-0 w-full max-w-md sm:max-w-lg mx-auto px-4 pt-4 pb-2.5 grid grid-cols-3 items-center gap-2">
+        <div className="flex items-center justify-start">
           {(step === 2 || step === 3 || step === 4) && (
             <button
               type="button"
               onClick={handleBack}
               disabled={isSaving}
-              className="inline-flex items-center gap-1 text-slate-400 hover:text-slate-100 active:scale-95 transition-colors py-2 px-2 -ml-2 rounded-xl min-h-[40px] cursor-pointer"
+              className={`inline-flex items-center gap-1 active:scale-95 transition-colors py-1.5 px-2 -ml-2 rounded-lg min-h-[38px] cursor-pointer ${
+                isDark ? 'text-[#D1D5DB] hover:text-white' : 'text-[#374151] hover:text-[#111318]'
+              }`}
               aria-label="Go back"
             >
               <ArrowLeft className="w-4 h-4" />
-              <span className="text-xs font-semibold">Back</span>
+              <span className="text-sm font-semibold">Back</span>
             </button>
           )}
           {step === 'quiz' && !quizCompleted && (
-            <span className="text-xs font-bold text-cyan-400 tabular-nums">
+            <span
+              className={`font-daybreak-mono text-xs font-semibold tabular-nums ${
+                isDark ? 'text-[#FB923C]' : 'text-[#9A3412]'
+              }`}
+            >
               {quizIndex + 1} / {quizQuestions.length}
             </span>
           )}
@@ -475,38 +513,63 @@ export const PersonalizedOnboardingFlow: React.FC<PersonalizedOnboardingFlowProp
 
         {/* Step progress bar */}
         {step !== 'quiz' ? (
-          <div className="flex-1 max-w-[200px] flex items-center gap-1.5" aria-label={`Step ${numericStep} of 4`}>
+          <div
+            className="flex items-center justify-center gap-1"
+            aria-label={`Step ${numericStep} of 4`}
+          >
             {[1, 2, 3, 4].map((idx) => (
               <div
                 key={idx}
-                className={`h-1.5 flex-1 rounded-full transition-colors duration-200 ${
-                  idx <= numericStep ? 'bg-cyan-400' : 'bg-slate-800'
+                className={`w-7 h-1.5 rounded-full transition-colors duration-200 ${
+                  idx <= numericStep
+                    ? isDark
+                      ? 'bg-[#FB923C]'
+                      : 'bg-[#C2410C]'
+                    : isDark
+                    ? 'bg-[#3E4454]'
+                    : 'bg-[#D1C7B8]'
                 }`}
               />
             ))}
           </div>
         ) : (
-          <div className="flex-1 max-w-[220px] flex items-center gap-1.5" aria-label="Introductory Quiz Progress">
+          <div
+            className="flex items-center justify-center gap-1"
+            aria-label="Introductory Quiz Progress"
+          >
             {quizQuestions.map((q, idx) => {
               const res = quizResults[idx];
-              let barColor = 'bg-slate-800';
+              let barColor = isDark ? 'bg-[#3E4454]' : 'bg-[#D1C7B8]';
               if (res) {
-                barColor = res.isCorrect ? 'bg-emerald-400' : 'bg-rose-400';
+                barColor = res.isCorrect
+                  ? isDark
+                    ? 'bg-[#2DD4BF]'
+                    : 'bg-[#0F766E]'
+                  : isDark
+                  ? 'bg-rose-400'
+                  : 'bg-rose-600';
               } else if (idx === quizIndex && !quizCompleted) {
-                barColor = 'bg-cyan-400';
+                barColor = isDark ? 'bg-[#FB923C]' : 'bg-[#C2410C]';
               }
-              return <div key={q.id} className={`h-1.5 flex-1 rounded-full transition-colors ${barColor}`} />;
+              return (
+                <div
+                  key={q.id}
+                  className={`w-6 sm:w-7 h-1.5 rounded-full transition-colors ${barColor}`}
+                />
+              );
             })}
           </div>
         )}
 
-        <div className="w-16 flex items-center justify-end">
+        <div className="flex items-center justify-end">
           {(step === 1 || step === 2 || step === 3) && (
             <button
               type="button"
               onClick={handleSkip}
               disabled={isSaving}
-              className="text-xs font-semibold text-slate-400 hover:text-slate-200 py-2 px-2 -mr-2 rounded-xl min-h-[40px] transition-colors cursor-pointer"
+              className={`text-sm font-semibold py-1.5 px-2 -mr-2 rounded-lg min-h-[38px] transition-colors cursor-pointer ${
+                isDark ? 'text-[#D1D5DB] hover:text-white' : 'text-[#374151] hover:text-[#111318]'
+              }`}
             >
               Skip
             </button>
@@ -518,7 +581,9 @@ export const PersonalizedOnboardingFlow: React.FC<PersonalizedOnboardingFlowProp
                 soundManager.playTap();
                 onFinishToDashboard();
               }}
-              className="text-xs font-semibold text-slate-400 hover:text-slate-200 py-2 px-2 -mr-2 rounded-xl min-h-[40px] transition-colors cursor-pointer"
+              className={`text-sm font-semibold py-1.5 px-2 -mr-2 rounded-lg min-h-[38px] transition-colors cursor-pointer ${
+                isDark ? 'text-[#D1D5DB] hover:text-white' : 'text-[#374151] hover:text-[#111318]'
+              }`}
             >
               Exit
             </button>
@@ -531,75 +596,81 @@ export const PersonalizedOnboardingFlow: React.FC<PersonalizedOnboardingFlowProp
         ref={scrollContainerRef}
         className="flex-1 overflow-y-auto px-4 pb-6 overscroll-contain"
       >
-        <div className="w-full max-w-xl mx-auto">
-          <AnimatePresence mode="wait">
+        <div className="w-full max-w-md sm:max-w-lg mx-auto">
+          <AnimatePresence initial={false} mode="wait">
             {/* SCREEN 1: WELCOME */}
             {step === 1 && (
               <motion.section
                 key="step-1"
-                initial={{ opacity: 0, y: 10 }}
+                initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -10 }}
-                transition={{ duration: 0.2 }}
-                className="pt-4 sm:pt-8 space-y-7"
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.18 }}
+                className="pt-4 sm:pt-6 space-y-6"
               >
-                <div className="flex flex-col items-center text-center space-y-4">
-                  <div className="flex items-center gap-3">
-                    <VocabClashLogo size="lg" />
-                    <span className="text-xl font-black tracking-tight text-white">
-                      Vocab<span className="text-[#00C4EE]">Clash</span>
-                    </span>
-                  </div>
+                <div className="flex flex-col items-center text-center space-y-3">
+                  <VocabClashLogo
+                    size="xl"
+                    className={
+                      isDark
+                        ? '!bg-[#0C0D11] !border-[#272B36] !shadow-none'
+                        : '!bg-[#0C0D11] !border-[#E5E0D8] !shadow-sm'
+                    }
+                  />
 
-                  <div className="space-y-2.5 max-w-md pt-1">
-                    <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white leading-[1.15]">
+                  <div className="space-y-2 pt-1">
+                    <h1
+                      className={`font-daybreak-serif text-2xl sm:text-[28px] font-bold tracking-tight leading-tight ${
+                        isDark ? 'text-white' : 'text-[#111318]'
+                      }`}
+                    >
                       Your vocabulary. Your future.
                     </h1>
-                    <p className="text-sm sm:text-base text-slate-400 leading-relaxed">
+                    <p className={`text-sm leading-relaxed max-w-xs mx-auto ${secondaryTextCls}`}>
                       Master English vocabulary for your next government exam.
                     </p>
                   </div>
                 </div>
 
-                {/* 3 Compact Feature Rows */}
+                {/* 3 Feature Highlight Cards */}
                 <div className="space-y-3">
-                  <div className="flex items-start gap-3.5 p-4 rounded-2xl bg-slate-900/90 border border-slate-800">
-                    <div className="w-10 h-10 rounded-xl bg-cyan-500/10 border border-cyan-500/25 flex items-center justify-center text-[#00C4EE] shrink-0 mt-0.5">
+                  <div className={`rounded-2xl p-4 border flex items-start gap-3 ${surfaceCardCls}`}>
+                    <div className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${iconBadgeCls}`}>
                       <BookOpen className="w-5 h-5" />
                     </div>
-                    <div className="min-w-0">
-                      <h2 className="text-sm font-bold text-slate-100">
+                    <div className="min-w-0 space-y-0.5">
+                      <h2 className={`text-base font-semibold leading-snug ${isDark ? 'text-white' : 'text-[#111318]'}`}>
                         24,000+ English Questions
                       </h2>
-                      <p className="text-xs text-slate-400 mt-0.5 leading-relaxed">
+                      <p className={`text-sm leading-relaxed ${secondaryTextCls}`}>
                         Exam-focused synonyms, antonyms, one-word substitutions, and idioms with PYQ history.
                       </p>
                     </div>
                   </div>
 
-                  <div className="flex items-start gap-3.5 p-4 rounded-2xl bg-slate-900/90 border border-slate-800">
-                    <div className="w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-500/25 flex items-center justify-center text-amber-400 shrink-0 mt-0.5">
+                  <div className={`rounded-2xl p-4 border flex items-start gap-3 ${surfaceCardCls}`}>
+                    <div className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${iconBadgeCls}`}>
                       <Target className="w-5 h-5" />
                     </div>
-                    <div className="min-w-0">
-                      <h2 className="text-sm font-bold text-slate-100">
+                    <div className="min-w-0 space-y-0.5">
+                      <h2 className={`text-base font-semibold leading-snug ${isDark ? 'text-white' : 'text-[#111318]'}`}>
                         Personalized Preparation
                       </h2>
-                      <p className="text-xs text-slate-400 mt-0.5 leading-relaxed">
+                      <p className={`text-sm leading-relaxed ${secondaryTextCls}`}>
                         Tailored to your target exam, daily practice goal, and Mistake Vault revision.
                       </p>
                     </div>
                   </div>
 
-                  <div className="flex items-start gap-3.5 p-4 rounded-2xl bg-slate-900/90 border border-slate-800">
-                    <div className="w-10 h-10 rounded-xl bg-sky-500/10 border border-sky-500/25 flex items-center justify-center text-sky-400 shrink-0 mt-0.5">
+                  <div className={`rounded-2xl p-4 border flex items-start gap-3 ${surfaceCardCls}`}>
+                    <div className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${iconBadgeCls}`}>
                       <Swords className="w-5 h-5" />
                     </div>
-                    <div className="min-w-0">
-                      <h2 className="text-sm font-bold text-slate-100">
+                    <div className="min-w-0 space-y-0.5">
+                      <h2 className={`text-base font-semibold leading-snug ${isDark ? 'text-white' : 'text-[#111318]'}`}>
                         Learn, Practise &amp; Compete
                       </h2>
-                      <p className="text-xs text-slate-400 mt-0.5 leading-relaxed">
+                      <p className={`text-sm leading-relaxed ${secondaryTextCls}`}>
                         Build daily streaks, master Top 100 sets, and test speed in live 1v1 vocabulary battles.
                       </p>
                     </div>
@@ -612,17 +683,21 @@ export const PersonalizedOnboardingFlow: React.FC<PersonalizedOnboardingFlowProp
             {step === 2 && (
               <motion.section
                 key="step-2"
-                initial={{ opacity: 0, y: 10 }}
+                initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -10 }}
-                transition={{ duration: 0.2 }}
-                className="pt-2 space-y-5"
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.18 }}
+                className="pt-2 space-y-4"
               >
-                <div className="space-y-1.5">
-                  <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+                <div className="space-y-1">
+                  <h1
+                    className={`font-daybreak-serif text-2xl font-bold tracking-tight ${
+                      isDark ? 'text-white' : 'text-[#111318]'
+                    }`}
+                  >
                     What&apos;s your target exam?
                   </h1>
-                  <p className="text-sm text-slate-400">
+                  <p className={`text-sm leading-relaxed ${secondaryTextCls}`}>
                     Select one or more exams to personalize PYQ drills, Top 100 sets, and your dashboard.
                   </p>
                 </div>
@@ -632,14 +707,16 @@ export const PersonalizedOnboardingFlow: React.FC<PersonalizedOnboardingFlowProp
                     const isSingleWide = section.id === 'ALL';
                     return (
                       <div key={section.id} className="space-y-2">
-                        <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400 px-0.5">
+                        <h2
+                          className={`font-daybreak-mono text-xs font-semibold uppercase tracking-wider px-0.5 ${mutedTextCls}`}
+                        >
                           {section.title}
                         </h2>
                         <div
                           className={
                             isSingleWide
                               ? 'grid grid-cols-1 gap-2'
-                              : 'grid grid-cols-2 gap-2.5'
+                              : 'grid grid-cols-2 gap-2 items-stretch'
                           }
                         >
                           {section.options.map((opt) => {
@@ -653,33 +730,35 @@ export const PersonalizedOnboardingFlow: React.FC<PersonalizedOnboardingFlowProp
                                   setSelectedExams((prev) => toggleOnboardingExamSelection(prev, opt.id));
                                 }}
                                 aria-pressed={isSelected}
-                                className={`relative text-left rounded-2xl p-3.5 border transition-all min-h-[64px] cursor-pointer active:scale-[0.98] ${
-                                  isSelected
-                                    ? 'bg-cyan-500/12 border-cyan-400 shadow-sm shadow-cyan-500/15'
-                                    : 'bg-slate-900/90 border-slate-800 hover:border-slate-700'
+                                className={`h-full relative text-left rounded-xl p-3 transition-colors min-h-[64px] cursor-pointer active:scale-[0.98] ${
+                                  isSelected ? selectedCardCls : `border ${unselectedCardHoverCls}`
                                 }`}
                               >
-                                <div className="flex items-start justify-between gap-2">
-                                  <div className="min-w-0">
+                                <div className="flex items-center justify-between gap-1.5">
+                                  <div className="min-w-0 space-y-0.5">
                                     <div
-                                      className={`text-sm font-bold leading-snug ${
-                                        isSelected ? 'text-white' : 'text-slate-100'
+                                      className={`text-sm font-semibold leading-snug ${
+                                        isDark ? 'text-white' : 'text-[#111318]'
                                       }`}
                                     >
                                       {opt.label}
                                     </div>
-                                    <div className="text-[11px] text-slate-400 mt-0.5 leading-snug line-clamp-2">
+                                    <div className={`text-[11px] leading-snug line-clamp-2 ${secondaryTextCls}`}>
                                       {opt.subtitle}
                                     </div>
                                   </div>
                                   <div
-                                    className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 mt-0.5 border transition-colors ${
+                                    className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 border transition-colors ${
                                       isSelected
-                                        ? 'bg-cyan-400 border-cyan-400 text-slate-950'
-                                        : 'border-slate-700 bg-slate-950/60'
+                                        ? isDark
+                                          ? 'bg-[#FB923C] border-[#FB923C] text-[#0A0B0E]'
+                                          : 'bg-[#C2410C] border-[#C2410C] text-white'
+                                        : isDark
+                                        ? 'border-[#3E4454] bg-transparent'
+                                        : 'border-[#D1C7B8] bg-transparent'
                                     }`}
                                   >
-                                    {isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                                    {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
                                   </div>
                                 </div>
                               </button>
@@ -691,7 +770,7 @@ export const PersonalizedOnboardingFlow: React.FC<PersonalizedOnboardingFlowProp
                   })}
                 </div>
 
-                <p className="text-xs text-slate-400 text-center pt-1">
+                <p className={`text-xs text-center pt-1 ${mutedTextCls}`}>
                   You can change your target exam anytime in Settings.
                 </p>
               </motion.section>
@@ -701,40 +780,54 @@ export const PersonalizedOnboardingFlow: React.FC<PersonalizedOnboardingFlowProp
             {step === 3 && (
               <motion.section
                 key="step-3"
-                initial={{ opacity: 0, y: 10 }}
+                initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -10 }}
-                transition={{ duration: 0.2 }}
-                className="pt-2 space-y-5"
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.18 }}
+                className="pt-2 space-y-4"
               >
-                <div className="space-y-1.5">
-                  <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+                <div className="space-y-1">
+                  <h1
+                    className={`font-daybreak-serif text-2xl font-bold tracking-tight ${
+                      isDark ? 'text-white' : 'text-[#111318]'
+                    }`}
+                  >
                     Build a daily learning habit.
                   </h1>
-                  <p className="text-sm text-slate-400">
+                  <p className={`text-sm leading-relaxed ${secondaryTextCls}`}>
                     Choose a realistic daily question goal. Every question answered counts toward your target and streak.
                   </p>
                 </div>
 
                 {/* Live 30-day projection banner */}
-                <div className="rounded-2xl bg-slate-900/90 border border-cyan-500/30 p-4 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-cyan-300 shrink-0">
-                      <Flame className="w-5 h-5" />
+                <div
+                  className={`rounded-2xl border p-4 flex items-center gap-3 ${
+                    isDark
+                      ? 'bg-[#111318] border-[#8A4423]'
+                      : 'bg-white border-[#FDBA74]'
+                  }`}
+                >
+                  <div className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${iconBadgeCls}`}>
+                    <Flame className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0 space-y-0.5">
+                    <div
+                      className={`font-daybreak-mono text-[11px] font-semibold uppercase tracking-wider ${secondaryTextCls}`}
+                    >
+                      30-DAY MASTERY PACE
                     </div>
-                    <div>
-                      <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                        30-Day Mastery Pace
-                      </div>
-                      <div className="text-base sm:text-lg font-extrabold text-white tabular-nums">
-                        {thirtyDayTotal.toLocaleString()} Questions in 30 Days
-                      </div>
+                    <div
+                      className={`text-base font-semibold tabular-nums ${
+                        isDark ? 'text-white' : 'text-[#111318]'
+                      }`}
+                    >
+                      {thirtyDayTotal.toLocaleString()} Questions in 30 Days
                     </div>
                   </div>
                 </div>
 
                 {/* 4 Supported Daily Goal Cards */}
-                <div className="space-y-2.5">
+                <div className="space-y-3">
                   {ONBOARDING_DAILY_GOALS.map((goal) => {
                     const isSelected = dailyGoal === goal.questions;
                     return (
@@ -746,34 +839,40 @@ export const PersonalizedOnboardingFlow: React.FC<PersonalizedOnboardingFlowProp
                           setDailyGoal(goal.questions);
                         }}
                         aria-pressed={isSelected}
-                        className={`w-full text-left rounded-2xl p-4 border transition-all min-h-[72px] cursor-pointer active:scale-[0.99] flex items-center justify-between gap-3 ${
-                          isSelected
-                            ? 'bg-cyan-500/12 border-cyan-400 shadow-sm shadow-cyan-500/15'
-                            : 'bg-slate-900/90 border-slate-800 hover:border-slate-700'
+                        className={`w-full text-left rounded-2xl p-4 transition-colors min-h-[72px] cursor-pointer active:scale-[0.99] flex items-center justify-between gap-3 ${
+                          isSelected ? selectedCardCls : `border ${unselectedCardHoverCls}`
                         }`}
                       >
-                        <div className="min-w-0">
+                        <div className="min-w-0 space-y-0.5">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <span className="text-base font-extrabold text-white tabular-nums">
+                            <span
+                              className={`text-base font-semibold tabular-nums ${
+                                isDark ? 'text-white' : 'text-[#111318]'
+                              }`}
+                            >
                               {goal.questions} Questions
                             </span>
-                            <span className="text-xs font-semibold text-slate-400">
+                            <span className={`text-sm font-normal ${secondaryTextCls}`}>
                               — {goal.label}
                             </span>
                             {goal.recommended && (
-                              <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/30">
-                                Recommended
+                              <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#C2410C] text-white">
+                                RECOMMENDED
                               </span>
                             )}
                           </div>
-                          <p className="text-xs text-slate-400 mt-1">{goal.tagline}</p>
+                          <p className={`text-sm tabular-nums ${secondaryTextCls}`}>{goal.tagline}</p>
                         </div>
 
                         <div
-                          className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 border transition-colors ${
+                          className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 border-2 transition-colors ${
                             isSelected
-                              ? 'bg-cyan-400 border-cyan-400 text-slate-950'
-                              : 'border-slate-700 bg-slate-950/60'
+                              ? isDark
+                                ? 'bg-[#FB923C] border-[#FB923C] text-[#0A0B0E]'
+                                : 'bg-[#C2410C] border-[#C2410C] text-white'
+                              : isDark
+                              ? 'border-[#3E4454] bg-transparent'
+                              : 'border-[#D1C7B8] bg-transparent'
                           }`}
                         >
                           {isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
@@ -782,10 +881,6 @@ export const PersonalizedOnboardingFlow: React.FC<PersonalizedOnboardingFlowProp
                     );
                   })}
                 </div>
-
-                <p className="text-xs text-slate-400 text-center">
-                  You can adjust your daily target anytime from the Daily Target card.
-                </p>
               </motion.section>
             )}
 
@@ -793,82 +888,112 @@ export const PersonalizedOnboardingFlow: React.FC<PersonalizedOnboardingFlowProp
             {step === 4 && (
               <motion.section
                 key="step-4"
-                initial={{ opacity: 0, y: 10 }}
+                initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -10 }}
-                transition={{ duration: 0.2 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.18 }}
                 className="pt-4 sm:pt-6 space-y-6"
               >
                 <div className="flex flex-col items-center text-center space-y-3">
                   <motion.div
-                    initial={{ scale: 0.7, opacity: 0 }}
+                    initial={{ scale: 0.8, opacity: 0 }}
                     animate={{ scale: 1, opacity: 1 }}
                     transition={{ type: 'spring', stiffness: 280, damping: 20 }}
-                    className="w-16 h-16 rounded-2xl bg-emerald-500/15 border border-emerald-500/35 flex items-center justify-center text-emerald-400"
+                    className={`w-16 h-16 rounded-xl border flex items-center justify-center ${
+                      isDark
+                        ? 'bg-[#0D2C28] border-[#14B8A6] text-[#2DD4BF]'
+                        : 'bg-[#F0FDFA] border-[#5EEAD4] text-[#0F766E]'
+                    }`}
                   >
-                    <CheckCircle2 className="w-9 h-9" />
+                    <CheckCircle2 className="w-7 h-7" />
                   </motion.div>
 
                   <div className="space-y-1.5">
-                    <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+                    <h1
+                      className={`font-daybreak-serif text-2xl font-bold tracking-tight ${
+                        isDark ? 'text-white' : 'text-[#111318]'
+                      }`}
+                    >
                       You&apos;re all set!
                     </h1>
-                    <p className="text-sm sm:text-base text-slate-400">
+                    <p className={`text-sm ${secondaryTextCls}`}>
                       Your vocabulary preparation starts today.
                     </p>
                   </div>
                 </div>
 
                 {/* Personalized Summary Card */}
-                <div className="rounded-2xl bg-slate-900/90 border border-slate-800 divide-y divide-slate-800/80 overflow-hidden">
-                  <div className="p-4 flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-9 h-9 rounded-xl bg-cyan-500/10 border border-cyan-500/25 flex items-center justify-center text-[#00C4EE] shrink-0">
-                        <Target className="w-4 h-4" />
+                <div
+                  className={`rounded-2xl border divide-y overflow-hidden ${
+                    isDark
+                      ? 'bg-[#111318] border-[#272B36] divide-[#272B36]'
+                      : 'bg-white border-[#E5E0D8] divide-[#E5E0D8]'
+                  }`}
+                >
+                  <div className="p-4 flex items-center gap-3">
+                    <div className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${iconBadgeCls}`}>
+                      <Target className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0 space-y-0.5">
+                      <div
+                        className={`font-daybreak-mono text-[11px] font-semibold uppercase tracking-wider ${mutedTextCls}`}
+                      >
+                        TARGET EXAM
                       </div>
-                      <div className="min-w-0">
-                        <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                          Target Exam
-                        </div>
-                        <div className="text-sm font-bold text-white truncate">
-                          {resolvedExams.summaryLabel}
-                        </div>
+                      <div className={`text-base font-semibold truncate ${isDark ? 'text-white' : 'text-[#111318]'}`}>
+                        {resolvedExams.summaryLabel}
                       </div>
                     </div>
                   </div>
 
-                  <div className="p-4 flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/25 flex items-center justify-center text-amber-400 shrink-0">
-                        <Flame className="w-4 h-4" />
+                  <div className="p-4 flex items-center gap-3">
+                    <div className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${iconBadgeCls}`}>
+                      <Flame className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0 space-y-0.5">
+                      <div
+                        className={`font-daybreak-mono text-[11px] font-semibold uppercase tracking-wider ${mutedTextCls}`}
+                      >
+                        DAILY PRACTICE GOAL
                       </div>
-                      <div className="min-w-0">
-                        <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                          Daily Practice Goal
-                        </div>
-                        <div className="text-sm font-bold text-white tabular-nums">
-                          {dailyGoal} questions / day{' '}
-                          <span className="text-slate-400 font-medium">
-                            ({thirtyDayTotal.toLocaleString()} in 30 days)
-                          </span>
-                        </div>
+                      <div className={`text-base font-semibold tabular-nums ${isDark ? 'text-white' : 'text-[#111318]'}`}>
+                        {dailyGoal} questions / day{' '}
+                        <span className={`font-normal ${secondaryTextCls}`}>
+                          ({thirtyDayTotal.toLocaleString()} in 30 days)
+                        </span>
                       </div>
                     </div>
                   </div>
 
-                  <div className="p-4 space-y-2.5">
-                    <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                      <Layers className="w-3.5 h-3.5 text-sky-400" />
-                      <span>Included Vocabulary Modules</span>
+                  <div className="p-4 space-y-3">
+                    <div className="flex items-center gap-2">
+                      <Layers
+                        className={`w-4 h-4 shrink-0 ${
+                          isDark ? 'text-[#FB923C]' : 'text-[#C2410C]'
+                        }`}
+                      />
+                      <span
+                        className={`font-daybreak-mono text-[11px] font-semibold uppercase tracking-wider ${mutedTextCls}`}
+                      >
+                        INCLUDED VOCABULARY MODULES
+                      </span>
                     </div>
                     <div className="grid grid-cols-2 gap-2">
                       {(['synonyms', 'antonyms', 'ows', 'idioms'] as QuestionCategory[]).map((cat) => (
                         <div
                           key={cat}
-                          className="flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-950/70 border border-slate-800/90 text-xs font-semibold text-slate-200"
+                          className={`flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold leading-tight min-w-0 ${
+                            isDark
+                              ? 'bg-[#181B22] border-[#272B36] text-white'
+                              : 'bg-[#F3EFE9] border-[#E5E0D8] text-[#111318]'
+                          }`}
                         >
-                          <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                          <span className="truncate">{CATEGORY_LABELS[cat]}</span>
+                          <Check
+                            className={`w-3.5 h-3.5 shrink-0 ${
+                              isDark ? 'text-[#2DD4BF]' : 'text-[#0F766E]'
+                            }`}
+                          />
+                          <span>{CATEGORY_LABELS[cat]}</span>
                         </div>
                       ))}
                     </div>
@@ -877,31 +1002,38 @@ export const PersonalizedOnboardingFlow: React.FC<PersonalizedOnboardingFlowProp
 
                 {/* Cloud sync error retry banner (non-blocking, preserves choices) */}
                 {syncError && (
-                  <div className="rounded-2xl bg-amber-500/10 border border-amber-500/35 p-3.5 flex items-start justify-between gap-3">
+                  <div
+                    className={`rounded-2xl border p-3.5 flex items-start justify-between gap-3 ${
+                      isDark
+                        ? 'bg-[#3A190A] border-[#8A4423]'
+                        : 'bg-[#FFF7ED] border-[#FDBA74]'
+                    }`}
+                  >
                     <div className="flex items-start gap-2.5 min-w-0">
-                      <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                      <p className="text-xs text-amber-200 leading-relaxed">{syncError}</p>
+                      <AlertCircle
+                        className={`w-4 h-4 shrink-0 mt-0.5 ${
+                          isDark ? 'text-[#FB923C]' : 'text-[#C2410C]'
+                        }`}
+                      />
+                      <p
+                        className={`text-xs leading-relaxed ${
+                          isDark ? 'text-[#D1D5DB]' : 'text-[#374151]'
+                        }`}
+                      >
+                        {syncError}
+                      </p>
                     </div>
                     <button
                       type="button"
                       onClick={() => void persistPreferencesOnce(true)}
                       disabled={isSaving}
-                      className="shrink-0 inline-flex items-center gap-1 text-xs font-bold px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-500/40 cursor-pointer"
+                      className="shrink-0 inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-full bg-[#C2410C] hover:bg-[#9A3412] text-white cursor-pointer"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
                       Retry
                     </button>
                   </div>
                 )}
-
-                <div className="rounded-2xl bg-slate-900/60 border border-slate-800/80 p-3.5 flex items-center gap-3">
-                  <Sparkles className="w-4 h-4 text-cyan-400 shrink-0" />
-                  <p className="text-xs text-slate-300 leading-relaxed">
-                    Ready for a quick 5-question warm-up tailored to{' '}
-                    <span className="font-semibold text-white">{resolvedExams.summaryLabel}</span>?
-                    Every answer counts toward today&apos;s {dailyGoal}-question goal.
-                  </p>
-                </div>
               </motion.section>
             )}
 
@@ -918,22 +1050,25 @@ export const PersonalizedOnboardingFlow: React.FC<PersonalizedOnboardingFlowProp
                 {/* Category & Exam Tag Row */}
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <span
-                    className={`text-[11px] font-bold px-2.5 py-1 rounded-lg border ${
-                      CATEGORY_BADGE_STYLES[currentQuizQuestion.category]
-                    }`}
+                    className={`text-[11px] font-semibold px-2.5 py-1 rounded-full border ${getCategoryBadgeClasses(
+                      currentQuizQuestion.category,
+                      isDark
+                    )}`}
                   >
                     {CATEGORY_LABELS[currentQuizQuestion.category]}
                   </span>
                   {currentQuizQuestion.examHistory?.[0] && (
-                    <span className="text-[11px] font-semibold text-slate-400 truncate max-w-[60%]">
+                    <span
+                      className={`font-daybreak-mono text-[11px] font-medium truncate max-w-[60%] ${mutedTextCls}`}
+                    >
                       {currentQuizQuestion.examHistory[0]}
                     </span>
                   )}
                 </div>
 
                 {/* Question Prompt Card */}
-                <div className="rounded-2xl bg-slate-900/95 border border-slate-800 p-5 space-y-2">
-                  <p className="text-xs font-medium text-slate-400">
+                <div className={`rounded-2xl border p-5 space-y-2 ${surfaceCardCls}`}>
+                  <p className={`text-xs font-medium ${secondaryTextCls}`}>
                     {currentQuizQuestion.instruction ||
                       (currentQuizQuestion.category === 'synonyms'
                         ? 'Select the most appropriate SYNONYM of the given word:'
@@ -943,7 +1078,11 @@ export const PersonalizedOnboardingFlow: React.FC<PersonalizedOnboardingFlowProp
                         ? 'Select the ONE WORD that best substitutes the given phrase:'
                         : 'Select the most appropriate meaning of the given IDIOM / PHRASE:')}
                   </p>
-                  <div className="text-xl sm:text-2xl font-extrabold tracking-tight text-cyan-300 leading-snug">
+                  <div
+                    className={`font-daybreak-serif text-xl sm:text-2xl font-bold tracking-tight leading-snug ${
+                      isDark ? 'text-white' : 'text-[#111318]'
+                    }`}
+                  >
                     {currentQuizQuestion.wordOrPhrase}
                   </div>
                 </div>
@@ -956,24 +1095,33 @@ export const PersonalizedOnboardingFlow: React.FC<PersonalizedOnboardingFlowProp
                     const isCorrectOpt = idx === currentQuizQuestion.correctIndex;
                     const optDetail = currentOptionDetails[idx];
 
-                    let cardClasses =
-                      'bg-slate-900/90 border-slate-800 hover:border-slate-700 text-slate-100';
-                    let badgeClasses = 'bg-slate-800 text-slate-300 border-slate-700';
+                    let cardClasses = isDark
+                      ? 'bg-[#111318] border-[#272B36] hover:bg-[#181B22] text-white'
+                      : 'bg-white border-[#E5E0D8] hover:bg-[#F3EFE9] text-[#111318]';
+                    let badgeClasses = isDark
+                      ? 'bg-[#181B22] text-[#D1D5DB] border-[#3E4454]'
+                      : 'bg-[#F3EFE9] text-[#374151] border-[#D1C7B8]';
 
                     if (isAnswered) {
                       if (isCorrectOpt) {
-                        cardClasses =
-                          'bg-emerald-500/12 border-emerald-500/70 text-emerald-100';
-                        badgeClasses =
-                          'bg-emerald-500 text-slate-950 border-emerald-400';
+                        cardClasses = isDark
+                          ? 'bg-[#0D2C28] border-[#14B8A6] text-white'
+                          : 'bg-[#F0FDFA] border-[#0F766E] text-[#111318]';
+                        badgeClasses = isDark
+                          ? 'bg-[#14B8A6] text-[#0A0B0E] border-[#14B8A6]'
+                          : 'bg-[#0F766E] text-white border-[#0F766E]';
                       } else if (isPicked) {
-                        cardClasses = 'bg-rose-500/12 border-rose-500/70 text-rose-100';
-                        badgeClasses = 'bg-rose-500 text-white border-rose-400';
+                        cardClasses = isDark
+                          ? 'bg-[#2A1215] border-rose-500/70 text-rose-100'
+                          : 'bg-rose-50 border-rose-400 text-rose-950';
+                        badgeClasses = 'bg-rose-600 text-white border-rose-600';
                       } else {
-                        cardClasses =
-                          'bg-slate-900/50 border-slate-800/70 text-slate-400';
-                        badgeClasses =
-                          'bg-slate-900 text-slate-500 border-slate-800';
+                        cardClasses = isDark
+                          ? 'bg-[#111318]/60 border-[#272B36]/70 text-[#9CA3AF]'
+                          : 'bg-white/60 border-[#E5E0D8]/80 text-[#6B7280]';
+                        badgeClasses = isDark
+                          ? 'bg-[#181B22] text-[#6B7280] border-[#272B36]'
+                          : 'bg-[#F3EFE9] text-[#6B7280] border-[#E5E0D8]';
                       }
                     }
 
@@ -989,7 +1137,7 @@ export const PersonalizedOnboardingFlow: React.FC<PersonalizedOnboardingFlowProp
                       >
                         <div className="flex items-start gap-3">
                           <span
-                            className={`w-7 h-7 rounded-lg border text-xs font-extrabold flex items-center justify-center shrink-0 mt-0.5 ${badgeClasses}`}
+                            className={`w-7 h-7 rounded-lg border text-xs font-bold flex items-center justify-center shrink-0 mt-0.5 ${badgeClasses}`}
                           >
                             {isAnswered && isCorrectOpt ? (
                               <Check className="w-4 h-4 stroke-[3]" />
@@ -1001,23 +1149,35 @@ export const PersonalizedOnboardingFlow: React.FC<PersonalizedOnboardingFlowProp
                           </span>
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center justify-between gap-2">
-                              <span className="text-sm sm:text-base font-bold leading-snug">
+                              <span className="text-sm sm:text-base font-semibold leading-snug">
                                 {opt}
                               </span>
                               {isAnswered && isCorrectOpt && (
-                                <span className="text-[11px] font-bold text-emerald-400 shrink-0">
+                                <span
+                                  className={`text-[11px] font-semibold shrink-0 ${
+                                    isDark ? 'text-[#2DD4BF]' : 'text-[#0F766E]'
+                                  }`}
+                                >
                                   Correct
                                 </span>
                               )}
                               {isAnswered && isPicked && !isCorrectOpt && (
-                                <span className="text-[11px] font-bold text-rose-400 shrink-0">
+                                <span
+                                  className={`text-[11px] font-semibold shrink-0 ${
+                                    isDark ? 'text-rose-400' : 'text-rose-600'
+                                  }`}
+                                >
                                   Your pick
                                 </span>
                               )}
                             </div>
                             {/* Inline English meaning only after answering */}
                             {isAnswered && optDetail?.englishMeaning && (
-                              <p className="text-xs text-slate-300/90 mt-1 leading-relaxed">
+                              <p
+                                className={`text-xs mt-1 leading-relaxed ${
+                                  isDark ? 'text-[#D1D5DB]' : 'text-[#374151]'
+                                }`}
+                              >
                                 {optDetail.englishMeaning}
                               </p>
                             )}
@@ -1028,40 +1188,58 @@ export const PersonalizedOnboardingFlow: React.FC<PersonalizedOnboardingFlowProp
                   })}
                 </div>
 
-                {/* Post-Answer Target Meaning & Collapsible Option Explanations (Hidden by Default) */}
+                {/* Post-Answer Target Meaning & Collapsible Option Explanations */}
                 {selectedOptionIdx !== null && (
                   <div className="space-y-3 pt-1">
-                    <div className="rounded-2xl bg-slate-900/90 border border-slate-800 p-4 space-y-2">
-                      <div className="text-xs font-bold uppercase tracking-wider text-cyan-400">
+                    <div className={`rounded-2xl border p-4 space-y-2 ${surfaceCardCls}`}>
+                      <div
+                        className={`font-daybreak-mono text-[11px] font-semibold uppercase tracking-wider ${
+                          isDark ? 'text-[#FB923C]' : 'text-[#9A3412]'
+                        }`}
+                      >
                         Word Meaning
                       </div>
-                      <p className="text-sm text-slate-100 leading-relaxed">
+                      <p className={`text-sm leading-relaxed ${isDark ? 'text-white' : 'text-[#111318]'}`}>
                         {currentQuizQuestion.meaning}
                       </p>
                       {currentQuizQuestion.hindiMeaning && (
-                        <p className="text-xs font-semibold text-amber-300">
+                        <p
+                          className={`text-xs font-semibold ${
+                            isDark ? 'text-[#FB923C]' : 'text-[#C2410C]'
+                          }`}
+                        >
                           {currentQuizQuestion.hindiMeaning}
                         </p>
                       )}
                       {currentQuizQuestion.mnemonic && (
-                        <p className="text-xs text-cyan-300/90 pt-1 border-t border-slate-800">
+                        <p
+                          className={`text-xs pt-2 border-t ${
+                            isDark
+                              ? 'text-[#D1D5DB] border-[#272B36]'
+                              : 'text-[#374151] border-[#E5E0D8]'
+                          }`}
+                        >
                           Memory Hook: {currentQuizQuestion.mnemonic}
                         </p>
                       )}
                     </div>
 
                     {currentOptionDetails.length > 0 && (
-                      <div className="rounded-2xl bg-slate-900/80 border border-slate-800 overflow-hidden">
+                      <div className={`rounded-2xl border overflow-hidden ${surfaceCardCls}`}>
                         <button
                           type="button"
                           onClick={() => {
                             soundManager.playTap();
                             setShowOptionExplanations((prev) => !prev);
                           }}
-                          className="w-full px-4 py-3 flex items-center justify-between text-xs font-bold text-slate-200 hover:bg-slate-800/60 transition-colors cursor-pointer"
+                          className={`w-full px-4 py-3 flex items-center justify-between text-xs font-semibold transition-colors cursor-pointer ${
+                            isDark
+                              ? 'text-white hover:bg-[#181B22]'
+                              : 'text-[#111318] hover:bg-[#F3EFE9]'
+                          }`}
                         >
                           <span>Option explanations</span>
-                          <span className="inline-flex items-center gap-1 text-slate-400">
+                          <span className={`inline-flex items-center gap-1 ${mutedTextCls}`}>
                             {showOptionExplanations ? 'Hide' : 'Show'}
                             {showOptionExplanations ? (
                               <ChevronUp className="w-4 h-4" />
@@ -1071,29 +1249,45 @@ export const PersonalizedOnboardingFlow: React.FC<PersonalizedOnboardingFlowProp
                           </span>
                         </button>
                         {showOptionExplanations && (
-                          <div className="px-4 pb-4 space-y-2.5 border-t border-slate-800/80 pt-3">
+                          <div
+                            className={`px-4 pb-4 space-y-2.5 border-t pt-3 ${
+                              isDark ? 'border-[#272B36]' : 'border-[#E5E0D8]'
+                            }`}
+                          >
                             {currentOptionDetails.map((detail, idx) => (
                               <div
                                 key={idx}
                                 className={`rounded-xl p-3 border text-xs space-y-1 ${
                                   idx === currentQuizQuestion.correctIndex
-                                    ? 'bg-emerald-500/8 border-emerald-500/35'
-                                    : 'bg-slate-950/60 border-slate-800'
+                                    ? isDark
+                                      ? 'bg-[#0D2C28] border-[#14B8A6]'
+                                      : 'bg-[#F0FDFA] border-[#5EEAD4]'
+                                    : isDark
+                                    ? 'bg-[#181B22] border-[#272B36]'
+                                    : 'bg-[#F3EFE9] border-[#E5E0D8]'
                                 }`}
                               >
-                                <div className="font-bold text-slate-100">
+                                <div className={`font-semibold ${isDark ? 'text-white' : 'text-[#111318]'}`}>
                                   {OPTION_LETTERS[idx]}. {detail.option}
                                 </div>
                                 {detail.hindiMeaning && (
-                                  <div className="font-semibold text-amber-300">
+                                  <div
+                                    className={`font-semibold ${
+                                      isDark ? 'text-[#FB923C]' : 'text-[#C2410C]'
+                                    }`}
+                                  >
                                     {detail.hindiMeaning}
                                   </div>
                                 )}
                                 {detail.englishMeaning && (
-                                  <div className="text-slate-300">{detail.englishMeaning}</div>
+                                  <div className={secondaryTextCls}>{detail.englishMeaning}</div>
                                 )}
                                 {detail.mnemonicHook && (
-                                  <div className="text-cyan-300/90">Hook: {detail.mnemonicHook}</div>
+                                  <div
+                                    className={isDark ? 'text-[#2DD4BF]' : 'text-[#0F766E]'}
+                                  >
+                                    Hook: {detail.mnemonicHook}
+                                  </div>
                                 )}
                               </div>
                             ))}
@@ -1110,20 +1304,30 @@ export const PersonalizedOnboardingFlow: React.FC<PersonalizedOnboardingFlowProp
             {step === 'quiz' && quizCompleted && (
               <motion.section
                 key="quiz-complete"
-                initial={{ opacity: 0, y: 10 }}
+                initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.2 }}
+                transition={{ duration: 0.18 }}
                 className="pt-4 space-y-5"
               >
                 <div className="flex flex-col items-center text-center space-y-3">
-                  <div className="w-16 h-16 rounded-2xl bg-cyan-500/15 border border-cyan-500/35 flex items-center justify-center text-[#00C4EE]">
-                    <Trophy className="w-8 h-8" />
+                  <div
+                    className={`w-16 h-16 rounded-xl border flex items-center justify-center ${
+                      isDark
+                        ? 'bg-[#0D2C28] border-[#14B8A6] text-[#2DD4BF]'
+                        : 'bg-[#F0FDFA] border-[#5EEAD4] text-[#0F766E]'
+                    }`}
+                  >
+                    <Trophy className="w-7 h-7" />
                   </div>
                   <div className="space-y-1">
-                    <h1 className="text-2xl sm:text-3xl font-extrabold text-white">
+                    <h1
+                      className={`font-daybreak-serif text-2xl font-bold ${
+                        isDark ? 'text-white' : 'text-[#111318]'
+                      }`}
+                    >
                       First Quiz Complete!
                     </h1>
-                    <p className="text-sm text-slate-400">
+                    <p className={`text-sm ${secondaryTextCls}`}>
                       Great start toward your {dailyGoal}-question daily goal.
                     </p>
                   </div>
@@ -1131,44 +1335,70 @@ export const PersonalizedOnboardingFlow: React.FC<PersonalizedOnboardingFlowProp
 
                 {/* Score Grid */}
                 <div className="grid grid-cols-2 gap-3">
-                  <div className="rounded-2xl bg-slate-900/90 border border-slate-800 p-4 text-center">
-                    <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  <div className={`rounded-2xl border p-4 text-center ${surfaceCardCls}`}>
+                    <div
+                      className={`font-daybreak-mono text-[11px] font-semibold uppercase tracking-wider ${mutedTextCls}`}
+                    >
                       Score
                     </div>
-                    <div className="text-2xl font-black text-white mt-1 tabular-nums">
+                    <div
+                      className={`text-2xl font-bold mt-1 tabular-nums ${
+                        isDark ? 'text-white' : 'text-[#111318]'
+                      }`}
+                    >
                       {quizCorrectCount} / {quizQuestions.length}
                     </div>
                   </div>
-                  <div className="rounded-2xl bg-slate-900/90 border border-slate-800 p-4 text-center">
-                    <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  <div className={`rounded-2xl border p-4 text-center ${surfaceCardCls}`}>
+                    <div
+                      className={`font-daybreak-mono text-[11px] font-semibold uppercase tracking-wider ${mutedTextCls}`}
+                    >
                       Accuracy
                     </div>
-                    <div className="text-2xl font-black text-cyan-300 mt-1 tabular-nums">
+                    <div
+                      className={`text-2xl font-bold mt-1 tabular-nums ${
+                        isDark ? 'text-[#2DD4BF]' : 'text-[#0F766E]'
+                      }`}
+                    >
                       {quizAccuracy}%
                     </div>
                   </div>
                 </div>
 
                 {/* Words Reviewed Recap */}
-                <div className="rounded-2xl bg-slate-900/90 border border-slate-800 divide-y divide-slate-800/80 overflow-hidden">
+                <div
+                  className={`rounded-2xl border divide-y overflow-hidden ${
+                    isDark
+                      ? 'bg-[#111318] border-[#272B36] divide-[#272B36]'
+                      : 'bg-white border-[#E5E0D8] divide-[#E5E0D8]'
+                  }`}
+                >
                   {quizResults.map((item, idx) => (
                     <div
                       key={`${item.question.id}-${idx}`}
                       className="px-4 py-3 flex items-center justify-between gap-3"
                     >
                       <div className="min-w-0">
-                        <div className="text-sm font-bold text-slate-100 truncate">
+                        <div
+                          className={`text-sm font-semibold truncate ${
+                            isDark ? 'text-white' : 'text-[#111318]'
+                          }`}
+                        >
                           {item.question.wordOrPhrase}
                         </div>
-                        <div className="text-xs text-slate-400 truncate">
+                        <div className={`text-xs truncate ${mutedTextCls}`}>
                           Answer: {item.question.options[item.question.correctIndex]}
                         </div>
                       </div>
                       <span
-                        className={`text-xs font-bold px-2.5 py-1 rounded-lg shrink-0 ${
+                        className={`text-xs font-semibold px-2.5 py-1 rounded-full shrink-0 border ${
                           item.isCorrect
-                            ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
-                            : 'bg-rose-500/15 text-rose-300 border border-rose-500/30'
+                            ? isDark
+                              ? 'bg-[#0D2C28] text-[#2DD4BF] border-[#14B8A6]'
+                              : 'bg-[#F0FDFA] text-[#0F766E] border-[#5EEAD4]'
+                            : isDark
+                            ? 'bg-[#3A190A] text-[#FB923C] border-[#8A4423]'
+                            : 'bg-[#FFF7ED] text-[#9A3412] border-[#FDBA74]'
                         }`}
                       >
                         {item.isCorrect ? 'Correct' : 'Saved to Vault'}
@@ -1182,9 +1412,13 @@ export const PersonalizedOnboardingFlow: React.FC<PersonalizedOnboardingFlowProp
         </div>
       </div>
 
-      {/* Sticky Bottom Action Bar */}
-      <footer className="shrink-0 w-full border-t border-slate-800/90 bg-[#020617]/95 backdrop-blur-md px-4 pt-3 pb-4">
-        <div className="w-full max-w-xl mx-auto space-y-2.5">
+      {/* Bottom Action Bar */}
+      <footer
+        className={`shrink-0 w-full px-4 pt-2 pb-5 transition-colors duration-200 ${
+          isDark ? 'bg-[#0A0B0E]' : 'bg-[#FAF8F5]'
+        }`}
+      >
+        <div className="w-full max-w-md sm:max-w-lg mx-auto space-y-3">
           {step === 1 && (
             <>
               <button
@@ -1193,22 +1427,31 @@ export const PersonalizedOnboardingFlow: React.FC<PersonalizedOnboardingFlowProp
                   soundManager.playTap();
                   setStep(2);
                 }}
-                className="w-full min-h-[52px] rounded-2xl bg-[#00C4EE] hover:bg-cyan-300 active:scale-[0.99] text-slate-950 font-extrabold text-base flex items-center justify-center gap-2 transition-all cursor-pointer shadow-lg shadow-cyan-500/15"
+                className={primaryPillBtnCls}
               >
                 <span>Get Started</span>
-                <ArrowRight className="w-4 h-4 stroke-[2.5]" />
+                <ArrowRight className="w-4 h-4" />
               </button>
               {!isSignedIn && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    soundManager.playTap();
-                    onOpenSignIn();
-                  }}
-                  className="w-full min-h-[44px] rounded-xl text-sm font-semibold text-slate-300 hover:text-white hover:bg-slate-900 transition-colors cursor-pointer"
-                >
-                  Already have an account? <span className="text-cyan-400 font-bold">Sign in</span>
-                </button>
+                <div className="flex items-center justify-center">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundManager.playTap();
+                      onOpenSignIn();
+                    }}
+                    className={`py-1.5 px-3 rounded-lg text-sm transition-colors cursor-pointer ${secondaryTextCls}`}
+                  >
+                    Already have an account?{' '}
+                    <span
+                      className={`font-semibold hover:underline ${
+                        isDark ? 'text-[#FB923C]' : 'text-[#C2410C]'
+                      }`}
+                    >
+                      Sign in
+                    </span>
+                  </button>
+                </div>
               )}
             </>
           )}
@@ -1218,10 +1461,10 @@ export const PersonalizedOnboardingFlow: React.FC<PersonalizedOnboardingFlowProp
               type="button"
               onClick={handleContinueFromExams}
               disabled={selectedExams.length === 0}
-              className="w-full min-h-[52px] rounded-2xl bg-[#00C4EE] hover:bg-cyan-300 active:scale-[0.99] disabled:opacity-50 text-slate-950 font-extrabold text-base flex items-center justify-center gap-2 transition-all cursor-pointer shadow-lg shadow-cyan-500/15"
+              className={primaryPillBtnCls}
             >
               <span>Continue</span>
-              <ArrowRight className="w-4 h-4 stroke-[2.5]" />
+              <ArrowRight className="w-4 h-4" />
             </button>
           )}
 
@@ -1230,7 +1473,7 @@ export const PersonalizedOnboardingFlow: React.FC<PersonalizedOnboardingFlowProp
               type="button"
               onClick={() => void handleSetGoalAndContinue()}
               disabled={isSaving}
-              className="w-full min-h-[52px] rounded-2xl bg-[#00C4EE] hover:bg-cyan-300 active:scale-[0.99] disabled:opacity-60 text-slate-950 font-extrabold text-base flex items-center justify-center gap-2 transition-all cursor-pointer shadow-lg shadow-cyan-500/15"
+              className={primaryPillBtnCls}
             >
               {isSaving ? (
                 <>
@@ -1240,7 +1483,7 @@ export const PersonalizedOnboardingFlow: React.FC<PersonalizedOnboardingFlowProp
               ) : (
                 <>
                   <span>Set My Goal</span>
-                  <ArrowRight className="w-4 h-4 stroke-[2.5]" />
+                  <ArrowRight className="w-4 h-4" />
                 </>
               )}
             </button>
@@ -1252,16 +1495,16 @@ export const PersonalizedOnboardingFlow: React.FC<PersonalizedOnboardingFlowProp
                 type="button"
                 onClick={() => void handleStartFirstQuiz()}
                 disabled={isSaving}
-                className="w-full min-h-[52px] rounded-2xl bg-[#00C4EE] hover:bg-cyan-300 active:scale-[0.99] disabled:opacity-60 text-slate-950 font-extrabold text-base flex items-center justify-center gap-2 transition-all cursor-pointer shadow-lg shadow-cyan-500/15"
+                className={primaryPillBtnCls}
               >
                 <span>Start My First Quiz</span>
-                <ArrowRight className="w-4 h-4 stroke-[2.5]" />
+                <ArrowRight className="w-4 h-4" />
               </button>
               <button
                 type="button"
                 onClick={() => void handleExploreVocabClash()}
                 disabled={isSaving}
-                className="w-full min-h-[46px] rounded-2xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-200 font-bold text-sm transition-colors cursor-pointer"
+                className={secondaryPillBtnCls}
               >
                 Explore VocabClash
               </button>
@@ -1273,12 +1516,18 @@ export const PersonalizedOnboardingFlow: React.FC<PersonalizedOnboardingFlowProp
               type="button"
               onClick={handleAdvanceQuiz}
               disabled={selectedOptionIdx === null}
-              className="w-full min-h-[52px] rounded-2xl bg-[#00C4EE] hover:bg-cyan-300 active:scale-[0.99] disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-extrabold text-base flex items-center justify-center gap-2 transition-all cursor-pointer"
+              className={`${primaryPillBtnCls} ${
+                selectedOptionIdx === null
+                  ? isDark
+                    ? 'disabled:bg-[#181B22] disabled:text-[#6B7280] disabled:opacity-100'
+                    : 'disabled:bg-[#E5E0D8] disabled:text-[#6B7280] disabled:opacity-100'
+                  : ''
+              }`}
             >
               <span>
                 {quizIndex + 1 < quizQuestions.length ? 'Next Question' : 'View My Results'}
               </span>
-              <ArrowRight className="w-4 h-4 stroke-[2.5]" />
+              <ArrowRight className="w-4 h-4" />
             </button>
           )}
 
@@ -1290,10 +1539,10 @@ export const PersonalizedOnboardingFlow: React.FC<PersonalizedOnboardingFlowProp
                   soundManager.playTap();
                   onFinishToPyqDrill();
                 }}
-                className="w-full min-h-[52px] rounded-2xl bg-[#00C4EE] hover:bg-cyan-300 active:scale-[0.99] text-slate-950 font-extrabold text-base flex items-center justify-center gap-2 transition-all cursor-pointer shadow-lg shadow-cyan-500/15"
+                className={primaryPillBtnCls}
               >
                 <span>Continue to PYQ Drill</span>
-                <ArrowRight className="w-4 h-4 stroke-[2.5]" />
+                <ArrowRight className="w-4 h-4" />
               </button>
               <button
                 type="button"
@@ -1301,7 +1550,7 @@ export const PersonalizedOnboardingFlow: React.FC<PersonalizedOnboardingFlowProp
                   soundManager.playTap();
                   onFinishToDashboard();
                 }}
-                className="w-full min-h-[46px] rounded-2xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-200 font-bold text-sm transition-colors cursor-pointer"
+                className={secondaryPillBtnCls}
               >
                 Go to Dashboard
               </button>
@@ -1312,3 +1561,4 @@ export const PersonalizedOnboardingFlow: React.FC<PersonalizedOnboardingFlowProp
     </div>
   );
 };
+

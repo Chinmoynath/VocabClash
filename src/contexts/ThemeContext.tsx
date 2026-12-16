@@ -15,12 +15,12 @@ export function isValidThemePreference(value: unknown): value is ThemePreference
 
 export function getSystemPrefersDark(): boolean {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-    return true;
+    return false;
   }
   try {
     return window.matchMedia('(prefers-color-scheme: dark)').matches;
   } catch {
-    return true;
+    return false;
   }
 }
 
@@ -29,7 +29,7 @@ export function readStoredThemePreference(
 ): ThemePreference {
   try {
     const store = storage !== undefined ? storage : typeof window !== 'undefined' ? window.localStorage : null;
-    if (!store) return 'dark';
+    if (!store) return 'light';
     const raw = store.getItem(THEME_STORAGE_KEY);
     if (isValidThemePreference(raw)) {
       return raw;
@@ -37,8 +37,8 @@ export function readStoredThemePreference(
   } catch {
     // Storage unavailable (e.g. private browsing / restricted iframe)
   }
-  // Preserve existing users' default dark experience
-  return 'dark';
+  // Default to Day mode for first-time visitors
+  return 'light';
 }
 
 export function resolveTheme(
@@ -162,10 +162,10 @@ export function useTheme(): ThemeContextValue {
   if (!ctx) {
     // Safe fallback if a standalone/preview component renders outside ThemeProvider
     return {
-      theme: 'dark',
-      resolvedTheme: 'dark',
-      isDark: true,
-      isLight: false,
+      theme: 'light',
+      resolvedTheme: 'light',
+      isDark: false,
+      isLight: true,
       setTheme: () => {},
       toggleTheme: () => {},
     };
