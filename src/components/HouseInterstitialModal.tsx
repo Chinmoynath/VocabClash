@@ -124,7 +124,7 @@ export const HouseInterstitialModal: React.FC<HouseInterstitialModalProps> = ({
                 }
               }}
               alt="Turn preparation into progress. With the right tools. VocabClash English for Govt Exams"
-              className="w-full h-auto block select-none pointer-events-none"
+              className="w-full h-auto block scale-[1.03] origin-center select-none pointer-events-none"
               loading="eager"
               referrerPolicy="no-referrer"
             />
@@ -237,7 +237,7 @@ export const HouseInterstitialModal: React.FC<HouseInterstitialModalProps> = ({
               }
             }}
             alt="Turn preparation into progress. With the right tools. VocabClash — English for Govt Exams"
-            className="w-full h-auto block select-none pointer-events-none"
+            className="w-full h-auto block scale-[1.03] origin-center select-none pointer-events-none"
             loading="eager"
             referrerPolicy="no-referrer"
           />
