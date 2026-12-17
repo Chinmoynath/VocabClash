@@ -1,14 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { 
   X, 
-  Crown, 
-  Award,
   Sparkles, 
   ArrowRight
 } from 'lucide-react';
 import { soundManager } from '../utils/audio';
 import { recordAdShown } from '../utils/adManager';
 import { useTheme } from '../contexts/ThemeContext';
+import { VocabClashLogo } from './VocabClashLogo';
 
 interface HouseInterstitialModalProps {
   onClose: () => void;
@@ -114,13 +113,13 @@ export const HouseInterstitialModal: React.FC<HouseInterstitialModalProps> = ({
             className="shrink-0 w-full rounded-2xl overflow-hidden border border-[#E2E8F0] bg-[#FAF8F5]"
           >
             <img
-              src="/assets/aistudio/image_b0200bee.png"
+              src="/assets/study-break-day-branded.png"
               onError={(e) => {
                 const target = e.currentTarget;
-                if (!target.src.endsWith('/study-break-promo.png') && !target.src.endsWith('/assets/study-break-vip.png')) {
+                if (!target.src.endsWith('/assets/aistudio/image_b0200bee.png') && !target.src.endsWith('/study-break-promo.png')) {
+                  target.src = '/assets/aistudio/image_b0200bee.png';
+                } else if (target.src.endsWith('/assets/aistudio/image_b0200bee.png')) {
                   target.src = '/study-break-promo.png';
-                } else if (target.src.endsWith('/study-break-promo.png')) {
-                  target.src = '/assets/study-break-vip.png';
                 }
               }}
               alt="Turn preparation into progress. With the right tools. VocabClash English for Govt Exams"
@@ -137,9 +136,11 @@ export const HouseInterstitialModal: React.FC<HouseInterstitialModalProps> = ({
             className="shrink-0 bg-[#F8FAFC] border border-[#E2E8F0] rounded-2xl p-4 flex flex-col gap-3"
           >
             <div className="flex items-start gap-3">
-              <div className="w-12 h-12 rounded-xl bg-[#F3E8FF] border border-[#E2E8F0] text-[#6D28D9] flex items-center justify-center shrink-0">
-                <Award className="w-5 h-5" />
-              </div>
+              <VocabClashLogo
+                size="md"
+                alt="VocabClash VIP"
+                className="w-12 h-12 rounded-xl border border-[#E2E8F0] shadow-xs shrink-0"
+              />
               <div className="min-w-0 flex flex-col gap-0.5 text-left">
                 <h2 className="font-daybreak-serif text-lg font-bold text-[#0F172A] leading-tight">
                   VocabClash VIP
@@ -227,13 +228,13 @@ export const HouseInterstitialModal: React.FC<HouseInterstitialModalProps> = ({
           className="shrink-0 w-full rounded-xl overflow-hidden border border-[#272B36] bg-[#0A0B0E]"
         >
           <img
-            src="/assets/aistudio/image_d26eea9f.png"
+            src="/assets/study-break-night-branded.png"
             onError={(e) => {
               const target = e.currentTarget;
-              if (!target.src.endsWith('/study-break-promo.png') && !target.src.endsWith('/assets/study-break-vip.png')) {
+              if (!target.src.endsWith('/assets/aistudio/image_d26eea9f.png') && !target.src.endsWith('/study-break-promo.png')) {
+                target.src = '/assets/aistudio/image_d26eea9f.png';
+              } else if (target.src.endsWith('/assets/aistudio/image_d26eea9f.png')) {
                 target.src = '/study-break-promo.png';
-              } else if (target.src.endsWith('/study-break-promo.png')) {
-                target.src = '/assets/study-break-vip.png';
               }
             }}
             alt="Turn preparation into progress. With the right tools. VocabClash — English for Govt Exams"
@@ -250,9 +251,11 @@ export const HouseInterstitialModal: React.FC<HouseInterstitialModalProps> = ({
           className="shrink-0 bg-[#181B22] border border-[#272B36] rounded-xl p-4 flex flex-col gap-3"
         >
           <div className="flex items-start gap-3">
-            <div className="w-12 h-12 rounded-xl bg-[#3A190A] text-[#FB923C] border border-[#8A4423] flex items-center justify-center shrink-0">
-              <Award className="w-5 h-5" />
-            </div>
+            <VocabClashLogo
+              size="md"
+              alt="VocabClash VIP"
+              className="w-12 h-12 rounded-xl border border-[#272B36] shadow-xs shrink-0"
+            />
             <div className="min-w-0 flex flex-col gap-1 text-left">
               <h2 className="font-daybreak-serif text-[18px] font-semibold text-white leading-tight">
                 VocabClash VIP
