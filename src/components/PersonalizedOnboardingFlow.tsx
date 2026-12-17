@@ -342,30 +342,8 @@ export const PersonalizedOnboardingFlow: React.FC<PersonalizedOnboardingFlowProp
       next_action: 'start_first_quiz',
     });
 
-    // Ensure question bank is initialized and pick 5 real exam-aligned questions
-    questionBankEngine.init();
-    const pool = questionBankEngine.getPlayablePool('mixed');
-    const selected = selectIntroQuizQuestions(pool, resolvedExams.selectedExams, 5);
-
-    if (selected.length === 0) {
-      onFinishToPyqDrill();
-      return;
-    }
-
-    answeredQuizIndicesRef.current = new Set();
-    quizCompletionReportedRef.current = false;
-    setQuizQuestions(selected);
-    setQuizIndex(0);
-    setSelectedOptionIdx(null);
-    setShowOptionExplanations(false);
-    setQuizResults([]);
-    setQuizCompleted(false);
-    setStep('quiz');
-
-    trackFirstQuizStarted({
-      exam_family: normalizeAnalyticsExamFamily(resolvedExams.practiceFilterExam),
-      question_count: selected.length,
-    });
+    clearOnboardingDraft();
+    onFinishToPyqDrill();
   };
 
   const handleExploreVocabClash = async () => {
@@ -705,7 +683,7 @@ export const PersonalizedOnboardingFlow: React.FC<PersonalizedOnboardingFlowProp
 
                 <div className="space-y-4">
                   {ONBOARDING_EXAM_SECTIONS.map((section) => {
-                    const isSingleWide = section.id === 'ALL';
+                    const isSingleWide = section.options.length === 1;
                     return (
                       <div key={section.id} className="space-y-2">
                         <h2

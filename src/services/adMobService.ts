@@ -1,10 +1,12 @@
 import { isAndroidCapacitor } from '../utils/platform';
-import { isAdDue, recordAdShown } from '../utils/adManager';
+import { ADMOB_ENABLED, isAdDue, recordAdShown } from '../utils/adManager';
 import {
   AdMob,
   InterstitialAdPluginEvents,
   AdmobConsentStatus,
 } from '@capacitor-community/admob';
+
+export { ADMOB_ENABLED };
 
 /**
  * =======================================================================
@@ -76,7 +78,7 @@ export function getCurrentBannerHeight(): number {
  * Safely resolves as a no-op on web browsers or non-Android environments.
  */
 export async function initNativeAdMob(isPremium: boolean = false): Promise<boolean> {
-  if (!isAndroidCapacitor()) {
+  if (!ADMOB_ENABLED || !isAndroidCapacitor()) {
     return false;
   }
 
@@ -135,7 +137,7 @@ export async function initNativeAdMob(isPremium: boolean = false): Promise<boole
 }
 
 function attachGlobalListeners(): void {
-  if (!isAndroidCapacitor()) return;
+  if (!ADMOB_ENABLED || !isAndroidCapacitor()) return;
 
   if (!interstitialListenersAttached) {
     interstitialListenersAttached = true;
@@ -193,7 +195,7 @@ export async function resumeNativeBanner(_isPremium: boolean): Promise<void> {
  * Destroys and cleans up any native banner that might be lingering.
  */
 export async function removeNativeBanner(): Promise<void> {
-  if (!isAndroidCapacitor()) return;
+  if (!ADMOB_ENABLED || !isAndroidCapacitor()) return;
   try {
     await AdMob.removeBanner();
   } catch {
@@ -205,7 +207,7 @@ export async function removeNativeBanner(): Promise<void> {
  * Pre-loads a native interstitial ad into memory.
  */
 export async function prepareInterstitial(isPremium: boolean): Promise<boolean> {
-  if (!isAndroidCapacitor() || isPremium) {
+  if (!ADMOB_ENABLED || !isAndroidCapacitor() || isPremium) {
     return false;
   }
 
@@ -254,10 +256,10 @@ export async function showNativeInterstitialIfDue(
   matchesPlayed?: number,
   subscriptionHydrated: boolean = true
 ): Promise<boolean> {
-  console.log('[AdMob:trigger] Evaluating ad eligibility');
-  if (!subscriptionHydrated || !isAndroidCapacitor() || isPremium) {
+  if (!ADMOB_ENABLED || !subscriptionHydrated || !isAndroidCapacitor() || isPremium) {
     return false;
   }
+  console.log('[AdMob:trigger] Evaluating ad eligibility');
 
   // Never show ad if device is currently offline
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
@@ -299,7 +301,7 @@ export async function showNativeInterstitialIfDue(
  * Force shows a test interstitial (used by test buttons or debug flows).
  */
 export async function showTestNativeInterstitial(): Promise<boolean> {
-  if (!isAndroidCapacitor()) return false;
+  if (!ADMOB_ENABLED || !isAndroidCapacitor()) return false;
   try {
     console.log('[AdMob:show-attempt] Showing test native interstitial');
     await prepareInterstitial(false);
@@ -317,7 +319,7 @@ export async function showTestNativeInterstitial(): Promise<boolean> {
  * Rewarded Ad Preparation (Stubs prepared per specification; no UI fabricated).
  */
 export async function prepareRewardedAd(isPremium: boolean): Promise<boolean> {
-  if (!isAndroidCapacitor() || isPremium) return false;
+  if (!ADMOB_ENABLED || !isAndroidCapacitor() || isPremium) return false;
   try {
     const ready = await initNativeAdMob(isPremium);
     if (!ready && !isInitialized) return false;

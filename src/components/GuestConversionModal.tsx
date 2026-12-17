@@ -30,6 +30,7 @@ import {
   recordBattleSignupPromptView, 
   recordBattleSignupCompleted 
 } from '../services/battleAnalyticsService';
+import { useTheme } from '../contexts/ThemeContext';
 
 export interface GuestConversionModalProps {
   isOpen: boolean;
@@ -55,6 +56,7 @@ export const GuestConversionModal: React.FC<GuestConversionModalProps> = ({
   onSuccess,
   onGoogleClick,
 }) => {
+  const { isDark } = useTheme();
   const [loading, setLoading] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
@@ -193,144 +195,288 @@ export const GuestConversionModal: React.FC<GuestConversionModalProps> = ({
   const isPyq = variant === 'pyq_10';
 
   return (
-    <div 
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200"
+    <div
+      className={`fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md animate-in fade-in duration-200 ${
+        isDark ? 'bg-[#0A0B0E]/85' : 'bg-[#111318]/45'
+      }`}
       role="dialog"
       aria-modal="true"
       aria-labelledby="guest-conversion-title"
     >
-      <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-7 max-w-md w-full shadow-2xl relative text-center space-y-4 animate-in zoom-in-95 duration-200 max-h-[90vh] overflow-y-auto">
-        
-        {/* Circular close button in top-right corner */}
-        <button
-          onClick={handleDismiss}
-          className="absolute top-4 right-4 w-8 h-8 rounded-full bg-slate-800/80 hover:bg-slate-700 text-slate-400 hover:text-slate-100 border border-slate-700/60 flex items-center justify-center transition-colors cursor-pointer"
-          aria-label="Close"
-          id="guest-conversion-close-btn"
-        >
-          <X className="w-4 h-4" />
-        </button>
-
-        {/* Small Progress Emblem / Graphic */}
-        <div className="mx-auto w-14 h-14 rounded-2xl bg-gradient-to-br from-indigo-500/20 via-sky-500/15 to-purple-500/20 border border-sky-500/30 flex items-center justify-center text-2xl shadow-inner">
-          {isPyq ? (
-            <Target className="w-7 h-7 text-amber-400" />
-          ) : (
-            <Swords className="w-7 h-7 text-sky-400" />
-          )}
-        </div>
-
-        {/* Header Text */}
-        <div className="space-y-1">
-          <h3 
-            id="guest-conversion-title"
-            className="text-lg sm:text-xl font-black text-white tracking-tight"
+      <div
+        className={`w-full max-w-md rounded-2xl p-6 flex flex-col gap-4 relative max-h-[92dvh] overflow-y-auto no-scrollbar animate-in zoom-in-95 duration-200 border ${
+          isDark
+            ? 'bg-[#111318] border-[#272B36] text-white shadow-[0_24px_60px_rgba(0,0,0,0.65)]'
+            : 'bg-white border-[#E5E0D8] text-[#111318] shadow-[0_20px_50px_rgba(17,19,24,0.12)]'
+        }`}
+      >
+        {/* Top Close Action */}
+        <header className="flex items-center justify-end">
+          <button
+            type="button"
+            onClick={handleDismiss}
+            aria-label="Close sign-in prompt"
+            id="guest-conversion-close-btn"
+            className={`inline-flex items-center justify-center w-9 h-9 rounded-full border transition-colors cursor-pointer ${
+              isDark
+                ? 'bg-[#181B22] text-[#D1D5DB] border-[#272B36] hover:bg-[#222630] hover:text-white'
+                : 'bg-[#F3EFE9] text-[#374151] border-[#E5E0D8] hover:bg-[#E5E0D8] hover:text-[#111318]'
+            }`}
           >
-            {isPyq ? 'Your progress is worth saving 🎯' : 'Save this battle ⚔️'}
-          </h3>
-          <p className="text-xs text-sky-300 font-semibold">
-            {isPyq ? "You've completed 10 PYQs" : (
-              stats?.score !== undefined 
-                ? `Score: ${stats.score} Pts • ${stats.accuracy ?? 0}% Accuracy` 
-                : 'Preserve your rank and answers'
-            )}
-          </p>
-        </div>
+            <X className="w-4 h-4" />
+          </button>
+        </header>
 
-        {/* Small Stats Grid if available */}
+        {/* Hero Badge & Heading */}
+        <section className="flex flex-col items-center text-center gap-2">
+          <div
+            className={`w-14 h-14 rounded-xl border flex items-center justify-center ${
+              isDark
+                ? 'bg-[#3A190A] border-[#8A4423] text-[#FB923C]'
+                : 'bg-[#FFF7ED] border-[#FDBA74] text-[#C2410C]'
+            }`}
+          >
+            {isPyq ? (
+              <Target className="w-6 h-6" aria-hidden="true" />
+            ) : (
+              <Swords className="w-6 h-6" aria-hidden="true" />
+            )}
+          </div>
+
+          <h3
+            id="guest-conversion-title"
+            className={`font-daybreak-serif text-[24px] leading-[30px] tracking-[-0.2px] font-bold text-balance pt-1 ${
+              isDark ? 'text-white' : 'text-[#111318]'
+            }`}
+          >
+            {isPyq ? 'Your progress is worth saving' : 'Save this battle'}
+          </h3>
+
+          <p
+            className={`text-[14px] leading-[18px] tracking-[0.1px] font-semibold tabular-nums ${
+              isDark ? 'text-[#FB923C]' : 'text-[#C2410C]'
+            }`}
+          >
+            {isPyq
+              ? "You've completed 10 PYQs"
+              : stats?.score !== undefined
+              ? `Score: ${stats.score} Pts • ${stats.accuracy ?? 0}% Accuracy`
+              : 'Preserve your rank and answers'}
+          </p>
+        </section>
+
+        {/* Session Stats Summary */}
         {stats && (
-          <div className="grid grid-cols-3 gap-2 bg-slate-950/70 border border-slate-800/90 rounded-2xl p-2.5 text-center">
+          <section
+            aria-label="Session performance summary"
+            className={`rounded-xl border grid grid-cols-3 divide-x py-3 ${
+              isDark
+                ? 'bg-[#181B22] border-[#272B36] divide-[#272B36]'
+                : 'bg-[#F3EFE9] border-[#E5E0D8] divide-[#E5E0D8]'
+            }`}
+          >
             {isPyq ? (
               <>
-                <div className="space-y-0.5">
-                  <div className="text-[10px] uppercase font-bold text-slate-400 flex items-center justify-center gap-1">
-                    <CheckCircle2 className="w-3 h-3 text-emerald-400" />
-                    <span>Correct</span>
+                <div className="flex flex-col items-center justify-center gap-1 px-2">
+                  <div className="inline-flex items-center gap-1">
+                    <CheckCircle2
+                      className={`w-3.5 h-3.5 shrink-0 ${
+                        isDark ? 'text-[#2DD4BF]' : 'text-[#0F766E]'
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <span
+                      className={`text-[11px] leading-[14px] tracking-[0.4px] font-semibold uppercase ${
+                        isDark ? 'text-[#D1D5DB]' : 'text-[#374151]'
+                      }`}
+                    >
+                      CORRECT
+                    </span>
                   </div>
-                  <div className="text-sm font-black text-emerald-300 font-mono">
+                  <span
+                    className={`font-daybreak-mono text-[18px] leading-[24px] tracking-[-0.1px] font-semibold tabular-nums ${
+                      isDark ? 'text-[#2DD4BF]' : 'text-[#0F766E]'
+                    }`}
+                  >
                     {stats.correctCount ?? 0}
-                  </div>
+                  </span>
                 </div>
 
-                <div className="space-y-0.5 border-x border-slate-800/80">
-                  <div className="text-[10px] uppercase font-bold text-slate-400 flex items-center justify-center gap-1">
-                    <XCircle className="w-3 h-3 text-rose-400" />
-                    <span>Mistakes</span>
+                <div className="flex flex-col items-center justify-center gap-1 px-2">
+                  <div className="inline-flex items-center gap-1">
+                    <XCircle
+                      className={`w-3.5 h-3.5 shrink-0 ${
+                        isDark ? 'text-[#F87171]' : 'text-[#B91C1C]'
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <span
+                      className={`text-[11px] leading-[14px] tracking-[0.4px] font-semibold uppercase ${
+                        isDark ? 'text-[#D1D5DB]' : 'text-[#374151]'
+                      }`}
+                    >
+                      MISTAKES
+                    </span>
                   </div>
-                  <div className="text-sm font-black text-rose-300 font-mono">
+                  <span
+                    className={`font-daybreak-mono text-[18px] leading-[24px] tracking-[-0.1px] font-semibold tabular-nums ${
+                      isDark ? 'text-[#F87171]' : 'text-[#B91C1C]'
+                    }`}
+                  >
                     {stats.mistakeCount ?? 0}
-                  </div>
+                  </span>
                 </div>
 
-                <div className="space-y-0.5">
-                  <div className="text-[10px] uppercase font-bold text-slate-400 flex items-center justify-center gap-1">
-                    <Target className="w-3 h-3 text-amber-400" />
-                    <span>Accuracy</span>
+                <div className="flex flex-col items-center justify-center gap-1 px-2">
+                  <div className="inline-flex items-center gap-1">
+                    <Target
+                      className={`w-3.5 h-3.5 shrink-0 ${
+                        isDark ? 'text-[#FB923C]' : 'text-[#C2410C]'
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <span
+                      className={`text-[11px] leading-[14px] tracking-[0.4px] font-semibold uppercase ${
+                        isDark ? 'text-[#D1D5DB]' : 'text-[#374151]'
+                      }`}
+                    >
+                      ACCURACY
+                    </span>
                   </div>
-                  <div className="text-sm font-black text-amber-300 font-mono">
+                  <span
+                    className={`font-daybreak-mono text-[18px] leading-[24px] tracking-[-0.1px] font-semibold tabular-nums ${
+                      isDark ? 'text-[#FB923C]' : 'text-[#C2410C]'
+                    }`}
+                  >
                     {stats.accuracy ?? 0}%
-                  </div>
+                  </span>
                 </div>
               </>
             ) : (
               <>
-                <div className="space-y-0.5">
-                  <div className="text-[10px] uppercase font-bold text-slate-400">
-                    Score
+                <div className="flex flex-col items-center justify-center gap-1 px-2">
+                  <div className="inline-flex items-center gap-1">
+                    <CheckCircle2
+                      className={`w-3.5 h-3.5 shrink-0 ${
+                        isDark ? 'text-[#2DD4BF]' : 'text-[#0F766E]'
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <span
+                      className={`text-[11px] leading-[14px] tracking-[0.4px] font-semibold uppercase ${
+                        isDark ? 'text-[#D1D5DB]' : 'text-[#374151]'
+                      }`}
+                    >
+                      SCORE
+                    </span>
                   </div>
-                  <div className="text-sm font-black text-amber-400 font-mono">
+                  <span
+                    className={`font-daybreak-mono text-[18px] leading-[24px] tracking-[-0.1px] font-semibold tabular-nums ${
+                      isDark ? 'text-[#2DD4BF]' : 'text-[#0F766E]'
+                    }`}
+                  >
                     {stats.score !== undefined ? `${stats.score > 0 ? '+' : ''}${stats.score}` : '0'}
-                  </div>
+                  </span>
                 </div>
 
-                <div className="space-y-0.5 border-x border-slate-800/80">
-                  <div className="text-[10px] uppercase font-bold text-slate-400">
-                    Mistakes
+                <div className="flex flex-col items-center justify-center gap-1 px-2">
+                  <div className="inline-flex items-center gap-1">
+                    <XCircle
+                      className={`w-3.5 h-3.5 shrink-0 ${
+                        isDark ? 'text-[#F87171]' : 'text-[#B91C1C]'
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <span
+                      className={`text-[11px] leading-[14px] tracking-[0.4px] font-semibold uppercase ${
+                        isDark ? 'text-[#D1D5DB]' : 'text-[#374151]'
+                      }`}
+                    >
+                      MISTAKES
+                    </span>
                   </div>
-                  <div className="text-sm font-black text-rose-300 font-mono">
+                  <span
+                    className={`font-daybreak-mono text-[18px] leading-[24px] tracking-[-0.1px] font-semibold tabular-nums ${
+                      isDark ? 'text-[#F87171]' : 'text-[#B91C1C]'
+                    }`}
+                  >
                     {stats.mistakeCount ?? 0}
-                  </div>
+                  </span>
                 </div>
 
-                <div className="space-y-0.5">
-                  <div className="text-[10px] uppercase font-bold text-slate-400">
-                    Accuracy
+                <div className="flex flex-col items-center justify-center gap-1 px-2">
+                  <div className="inline-flex items-center gap-1">
+                    <Target
+                      className={`w-3.5 h-3.5 shrink-0 ${
+                        isDark ? 'text-[#FB923C]' : 'text-[#C2410C]'
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <span
+                      className={`text-[11px] leading-[14px] tracking-[0.4px] font-semibold uppercase ${
+                        isDark ? 'text-[#D1D5DB]' : 'text-[#374151]'
+                      }`}
+                    >
+                      ACCURACY
+                    </span>
                   </div>
-                  <div className="text-sm font-black text-sky-300 font-mono">
+                  <span
+                    className={`font-daybreak-mono text-[18px] leading-[24px] tracking-[-0.1px] font-semibold tabular-nums ${
+                      isDark ? 'text-[#FB923C]' : 'text-[#C2410C]'
+                    }`}
+                  >
                     {stats.accuracy ?? 0}%
-                  </div>
+                  </span>
                 </div>
               </>
             )}
-          </div>
+          </section>
         )}
 
-        {/* Value Proposition Message */}
-        <p className="text-xs text-slate-300 leading-relaxed max-w-sm mx-auto">
+        {/* Value Prop Copy */}
+        <p
+          className={`text-[14px] leading-[20px] font-normal text-center text-pretty px-1 ${
+            isDark ? 'text-[#D1D5DB]' : 'text-[#374151]'
+          }`}
+        >
           {isPyq
             ? 'Sign in to save your PYQ progress, mistakes, streaks and performance across devices.'
-            : 'Sign in to save your score, mistakes, explanations and progress.'}
+            : 'Sign in to save your score, mistakes, explanations and progress across devices.'}
         </p>
 
         {/* Info message banner (e.g., reset email sent) */}
         {infoMessage && (
-          <div className="bg-emerald-950/80 border border-emerald-600/50 text-emerald-200 text-xs p-2.5 rounded-xl flex items-start gap-2 text-left animate-fadeIn">
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+          <div
+            className={`text-xs p-3 rounded-xl border flex items-start gap-2 text-left animate-fadeIn ${
+              isDark
+                ? 'bg-[#0D2C28] border-[#14B8A6]/50 text-[#2DD4BF]'
+                : 'bg-[#F0FDFA] border-[#5EEAD4] text-[#0F766E]'
+            }`}
+          >
+            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
             <p className="flex-1">{infoMessage}</p>
           </div>
         )}
 
         {/* Error message banner if sign-in fails */}
         {errorMessage && (
-          <div className="bg-rose-950/80 border border-rose-600/50 text-rose-200 text-xs p-2.5 rounded-xl flex items-start gap-2 text-left animate-fadeIn">
-            <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+          <div
+            className={`text-xs p-3 rounded-xl border flex items-start gap-2 text-left animate-fadeIn ${
+              isDark
+                ? 'bg-[#331517] border-[#DC2626]/50 text-[#F87171]'
+                : 'bg-[#FEF2F2] border-[#FECACA] text-[#B91C1C]'
+            }`}
+          >
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
             <div className="flex-1 space-y-1">
               <p>{errorMessage}</p>
               {!showEmailForm && (
                 <button
                   type="button"
                   onClick={() => handleGoogleSignIn(true)}
-                  className="text-[11px] underline text-rose-300 hover:text-white flex items-center gap-1 cursor-pointer"
+                  className={`text-[11px] underline flex items-center gap-1 cursor-pointer font-medium ${
+                    isDark ? 'text-[#FCA5A5] hover:text-white' : 'text-[#B91C1C] hover:text-[#7F1D1D]'
+                  }`}
                 >
                   <span>Try Google redirect sign-in</span>
                   <ExternalLink className="w-3 h-3" />
@@ -340,8 +486,8 @@ export const GuestConversionModal: React.FC<GuestConversionModalProps> = ({
           </div>
         )}
 
-        {/* Auth CTAs */}
-        <div className="pt-2 space-y-2.5">
+        {/* Sign-In Actions */}
+        <section aria-label="Sign-in options" className="flex flex-col gap-3">
           {!showEmailForm ? (
             <>
               {/* Primary CTA: Google Sign-In */}
@@ -350,31 +496,35 @@ export const GuestConversionModal: React.FC<GuestConversionModalProps> = ({
                 onClick={() => handleGoogleSignIn(false)}
                 disabled={loading}
                 id="guest-conversion-google-btn"
-                className="w-full bg-white hover:bg-slate-100 text-slate-900 font-extrabold py-3 px-4 rounded-2xl text-sm flex items-center justify-center gap-2.5 shadow-lg shadow-white/5 transition-all active:scale-[0.98] cursor-pointer disabled:opacity-75"
+                className={`w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl text-[14px] leading-[18px] tracking-[0.1px] font-semibold transition-colors active:scale-[0.99] cursor-pointer disabled:opacity-75 ${
+                  isDark
+                    ? 'bg-white text-[#0A0B0E] hover:bg-[#D1D5DB]'
+                    : 'bg-[#111318] text-white hover:bg-[#374151]'
+                }`}
               >
                 {loading ? (
                   <>
-                    <Loader2 className="w-4 h-4 animate-spin text-slate-700" />
+                    <Loader2 className="w-4 h-4 animate-spin" />
                     <span>Signing in with Google...</span>
                   </>
                 ) : (
                   <>
-                    <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
+                    <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
                       <path
                         fill="#4285F4"
-                        d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                        d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
                       />
                       <path
                         fill="#34A853"
-                        d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                        d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
                       />
                       <path
                         fill="#FBBC05"
-                        d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
+                        d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
                       />
                       <path
                         fill="#EA4335"
-                        d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
+                        d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
                       />
                     </svg>
                     <span>Continue with Google</span>
@@ -382,11 +532,25 @@ export const GuestConversionModal: React.FC<GuestConversionModalProps> = ({
                 )}
               </button>
 
-              {/* Subtle divider */}
-              <div className="flex items-center gap-2 text-slate-500 py-0.5">
-                <div className="h-px bg-slate-800 flex-1" />
-                <span className="text-[10px] uppercase tracking-wider font-semibold text-slate-400">or</span>
-                <div className="h-px bg-slate-800 flex-1" />
+              {/* OR Divider */}
+              <div className="flex items-center gap-3">
+                <span
+                  className={`h-px flex-1 ${
+                    isDark ? 'bg-[#272B36]' : 'bg-[#E5E0D8]'
+                  }`}
+                />
+                <span
+                  className={`text-[11px] leading-[14px] tracking-[0.4px] font-semibold uppercase ${
+                    isDark ? 'text-[#9CA3AF]' : 'text-[#6B7280]'
+                  }`}
+                >
+                  OR
+                </span>
+                <span
+                  className={`h-px flex-1 ${
+                    isDark ? 'bg-[#272B36]' : 'bg-[#E5E0D8]'
+                  }`}
+                />
               </div>
 
               {/* Sign in with Email Trigger Button */}
@@ -398,9 +562,18 @@ export const GuestConversionModal: React.FC<GuestConversionModalProps> = ({
                   setErrorMessage(null);
                 }}
                 id="guest-conversion-email-open-btn"
-                className="w-full bg-slate-800 hover:bg-slate-750 text-slate-200 hover:text-white border border-slate-700 hover:border-slate-600 font-bold py-2.5 px-4 rounded-2xl text-sm flex items-center justify-center gap-2 transition-all cursor-pointer"
+                className={`w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl border text-[14px] leading-[18px] tracking-[0.1px] font-semibold transition-colors cursor-pointer ${
+                  isDark
+                    ? 'bg-[#181B22] text-white border-[#3E4454] hover:bg-[#222630]'
+                    : 'bg-[#F3EFE9] text-[#111318] border-[#D1C7B8] hover:bg-[#E5E0D8]'
+                }`}
               >
-                <Mail className="w-4 h-4 text-sky-400 shrink-0" />
+                <Mail
+                  className={`w-4 h-4 shrink-0 ${
+                    isDark ? 'text-[#FB923C]' : 'text-[#C2410C]'
+                  }`}
+                  aria-hidden="true"
+                />
                 <span>Sign in with Email</span>
               </button>
             </>
@@ -408,7 +581,13 @@ export const GuestConversionModal: React.FC<GuestConversionModalProps> = ({
             /* Email Sign In / Sign Up Form */
             <form onSubmit={handleEmailAuthSubmit} onKeyDown={e => e.stopPropagation()} className="space-y-3 text-left">
               {/* Mode Toggle: Sign In vs Create Account */}
-              <div className="flex bg-slate-950 p-1 rounded-xl border border-slate-800">
+              <div
+                className={`flex p-1 rounded-xl border ${
+                  isDark
+                    ? 'bg-[#181B22] border-[#272B36]'
+                    : 'bg-[#F3EFE9] border-[#E5E0D8]'
+                }`}
+              >
                 <button
                   type="button"
                   onClick={() => {
@@ -417,10 +596,12 @@ export const GuestConversionModal: React.FC<GuestConversionModalProps> = ({
                     setErrorMessage(null);
                   }}
                   id="guest-email-mode-signin"
-                  className={`flex-1 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${
+                  className={`flex-1 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
                     emailAuthMode === 'signin'
-                      ? 'bg-sky-500 text-white shadow-sm'
-                      : 'text-slate-400 hover:text-slate-200'
+                      ? 'bg-[#C2410C] text-white shadow-sm'
+                      : isDark
+                      ? 'text-[#9CA3AF] hover:text-white'
+                      : 'text-[#6B7280] hover:text-[#111318]'
                   }`}
                 >
                   Sign In
@@ -433,10 +614,12 @@ export const GuestConversionModal: React.FC<GuestConversionModalProps> = ({
                     setErrorMessage(null);
                   }}
                   id="guest-email-mode-signup"
-                  className={`flex-1 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${
+                  className={`flex-1 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
                     emailAuthMode === 'signup'
-                      ? 'bg-sky-500 text-white shadow-sm'
-                      : 'text-slate-400 hover:text-slate-200'
+                      ? 'bg-[#C2410C] text-white shadow-sm'
+                      : isDark
+                      ? 'text-[#9CA3AF] hover:text-white'
+                      : 'text-[#6B7280] hover:text-[#111318]'
                   }`}
                 >
                   Create Account
@@ -444,7 +627,11 @@ export const GuestConversionModal: React.FC<GuestConversionModalProps> = ({
               </div>
 
               {emailAuthMode === 'forgot' && (
-                <p className="text-[11px] text-sky-300">
+                <p
+                  className={`text-xs ${
+                    isDark ? 'text-[#FB923C]' : 'text-[#C2410C]'
+                  }`}
+                >
                   Enter your email address and we will send you a password reset link.
                 </p>
               )}
@@ -452,18 +639,31 @@ export const GuestConversionModal: React.FC<GuestConversionModalProps> = ({
               {/* Name field (Only for sign up) */}
               {emailAuthMode === 'signup' && (
                 <div className="space-y-1">
-                  <label htmlFor="guest-email-name-input" className="text-[11px] font-semibold text-slate-300 block">
+                  <label
+                    htmlFor="guest-email-name-input"
+                    className={`text-xs font-semibold block ${
+                      isDark ? 'text-[#D1D5DB]' : 'text-[#374151]'
+                    }`}
+                  >
                     Your Name
                   </label>
                   <div className="relative">
-                    <UserIcon className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <UserIcon
+                      className={`w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 ${
+                        isDark ? 'text-[#9CA3AF]' : 'text-[#6B7280]'
+                      }`}
+                    />
                     <input
                       id="guest-email-name-input"
                       type="text"
                       value={nameInput}
                       onChange={(e) => setNameInput(e.target.value)}
                       placeholder="e.g. Rahul Sharma"
-                      className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-9 pr-3 py-2 text-xs text-white placeholder:text-slate-600 focus:outline-none focus:border-sky-500 transition-colors"
+                      className={`w-full rounded-xl border pl-9 pr-3 py-2.5 text-xs focus:outline-none transition-colors ${
+                        isDark
+                          ? 'bg-[#181B22] border-[#272B36] text-white placeholder:text-[#6B7280] focus:border-[#FB923C]'
+                          : 'bg-[#FAF8F5] border-[#E5E0D8] text-[#111318] placeholder:text-[#9CA3AF] focus:border-[#C2410C]'
+                      }`}
                       required
                     />
                   </div>
@@ -472,18 +672,31 @@ export const GuestConversionModal: React.FC<GuestConversionModalProps> = ({
 
               {/* Email field */}
               <div className="space-y-1">
-                <label htmlFor="guest-email-address-input" className="text-[11px] font-semibold text-slate-300 block">
+                <label
+                  htmlFor="guest-email-address-input"
+                  className={`text-xs font-semibold block ${
+                    isDark ? 'text-[#D1D5DB]' : 'text-[#374151]'
+                  }`}
+                >
                   Email Address
                 </label>
                 <div className="relative">
-                  <Mail className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Mail
+                    className={`w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 ${
+                      isDark ? 'text-[#9CA3AF]' : 'text-[#6B7280]'
+                    }`}
+                  />
                   <input
                     id="guest-email-address-input"
                     type="email"
                     value={emailInput}
                     onChange={(e) => setEmailInput(e.target.value)}
                     placeholder="aspirant@gmail.com"
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-9 pr-3 py-2 text-xs text-white placeholder:text-slate-600 focus:outline-none focus:border-sky-500 transition-colors font-mono"
+                    className={`w-full rounded-xl border pl-9 pr-3 py-2.5 text-xs focus:outline-none transition-colors font-daybreak-mono ${
+                      isDark
+                        ? 'bg-[#181B22] border-[#272B36] text-white placeholder:text-[#6B7280] focus:border-[#FB923C]'
+                        : 'bg-[#FAF8F5] border-[#E5E0D8] text-[#111318] placeholder:text-[#9CA3AF] focus:border-[#C2410C]'
+                    }`}
                     required
                   />
                 </div>
@@ -494,7 +707,11 @@ export const GuestConversionModal: React.FC<GuestConversionModalProps> = ({
                         key={dom}
                         type="button"
                         onClick={() => setEmailInput(`${emailInput.trim()}@${dom}`)}
-                        className="px-1.5 py-0.5 rounded bg-slate-900 hover:bg-sky-950 border border-slate-800 text-[10px] text-sky-400 font-mono transition-colors"
+                        className={`px-2 py-0.5 rounded border text-[11px] font-daybreak-mono transition-colors cursor-pointer ${
+                          isDark
+                            ? 'bg-[#181B22] hover:bg-[#3A190A] border-[#272B36] text-[#FB923C]'
+                            : 'bg-[#F3EFE9] hover:bg-[#FFF7ED] border-[#E5E0D8] text-[#C2410C]'
+                        }`}
                       >
                         @{dom}
                       </button>
@@ -507,7 +724,12 @@ export const GuestConversionModal: React.FC<GuestConversionModalProps> = ({
               {emailAuthMode !== 'forgot' && (
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
-                    <label htmlFor="guest-email-password-input" className="text-[11px] font-semibold text-slate-300 block">
+                    <label
+                      htmlFor="guest-email-password-input"
+                      className={`text-xs font-semibold block ${
+                        isDark ? 'text-[#D1D5DB]' : 'text-[#374151]'
+                      }`}
+                    >
                       Password
                     </label>
                     {emailAuthMode === 'signin' && (
@@ -519,27 +741,39 @@ export const GuestConversionModal: React.FC<GuestConversionModalProps> = ({
                           setErrorMessage(null);
                         }}
                         id="guest-email-forgot-btn"
-                        className="text-[10px] text-sky-400 hover:underline cursor-pointer"
+                        className={`text-[11px] font-semibold hover:underline cursor-pointer ${
+                          isDark ? 'text-[#FB923C]' : 'text-[#C2410C]'
+                        }`}
                       >
                         Forgot?
                       </button>
                     )}
                   </div>
                   <div className="relative">
-                    <Lock className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <Lock
+                      className={`w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 ${
+                        isDark ? 'text-[#9CA3AF]' : 'text-[#6B7280]'
+                      }`}
+                    />
                     <input
                       id="guest-email-password-input"
                       type={showPassword ? 'text' : 'password'}
                       value={passwordInput}
                       onChange={(e) => setPasswordInput(e.target.value)}
                       placeholder={emailAuthMode === 'signup' ? 'Min 6 characters' : 'Enter password'}
-                      className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-9 pr-9 py-2 text-xs text-white placeholder:text-slate-600 focus:outline-none focus:border-sky-500 transition-colors"
+                      className={`w-full rounded-xl border pl-9 pr-9 py-2.5 text-xs focus:outline-none transition-colors ${
+                        isDark
+                          ? 'bg-[#181B22] border-[#272B36] text-white placeholder:text-[#6B7280] focus:border-[#FB923C]'
+                          : 'bg-[#FAF8F5] border-[#E5E0D8] text-[#111318] placeholder:text-[#9CA3AF] focus:border-[#C2410C]'
+                      }`}
                       required
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300 cursor-pointer"
+                      className={`absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer ${
+                        isDark ? 'text-[#9CA3AF] hover:text-white' : 'text-[#6B7280] hover:text-[#111318]'
+                      }`}
                       aria-label={showPassword ? 'Hide password' : 'Show password'}
                       id="guest-email-toggle-pw-btn"
                     >
@@ -554,11 +788,11 @@ export const GuestConversionModal: React.FC<GuestConversionModalProps> = ({
                 type="submit"
                 disabled={loading}
                 id="guest-email-submit-btn"
-                className="w-full bg-sky-500 hover:bg-sky-400 text-white font-bold py-2.5 px-4 rounded-xl text-xs flex items-center justify-center gap-2 shadow-md shadow-sky-500/20 transition-all cursor-pointer disabled:opacity-60"
+                className="w-full bg-[#C2410C] hover:bg-[#9A3412] text-white font-semibold py-3 px-4 rounded-xl text-[14px] leading-[18px] flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
               >
                 {loading ? (
                   <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <Loader2 className="w-4 h-4 animate-spin" />
                     <span>Processing...</span>
                   </>
                 ) : (
@@ -580,26 +814,31 @@ export const GuestConversionModal: React.FC<GuestConversionModalProps> = ({
                   setInfoMessage(null);
                 }}
                 id="guest-email-back-to-google-btn"
-                className="w-full text-center text-[11px] text-slate-400 hover:text-slate-200 flex items-center justify-center gap-1 pt-1 cursor-pointer"
+                className={`w-full text-center text-xs flex items-center justify-center gap-1 pt-1 cursor-pointer transition-colors ${
+                  isDark ? 'text-[#9CA3AF] hover:text-white' : 'text-[#6B7280] hover:text-[#111318]'
+                }`}
               >
-                <ArrowLeft className="w-3 h-3" />
+                <ArrowLeft className="w-3.5 h-3.5" />
                 <span>Back to Google sign in</span>
               </button>
             </form>
           )}
+        </section>
 
-          {/* Secondary subtle action (Never blocks user from playing/reviewing) */}
+        {/* Guest Dismissal */}
+        <footer className="flex justify-center pt-1">
           <button
             type="button"
             onClick={handleDismiss}
             disabled={loading}
             id="guest-conversion-secondary-btn"
-            className="w-full text-xs text-slate-400 hover:text-slate-200 transition-colors pt-2 cursor-pointer font-medium"
+            className={`px-3 py-1 rounded-lg text-[14px] leading-[20px] font-normal transition-colors cursor-pointer ${
+              isDark ? 'text-[#9CA3AF] hover:text-white' : 'text-[#6B7280] hover:text-[#111318]'
+            }`}
           >
             {isPyq ? 'Keep playing as guest' : 'Review without saving'}
           </button>
-        </div>
-
+        </footer>
       </div>
     </div>
   );

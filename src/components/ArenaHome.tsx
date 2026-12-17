@@ -10,7 +10,6 @@ import {
   TrendingUp, 
   Clock, 
   CheckCircle2,
-  Filter,
   Crown,
   ShieldCheck,
   Play,
@@ -32,12 +31,6 @@ import { OneVsOneArenaCard } from './OneVsOneArenaCard';
 import { DailyChallengeCard } from './DailyChallengeCard';
 import { Top100HomeCard } from './Top100HomeCard';
 import { SscTop100Category } from '../data/sscTop100';
-import { 
-  EXAM_FAMILY_PILLS, 
-  EXAM_FAMILY_SUB_TAGS, 
-  normalizeFilterToFamily, 
-  getExamFilterDisplayName 
-} from '../utils/examFamilyUtils';
 import { SavedWord } from '../types';
 import { isItemMistake } from '../utils/vaultManager';
 
@@ -110,8 +103,6 @@ export const ArenaHome: React.FC<ArenaHomeProps> = ({
   onDailyChallengeLpUpdated,
   onDailyChallengeCompleted,
 }) => {
-  // Current selected exam family
-  const activeFamily = normalizeFilterToFamily(selectedExam);
   const mistakeCount = savedWords.filter(isItemMistake).length;
 
   return (
@@ -143,75 +134,13 @@ export const ArenaHome: React.FC<ArenaHomeProps> = ({
             onStartSscTop100Drill={onStartSscTop100Drill}
           />
 
-          {/* Target Govt Exam Filter Pills */}
-          <div className="space-y-2 bg-white dark:bg-[#12151C] border border-[#E2E8F0] dark:border-[#1F2430] rounded-2xl p-3.5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] dark:shadow-none">
-            <div className="flex items-center justify-between text-xs text-[#475569] dark:text-[#E2E8F0] font-semibold px-0.5">
-              <span className="flex items-center gap-1.5">
-                <Filter className="w-3.5 h-3.5 text-[#9B2F00] dark:text-[#FB923C]" />
-                Target Govt Exam
-              </span>
-              <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8] font-medium">
-                {activeFamily === 'all'
-                  ? 'All Board PYQs'
-                  : activeFamily === 'ssc'
-                  ? 'All SSC Exams'
-                  : activeFamily === 'dsssb'
-                  ? 'All DSSSB Exams'
-                  : activeFamily === 'banking'
-                  ? 'All Banking Exams'
-                  : 'All Defence Exams'}
-              </span>
-            </div>
-
-            {/* Main Single-Row Slidable Pills (Phone Slidable, No 2 Rows) */}
-            <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar text-xs pt-0.5">
-              {EXAM_FAMILY_PILLS.map(pill => {
-                const isFamilyActive = (pill.id === 'ALL' && activeFamily === 'all') || (pill.family && activeFamily === pill.family);
-                return (
-                  <button
-                    key={pill.id}
-                    id={`exam-family-pill-${pill.id.toLowerCase()}`}
-                    onClick={() => {
-                      soundManager.playTap();
-                      onSelectExam(pill.id);
-                    }}
-                    className={`px-3.5 py-1.5 rounded-full whitespace-nowrap transition-all border text-xs font-semibold cursor-pointer shrink-0 ${
-                      isFamilyActive
-                        ? 'bg-[#9B2F00] text-white border-[#9B2F00] shadow-xs dark:bg-[#C8430D] dark:text-white dark:border-[#C8430D] dark:shadow-none dark:font-bold'
-                        : 'bg-[#F1F5F9] text-[#475569] hover:bg-[#E2E8F0] hover:text-[#0F172A] border-transparent dark:bg-[#171B24] dark:text-[#94A3B8] dark:hover:bg-[#1E2430] dark:hover:text-[#F8FAFC] dark:border-[#262C3A] dark:font-medium'
-                    }`}
-                  >
-                    <span>{pill.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Subtle non-touchable preview tags (Compact, no extra vertical bloat) */}
-            {activeFamily !== 'all' && EXAM_FAMILY_SUB_TAGS[activeFamily]?.length > 0 && (
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5 text-[#64748B] dark:text-[#94A3B8] select-none pointer-events-none">
-                <span className="text-[#64748B] dark:text-[#64748B] font-semibold shrink-0 text-[10px] uppercase tracking-wider">Includes:</span>
-                <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
-                  {EXAM_FAMILY_SUB_TAGS[activeFamily].map((tag, idx) => (
-                    <span
-                      key={idx}
-                      className="px-2 py-0.5 rounded-md bg-[#F8FAFC] border border-[#E2E8F0] text-[#475569] dark:bg-[#171B24] dark:border-[#262C3A] dark:text-[#CBD5E1] font-medium text-[10px] whitespace-nowrap shrink-0"
-                    >
-                      {tag}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Hero Action: 1v1 Live Arena Card with 30-Day Stats */}
-          <div className="space-y-3 dark:space-y-2.5 pt-1">
+          {/* Hero Action: 1v1 Live Arena Card with Integrated Duel Pool & 30-Day Stats */}
+          <div className="space-y-3 dark:space-y-2.5">
             <OneVsOneArenaCard
               player={player}
+              selectedExam={selectedExam}
+              onSelectExam={onSelectExam}
               onStartMatchmaking={onStartMatchmaking}
-              onOpenPlayModeSelector={onOpenPlayModeSelector}
-              onOpenFriendLobby={onOpenFriendLobby}
             />
 
             {/* Secondary Quick Modes Grid: Speed Blitz, Play Friend, Review Mistakes */}

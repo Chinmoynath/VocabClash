@@ -23,7 +23,7 @@ import {
 import { questionReviewScheduler } from './services/questionReviewScheduler';
 import { LiveRoomFinalResult, forfeitLiveRoom } from './services/realtimeMatchmaking';
 import { soundManager } from './utils/audio';
-import { isAdDue, resetAdTimerForTest, recordAdShown, ADS_ENABLED, USE_HOUSE_INTERSTITIAL, isAdSystemActive } from './utils/adManager';
+import { isAdDue, resetAdTimerForTest, recordAdShown, ADMOB_ENABLED, ADS_ENABLED, USE_HOUSE_INTERSTITIAL, isAdSystemActive } from './utils/adManager';
 import { matchesExamFamilyFilter } from './utils/examFamilyUtils';
 import { extractCleanUserName, formatNameFromEmail, resolvePlayerName } from './utils/nameHelper';
 import { 
@@ -1282,9 +1282,9 @@ export default function App() {
     });
   }, []);
 
-  // Initialize Native AdMob on Android Capacitor (interstitials only, waited until subscription hydrated)
+  // Initialize Native AdMob on Android Capacitor (only when ADMOB_ENABLED is true, waited until subscription hydrated)
   useEffect(() => {
-    if (isAndroidCapacitor() && subscriptionHydrated) {
+    if (ADMOB_ENABLED && isAndroidCapacitor() && subscriptionHydrated) {
       initNativeAdMob(subscription.isPremium);
     }
   }, [subscriptionHydrated, subscription.isPremium]);
@@ -1729,6 +1729,9 @@ export default function App() {
 
             if (cloudP.practiceFilters) {
               setPracticeFilters(cloudP.practiceFilters);
+              if (cloudP.practiceFilters.exam) {
+                setSelectedExam(cloudP.practiceFilters.exam);
+              }
               try {
                 localStorage.setItem('vocabclash_pyq_filter_pref', JSON.stringify(cloudP.practiceFilters));
               } catch {}
@@ -3375,17 +3378,21 @@ export default function App() {
     }
 
     if (isAndroidCapacitor()) {
-      console.log('[AdMob:trigger] Natural break reached on Android');
-      const showedNative = await showNativeInterstitialIfDue(subscription.isPremium, overrideMatchesPlayed, subscriptionHydratedRef.current);
-      if (!showedNative) {
-        if (subscriptionHydratedRef.current && !subscription.isPremium) {
-          console.log('[AdMob:fallback-house] Native AdMob unavailable; opening Study Break fallback');
-          setShowHouseAdModal(true);
+      if (ADMOB_ENABLED) {
+        console.log('[AdMob:trigger] Natural break reached on Android');
+        const showedNative = await showNativeInterstitialIfDue(subscription.isPremium, overrideMatchesPlayed, subscriptionHydratedRef.current);
+        if (!showedNative && USE_HOUSE_INTERSTITIAL) {
+          if (subscriptionHydratedRef.current && !subscription.isPremium) {
+            console.log('[AdMob:fallback-house] Native AdMob unavailable; opening Study Break fallback');
+            setShowHouseAdModal(true);
+          }
         }
+      } else if (USE_HOUSE_INTERSTITIAL && subscriptionHydratedRef.current && !subscription.isPremium) {
+        setShowHouseAdModal(true);
       }
     } else {
       // Web / non-native environment: Study Break modal is primary ad experience
-      if (subscriptionHydratedRef.current && !subscription.isPremium) {
+      if (USE_HOUSE_INTERSTITIAL && subscriptionHydratedRef.current && !subscription.isPremium) {
         setShowHouseAdModal(true);
       }
     }
@@ -3854,13 +3861,17 @@ export default function App() {
               return;
             }
             if (isAndroidCapacitor()) {
-              console.log('[AdMob:trigger] Match completion natural break on Android');
-              const showedNative = await showNativeInterstitialIfDue(subscription.isPremium, nextMatchesPlayed, subscriptionHydratedRef.current);
-              if (!showedNative && subscriptionHydratedRef.current && !subscription.isPremium) {
-                console.log('[AdMob:fallback-house] Match completion native ad unavailable; opening Study Break fallback');
+              if (ADMOB_ENABLED) {
+                console.log('[AdMob:trigger] Match completion natural break on Android');
+                const showedNative = await showNativeInterstitialIfDue(subscription.isPremium, nextMatchesPlayed, subscriptionHydratedRef.current);
+                if (!showedNative && USE_HOUSE_INTERSTITIAL && subscriptionHydratedRef.current && !subscription.isPremium) {
+                  console.log('[AdMob:fallback-house] Match completion native ad unavailable; opening Study Break fallback');
+                  setShowHouseAdModal(true);
+                }
+              } else if (USE_HOUSE_INTERSTITIAL && subscriptionHydratedRef.current && !subscription.isPremium) {
                 setShowHouseAdModal(true);
               }
-            } else if (subscriptionHydratedRef.current && !subscription.isPremium) {
+            } else if (USE_HOUSE_INTERSTITIAL && subscriptionHydratedRef.current && !subscription.isPremium) {
               setShowHouseAdModal(true);
             }
           }, 700);
@@ -4148,12 +4159,16 @@ export default function App() {
     if (!isAdSystemActive()) return;
     resetAdTimerForTest();
     if (isAndroidCapacitor()) {
-      const showed = await showTestNativeInterstitial();
-      if (!showed) {
-        console.log('[AdMob:fallback-house] Test native ad failed; showing Study Break modal fallback');
+      if (ADMOB_ENABLED) {
+        const showed = await showTestNativeInterstitial();
+        if (!showed && USE_HOUSE_INTERSTITIAL) {
+          console.log('[AdMob:fallback-house] Test native ad failed; showing Study Break modal fallback');
+          setShowHouseAdModal(true);
+        }
+      } else if (USE_HOUSE_INTERSTITIAL) {
         setShowHouseAdModal(true);
       }
-    } else {
+    } else if (USE_HOUSE_INTERSTITIAL) {
       setShowHouseAdModal(true);
     }
   };
@@ -5493,11 +5508,13 @@ export default function App() {
         }}
         onFinishToDashboard={() => {
           setShowTourModal(false);
-          handleNavigateTab('arena');
+          if (isViewingTop100) setIsViewingTop100(false);
+          setCurrentTab('arena');
         }}
         onFinishToPyqDrill={() => {
           setShowTourModal(false);
-          handleNavigateTab('practice');
+          if (isViewingTop100) setIsViewingTop100(false);
+          setCurrentTab('practice');
         }}
       />
 

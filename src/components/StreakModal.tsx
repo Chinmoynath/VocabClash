@@ -438,15 +438,25 @@ export const StreakModal: React.FC<StreakModalProps> = ({
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 animate-fadeIn">
-      <div className="w-full max-w-sm bg-gradient-to-b from-[#191428] via-[#120f1e] to-[#0c0a14] border-2 border-orange-500/50 rounded-[32px] p-5 shadow-[0_0_50px_rgba(249,115,22,0.25)] flex flex-col justify-between relative max-h-[92vh] overflow-y-auto no-scrollbar">
-
-        {/* Top Header Controls */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-1.5 bg-orange-950/80 border border-orange-600/60 px-3 py-1 rounded-full text-xs text-orange-300 font-extrabold shadow-inner">
-            <Flame className="w-3.5 h-3.5 fill-orange-400 text-orange-400 animate-pulse" />
-            <span>DAILY STREAK TRACKER</span>
-          </div>
+    <div
+      className="fixed inset-0 z-50 bg-[#0A0B0E]/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 animate-fadeIn"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Daily Streak Tracker"
+    >
+      <div
+        className="w-full max-w-md bg-[#111318] border border-[#8A4423] rounded-2xl p-4 sm:p-5 shadow-2xl flex flex-col gap-4 relative max-h-[92vh] overflow-y-auto no-scrollbar text-white"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Top Header Bar */}
+        <header className="flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#3A190A] text-[#FB923C] border border-[#8A4423]">
+            <Flame className="w-3.5 h-3.5 fill-[#FB923C] text-[#FB923C] shrink-0" />
+            <span className="font-daybreak-mono text-[11px] font-semibold tracking-wider">
+              DAILY STREAK TRACKER
+            </span>
+          </span>
 
           <button
             type="button"
@@ -455,103 +465,96 @@ export const StreakModal: React.FC<StreakModalProps> = ({
               onClose();
             }}
             aria-label="Close daily streak tracker"
-            className="w-8 h-8 rounded-full bg-slate-900/80 hover:bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center border border-slate-800 transition-colors cursor-pointer"
+            className="w-9 h-9 rounded-full bg-[#181B22] hover:bg-[#222630] text-[#D1D5DB] hover:text-white flex items-center justify-center border border-[#272B36] transition-colors cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
-        </div>
+        </header>
 
-        {/* Toast alert */}
+        {/* Toast Alert */}
         {toastMessage && (
-          <div className="my-2 bg-amber-950/90 border border-amber-500 text-amber-200 px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-2 animate-fadeIn">
-            <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
+          <div className="bg-[#3A190A] border border-[#8A4423] text-[#FB923C] px-3.5 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2 animate-fadeIn">
+            <Sparkles className="w-4 h-4 text-[#FB923C] shrink-0" />
             <span>{toastMessage}</span>
           </div>
         )}
 
-        {/* Streak Broken Warning if flagged */}
+        {/* Streak Broken Notice */}
         {activeStreak.streakBrokenNotice && activeStreak.currentStreak === 0 && (
-          <div className="my-2 bg-rose-950/90 border border-rose-600/80 text-rose-200 p-3 rounded-2xl text-xs space-y-1 animate-fadeIn">
-            <div className="flex items-center gap-1.5 font-bold text-rose-300">
-              <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+          <div className="bg-[#331517] border border-[#DC2626]/70 text-[#FCA5A5] p-3.5 rounded-xl text-xs space-y-1 animate-fadeIn">
+            <div className="flex items-center gap-1.5 font-semibold text-[#F87171]">
+              <AlertTriangle className="w-4 h-4 text-[#F87171] shrink-0" />
               <span>Streak Reset Notice</span>
             </div>
-            <p className="text-[11px] text-rose-300/90 leading-relaxed">
+            <p className="text-[12px] text-[#FCA5A5]/90 leading-relaxed">
               You missed a day of practice, so your current streak reset to 0. Your past active days are still saved — solve 1 question today to start a new streak!
             </p>
           </div>
         )}
 
-        {/* Flame Hero Counter */}
-        <div className="text-center my-3 space-y-2">
-          <div className="relative w-20 h-20 mx-auto flex items-center justify-center">
-            {/* Outer flame glow */}
-            <div
-              className={`absolute inset-0 rounded-full blur-2xl animate-pulse ${
-                activeStreak.currentStreak > 0 ? 'bg-orange-600/40' : 'bg-slate-700/30'
+        {/* Hero Streak Count & Status */}
+        <section className="flex flex-col items-center text-center gap-3">
+          <div
+            className={`w-16 h-16 rounded-xl flex items-center justify-center border transition-colors ${
+              activeStreak.currentStreak > 0
+                ? 'bg-[#C2410C] border-[#FB923C] text-white'
+                : 'bg-[#181B22] border-[#272B36] text-[#9CA3AF]'
+            }`}
+          >
+            <Flame
+              className={`w-7 h-7 ${
+                activeStreak.currentStreak > 0
+                  ? 'fill-white text-white'
+                  : 'text-[#9CA3AF]'
               }`}
             />
-
-            <div
-              className={`w-16 h-16 rounded-3xl flex items-center justify-center shadow-xl border relative transition-all ${
-                activeStreak.currentStreak > 0
-                  ? 'bg-gradient-to-tr from-amber-600 via-orange-600 to-rose-600 border-amber-400 text-white shadow-orange-900/50'
-                  : 'bg-slate-800 border-slate-700 text-slate-500'
-              }`}
-            >
-              <Flame
-                className={`w-9 h-9 ${
-                  activeStreak.currentStreak > 0
-                    ? 'fill-amber-200 text-amber-100 animate-bounce'
-                    : 'text-slate-500'
-                }`}
-              />
-            </div>
           </div>
 
-          <div>
-            <div className="text-3xl font-black text-white font-mono tracking-tight flex items-center justify-center gap-1.5">
-              <span>{activeStreak.currentStreak}</span>
-              <span className="text-sm font-bold text-orange-400 uppercase tracking-widest font-sans">
-                {activeStreak.currentStreak === 1 ? 'Day Streak' : 'Days Streak'}
+          <div className="flex items-baseline justify-center gap-2">
+            <span className="font-daybreak-mono text-[28px] font-bold text-white tabular-nums leading-none">
+              {activeStreak.currentStreak}
+            </span>
+            <h2 className="text-base font-semibold text-[#FB923C] uppercase tracking-wide">
+              {activeStreak.currentStreak === 1 ? 'Day Streak' : 'Days Streak'}
+            </h2>
+          </div>
+
+          {isSolvedToday ? (
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#0D2C28] text-[#2DD4BF] border border-[#14B8A6] text-xs font-semibold">
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#2DD4BF] shrink-0" />
+              <span>Today&apos;s Practice Completed</span>
+              <Flame className="w-3.5 h-3.5 fill-[#FB923C] text-[#FB923C] shrink-0" />
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#3A190A] text-[#FB923C] border border-[#8A4423] text-xs font-semibold">
+              <Clock className="w-3.5 h-3.5 text-[#FB923C] shrink-0" />
+              <span>Solve 1 question today to continue streak</span>
+            </span>
+          )}
+
+          <p className="text-[13px] sm:text-sm text-[#D1D5DB] leading-relaxed text-pretty max-w-sm mx-auto">
+            Solve at least 1 question daily in Live Duels, PYQ Drill, Top 100, or Daily Challenge. Missing a day resets your current streak to 0, while your past active days stay recorded.
+          </p>
+        </section>
+
+        {/* Last 7 Days Calendar Strip */}
+        <section
+          aria-label="Last 7 days activity"
+          className="bg-[#181B22] border border-[#272B36] rounded-xl p-3 flex flex-col gap-3"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <Calendar className="w-3.5 h-3.5 text-[#FB923C] shrink-0" />
+              <span className="text-xs font-semibold text-white tabular-nums">
+                Last 7 Days ({activeDaysInWindow}/7)
               </span>
             </div>
-
-            {/* Today's practice status indicator (single clean badge, no double border) */}
-            <div className="mt-2 flex justify-center">
-              {isSolvedToday ? (
-                <div className="inline-flex items-center gap-1.5 text-emerald-300 bg-emerald-950/70 border border-emerald-500/50 px-3 py-1 rounded-full text-[11px] font-bold">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                  <span>Today's Practice Completed 🔥</span>
-                </div>
-              ) : (
-                <div className="inline-flex items-center gap-1.5 text-amber-300 bg-amber-950/70 border border-amber-500/50 px-3 py-1 rounded-full text-[11px] font-bold">
-                  <Clock className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                  <span>Solve 1 question today to continue streak</span>
-                </div>
-              )}
-            </div>
-
-            <p className="text-[11px] text-slate-400 max-w-xs mx-auto mt-2 leading-relaxed">
-              Solve at least 1 question daily in Live Duels, PYQ Drill, Top 100, or Daily Challenge. Missing a day resets your current streak to 0, while your past active days stay recorded.
-            </p>
-          </div>
-        </div>
-
-        {/* 7-Day Recent Calendar Tracker */}
-        <div className="bg-[#12101e] border border-slate-800/90 rounded-2xl p-3 space-y-2">
-          <div className="flex items-center justify-between text-xs text-slate-400 font-bold px-1">
-            <span className="flex items-center gap-1.5">
-              <Calendar className="w-3.5 h-3.5 text-orange-400" />
-              <span>Last 7 Days</span>
-              <span className="text-[10px] font-mono text-slate-500">({activeDaysInWindow}/7)</span>
-            </span>
-            <span className="text-[11px] text-orange-300">
-              Longest: <strong className="text-white font-mono">{activeStreak.longestStreak}d</strong>
+            <span className="font-daybreak-mono text-[11px] font-semibold text-[#FB923C] tabular-nums">
+              Longest: {activeStreak.longestStreak}d
             </span>
           </div>
 
-          <div className="grid grid-cols-7 gap-1 text-center">
+          <div className="grid grid-cols-7 gap-1">
             {last7Days.map((day) => (
               <div
                 key={day.dateStr}
@@ -564,48 +567,65 @@ export const StreakModal: React.FC<StreakModalProps> = ({
                     ? `${day.dayName} ${day.dayNum} • Practiced`
                     : `${day.dayName} ${day.dayNum} • Missed`
                 }
-                className={`flex flex-col items-center py-2 px-1 rounded-xl border transition-all ${
+                className={`rounded-lg py-2 flex flex-col items-center justify-between gap-1 transition-colors ${
                   day.isActive
-                    ? day.isInCurrentStreak
-                      ? 'bg-orange-950/80 border-orange-500/80 text-orange-200'
-                      : 'bg-orange-950/45 border-orange-500/45 text-orange-200/90'
-                    : 'bg-slate-900/60 border-slate-800/80 text-slate-500'
-                } ${day.isToday ? 'ring-2 ring-amber-400' : ''}`}
+                    ? 'bg-[#3A190A]'
+                    : 'bg-[#111318]'
+                } ${
+                  day.isToday
+                    ? 'border-2 border-[#FB923C]'
+                    : day.isActive
+                    ? 'border border-[#8A4423]'
+                    : 'border border-[#272B36]'
+                }`}
               >
-                <span className="text-[10px] uppercase font-bold text-slate-400">
+                <span
+                  className={`text-[11px] font-semibold uppercase ${
+                    day.isToday
+                      ? 'text-[#FB923C]'
+                      : day.isActive
+                      ? 'text-[#D1D5DB]'
+                      : 'text-[#9CA3AF]'
+                  }`}
+                >
                   {day.dayName}
                 </span>
 
-                <div className="my-1">
+                <div className="flex items-center justify-center h-4">
                   {day.isActive ? (
-                    <Flame
-                      className={`w-4 h-4 ${
-                        day.isInCurrentStreak
-                          ? 'text-orange-400 fill-orange-400'
-                          : 'text-orange-400/85 fill-orange-500/75'
-                      }`}
-                    />
+                    <Flame className="w-4 h-4 fill-[#FB923C] text-[#FB923C]" />
                   ) : (
-                    <div className="w-4 h-4 rounded-full border border-slate-700 bg-slate-800" />
+                    <span
+                      className="w-4 h-4 rounded-full bg-[#181B22] border border-[#3E4454]"
+                      aria-hidden="true"
+                    />
                   )}
                 </div>
 
-                <span className="text-[10px] font-mono font-bold">
+                <span
+                  className={`font-daybreak-mono text-[11px] font-semibold tabular-nums ${
+                    day.isActive ? 'text-white' : 'text-[#9CA3AF]'
+                  }`}
+                >
                   {day.dayNum}
                 </span>
               </div>
             ))}
           </div>
-        </div>
+        </section>
 
-        {/* Streak Milestones */}
-        <div className="mt-3 space-y-1.5">
-          <div className="text-xs font-bold text-slate-300 px-1 flex items-center justify-between">
-            <span>Milestone Rewards</span>
-            <span className="text-[10px] text-amber-400 font-mono">Bonus Rank Points</span>
+        {/* Milestone Rewards */}
+        <section aria-label="Milestone rewards" className="flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-base font-semibold text-white">
+              Milestone Rewards
+            </h3>
+            <span className="text-[11px] font-semibold text-[#FB923C]">
+              Bonus Rank Points
+            </span>
           </div>
 
-          <div className="grid grid-cols-2 gap-1.5">
+          <div className="grid grid-cols-2 gap-2 items-stretch">
             {milestones.map((m) => {
               const canClaim = m.unlocked && !m.claimed;
               return (
@@ -614,69 +634,79 @@ export const StreakModal: React.FC<StreakModalProps> = ({
                   type="button"
                   onClick={() => handleClaimMilestone(m.days, m.lp, m.title)}
                   disabled={!canClaim}
-                  className={`p-2.5 rounded-xl border flex items-center justify-between text-left transition-all ${
+                  className={`h-full rounded-xl p-3 border flex items-center justify-between gap-1.5 text-left transition-colors ${
                     m.claimed
-                      ? 'bg-emerald-950/30 border-emerald-500/40 text-emerald-200 cursor-default'
+                      ? 'bg-[#0D2C28] border-[#14B8A6] cursor-default'
                       : canClaim
-                      ? 'bg-amber-950/50 hover:bg-amber-900/50 border-amber-400/70 text-amber-100 cursor-pointer active:scale-[0.98]'
-                      : 'bg-slate-900/50 border-slate-800 text-slate-400 cursor-default'
+                      ? 'bg-[#3A190A] hover:bg-[#4A200D] border-[#FB923C] cursor-pointer active:scale-[0.99]'
+                      : 'bg-[#181B22] border-[#272B36] cursor-default'
                   }`}
                 >
-                  <div>
-                    <div className="text-xs font-bold text-slate-200">{m.title}</div>
-                    <div className="text-[10px] text-amber-400 font-mono font-bold">{m.reward}</div>
+                  <div className="flex flex-col gap-1 min-w-0">
+                    <span className="text-xs font-semibold text-white truncate">
+                      {m.title}
+                    </span>
+                    <span className="font-daybreak-mono text-[11px] font-semibold text-[#FB923C] tabular-nums">
+                      {m.reward}
+                    </span>
                   </div>
+
                   {m.claimed ? (
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <CheckCircle2 className="w-4 h-4 text-[#2DD4BF] shrink-0" />
                   ) : canClaim ? (
-                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-amber-500/20 border border-amber-400/50 text-[10px] font-extrabold text-amber-300 shrink-0">
+                    <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md bg-[#C2410C] text-white text-[10px] font-semibold shrink-0">
                       <Gift className="w-3 h-3" />
                       Claim
                     </span>
                   ) : (
-                    <span className="text-[10px] font-mono text-slate-500 shrink-0">{m.days}d</span>
+                    <span className="font-daybreak-mono text-[11px] font-semibold text-[#9CA3AF] shrink-0 tabular-nums">
+                      {m.days}d
+                    </span>
                   )}
                 </button>
               );
             })}
           </div>
-        </div>
+        </section>
 
-        {/* Daily Bonus Claim & Action button */}
-        <div className="mt-4 space-y-2 pt-2 border-t border-slate-800">
+        {/* Daily Bonus Claim & Action Banner */}
+        <section
+          aria-label="Daily bonus status"
+          className="pt-3 border-t border-[#272B36] flex flex-col items-center gap-2"
+        >
           <button
             type="button"
             onClick={handleClaimDailyBonus}
             disabled={isBonusClaimed || !isSolvedToday}
-            className={`w-full py-3 px-4 rounded-full font-black text-xs flex items-center justify-center gap-2 shadow-lg transition-all ${
+            className={`w-full py-3 px-4 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition-all tabular-nums ${
               isBonusClaimed
-                ? 'bg-emerald-950/80 border border-emerald-600/70 text-emerald-300 cursor-default shadow-emerald-950/30'
+                ? 'bg-[#0D2C28] border border-[#14B8A6] text-[#2DD4BF] cursor-default'
                 : isSolvedToday
-                ? 'bg-gradient-to-r from-orange-600 via-amber-600 to-orange-600 hover:from-orange-500 hover:to-amber-500 text-white shadow-orange-950 active:scale-98 cursor-pointer'
-                : 'bg-slate-800 border border-slate-700 text-slate-400 cursor-not-allowed opacity-80'
+                ? 'bg-[#C2410C] hover:bg-[#D94E14] active:scale-[0.99] text-white border border-transparent cursor-pointer'
+                : 'bg-[#181B22] border border-[#272B36] text-[#9CA3AF] cursor-not-allowed'
             }`}
           >
             {isBonusClaimed ? (
               <>
-                <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                <span>Today's Daily Bonus Claimed (+25 LP)</span>
+                <CheckCircle2 className="w-4 h-4 text-[#2DD4BF] shrink-0" />
+                <span>Today&apos;s Daily Bonus Claimed (+25 LP)</span>
               </>
             ) : isSolvedToday ? (
               <>
-                <Sparkles className="w-4 h-4 text-amber-300 animate-spin" />
-                <span>Claim Today's Streak Bonus (+25 LP)</span>
+                <Sparkles className="w-4 h-4 text-[#FDE68A] shrink-0" />
+                <span>Claim Today&apos;s Streak Bonus (+25 LP)</span>
               </>
             ) : (
               <>
-                <Target className="w-4 h-4 text-slate-400" />
+                <Target className="w-4 h-4 text-[#9CA3AF] shrink-0" />
                 <span>Solve 1 Question to Unlock Bonus (+25 LP)</span>
               </>
             )}
           </button>
 
           {isBonusClaimed && (
-            <p className="text-[11px] text-center text-emerald-400/90 font-semibold flex items-center justify-center gap-1.5 py-0.5">
-              <CheckCircle2 className="w-3 h-3 text-emerald-400" />
+            <p className="text-[11px] text-center text-[#2DD4BF] font-semibold inline-flex items-center justify-center gap-1">
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#2DD4BF] shrink-0" />
               <span>Claimed for today! Next bonus unlocks after midnight.</span>
             </p>
           )}
@@ -689,14 +719,13 @@ export const StreakModal: React.FC<StreakModalProps> = ({
                 onClose();
                 onGoToPractice();
               }}
-              className="w-full py-2.5 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-bold rounded-2xl text-xs flex items-center justify-center gap-1.5 transition-all shadow-md cursor-pointer"
+              className="w-full py-3 px-4 bg-[#C2410C] hover:bg-[#D94E14] active:scale-[0.99] text-white font-semibold rounded-xl text-sm flex items-center justify-center gap-2 transition-all cursor-pointer"
             >
-              <Zap className="w-3.5 h-3.5 text-amber-300" />
+              <Zap className="w-4 h-4 text-[#FDE68A] shrink-0" />
               <span>Practice Now to Build Streak</span>
             </button>
           )}
-        </div>
-
+        </section>
       </div>
     </div>
   );

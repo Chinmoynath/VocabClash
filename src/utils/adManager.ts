@@ -3,6 +3,26 @@ import { isAndroidCapacitor } from './platform';
 
 /**
  * =======================================================================
+ * NATIVE ADMOB FEATURE FLAG (ANDROID CAPACITOR)
+ * =======================================================================
+ * Set to `false` to disable all native AdMob initialization, UMP consent,
+ * ad preloading, and interstitial/rewarded ad presentation while keeping
+ * the entire AdMob integration intact for future re-enabling.
+ *
+ * To re-enable AdMob in the future:
+ *   Option A: Change this default to `true`:
+ *     export const ADMOB_ENABLED: boolean = true;
+ *   Option B: Configure in your environment/.env:
+ *     VITE_ADMOB_ENABLED=true
+ * =======================================================================
+ */
+export const ADMOB_ENABLED: boolean =
+  typeof import.meta.env.VITE_ADMOB_ENABLED !== 'undefined'
+    ? import.meta.env.VITE_ADMOB_ENABLED === 'true'
+    : false;
+
+/**
+ * =======================================================================
  * TEMPORARY HOUSE INTERSTITIAL FEATURE FLAG
  * =======================================================================
  * Set to `true` to use the shared VocabClash house interstitial across
@@ -11,7 +31,7 @@ import { isAndroidCapacitor } from './platform';
  * When set to `false`:
  *   - House interstitial stops appearing on both Web and Android.
  *   - The original AdMob (Android) and AdSense (Web) implementations
- *     remain available for production serving.
+ *     remain available for production serving when enabled.
  * =======================================================================
  */
 export const USE_HOUSE_INTERSTITIAL: boolean = true;
@@ -22,13 +42,13 @@ const STORAGE_KEY_LAST_AD = 'vocabclash_last_ad_ts_v1';
 export const AD_INTERVAL_MS = 10 * 60 * 1000; // 10 minutes (600,000 ms)
 
 /**
- * Checks whether the advertising system is active:
- * - On Native Android (Capacitor): Always active (Native AdMob primary + House fallback)
+ * Checks whether the advertising / break system is active:
+ * - On Native Android (Capacitor): Active if Native AdMob is enabled OR House Interstitial is enabled
  * - On Web: Active if House Interstitial is enabled OR AdSense is enabled
  */
 export function isAdSystemActive(): boolean {
   if (isAndroidCapacitor()) {
-    return true;
+    return ADMOB_ENABLED || USE_HOUSE_INTERSTITIAL;
   }
   return USE_HOUSE_INTERSTITIAL || ADS_ENABLED;
 }

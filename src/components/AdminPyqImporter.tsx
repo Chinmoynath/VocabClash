@@ -40,6 +40,7 @@ import {
   Bell,
 } from 'lucide-react';
 import { ADS_ENABLED, ADSENSE_CLIENT_ID, ADSENSE_BANNER_SLOT, ADSENSE_INTERSTITIAL_SLOT } from '../services/adSenseService';
+import { ADMOB_ENABLED } from '../services/adMobService';
 import { ExtractedQuestion, ImportBatch, ReviewStatus } from '../types/pyqImport';
 import { parseAndValidatePyqJSON, SkippedQuestionItem, extractJsonMetadata, formatExamTag, normalizeExamDate } from '../services/jsonPyqParser';
 import { questionBankEngine } from '../services/questionBankEngine';
@@ -2301,23 +2302,24 @@ export const AdminPyqImporter: React.FC<AdminPyqImporterProps> = ({ userEmail, o
                   </p>
                 </div>
                 <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${
-                  ADS_ENABLED 
+                  ADS_ENABLED || ADMOB_ENABLED
                     ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40' 
                     : 'bg-amber-500/20 text-amber-400 border border-amber-500/40'
                 }`}>
-                  <span className={`w-2 h-2 rounded-full ${ADS_ENABLED ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
-                  {ADS_ENABLED ? 'Ads Active (Live Mode)' : 'Ads Dormant (Clean Study Mode)'}
+                  <span className={`w-2 h-2 rounded-full ${(ADS_ENABLED || ADMOB_ENABLED) ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
+                  {ADS_ENABLED || ADMOB_ENABLED ? 'Ads Active (Live Mode)' : 'Ads Dormant (Clean Study Mode)'}
                 </span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 pt-1">
                 <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5 space-y-1">
                   <div className="text-[11px] text-slate-400 font-semibold">Feature Flag Status</div>
-                  <div className="font-mono text-sm font-bold text-white">
-                    {ADS_ENABLED ? 'true' : 'false'}
+                  <div className="font-mono text-xs font-bold text-white space-y-0.5">
+                    <div>AdSense: {ADS_ENABLED ? 'true' : 'false'}</div>
+                    <div>AdMob: {ADMOB_ENABLED ? 'true' : 'false'}</div>
                   </div>
                   <div className="text-[10px] text-slate-400">
-                    Gated by <code>VITE_ADS_ENABLED</code> / <code>ADS_ENABLED</code>
+                    Gated by <code>VITE_ADS_ENABLED</code> &amp; <code>VITE_ADMOB_ENABLED</code>
                   </div>
                 </div>
 
@@ -2352,9 +2354,9 @@ export const AdminPyqImporter: React.FC<AdminPyqImporterProps> = ({ userEmail, o
                 </div>
               </div>
 
-              {!ADS_ENABLED && (
+              {(!ADS_ENABLED || !ADMOB_ENABLED) && (
                 <div className="bg-amber-950/20 border border-amber-500/20 rounded-xl p-3 text-xs text-amber-200/90 leading-relaxed">
-                  💡 <strong>Admin Notice:</strong> All student-facing ad banners, intermission countdowns, test ad triggers, and ad network requests are currently dormant. To activate advertisements once your Google AdSense publisher approval is completed, change <code>ADS_ENABLED</code> in <code>src/services/adSenseService.ts</code> to <code>true</code> or set <code>VITE_ADS_ENABLED=true</code> in your environment.
+                  💡 <strong>Admin Notice:</strong> External ad networks are currently dormant ({!ADS_ENABLED ? 'AdSense: OFF' : 'AdSense: ON'}, {!ADMOB_ENABLED ? 'AdMob: OFF' : 'AdMob: ON'}). To re-enable native AdMob later, set <code>ADMOB_ENABLED = true</code> in <code>src/utils/adManager.ts</code> or set <code>VITE_ADMOB_ENABLED=true</code>. For Web AdSense, set <code>ADS_ENABLED = true</code> in <code>src/services/adSenseService.ts</code> or <code>VITE_ADS_ENABLED=true</code>.
                 </div>
               )}
             </div>

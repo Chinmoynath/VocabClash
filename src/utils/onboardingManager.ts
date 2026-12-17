@@ -156,14 +156,6 @@ export const ONBOARDING_EXAM_SECTIONS: OnboardingExamSection[] = [
         family: 'OTHER',
         canonicalTargetExam: 'DSSSB - Assistant Section Officer (ASO / 4600 GP)',
       },
-      {
-        id: 'RRB_NTPC',
-        label: 'Railways (RRB)',
-        shortLabel: 'RRB NTPC',
-        subtitle: 'NTPC & Group D',
-        family: 'OTHER',
-        canonicalTargetExam: 'RRB NTPC - Station Master / Traffic Assistant',
-      },
     ],
   },
   {

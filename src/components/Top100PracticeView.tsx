@@ -30,6 +30,7 @@ import {
 import { QuestionSolutionBreakdown } from './QuestionSolutionBreakdown';
 import { ExamAppearancesBadge } from './ExamAppearancesBadge';
 import { getAdaptiveQuestionTextClass } from '../utils/questionTypography';
+import { resolveQuestionOptionDetails, OptionDetail } from '../utils/optionExplanations';
 import {
   trackTop100BatchCompleted,
   trackTop100CollectionCompleted,
@@ -156,6 +157,11 @@ export const Top100PracticeView: React.FC<Top100PracticeViewProps> = ({
     () => (currentQuestion ? resolveCardEducation(currentQuestion) : null),
     [currentQuestion]
   );
+
+  const optionDetails: OptionDetail[] = useMemo(() => {
+    if (!currentQuestion) return [];
+    return resolveQuestionOptionDetails(currentQuestion);
+  }, [currentQuestion]);
 
   const summary = useMemo(
     () => computeTop100ProgressSummary(progress, collection.questionIds),
@@ -644,6 +650,7 @@ export const Top100PracticeView: React.FC<Top100PracticeViewProps> = ({
           {currentQuestion.options.map((opt, idx) => {
             const isSelected = selectedOption === idx;
             const isCorrectOpt = idx === currentQuestion.correctIndex;
+            const inlineEnglishMeaning = isAnswered ? (optionDetails[idx]?.englishMeaning || '').trim() : '';
 
             let rowStyle =
               'bg-[#F3EFE9] dark:bg-[#181B22] hover:bg-[#EAE3D8] dark:hover:bg-[#222630] border-[#E5E0D8] dark:border-[#272B36] hover:border-[#D1C7B8] dark:hover:border-[#8A4423] text-[#111318] dark:text-[#D1D5DB]';
@@ -662,7 +669,7 @@ export const Top100PracticeView: React.FC<Top100PracticeViewProps> = ({
                   'bg-[#B91C1C] dark:bg-[#DC2626] border border-[#B91C1C] dark:border-[#DC2626] text-white';
               } else {
                 rowStyle =
-                  'bg-[#F3EFE9]/65 dark:bg-[#181B22]/75 border-[#E5E0D8] dark:border-[#272B36] text-[#6B7280] dark:text-[#9CA3AF] opacity-80';
+                  'bg-[#F3EFE9]/75 dark:bg-[#181B22]/90 border-[#E5E0D8] dark:border-[#272B36] text-[#374151] dark:text-[#D1D5DB]';
               }
             }
 
@@ -672,24 +679,43 @@ export const Top100PracticeView: React.FC<Top100PracticeViewProps> = ({
                 type="button"
                 disabled={isAnswered}
                 onClick={() => handleSelectOption(idx)}
-                className={`w-full text-left py-2.5 px-3 sm:p-3.5 rounded-xl border transition-all flex items-center justify-between gap-3 ${rowStyle} ${
+                className={`w-full text-left py-2.5 px-3 sm:p-3.5 rounded-xl border transition-all flex ${
+                  isAnswered ? 'items-start' : 'items-center'
+                } justify-between gap-3 ${rowStyle} ${
                   isAnswered ? 'cursor-default' : 'cursor-pointer active:scale-[0.99]'
                 }`}
               >
-                <div className="flex items-center gap-3 min-w-0">
+                <div className={`flex ${isAnswered ? 'items-start' : 'items-center'} gap-3 min-w-0 flex-1`}>
                   <span
-                    className={`w-8 h-8 rounded-lg font-daybreak-mono text-xs font-semibold flex items-center justify-center shrink-0 ${badgeStyle}`}
+                    className={`w-8 h-8 rounded-lg font-daybreak-mono text-xs font-semibold flex items-center justify-center shrink-0 ${
+                      isAnswered ? 'mt-0.5' : ''
+                    } ${badgeStyle}`}
                   >
                     {OPTION_LETTERS[idx] || idx + 1}
                   </span>
-                  <span className="text-sm sm:text-base font-semibold break-words">{opt}</span>
+                  <div className="min-w-0 flex-1">
+                    <span className="block text-sm sm:text-base font-semibold break-words leading-snug">{opt}</span>
+                    {inlineEnglishMeaning && (
+                      <span
+                        className={`block mt-1 text-[11px] sm:text-xs font-normal leading-snug break-words ${
+                          isCorrectOpt
+                            ? 'text-[#003733]/85 dark:text-[#D1D5DB]'
+                            : isSelected
+                            ? 'text-[#93000A]/85 dark:text-[#FCA5A5]'
+                            : 'text-[#6B7280] dark:text-[#9CA3AF]'
+                        }`}
+                      >
+                        {inlineEnglishMeaning}
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 {isAnswered && isCorrectOpt && (
-                  <CheckCircle2 className="w-5 h-5 text-[#0F766E] dark:text-[#2DD4BF] shrink-0" />
+                  <CheckCircle2 className="w-5 h-5 text-[#0F766E] dark:text-[#2DD4BF] shrink-0 mt-1" />
                 )}
                 {isAnswered && isSelected && !isCorrectOpt && (
-                  <XCircle className="w-5 h-5 text-[#B91C1C] dark:text-[#F87171] shrink-0" />
+                  <XCircle className="w-5 h-5 text-[#B91C1C] dark:text-[#F87171] shrink-0 mt-1" />
                 )}
               </button>
             );
