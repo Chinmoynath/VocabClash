@@ -48,6 +48,7 @@ import { SupportModal } from './SupportModal';
 import { formatExamTag } from '../services/jsonPyqParser';
 import { ExamAppearancesBadge } from './ExamAppearancesBadge';
 import { formatRepeatCount } from '../utils/questionFingerprint';
+import { getAdaptiveQuestionTextClass } from '../utils/questionTypography';
 import { resolveCardEducation } from '../utils/questionEducationResolver';
 import { QuestionSolutionBreakdown } from './QuestionSolutionBreakdown';
 import { isAndroidCapacitor } from '../utils/platform';
@@ -1928,7 +1929,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
 
       {/* Question Card */}
       {currentQ && !customDrillCompleted && (
-        <div className="space-y-3 pt-1">
+        <div className="space-y-2 sm:space-y-3 pt-0.5 sm:pt-1">
           {/* Top Info & Actions Header (Clean 1-line layout) */}
           <div className="flex items-center justify-between text-xs text-[#64748B] dark:text-[#9CA3AF] gap-2">
             <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
@@ -2060,14 +2061,14 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
           </div>
 
           {/* Main Question Card (Stitch Daybreak Editorial Card + Charcoal Dark Card) */}
-          <div className="bg-white dark:bg-[#111318] border border-[#E2E8F0] dark:border-[#272B36] rounded-2xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:shadow-none text-center space-y-2.5 relative transition-colors">
-            <div className="text-[11px] dark:text-xs font-semibold text-[#475569] dark:text-[#D1D5DB] uppercase tracking-wider text-balance">
+          <div className="bg-white dark:bg-[#111318] border border-[#E2E8F0] dark:border-[#272B36] rounded-2xl p-3.5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:shadow-none text-center space-y-1.5 sm:space-y-2.5 relative transition-colors">
+            <div className="text-[10px] sm:text-xs font-semibold text-[#475569] dark:text-[#D1D5DB] uppercase tracking-wider leading-tight text-balance">
               {currentQ.instruction || 'Select the correct option:'}
             </div>
-            <h3 className="text-2xl sm:text-[26px] font-daybreak-serif font-bold text-[#0F172A] dark:text-[#FBBF24] break-words leading-snug">
+            <h3 className={`${getAdaptiveQuestionTextClass(currentQ.wordOrPhrase)} font-daybreak-serif font-bold text-[#0F172A] dark:text-[#FBBF24] break-words`}>
               “{currentQ.wordOrPhrase}”
             </h3>
-            <div className="pt-1 flex items-center justify-center">
+            <div className="pt-0.5 sm:pt-1 flex items-center justify-center w-full min-w-0">
               <ExamAppearancesBadge
                 appearances={currentQ.appearances}
                 exam={currentQ.exam}
@@ -2082,7 +2083,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
           </div>
 
           {/* 4 Options */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-2.5">
             {currentQ.options.map((option, idx) => {
               const isSelected = selectedOption === idx;
               const isCorrect = idx === currentQ.correctIndex;
@@ -2119,7 +2120,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                   key={idx}
                   disabled={isAnswered}
                   onClick={() => handleSelectOption(idx)}
-                  className={`w-full p-3.5 rounded-2xl border text-left flex ${isAnswered ? 'items-start' : 'items-center'} justify-between text-xs sm:text-sm dark:text-[15px] font-semibold transition-all shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-none ${style}`}
+                  className={`w-full py-2.5 px-3 sm:p-3.5 rounded-2xl border text-left flex ${isAnswered ? 'items-start' : 'items-center'} justify-between text-[13px] sm:text-sm dark:text-[14px] dark:sm:text-[15px] font-semibold transition-all shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-none ${style}`}
                 >
                   <div className={`flex ${isAnswered ? 'items-start' : 'items-start sm:items-center'} gap-3 min-w-0 flex-1`}>
                     <span className={`w-7 h-7 dark:w-8 dark:h-8 rounded-lg border text-[11px] dark:text-xs font-daybreak-mono flex items-center justify-center font-bold dark:font-semibold shrink-0 mt-0.5 transition-colors ${letterBadgeStyle}`}>
@@ -2164,7 +2165,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
           </div>
 
           {!isAnswered && (
-            <div className="text-center py-1.5 text-[11px] text-[#64748B] dark:text-[#9CA3AF] font-medium select-none">
+            <div className="text-center py-0.5 sm:py-1.5 text-[10px] sm:text-[11px] text-[#64748B] dark:text-[#9CA3AF] font-medium select-none">
               {isAndroidCapacitor() ? (
                 <span className="inline-flex items-center justify-center gap-1">
                   <button

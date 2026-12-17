@@ -28,6 +28,7 @@ import { QuestionSolutionBreakdown } from './QuestionSolutionBreakdown';
 import { ExamAppearancesBadge } from './ExamAppearancesBadge';
 import { trackTop100RevisionStart } from '../services/analyticsService';
 import { soundManager } from '../utils/audio';
+import { getAdaptiveQuestionTextClass } from '../utils/questionTypography';
 
 type RevisionFilter = 'all' | 'unmastered' | 'mastered' | 'bookmarked';
 
@@ -387,7 +388,7 @@ export const Top100RevisionView: React.FC<Top100RevisionViewProps> = ({
                   ? 'Idiom / Phrase'
                   : 'Word'}
               </div>
-              <h2 className="font-daybreak-serif text-2xl sm:text-3xl font-bold text-[#111318] dark:text-white tracking-tight mt-1 break-words">
+              <h2 className={`font-daybreak-serif ${getAdaptiveQuestionTextClass(currentQuestion.wordOrPhrase)} font-bold text-[#111318] dark:text-white tracking-tight mt-1 break-words`}>
                 {currentQuestion.wordOrPhrase}
               </h2>
             </div>

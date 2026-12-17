@@ -47,6 +47,7 @@ import {
   trackOnboardingStarted,
 } from '../services/analyticsService';
 import { soundManager } from '../utils/audio';
+import { getAdaptiveQuestionTextClass } from '../utils/questionTypography';
 
 export interface OnboardingSavePayload {
   selectedExams: ExamType[];
@@ -1067,8 +1068,8 @@ export const PersonalizedOnboardingFlow: React.FC<PersonalizedOnboardingFlowProp
                 </div>
 
                 {/* Question Prompt Card */}
-                <div className={`rounded-2xl border p-5 space-y-2 ${surfaceCardCls}`}>
-                  <p className={`text-xs font-medium ${secondaryTextCls}`}>
+                <div className={`rounded-2xl border p-3.5 sm:p-5 space-y-1.5 sm:space-y-2 ${surfaceCardCls}`}>
+                  <p className={`text-[11px] sm:text-xs font-medium ${secondaryTextCls}`}>
                     {currentQuizQuestion.instruction ||
                       (currentQuizQuestion.category === 'synonyms'
                         ? 'Select the most appropriate SYNONYM of the given word:'
@@ -1079,7 +1080,7 @@ export const PersonalizedOnboardingFlow: React.FC<PersonalizedOnboardingFlowProp
                         : 'Select the most appropriate meaning of the given IDIOM / PHRASE:')}
                   </p>
                   <div
-                    className={`font-daybreak-serif text-xl sm:text-2xl font-bold tracking-tight leading-snug ${
+                    className={`font-daybreak-serif ${getAdaptiveQuestionTextClass(currentQuizQuestion.wordOrPhrase, 'compact')} font-bold tracking-tight break-words ${
                       isDark ? 'text-white' : 'text-[#111318]'
                     }`}
                   >
@@ -1088,7 +1089,7 @@ export const PersonalizedOnboardingFlow: React.FC<PersonalizedOnboardingFlowProp
                 </div>
 
                 {/* 4 Options with Inline English Meaning After Answer */}
-                <div className="space-y-2.5">
+                <div className="space-y-2 sm:space-y-2.5">
                   {currentQuizQuestion.options.map((opt, idx) => {
                     const isAnswered = selectedOptionIdx !== null;
                     const isPicked = selectedOptionIdx === idx;
@@ -1131,7 +1132,7 @@ export const PersonalizedOnboardingFlow: React.FC<PersonalizedOnboardingFlowProp
                         type="button"
                         disabled={isAnswered}
                         onClick={() => handleSelectQuizOption(idx)}
-                        className={`w-full text-left rounded-2xl p-3.5 border transition-all min-h-[56px] ${cardClasses} ${
+                        className={`w-full text-left rounded-2xl py-2.5 px-3 sm:p-3.5 border transition-all min-h-[48px] sm:min-h-[56px] ${cardClasses} ${
                           isAnswered ? 'cursor-default' : 'cursor-pointer active:scale-[0.99]'
                         }`}
                       >

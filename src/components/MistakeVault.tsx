@@ -34,6 +34,7 @@ import { QuestionSolutionBreakdown } from './QuestionSolutionBreakdown';
 import { MistakeVaultRevisionCard } from './MistakeVaultRevisionCard';
 import { resolveRevisionCard } from '../utils/mistakeVaultCardResolver';
 import { questionBankEngine } from '../services/questionBankEngine';
+import { getAdaptiveQuestionTextClass } from '../utils/questionTypography';
 
 const PAGE_SIZE = 20;
 
@@ -540,13 +541,13 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
                           TAP TO FLIP
                         </span>
                       </div>
-                      <h3 className="font-daybreak-serif text-2xl sm:text-[26px] font-bold text-[#0F172A] dark:text-[#FBBF24] break-words leading-tight">
+                      <h3 className={`font-daybreak-serif ${getAdaptiveQuestionTextClass(card.target)} font-bold text-[#0F172A] dark:text-[#FBBF24] break-words`}>
                         {card.target}
                       </h3>
                       <div className="text-xs text-[#475569] dark:text-[#D1D5DB] font-medium">
                         {card.prompt}
                       </div>
-                      <div className="pt-1 flex items-center justify-center">
+                      <div className="pt-1 flex items-center justify-center w-full min-w-0">
                         <ExamAppearancesBadge
                           appearances={currentCard.question.appearances}
                           exam={currentCard.question.exam}

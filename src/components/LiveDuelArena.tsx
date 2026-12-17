@@ -25,6 +25,8 @@ import { formatRepeatCount } from '../utils/questionFingerprint';
 import { useNetworkStatus } from '../hooks/useNetworkStatus';
 import { recordBattleAbandoned } from '../services/battleAnalyticsService';
 import { UserAvatar } from './UserAvatar';
+import { ExamAppearancesBadge } from './ExamAppearancesBadge';
+import { getAdaptiveQuestionTextClass } from '../utils/questionTypography';
 import { useTheme } from '../contexts/ThemeContext';
 import { 
   Zap, 
@@ -45,7 +47,6 @@ import {
   CheckCircle2,
   BookOpen,
   Sparkles,
-  Landmark,
   Swords
 } from 'lucide-react';
 
@@ -1377,31 +1378,29 @@ export const LiveDuelArena: React.FC<LiveDuelArenaProps> = ({
       </div>
 
       {/* CENTER: Main Question Card & Options (Occupies remaining height stably) */}
-      <div className="flex-1 min-h-0 flex flex-col justify-center space-y-3 sm:space-y-3.5 py-1 overflow-y-auto no-scrollbar">
-        {/* Exam Past Occurrences Pill */}
-        <div className="flex items-center justify-center gap-2 flex-wrap shrink-0">
-          {currentQuestion.examHistory.slice(0, 2).map((examTag, idx) => (
-            <span
-              key={idx}
-              className={
-                isDark
-                  ? 'inline-flex items-center gap-1.5 text-[11px] sm:text-xs bg-[#111318] text-[#D1D5DB] border border-[#272B36] px-3 py-1 rounded-lg font-semibold'
-                  : 'inline-flex items-center gap-1.5 text-[11px] sm:text-xs bg-white text-[#475569] border border-[#E2E8F0] px-3 py-1 rounded-full font-semibold'
-              }
-            >
-              <Landmark className={`w-3.5 h-3.5 shrink-0 ${isDark ? 'text-[#FB923C]' : 'text-[#0051AF]'}`} />
-              <span>{examTag}</span>
-            </span>
-          ))}
+      <div className="flex-1 min-h-0 flex flex-col justify-center space-y-2 sm:space-y-3.5 py-1 overflow-y-auto no-scrollbar">
+        {/* Exam Past Occurrences Pill (Strictly 1 line on mobile with tap-to-expand overflow) */}
+        <div className="flex items-center justify-center gap-1.5 sm:gap-2 flex-nowrap sm:flex-wrap max-w-full min-w-0 shrink-0">
+          <ExamAppearancesBadge
+            appearances={currentQuestion.appearances}
+            exam={currentQuestion.exam}
+            year={currentQuestion.year}
+            tier={currentQuestion.tier}
+            examHistory={currentQuestion.examHistory}
+            size="xs"
+            align="center"
+            className="min-w-0"
+          />
           <span
             className={
               isDark
-                ? 'inline-flex items-center gap-1 text-[11px] sm:text-xs bg-[#0D2C28] text-[#2DD4BF] border border-[#14B8A6] px-3 py-1 rounded-lg font-semibold'
-                : 'inline-flex items-center gap-1 text-[11px] sm:text-xs bg-[#E6F7F5] text-[#006A63] border border-[#E2E8F0] px-3 py-1 rounded-full font-semibold'
+                ? 'inline-flex items-center gap-1 text-[10px] sm:text-xs bg-[#0D2C28] text-[#2DD4BF] border border-[#14B8A6] px-2 sm:px-3 py-0.5 sm:py-1 rounded-full sm:rounded-lg font-semibold shrink-0 whitespace-nowrap'
+                : 'inline-flex items-center gap-1 text-[10px] sm:text-xs bg-[#E6F7F5] text-[#006A63] border border-[#E2E8F0] px-2 sm:px-3 py-0.5 sm:py-1 rounded-full font-semibold shrink-0 whitespace-nowrap'
             }
           >
-            <Zap className={`w-3.5 h-3.5 shrink-0 ${isDark ? 'text-[#2DD4BF]' : 'text-[#006A63]'}`} />
-            <span>100% Guaranteed PYQ Pool</span>
+            <Zap className={`w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0 ${isDark ? 'text-[#2DD4BF]' : 'text-[#006A63]'}`} />
+            <span className="sm:hidden">PYQ Pool</span>
+            <span className="hidden sm:inline">100% Guaranteed PYQ Pool</span>
           </span>
         </div>
 
@@ -1409,15 +1408,15 @@ export const LiveDuelArena: React.FC<LiveDuelArenaProps> = ({
         <div
           className={
             isDark
-              ? 'shrink-0 bg-[#111318] border border-[#272B36] rounded-xl p-5 sm:p-6 text-center flex flex-col items-center gap-2.5 relative'
-              : 'shrink-0 bg-white border border-[#E2E8F0] rounded-2xl p-5 sm:p-6 text-center flex flex-col items-center gap-2.5 relative'
+              ? 'shrink-0 bg-[#111318] border border-[#272B36] rounded-xl p-3.5 sm:p-6 text-center flex flex-col items-center gap-1.5 sm:gap-2.5 relative'
+              : 'shrink-0 bg-white border border-[#E2E8F0] rounded-2xl p-3.5 sm:p-6 text-center flex flex-col items-center gap-1.5 sm:gap-2.5 relative'
           }
         >
           <div
             className={
               isDark
-                ? 'text-[11px] sm:text-xs font-semibold text-[#D1D5DB] uppercase tracking-wide leading-snug max-w-md'
-                : 'text-[11px] sm:text-xs font-semibold text-[#475569] uppercase tracking-wider leading-snug max-w-md'
+                ? 'text-[10px] sm:text-xs font-semibold text-[#D1D5DB] uppercase tracking-wide leading-tight max-w-md'
+                : 'text-[10px] sm:text-xs font-semibold text-[#475569] uppercase tracking-wider leading-tight max-w-md'
             }
           >
             {currentQuestion.instruction || 'Select the most appropriate answer:'}
@@ -1426,8 +1425,8 @@ export const LiveDuelArena: React.FC<LiveDuelArenaProps> = ({
           <h2
             className={
               isDark
-                ? "font-['Domine',serif] text-2xl sm:text-[26px] leading-snug font-bold text-[#FB923C] tracking-tight break-words"
-                : "font-['Domine',serif] text-2xl sm:text-[28px] leading-snug font-bold text-[#9B2F00] tracking-tight break-words"
+                ? `font-['Domine',serif] ${getAdaptiveQuestionTextClass(currentQuestion.wordOrPhrase)} font-bold text-[#FB923C] tracking-tight break-words`
+                : `font-['Domine',serif] ${getAdaptiveQuestionTextClass(currentQuestion.wordOrPhrase)} font-bold text-[#9B2F00] tracking-tight break-words`
             }
           >
             "{currentQuestion.wordOrPhrase}"
@@ -1454,7 +1453,7 @@ export const LiveDuelArena: React.FC<LiveDuelArenaProps> = ({
         </div>
 
         {/* 4 Answer Option Buttons */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 shrink-0">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-2.5 shrink-0">
           {currentQuestion.options.map((option, idx) => {
             const isEliminated = eliminatedOptions.includes(idx);
             const isChosen = selectedOption === idx;
@@ -1515,7 +1514,7 @@ export const LiveDuelArena: React.FC<LiveDuelArenaProps> = ({
                 key={`${currentQuestion.id}-opt-${idx}`}
                 disabled={isAnswered || isEliminated || isWaitingForOpponent}
                 onClick={() => handleSelectOption(idx)}
-                className={`w-full p-3 sm:p-3.5 ${isDark ? 'rounded-xl' : 'rounded-2xl'} border text-left flex items-center gap-3 transition-all duration-150 relative min-h-[54px] ${buttonStyle}`}
+                className={`w-full py-2.5 px-3 sm:p-3.5 ${isDark ? 'rounded-xl' : 'rounded-2xl'} border text-left flex items-center gap-3 transition-all duration-150 relative min-h-[46px] sm:min-h-[54px] ${buttonStyle}`}
               >
                 {iconElement}
                 <span className={isDark ? 'text-[15px] font-semibold flex-1 leading-snug' : 'text-[15px] font-semibold flex-1 leading-snug'}>

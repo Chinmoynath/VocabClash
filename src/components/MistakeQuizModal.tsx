@@ -28,6 +28,7 @@ import { recordAttemptEvent } from '../services/attemptTrackingService';
 import { trackDueRevisionStart, trackDueRevisionComplete } from '../services/analyticsService';
 import { triggerGlobalQuestionSolved } from '../utils/streakManager';
 import { soundManager } from '../utils/audio';
+import { getAdaptiveQuestionTextClass } from '../utils/questionTypography';
 
 interface MistakeQuizModalProps {
   isOpen: boolean;
@@ -847,22 +848,22 @@ export const MistakeQuizModal: React.FC<MistakeQuizModalProps> = ({
                   </div>
 
                   {/* Prompt Card */}
-                  <div className="bg-white border border-[#E2E8F0] rounded-2xl p-4 sm:p-5 space-y-2.5">
-                    <p className="text-[15px] sm:text-base font-medium text-[#0F172A] leading-relaxed">
+                  <div className="bg-white border border-[#E2E8F0] rounded-2xl p-3.5 sm:p-5 space-y-1.5 sm:space-y-2.5">
+                    <p className={`${getAdaptiveQuestionTextClass(currentQuestion.card.originalQuestion || currentQuestion.savedWord.question.question, 'compact')} font-medium text-[#0F172A]`}>
                       {currentQuestion.card.originalQuestion || currentQuestion.savedWord.question.question}
                     </p>
                     {currentQuestion.card.target &&
                       !(currentQuestion.card.originalQuestion || '')
                         .toLowerCase()
                         .includes(currentQuestion.card.target.toLowerCase()) && (
-                        <div className="pt-0.5 font-['Domine',serif] text-[26px] sm:text-[28px] font-bold text-[#006A63] tracking-wide leading-tight">
+                        <div className={`pt-0.5 font-['Domine',serif] ${getAdaptiveQuestionTextClass(currentQuestion.card.target, 'compact')} font-bold text-[#006A63] tracking-wide break-words`}>
                           {currentQuestion.card.target}
                         </div>
                       )}
                   </div>
 
                   {/* 4 Clickable MCQ Options */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-2.5">
                     {currentQuestion.options.map((opt, idx) => {
                       const isPicked = selectedOptionIdx === idx;
                       const isRight = idx === currentQuestion.correctLetterIndex;
@@ -894,7 +895,7 @@ export const MistakeQuizModal: React.FC<MistakeQuizModalProps> = ({
                           type="button"
                           disabled={isAnswered}
                           onClick={() => handleSelectOption(idx)}
-                          className={`min-h-[58px] p-3.5 rounded-2xl border text-left transition-all flex items-start gap-3 ${cardStyle}`}
+                          className={`min-h-[48px] sm:min-h-[58px] py-2.5 px-3 sm:p-3.5 rounded-2xl border text-left transition-all flex items-start gap-3 ${cardStyle}`}
                         >
                           <span
                             className={`w-9 h-9 rounded-lg border font-mono text-xs font-semibold flex items-center justify-center shrink-0 tabular-nums ${badgeStyle}`}
@@ -1455,22 +1456,22 @@ export const MistakeQuizModal: React.FC<MistakeQuizModalProps> = ({
                 </div>
 
                 {/* Question Prompt Card */}
-                <div className="bg-[#111318] border border-[#272B36] rounded-xl p-4 sm:p-5 space-y-2.5">
-                  <p className="text-[14px] sm:text-base font-medium text-[#D1D5DB] leading-relaxed">
+                <div className="bg-[#111318] border border-[#272B36] rounded-xl p-3.5 sm:p-5 space-y-1.5 sm:space-y-2.5">
+                  <p className={`${getAdaptiveQuestionTextClass(currentQuestion.card.originalQuestion || currentQuestion.savedWord.question.question, 'compact')} font-medium text-[#D1D5DB]`}>
                     {currentQuestion.card.originalQuestion || currentQuestion.savedWord.question.question}
                   </p>
                   {currentQuestion.card.target &&
                     !(currentQuestion.card.originalQuestion || '')
                       .toLowerCase()
                       .includes(currentQuestion.card.target.toLowerCase()) && (
-                      <div className="pt-0.5 font-daybreak-serif text-2xl sm:text-[26px] font-bold text-[#FB923C] tracking-wide leading-tight">
+                      <div className={`pt-0.5 font-daybreak-serif ${getAdaptiveQuestionTextClass(currentQuestion.card.target, 'compact')} font-bold text-[#FB923C] tracking-wide break-words`}>
                         {currentQuestion.card.target}
                       </div>
                     )}
                 </div>
 
                 {/* 4 Clickable MCQ Options */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-3">
                   {currentQuestion.options.map((opt, idx) => {
                     const isPicked = selectedOptionIdx === idx;
                     const isRight = idx === currentQuestion.correctLetterIndex;
@@ -1506,7 +1507,7 @@ export const MistakeQuizModal: React.FC<MistakeQuizModalProps> = ({
                         type="button"
                         disabled={isAnswered}
                         onClick={() => handleSelectOption(idx)}
-                        className={`min-h-[58px] p-3.5 rounded-xl border text-left transition-all flex items-start gap-3 ${cardStyle}`}
+                        className={`min-h-[48px] sm:min-h-[58px] py-2.5 px-3 sm:p-3.5 rounded-xl border text-left transition-all flex items-start gap-3 ${cardStyle}`}
                       >
                         <span
                           className={`w-9 h-9 rounded-lg border font-daybreak-mono text-[13px] font-semibold flex items-center justify-center shrink-0 tabular-nums ${badgeStyle}`}

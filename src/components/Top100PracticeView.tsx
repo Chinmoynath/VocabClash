@@ -29,6 +29,7 @@ import {
 } from '../utils/questionEducationResolver';
 import { QuestionSolutionBreakdown } from './QuestionSolutionBreakdown';
 import { ExamAppearancesBadge } from './ExamAppearancesBadge';
+import { getAdaptiveQuestionTextClass } from '../utils/questionTypography';
 import {
   trackTop100BatchCompleted,
   trackTop100CollectionCompleted,
@@ -615,13 +616,13 @@ export const Top100PracticeView: React.FC<Top100PracticeViewProps> = ({
         </div>
 
         {/* Target Word + Exam Badges */}
-        <div className="flex flex-col items-center text-center py-1 space-y-3">
-          <h2 className="font-daybreak-serif text-2xl sm:text-3xl font-bold text-[#111318] dark:text-white tracking-tight break-words">
+        <div className="flex flex-col items-center text-center py-0.5 sm:py-1 space-y-2 sm:space-y-3">
+          <h2 className={`font-daybreak-serif ${getAdaptiveQuestionTextClass(currentQuestion.wordOrPhrase)} font-bold text-[#111318] dark:text-white tracking-tight break-words`}>
             {currentQuestion.wordOrPhrase}
           </h2>
 
           {(currentItem.verifiedAppearances.length > 0 || currentQuestion.exam) && (
-            <div className="flex justify-center">
+            <div className="flex justify-center w-full min-w-0">
               <ExamAppearancesBadge
                 appearances={currentItem.verifiedAppearances}
                 exam={currentQuestion.exam}
@@ -639,7 +640,7 @@ export const Top100PracticeView: React.FC<Top100PracticeViewProps> = ({
         </div>
 
         {/* 4 MCQ Options */}
-        <div className="flex flex-col gap-2.5">
+        <div className="flex flex-col gap-2 sm:gap-2.5">
           {currentQuestion.options.map((opt, idx) => {
             const isSelected = selectedOption === idx;
             const isCorrectOpt = idx === currentQuestion.correctIndex;
@@ -671,7 +672,7 @@ export const Top100PracticeView: React.FC<Top100PracticeViewProps> = ({
                 type="button"
                 disabled={isAnswered}
                 onClick={() => handleSelectOption(idx)}
-                className={`w-full text-left p-3.5 rounded-xl border transition-all flex items-center justify-between gap-3 ${rowStyle} ${
+                className={`w-full text-left py-2.5 px-3 sm:p-3.5 rounded-xl border transition-all flex items-center justify-between gap-3 ${rowStyle} ${
                   isAnswered ? 'cursor-default' : 'cursor-pointer active:scale-[0.99]'
                 }`}
               >
