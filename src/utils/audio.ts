@@ -1,12 +1,21 @@
 // Web Audio API Synthesizer for Android UI & Game Sound Effects
 
+const SOUND_PREF_STORAGE_KEY = 'vocabclash_sound_enabled_v1';
+
 class SoundManager {
   private ctx: AudioContext | null = null;
-  private soundEnabled: boolean = true;
+  private soundEnabled: boolean = false;
   private hapticsEnabled: boolean = true;
 
   constructor() {
-    // Lazy init audio context on first user interaction
+    // Default sound OFF; only enable if user explicitly turned it on previously
+    if (typeof window !== 'undefined') {
+      try {
+        this.soundEnabled = window.localStorage?.getItem(SOUND_PREF_STORAGE_KEY) === 'true';
+      } catch {
+        this.soundEnabled = false;
+      }
+    }
   }
 
   private getAudioContext(): AudioContext | null {
@@ -25,6 +34,13 @@ class SoundManager {
 
   public setSoundEnabled(enabled: boolean) {
     this.soundEnabled = enabled;
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage?.setItem(SOUND_PREF_STORAGE_KEY, enabled ? 'true' : 'false');
+      } catch {
+        // Ignore storage restrictions
+      }
+    }
   }
 
   public isSoundEnabled(): boolean {

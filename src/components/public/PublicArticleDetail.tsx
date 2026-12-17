@@ -20,6 +20,7 @@ import { Article } from '../../types/article';
 import { getArticleBySlug, getPublishedArticles } from '../../services/articleService';
 import { updateArticleSeo } from '../../utils/seoMetaManager';
 import { trackArticleView, trackRelatedPracticeClick } from '../../services/analyticsService';
+import { VocabClashLogo } from '../VocabClashLogo';
 
 interface PublicArticleDetailProps {
   articleSlug: string;
@@ -219,8 +220,9 @@ export const PublicArticleDetail: React.FC<PublicArticleDetailProps> = ({
 
             <button
               onClick={onNavigateHome}
-              className="flex items-center gap-2 text-left"
+              className="flex items-center gap-2.5 text-left"
             >
+              <VocabClashLogo size="sm" className="w-8 h-8 rounded-xl" />
               <span className="text-amber-400 font-black tracking-wider text-base sm:text-lg">
                 VOCAB<span className="text-white">CLASH</span>
               </span>

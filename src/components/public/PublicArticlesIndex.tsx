@@ -17,6 +17,7 @@ import {
 import { Article, ArticleCategory } from '../../types/article';
 import { getPublishedArticles } from '../../services/articleService';
 import { updateArticlesIndexSeo } from '../../utils/seoMetaManager';
+import { VocabClashLogo } from '../VocabClashLogo';
 
 interface PublicArticlesIndexProps {
   onSelectArticle: (slug: string) => void;
@@ -115,8 +116,9 @@ export const PublicArticlesIndex: React.FC<PublicArticlesIndexProps> = ({
 
             <button
               onClick={onNavigateHome}
-              className="flex items-center gap-2"
+              className="flex items-center gap-2.5"
             >
+              <VocabClashLogo size="sm" className="w-8 h-8 rounded-xl" />
               <span className="text-amber-400 font-black tracking-wider text-base sm:text-xl">
                 VOCAB<span className="text-white">CLASH</span>
               </span>

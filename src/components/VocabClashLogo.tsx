@@ -27,7 +27,7 @@ export const VocabClashLogo: React.FC<VocabClashLogoProps> = ({
       <img
         src="/icon-512.png"
         alt={alt}
-        className={`inline-block object-cover rounded-2xl shadow-lg border border-indigo-400/30 shrink-0 ${dimension} ${className}`}
+        className={`inline-block object-cover rounded-2xl shadow-lg border border-slate-200/80 dark:border-white/10 shrink-0 ${dimension} ${className}`}
         onError={() => setImgError(true)}
       />
     );
@@ -35,13 +35,13 @@ export const VocabClashLogo: React.FC<VocabClashLogoProps> = ({
 
   return (
     <div 
-      className={`relative inline-flex items-center justify-center shrink-0 rounded-2xl overflow-hidden shadow-lg border border-indigo-400/40 bg-[#0d0f2b] ${dimension} ${className}`}
+      className={`relative inline-flex items-center justify-center shrink-0 rounded-2xl overflow-hidden shadow-lg border border-slate-200/80 dark:border-white/10 bg-[#090A0E] ${dimension} ${className}`}
       title="VocabClash App Icon"
     >
       <img
-        src="/favicon.png"
+        src="/assets/aistudio/Clean_VocabClash_logo_b099d94f.png"
         alt={alt}
-        className="w-full h-full object-cover rounded-2xl"
+        className="w-full h-full object-cover rounded-2xl scale-[1.12]"
       />
     </div>
   );

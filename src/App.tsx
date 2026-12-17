@@ -884,7 +884,14 @@ export default function App() {
     }
     return 'ALL';
   });
-  const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        return localStorage.getItem('vocabclash_sound_enabled_v1') === 'true';
+      } catch {}
+    }
+    return false;
+  });
 
   // Persistent PYQ Practice Filters (Persists across tabs, sessions, and cloud devices)
   const [practiceFilters, setPracticeFilters] = useState<{ category: QuestionCategory | 'mixed'; exam: ExamType }>(() => {
@@ -3165,6 +3172,9 @@ export default function App() {
     const nextVal = !soundEnabled;
     setSoundEnabled(nextVal);
     soundManager.setSoundEnabled(nextVal);
+    if (nextVal) {
+      soundManager.playTap();
+    }
   };
 
   const handleManualSync = async () => {

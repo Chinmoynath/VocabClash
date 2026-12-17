@@ -22,6 +22,7 @@ import {
 import { SeoPageData, SEO_PAGES, SeoPyqSample } from '../data/seoContentData';
 import { updatePageSeo } from '../utils/seoMetaManager';
 import { soundManager } from '../utils/audio';
+import { VocabClashLogo } from './VocabClashLogo';
 
 interface SeoPublicPageProps {
   pageData: SeoPageData;
@@ -69,11 +70,7 @@ export const SeoPublicPage: React.FC<SeoPublicPageProps> = ({
             }}
             className="flex items-center gap-2.5 cursor-pointer group"
           >
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-amber-500 to-yellow-400 p-0.5 shadow-md shadow-amber-500/20 group-hover:scale-105 transition-transform flex items-center justify-center">
-              <div className="w-full h-full bg-slate-950 rounded-[10px] flex items-center justify-center">
-                <Swords className="w-5 h-5 text-amber-400" />
-              </div>
-            </div>
+            <VocabClashLogo size="sm" className="w-9 h-9 rounded-xl shadow-md group-hover:scale-105 transition-transform" />
             <div>
               <div className="flex items-center gap-1.5">
                 <span className="font-black tracking-tight text-white text-base">Vocab<span className="text-amber-400">Clash</span></span>
@@ -466,7 +463,7 @@ export const SeoPublicPage: React.FC<SeoPublicPageProps> = ({
         <div className="max-w-6xl mx-auto grid grid-cols-1 sm:grid-cols-4 gap-6">
           <div className="space-y-2">
             <div className="flex items-center gap-2">
-              <Swords className="w-4 h-4 text-amber-400" />
+              <VocabClashLogo size="sm" className="w-7 h-7 rounded-lg" />
               <span className="font-black text-white text-sm">VocabClash</span>
             </div>
             <p className="text-[11px] leading-relaxed">
