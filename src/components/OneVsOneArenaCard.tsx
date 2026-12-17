@@ -13,7 +13,7 @@ import { battleHistoryService } from '../services/battleHistoryService';
 import { soundManager } from '../utils/audio';
 import {
   EXAM_FAMILY_PILLS,
-  EXAM_SUB_OPTIONS,
+  EXAM_FAMILY_SUB_TAGS,
   normalizeFilterToFamily,
 } from '../utils/examFamilyUtils';
 
@@ -57,25 +57,12 @@ export const OneVsOneArenaCard: React.FC<OneVsOneArenaCardProps> = ({
     };
   }, [isFilterOpen]);
 
-  // Resolve concise display label for the header filter pill (respecting onboarding granular picks)
+  // Resolve concise display label for the header filter pill
   const filterPillLabel = useMemo(() => {
     if (activeFamily === 'all') return 'All Exams';
-    const subOptions = EXAM_SUB_OPTIONS[activeFamily] || [];
-    const exactSub = subOptions.find((opt) => opt.id === selectedExam);
-    if (
-      exactSub &&
-      exactSub.id !== 'SSC' &&
-      exactSub.id !== 'DSSSB' &&
-      exactSub.id !== 'BANKING' &&
-      exactSub.id !== 'DEFENCE'
-    ) {
-      return exactSub.label;
-    }
     const familyPill = EXAM_FAMILY_PILLS.find((p) => p.family === activeFamily);
     return familyPill?.label || String(selectedExam);
   }, [activeFamily, selectedExam]);
-
-  const activeSubOptions = activeFamily !== 'all' ? EXAM_SUB_OPTIONS[activeFamily] || [] : [];
 
   const handleStartClick = () => {
     soundManager.playTap();
@@ -247,35 +234,21 @@ export const OneVsOneArenaCard: React.FC<OneVsOneArenaCardProps> = ({
                   })}
                 </div>
 
-                {/* Granular Specific Exam Refinement (shows when a specific board is active) */}
-                {activeSubOptions.length > 0 && (
-                  <div className="pt-2 border-t border-[#E2E8F0] dark:border-[#272B36] space-y-1.5">
-                    <span className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B] dark:text-[#9CA3AF] block">
-                      Specific Exam
+                {/* Non-clickable Included Sub-Exam Preview Tags (matches PYQ Drill) */}
+                {activeFamily !== 'all' && EXAM_FAMILY_SUB_TAGS[activeFamily]?.length > 0 && (
+                  <div className="bg-[#F8FAFC] dark:bg-[#181B22] border border-[#E2E8F0] dark:border-[#272B36] rounded-xl p-2.5 space-y-1.5">
+                    <span className="text-[10px] uppercase font-bold tracking-wider text-[#64748B] dark:text-[#9CA3AF] block">
+                      Included In {activeFamily.toUpperCase()}:
                     </span>
                     <div className="flex flex-wrap gap-1.5">
-                      {activeSubOptions.map((sub) => {
-                        const isSubSelected = selectedExam === sub.id;
-                        return (
-                          <button
-                            key={sub.id}
-                            type="button"
-                            onClick={() => {
-                              soundManager.playTap();
-                              onSelectExam(sub.id);
-                              setIsFilterOpen(false);
-                            }}
-                            className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition-colors cursor-pointer flex items-center gap-1 ${
-                              isSubSelected
-                                ? 'bg-[#FFEDE8] border-[#9B2F00]/50 text-[#9B2F00] dark:bg-[#3A190A] dark:border-[#FB923C]/70 dark:text-[#FB923C]'
-                                : 'bg-[#F8FAFC] border-[#E2E8F0] text-[#475569] hover:text-[#0F172A] dark:bg-[#181B22] dark:border-[#272B36] dark:text-[#9CA3AF] dark:hover:text-white'
-                            }`}
-                          >
-                            {isSubSelected && <Check className="w-2.5 h-2.5 stroke-[3] shrink-0" />}
-                            <span>{sub.label}</span>
-                          </button>
-                        );
-                      })}
+                      {EXAM_FAMILY_SUB_TAGS[activeFamily].map((tag, idx) => (
+                        <span
+                          key={idx}
+                          className="px-2 py-0.5 rounded-md bg-[#EFF6FF] border border-[#DBEAFE] text-[#0051AF] dark:bg-[#111318] dark:border-[#272B36] dark:text-[#D1D5DB] font-medium text-[10px] select-none"
+                        >
+                          {tag}
+                        </span>
+                      ))}
                     </div>
                   </div>
                 )}

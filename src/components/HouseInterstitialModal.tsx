@@ -72,10 +72,10 @@ export const HouseInterstitialModal: React.FC<HouseInterstitialModalProps> = ({
       >
         <div
           id="house-interstitial-card"
-          className="w-full max-w-md bg-white border border-[#E2E8F0] rounded-2xl sm:rounded-3xl p-4 sm:p-5 shadow-[0_20px_50px_rgba(15,23,42,0.16)] flex flex-col gap-4 relative max-h-[94dvh] overflow-y-auto no-scrollbar"
+          className="w-full max-w-md bg-white border border-[#E2E8F0] rounded-2xl sm:rounded-3xl p-4 sm:p-5 shadow-[0_20px_50px_rgba(15,23,42,0.16)] flex flex-col gap-3.5 sm:gap-4 relative max-h-[94dvh] overflow-y-auto no-scrollbar"
         >
           {/* Top Header Bar */}
-          <header className="flex items-center justify-between gap-2 pb-3 border-b border-[#E2E8F0]">
+          <header className="shrink-0 flex items-center justify-between gap-2 pb-2.5 border-b border-[#E2E8F0]">
             <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#F1F5F9] border border-[#E2E8F0]">
               <span className="w-2 h-2 rounded-full bg-[#B45309] shrink-0" aria-hidden="true" />
               <span className="text-[11px] font-bold tracking-wide text-[#0F172A]">
@@ -107,22 +107,24 @@ export const HouseInterstitialModal: React.FC<HouseInterstitialModalProps> = ({
             </div>
           </header>
 
-          {/* Editorial Promo Banner (Original Asset Preserved) */}
+          {/* Editorial Promo Banner (Day Mode Asset — complete uncropped view) */}
           <section
             id="house-interstitial-ad-area"
             aria-label="VocabClash study break message"
-            className="rounded-2xl overflow-hidden border border-[#E2E8F0] bg-[#F8FAFC] flex items-center justify-center"
+            className="shrink-0 w-full rounded-2xl overflow-hidden border border-[#E2E8F0] bg-[#FAF8F5]"
           >
             <img
-              src="/study-break-promo.png"
+              src="/assets/aistudio/image_b0200bee.png"
               onError={(e) => {
                 const target = e.currentTarget;
-                if (!target.src.endsWith('/assets/study-break-vip.png')) {
+                if (!target.src.endsWith('/study-break-promo.png') && !target.src.endsWith('/assets/study-break-vip.png')) {
+                  target.src = '/study-break-promo.png';
+                } else if (target.src.endsWith('/study-break-promo.png')) {
                   target.src = '/assets/study-break-vip.png';
                 }
               }}
               alt="Turn preparation into progress. With the right tools. VocabClash English for Govt Exams"
-              className="w-full h-auto object-contain select-none pointer-events-none block"
+              className="w-full h-auto block select-none pointer-events-none"
               loading="eager"
               referrerPolicy="no-referrer"
             />
@@ -132,7 +134,7 @@ export const HouseInterstitialModal: React.FC<HouseInterstitialModalProps> = ({
           <section
             id="house-interstitial-vip-section"
             aria-label="VocabClash VIP membership"
-            className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-2xl p-4 flex flex-col gap-3.5"
+            className="shrink-0 bg-[#F8FAFC] border border-[#E2E8F0] rounded-2xl p-4 flex flex-col gap-3"
           >
             <div className="flex items-start gap-3">
               <div className="w-12 h-12 rounded-xl bg-[#F3E8FF] border border-[#E2E8F0] text-[#6D28D9] flex items-center justify-center shrink-0">
@@ -183,10 +185,10 @@ export const HouseInterstitialModal: React.FC<HouseInterstitialModalProps> = ({
     >
       <div
         id="house-interstitial-card"
-        className="w-full max-w-md bg-[#111318] border border-[#272B36] rounded-2xl p-4 sm:p-5 shadow-2xl flex flex-col gap-4 relative max-h-[94dvh] overflow-y-auto no-scrollbar"
+        className="w-full max-w-md bg-[#111318] border border-[#272B36] rounded-2xl p-4 sm:p-5 shadow-2xl flex flex-col gap-3.5 sm:gap-4 relative max-h-[94dvh] overflow-y-auto no-scrollbar"
       >
         {/* Top Header Bar with Study Break Indicator & 5-Second Countdown / Close Button */}
-        <header className="flex items-center justify-between gap-2 pb-3 border-b border-[#272B36]">
+        <header className="shrink-0 flex items-center justify-between gap-2 pb-2.5 border-b border-[#272B36]">
           <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#181B22] border border-[#272B36]">
             <span className="w-2 h-2 rounded-full bg-[#FB923C] shrink-0" aria-hidden="true" />
             <span className="text-[11px] font-semibold tracking-wider text-white">
@@ -218,22 +220,24 @@ export const HouseInterstitialModal: React.FC<HouseInterstitialModalProps> = ({
           </div>
         </header>
 
-        {/* Real Static Study Break Banner Asset Preserved */}
+        {/* Study Break Banner (Night Mode Asset — complete uncropped view) */}
         <section
           id="house-interstitial-ad-area"
           aria-label="VocabClash study break message"
-          className="rounded-xl overflow-hidden border border-[#272B36] bg-[#181B22] flex items-center justify-center"
+          className="shrink-0 w-full rounded-xl overflow-hidden border border-[#272B36] bg-[#0A0B0E]"
         >
           <img
-            src="/study-break-promo.png"
+            src="/assets/aistudio/image_d26eea9f.png"
             onError={(e) => {
               const target = e.currentTarget;
-              if (!target.src.endsWith('/assets/study-break-vip.png')) {
+              if (!target.src.endsWith('/study-break-promo.png') && !target.src.endsWith('/assets/study-break-vip.png')) {
+                target.src = '/study-break-promo.png';
+              } else if (target.src.endsWith('/study-break-promo.png')) {
                 target.src = '/assets/study-break-vip.png';
               }
             }}
             alt="Turn preparation into progress. With the right tools. VocabClash — English for Govt Exams"
-            className="w-full h-auto object-contain select-none pointer-events-none block"
+            className="w-full h-auto block select-none pointer-events-none"
             loading="eager"
             referrerPolicy="no-referrer"
           />
@@ -243,7 +247,7 @@ export const HouseInterstitialModal: React.FC<HouseInterstitialModalProps> = ({
         <section
           id="house-interstitial-vip-section"
           aria-label="VocabClash VIP membership"
-          className="bg-[#181B22] border border-[#272B36] rounded-xl p-4 flex flex-col gap-3.5"
+          className="shrink-0 bg-[#181B22] border border-[#272B36] rounded-xl p-4 flex flex-col gap-3"
         >
           <div className="flex items-start gap-3">
             <div className="w-12 h-12 rounded-xl bg-[#3A190A] text-[#FB923C] border border-[#8A4423] flex items-center justify-center shrink-0">
