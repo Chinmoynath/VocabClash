@@ -484,6 +484,10 @@
       "schema": "UserVaultChunkDoc",
       "description": "Overflow Mistake Vault chunk documents for large user collections"
     },
+    "/leaderboard/{userId}": {
+      "schema": "LeaderboardUserDoc",
+      "description": "Atomic per-user leaderboard LP mirror updated alongside /users/{userId} for verified users"
+    },
     "/leaderboard_users/{userId}": {
       "schema": "LeaderboardUserDoc",
       "description": "Unified All-India leaderboard real user listings"

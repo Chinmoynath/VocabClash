@@ -312,29 +312,29 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
                 soundManager.playTap();
                 onOpenPremium();
               }}
-              className="w-full bg-[#FEF3C7] hover:bg-[#FDE68A]/70 border border-[#FDE68A] dark:bg-gradient-to-r dark:from-purple-950/80 dark:to-indigo-950/80 dark:border-purple-500/40 dark:hover:border-purple-400/80 p-2.5 rounded-xl flex items-center justify-between text-left transition-all group shadow-xs cursor-pointer"
+              className="w-full bg-[#FEF3C7] hover:bg-[#FDE68A]/70 border border-[#FDE68A] dark:bg-[#23170A] dark:hover:bg-[#2D1D0D] dark:border-[#854D0E]/70 dark:hover:border-[#F59E0B]/80 p-2.5 rounded-xl flex items-center justify-between text-left transition-all group shadow-xs cursor-pointer"
             >
               <div className="flex items-center gap-2">
-                <div className="w-7 h-7 rounded-lg bg-[#B45309] text-white dark:bg-purple-600/30 dark:text-purple-300 flex items-center justify-center shrink-0 border border-[#B45309]/20 dark:border-purple-500/40">
-                  <Crown className="w-3.5 h-3.5 text-[#FEF3C7] fill-[#FDE68A]/45 dark:text-amber-300 dark:fill-amber-300/40" />
+                <div className="w-7 h-7 rounded-lg bg-[#B45309] text-white dark:bg-[#C8430D] dark:text-white flex items-center justify-center shrink-0 border border-[#B45309]/20 dark:border-[#FB923C]/40">
+                  <Crown className="w-3.5 h-3.5 text-[#FEF3C7] fill-[#FDE68A]/45" />
                 </div>
                 <div>
-                  <div className="text-xs font-black text-[#78350F] dark:text-white dark:group-hover:text-purple-200">
+                  <div className="text-xs font-black text-[#78350F] dark:text-[#F8FAFC] dark:group-hover:text-[#FDBA74]">
                     Upgrade to VIP
                   </div>
-                  <div className="text-[10px] text-[#B45309] dark:text-purple-300/80">
+                  <div className="text-[10px] text-[#B45309] dark:text-[#FBBF24]/90">
                     ₹19/mo • Ad-Free + Unlimited
                   </div>
                 </div>
               </div>
             </button>
           ) : (
-            <div className="bg-[#FEF3C7] border border-[#FDE68A] text-[#B45309] dark:bg-purple-950/50 dark:border-purple-500/40 p-2 rounded-xl flex items-center justify-between text-xs dark:text-purple-300">
+            <div className="bg-[#FEF3C7] border border-[#FDE68A] text-[#B45309] dark:bg-[#2A1B0A] dark:border-[#854D0E]/70 p-2 rounded-xl flex items-center justify-between text-xs dark:text-[#FBBF24]">
               <span className="flex items-center gap-1.5 font-bold">
-                <Crown className="w-3.5 h-3.5 text-[#B45309] dark:text-amber-400 fill-[#B45309]/20 dark:fill-amber-400/40" />
+                <Crown className="w-3.5 h-3.5 text-[#B45309] dark:text-[#FBBF24] fill-[#B45309]/20 dark:fill-[#F59E0B]/30" />
                 VIP Member Active
               </span>
-              <span className="text-[10px] font-daybreak-mono bg-white dark:bg-purple-900/60 px-1.5 py-0.2 rounded border border-[#FDE68A] dark:border-purple-500/30 font-bold">PRO</span>
+              <span className="text-[10px] font-daybreak-mono bg-white dark:bg-[#171B24] px-1.5 py-0.2 rounded border border-[#FDE68A] dark:border-[#854D0E]/60 font-bold">PRO</span>
             </div>
           )}
 

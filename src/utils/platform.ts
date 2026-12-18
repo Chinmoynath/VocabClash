@@ -25,13 +25,15 @@ export function isNativeCapacitor(): boolean {
   try {
     // 1. Check official @capacitor/core API
     if (typeof Capacitor !== 'undefined' && typeof Capacitor.isNativePlatform === 'function') {
-      return Capacitor.isNativePlatform();
+      if (Capacitor.isNativePlatform()) {
+        return true;
+      }
     }
 
-    // 2. Check injected window.Capacitor instance (used in server.url WebView loads)
+    // 2. Check injected window.Capacitor instance (used in server.url WebView loads or delayed bridge injection)
     const winCap = (window as any).Capacitor;
     if (winCap && typeof winCap.isNativePlatform === 'function') {
-      return winCap.isNativePlatform();
+      return Boolean(winCap.isNativePlatform());
     }
   } catch {
     // Graceful fallback for non-Capacitor environments
@@ -47,13 +49,16 @@ export function isAndroidCapacitor(): boolean {
   if (!isNativeCapacitor()) return false;
 
   try {
-    if (typeof Capacitor !== 'undefined' && typeof Capacitor.getPlatform === 'function') {
-      return Capacitor.getPlatform() === 'android';
-    }
-
     const winCap = (window as any).Capacitor;
     if (winCap && typeof winCap.getPlatform === 'function') {
-      return winCap.getPlatform() === 'android';
+      const winPlat = winCap.getPlatform();
+      if (winPlat && winPlat !== 'web') {
+        return winPlat === 'android';
+      }
+    }
+
+    if (typeof Capacitor !== 'undefined' && typeof Capacitor.getPlatform === 'function') {
+      return Capacitor.getPlatform() === 'android';
     }
   } catch {
     // Graceful fallback

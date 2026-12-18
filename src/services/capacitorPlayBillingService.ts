@@ -3,6 +3,8 @@ import { SubscriptionPlan, UserSubscription } from '../types';
 import { mapPlanToGooglePlay, PLAY_PRODUCTS } from '../config/playProducts';
 import { isAndroidCapacitor } from '../utils/platform';
 import { verifyGooglePlayPurchaseOnBackend } from './googlePlayBillingService';
+import { auth } from './firebaseService';
+import { needsEmailVerification } from './emailVerificationService';
 
 /**
  * Checks whether native Google Play Billing via Capgo Native Purchases is supported on this device
@@ -32,6 +34,12 @@ export async function purchaseWithCapacitorPlay(
   try {
     if (!isAndroidCapacitor()) {
       return { success: false, error: 'Native Google Play Billing is only available on Android devices.' };
+    }
+    if (!auth.currentUser) {
+      return { success: false, error: 'Please sign in with your VocabClash account before purchasing VIP.' };
+    }
+    if (needsEmailVerification(auth.currentUser)) {
+      return { success: false, error: 'Please verify your email address before making a new VocabClash VIP purchase.' };
     }
 
     const mapping = mapPlanToGooglePlay(plan.id);
@@ -194,6 +202,7 @@ export async function restoreCapacitorPlayPurchases(
           userId,
           userEmail,
           orderId: match.transactionId,
+          isRestore: true,
         });
 
         if (verifyResult.success && verifyResult.verified && verifyResult.subscription) {

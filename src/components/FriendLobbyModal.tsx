@@ -67,8 +67,13 @@ import {
   signInWithEmailPassword,
   registerWithEmailPassword,
   sendPasswordReset,
+  logOut,
   getFriendlyAuthErrorMessage 
 } from '../services/firebaseService';
+import {
+  needsEmailVerification,
+  reloadAndRefreshVerifiedUser,
+} from '../services/emailVerificationService';
 import { 
   EXAM_FAMILY_PILLS, 
   EXAM_FAMILY_SUB_TAGS, 
@@ -84,6 +89,7 @@ interface FriendLobbyModalProps {
   initialCode?: string;
   onUserChange?: (user: FirebaseUser | null) => void;
   onSelectPlayOnline?: () => void;
+  onRequireVerification?: (reason?: string) => void;
   onClose: () => void;
   onStartMatch: (
     opponent: PlayerProfile, 
@@ -100,6 +106,7 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
   initialCode = '',
   onUserChange,
   onSelectPlayOnline,
+  onRequireVerification,
   onClose,
   onStartMatch,
 }) => {
@@ -118,6 +125,7 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
   const [nameInput, setNameInput] = useState<string>('');
   const [showPassword, setShowPassword] = useState<boolean>(false);
   const [isSubmittingEmail, setIsSubmittingEmail] = useState<boolean>(false);
+  const [isRefreshingVerification, setIsRefreshingVerification] = useState<boolean>(false);
 
   // Create Room Configuration State
   const [category, setCategory] = useState<QuestionCategory | 'mixed'>(initialCategory);
@@ -337,6 +345,14 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
         soundManager.playCorrect();
         if (onUserChange) {
           onUserChange(user);
+        }
+        if (needsEmailVerification(user)) {
+          setAuthSuccessMessage(
+            `Verification link sent to ${cleanEmail}. Verify your email to unlock Friend Lobbies.`
+          );
+          onRequireVerification?.(
+            'Verify your email address to create or join a 6-digit Friend Lobby.'
+          );
         }
       } else if (emailAuthMode === 'forgot') {
         await sendPasswordReset(cleanEmail);
@@ -869,6 +885,92 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
                   className="w-full mt-2 py-2 text-center text-xs text-[#64748B] hover:text-[#BA1A1A] transition-colors font-medium cursor-pointer"
                 >
                   {isHost ? 'Cancel & Close Room' : 'Leave Room'}
+                </button>
+              </div>
+            </div>
+          ) : currentUser && needsEmailVerification(currentUser) ? (
+            /* DAY MODE VERIFICATION GATE FOR FRIEND DUELS */
+            <div className="flex flex-col gap-4 animate-in fade-in duration-200 text-center py-2">
+              <div className="w-14 h-14 mx-auto rounded-2xl bg-[#FFF7ED] text-[#C2410C] border border-[#FDBA74] flex items-center justify-center">
+                <Mail className="w-7 h-7" />
+              </div>
+              <div className="space-y-1.5">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FEF3C7] text-[#B45309] border border-[#FDE68A] font-mono text-[11px] font-semibold uppercase tracking-wider">
+                  Email Verification Required
+                </span>
+                <h3 className="font-['Domine',serif] text-[18px] leading-6 font-semibold text-[#0F172A] pt-1">
+                  Verify Your Email to Duel Friends
+                </h3>
+                <p className="text-xs text-[#475569] max-w-sm mx-auto leading-relaxed">
+                  Please verify <span className="font-bold text-[#0F172A]">{currentUser.email}</span> before hosting or joining private 6-digit Friend Lobbies.
+                </p>
+              </div>
+              {authError && (
+                <div className="text-xs text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-xl p-2.5">
+                  {authError}
+                </div>
+              )}
+              <div className="space-y-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundManager.playTap();
+                    onRequireVerification?.(
+                      'Verify your email address to host or join a 6-digit Friend Lobby.'
+                    );
+                  }}
+                  className="w-full py-3 px-4 rounded-xl bg-[#C2410C] hover:bg-[#9A3412] text-white font-bold text-sm cursor-pointer transition-all"
+                >
+                  Verify Email Address
+                </button>
+                <button
+                  type="button"
+                  disabled={isRefreshingVerification}
+                  onClick={async () => {
+                    soundManager.playTap();
+                    setIsRefreshingVerification(true);
+                    setAuthError(null);
+                    try {
+                      const res = await reloadAndRefreshVerifiedUser(currentUser);
+                      if (res.verified && res.user) {
+                        soundManager.playCorrect();
+                        onUserChange?.(res.user);
+                      } else {
+                        setAuthError(
+                          'Email verification is still pending. Check your inbox or tap "Verify Email Address" to resend.'
+                        );
+                      }
+                    } finally {
+                      setIsRefreshingVerification(false);
+                    }
+                  }}
+                  className="w-full py-2.5 px-4 rounded-xl bg-[#F8FAFC] hover:bg-[#F1F5F9] border border-[#E2E8F0] text-[#0F172A] font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isRefreshingVerification ? 'animate-spin' : ''}`} />
+                  <span>I&apos;ve Verified (Refresh Status)</span>
+                </button>
+              </div>
+              <div className="flex items-center justify-between pt-2 border-t border-[#E2E8F0] text-xs">
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundManager.playTap();
+                    onClose();
+                  }}
+                  className="text-[#006A63] font-bold hover:underline cursor-pointer"
+                >
+                  Continue Solo Practice
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    soundManager.playTap();
+                    await logOut();
+                    onUserChange?.(null);
+                  }}
+                  className="text-[#B91C1C] font-bold hover:underline cursor-pointer"
+                >
+                  Sign Out
                 </button>
               </div>
             </div>
@@ -1756,6 +1858,92 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
               </button>
             </div>
 
+          </div>
+        ) : currentUser && needsEmailVerification(currentUser) ? (
+          /* DARK MODE VERIFICATION GATE FOR FRIEND DUELS */
+          <div className="flex flex-col gap-4 animate-in fade-in duration-200 text-center py-2">
+            <div className="w-16 h-16 mx-auto rounded-xl bg-[#181B22] border border-[#8A4423] text-[#FB923C] flex items-center justify-center">
+              <Mail className="w-7 h-7" />
+            </div>
+            <div className="space-y-1.5">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#2A1810] border border-[#8A4423] text-[#FBBF24] text-[11px] font-semibold uppercase tracking-wider">
+                Email Verification Required
+              </span>
+              <h3 className="font-daybreak-serif text-lg sm:text-xl font-semibold text-white tracking-tight pt-1">
+                Verify Your Email to Duel Friends
+              </h3>
+              <p className="text-xs text-[#D1D5DB] max-w-sm mx-auto leading-relaxed">
+                Please verify <span className="font-bold text-white">{currentUser.email}</span> before hosting or joining private 6-digit Friend Lobbies.
+              </p>
+            </div>
+            {authError && (
+              <div className="text-xs text-[#FCA5A5] bg-[#2A1215] border border-[#7F1D1D] rounded-xl p-2.5">
+                {authError}
+              </div>
+            )}
+            <div className="space-y-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  soundManager.playTap();
+                  onRequireVerification?.(
+                    'Verify your email address to host or join a 6-digit Friend Lobby.'
+                  );
+                }}
+                className="w-full py-3 px-4 rounded-xl bg-[#C2410C] hover:bg-[#EA580C] text-white font-bold text-sm cursor-pointer transition-all"
+              >
+                Verify Email Address
+              </button>
+              <button
+                type="button"
+                disabled={isRefreshingVerification}
+                onClick={async () => {
+                  soundManager.playTap();
+                  setIsRefreshingVerification(true);
+                  setAuthError(null);
+                  try {
+                    const res = await reloadAndRefreshVerifiedUser(currentUser);
+                    if (res.verified && res.user) {
+                      soundManager.playCorrect();
+                      onUserChange?.(res.user);
+                    } else {
+                      setAuthError(
+                        'Email verification is still pending. Check your inbox or tap "Verify Email Address" to resend.'
+                      );
+                    }
+                  } finally {
+                    setIsRefreshingVerification(false);
+                  }
+                }}
+                className="w-full py-2.5 px-4 rounded-xl bg-[#181B22] hover:bg-[#222630] border border-[#272B36] text-white font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isRefreshingVerification ? 'animate-spin' : ''}`} />
+                <span>I&apos;ve Verified (Refresh Status)</span>
+              </button>
+            </div>
+            <div className="flex items-center justify-between pt-2 border-t border-[#272B36] text-xs">
+              <button
+                type="button"
+                onClick={() => {
+                  soundManager.playTap();
+                  onClose();
+                }}
+                className="text-[#5EEAD4] font-bold hover:underline cursor-pointer"
+              >
+                Continue Solo Practice
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  soundManager.playTap();
+                  await logOut();
+                  onUserChange?.(null);
+                }}
+                className="text-[#F87171] font-bold hover:underline cursor-pointer"
+              >
+                Sign Out
+              </button>
+            </div>
           </div>
         ) : !currentUser ? (
           /* AUTH GATEWAY: REQUIRE SIGN-IN (GOOGLE OR EMAIL & PASSWORD) FOR FRIEND DUELS */

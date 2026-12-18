@@ -11,7 +11,9 @@ import {
   ChevronRight,
   Target,
   RefreshCw,
-  Award
+  Award,
+  Mail,
+  ArrowRight
 } from 'lucide-react';
 import { AdSenseUnit } from './AdSenseUnit';
 import { ADSENSE_BANNER_SLOT, ADS_ENABLED } from '../services/adSenseService';
@@ -34,6 +36,8 @@ interface LeaderboardViewProps {
   onSaveMistakeToVault?: (question: Question) => void;
   onToggleBookmarkQuestion?: (question: Question) => void;
   onStartDueRevision?: (words: SavedWord[]) => void;
+  needsVerification?: boolean;
+  onOpenVerificationModal?: (reason?: string) => void;
 }
 
 const LeaderboardSkeleton: React.FC<{
@@ -118,6 +122,8 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
   onSaveMistakeToVault,
   onToggleBookmarkQuestion,
   onStartDueRevision,
+  needsVerification = false,
+  onOpenVerificationModal,
 }) => {
   const [activeTab, setActiveTab] = useState<'leaderboard' | 'tiers'>('leaderboard');
 
@@ -195,6 +201,40 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
         onToggleBookmarkQuestion={onToggleBookmarkQuestion}
         onStartDueRevision={onStartDueRevision}
       />
+
+      {/* Verification Notice for Competitive Leaderboard Standings */}
+      {needsVerification && (
+        <div className="bg-[#FFFBEB] dark:bg-[#1D1612] border border-[#FDE68A] dark:border-[#7C2D12] rounded-2xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start sm:items-center gap-2.5">
+            <div className="w-8 h-8 rounded-lg bg-[#FEF3C7] dark:bg-[#2A1810] border border-[#FCD34D] dark:border-[#8A4423] text-[#B45309] dark:text-[#FB923C] flex items-center justify-center shrink-0">
+              <Mail className="w-4 h-4" />
+            </div>
+            <div>
+              <p className="text-xs font-bold text-[#0F172A] dark:text-white">
+                Verify your email to sync your rank to the All-India Leaderboard
+              </p>
+              <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8] mt-0.5">
+                You can keep reviewing standings and practicing Daily Challenges while verification is pending.
+              </p>
+            </div>
+          </div>
+          {onOpenVerificationModal && (
+            <button
+              type="button"
+              onClick={() => {
+                soundManager.playTap();
+                onOpenVerificationModal(
+                  'Verify your email address to publish your LP and compete on the All-India Leaderboard.'
+                );
+              }}
+              className="px-3 py-1.5 rounded-lg bg-[#B45309] hover:bg-[#92400E] dark:bg-[#C2410C] dark:hover:bg-[#EA580C] text-white text-xs font-bold flex items-center gap-1 shrink-0 self-end sm:self-center cursor-pointer"
+            >
+              <span>Verify Email</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Top Standings Banner (User Rank Card) */}
       <div className="bg-white dark:bg-[#111318] border border-[#E2E8F0] dark:border-[#272B36] rounded-2xl p-4 shadow-[0_1px_3px_rgba(15,23,42,0.04)] dark:shadow-none space-y-3">

@@ -3,6 +3,7 @@ import { mapPlanToGooglePlay, PLAY_PRODUCTS, PlayPlanMapping } from '../config/p
 import { isAndroidCapacitor } from '../utils/platform';
 import { restoreCapacitorPlayPurchases } from './capacitorPlayBillingService';
 import { auth } from './firebaseService';
+import { needsEmailVerification } from './emailVerificationService';
 
 const PLAY_BILLING_METHOD = 'https://play.google.com/billing';
 
@@ -122,6 +123,7 @@ export async function verifyGooglePlayPurchaseOnBackend(params: {
   userId?: string;
   userEmail?: string;
   orderId?: string;
+  isRestore?: boolean;
 }): Promise<GooglePlayVerificationResult> {
   try {
     // 1. Authenticate caller with fresh Firebase ID token
@@ -172,7 +174,7 @@ export async function verifyGooglePlayPurchaseOnBackend(params: {
 
         const errData = await res.json().catch(() => ({}));
         lastError = errData.error || `Server verification returned status ${res.status}`;
-        if (res.status === 401 || res.status === 400) {
+        if (res.status === 401 || res.status === 403 || res.status === 400) {
           // Client or auth error, don't retry alternative host
           break;
         }
@@ -205,6 +207,13 @@ export async function purchaseWithGooglePlay(
   userId?: string,
   userEmail?: string
 ): Promise<UserSubscription> {
+  if (!auth.currentUser) {
+    throw new Error('Please sign in with your VocabClash account before purchasing VIP.');
+  }
+  if (needsEmailVerification(auth.currentUser)) {
+    throw new Error('Please verify your email address before making a new VocabClash VIP purchase.');
+  }
+
   const service = await getPlayDigitalGoodsService();
   if (!service) {
     console.error('[Play Billing] Digital Goods service NOT obtained');
@@ -372,6 +381,7 @@ export async function restoreGooglePlayPurchases(
         planId: matchedPlanId,
         userId,
         userEmail,
+        isRestore: true,
       });
 
       if (verifyResult.success && verifyResult.verified && verifyResult.subscription && verifyResult.subscription.isPremium) {

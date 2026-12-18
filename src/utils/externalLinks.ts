@@ -9,15 +9,17 @@ export async function openExternalUrl(url: string, target: '_blank' | '_system' 
 
   if (isNativeCapacitor()) {
     try {
-      // Intent mapping for popular social/communication apps
-      const isAppIntent = url.includes('whatsapp.com') || 
+      // Intent mapping for native Android apps (Google Play Store, social, mail, tel)
+      const isAppIntent = url.includes('play.google.com') ||
+                          url.startsWith('market://') ||
+                          url.includes('whatsapp.com') || 
                           url.includes('wa.me') || 
                           url.startsWith('mailto:') || 
                           url.startsWith('tel:') || 
                           url.includes('t.me');
 
       if (isAppIntent) {
-        // Use system intent so it opens in the actual native app (WhatsApp/Telegram/Email)
+        // Use system intent so it opens in the actual native app (Play Store/WhatsApp/Telegram/Email)
         window.open(url, '_system');
         return;
       }

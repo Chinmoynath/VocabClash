@@ -12,6 +12,7 @@ import {
 import { soundManager } from '../utils/audio';
 import { extractCleanUserName } from '../utils/nameHelper';
 import { validateProperEmail, validateAspirantName, COMMON_AUTOCOMPLETE_DOMAINS } from '../utils/emailValidator';
+import { needsEmailVerification } from '../services/emailVerificationService';
 import { 
   Cloud, 
   CheckCircle2, 
@@ -38,6 +39,7 @@ interface AuthCardProps {
   onManualSync?: () => void;
   onSignOut?: () => Promise<void>;
   onSuccessClose?: () => void;
+  onRequireVerification?: (user: FirebaseUser, reason?: string) => void;
 }
 
 type AuthMode = 'signin' | 'signup' | 'forgot_password';
@@ -50,6 +52,7 @@ export const AuthCard: React.FC<AuthCardProps> = ({
   onManualSync,
   onSignOut,
   onSuccessClose,
+  onRequireVerification,
 }) => {
   // Mode: Sign In (Email+Password) vs Sign Up (Email+Password) vs Forgot Password
   const [authMode, setAuthMode] = useState<AuthMode>('signin');
@@ -163,9 +166,22 @@ export const AuthCard: React.FC<AuthCardProps> = ({
       }
 
       soundManager.playCorrect();
-      setSuccessMsg(`Welcome to VocabClash, ${name.trim()}! Account created successfully.`);
-      if (onSuccessClose) {
-        setTimeout(onSuccessClose, 1200);
+      if (needsEmailVerification(user)) {
+        setSuccessMsg(
+          `Account created! We sent a verification link to ${cleanEmail}. Please check your inbox or Spam folder.`
+        );
+        if (onRequireVerification) {
+          setTimeout(() => {
+            onRequireVerification(user);
+          }, 400);
+        } else if (onSuccessClose) {
+          setTimeout(onSuccessClose, 1200);
+        }
+      } else {
+        setSuccessMsg(`Welcome to VocabClash, ${name.trim()}! Account created successfully.`);
+        if (onSuccessClose) {
+          setTimeout(onSuccessClose, 1200);
+        }
       }
     } catch (err: any) {
       console.error('Email Sign Up Error:', err);
@@ -235,10 +251,17 @@ export const AuthCard: React.FC<AuthCardProps> = ({
             <div className="flex items-center gap-1.5 flex-wrap">
               <span className="text-[15px] dark:text-sm font-semibold text-[#0F172A] dark:text-white">Aspirant Cloud Sync</span>
               {currentUser ? (
-                <span className="text-[10px] bg-[#E6F7F5] text-[#006A63] border border-[#CCF0EC] rounded-full dark:bg-[#111318] dark:text-white dark:border-[#3E4454] px-2 py-0.5 font-semibold flex items-center gap-1">
-                  <ShieldCheck className="w-2.5 h-2.5 hidden dark:inline-block dark:text-[#FB923C]" />
-                  Synced
-                </span>
+                needsEmailVerification(currentUser) ? (
+                  <span className="text-[10px] bg-[#FEF3C7] text-[#B45309] border border-[#FDE68A] rounded-full dark:bg-[#3A190A] dark:text-[#FBBF24] dark:border-[#8A4423] px-2 py-0.5 font-semibold flex items-center gap-1">
+                    <AlertCircle className="w-2.5 h-2.5" />
+                    Unverified
+                  </span>
+                ) : (
+                  <span className="text-[10px] bg-[#E6F7F5] text-[#006A63] border border-[#CCF0EC] rounded-full dark:bg-[#111318] dark:text-white dark:border-[#3E4454] px-2 py-0.5 font-semibold flex items-center gap-1">
+                    <ShieldCheck className="w-2.5 h-2.5 hidden dark:inline-block dark:text-[#FB923C]" />
+                    Synced
+                  </span>
+                )
               ) : (
                 <span className="text-[10px] bg-[#FEF3C7] text-[#B45309] border border-[#FDE68A] rounded-full dark:bg-[#3A190A] dark:text-[#FB923C] dark:border-[#8A4423] px-2 py-0.5 font-semibold">
                   Guest Mode
@@ -320,6 +343,19 @@ export const AuthCard: React.FC<AuthCardProps> = ({
                 <div className="text-[10px] dark:text-[11px] text-[#475569] dark:text-[#9CA3AF] font-mono truncate">
                   {currentUser.email || 'Cloud Account Active'}
                 </div>
+                {needsEmailVerification(currentUser) && onRequireVerification && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundManager.playTap();
+                      onRequireVerification(currentUser);
+                    }}
+                    className="mt-1 inline-flex items-center gap-1 text-[10px] font-bold text-[#B45309] hover:text-[#92400E] dark:text-[#FB923C] dark:hover:text-[#FDBA74] underline cursor-pointer"
+                  >
+                    <Mail className="w-2.5 h-2.5" />
+                    <span>Verify Email Address</span>
+                  </button>
+                )}
               </div>
             </div>
 

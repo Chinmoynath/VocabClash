@@ -37,6 +37,7 @@ class SoundManager {
     if (typeof window !== 'undefined') {
       try {
         window.localStorage?.setItem(SOUND_PREF_STORAGE_KEY, enabled ? 'true' : 'false');
+        window.dispatchEvent(new CustomEvent('vocabclash:sound-changed', { detail: enabled }));
       } catch {
         // Ignore storage restrictions
       }

@@ -217,6 +217,12 @@ export async function syncUserToLeaderboard(
   const uid = authUid || auth.currentUser?.uid || player.id;
   if (!uid) return;
 
+  // Enforce competitive leaderboard participation requires a verified Firebase account
+  const activeUser = auth.currentUser;
+  if (!activeUser || activeUser.uid !== uid || activeUser.emailVerified !== true) {
+    return;
+  }
+
   try {
     const docRef = doc(db, 'leaderboard_users', uid);
     

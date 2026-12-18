@@ -23,6 +23,7 @@ import { GoogleAuthCard } from './GoogleAuthCard';
 import { VocabClashLogo } from './VocabClashLogo';
 import { extractCleanUserName } from '../utils/nameHelper';
 import { useTheme } from '../contexts/ThemeContext';
+import { isGuestOrAnonymousUser, needsEmailVerification } from '../services/emailVerificationService';
 import { 
   X, 
   Check, 
@@ -52,6 +53,7 @@ interface PremiumModalProps {
   onUpdateSubscription: (newSub: UserSubscription) => void;
   onOpenProfile?: () => void;
   onUserChange?: (user: FirebaseUser | null) => void;
+  onRequireVerification?: (reason?: string) => void;
 }
 
 export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
@@ -114,6 +116,7 @@ export const PremiumModal: React.FC<PremiumModalProps> = ({
   onUpdateSubscription,
   onOpenProfile,
   onUserChange,
+  onRequireVerification,
 }) => {
   const { isDark } = useTheme();
   const [selectedPlanId, setSelectedPlanId] = useState<SubscriptionPlanId>(
@@ -290,13 +293,25 @@ export const PremiumModal: React.FC<PremiumModalProps> = ({
   const handlePurchase = async () => {
     soundManager.playTap();
 
-    // Payment Guard: Check if user is logged in
-    if (!currentUser) {
+    // Payment Guard: Check if user is logged into a non-guest account
+    if (!currentUser || isGuestOrAnonymousUser(currentUser)) {
       setShowAuthGate(true);
       setStatusMessage({
         text: 'Please log in or create an account before making payment so your VIP status is linked to your email.',
         type: 'info',
       });
+      return;
+    }
+
+    // Verification Guard: Require Firebase-verified email before new VIP purchases
+    if (needsEmailVerification(currentUser)) {
+      const reason =
+        'Please verify your email address before purchasing a new VocabClash VIP plan.';
+      setStatusMessage({
+        text: reason,
+        type: 'error',
+      });
+      onRequireVerification?.(reason);
       return;
     }
 
@@ -459,11 +474,24 @@ export const PremiumModal: React.FC<PremiumModalProps> = ({
                       if (onUserChange) onUserChange(newUser);
                       if (newUser) {
                         setShowAuthGate(false);
-                        setStatusMessage({
-                          text: `Logged in as ${newUser.email || newUser.displayName}! You can now proceed with payment.`,
-                          type: 'success',
-                        });
+                        if (needsEmailVerification(newUser)) {
+                          const reason =
+                            'Please verify your email address before purchasing VocabClash VIP.';
+                          setStatusMessage({ text: reason, type: 'info' });
+                          onRequireVerification?.(reason);
+                        } else {
+                          setStatusMessage({
+                            text: `Logged in as ${newUser.email || newUser.displayName}! You can now proceed with payment.`,
+                            type: 'success',
+                          });
+                        }
                       }
+                    }}
+                    onRequireVerification={(_user, reason) => {
+                      setShowAuthGate(false);
+                      onRequireVerification?.(
+                        reason || 'Please verify your email address before purchasing VocabClash VIP.'
+                      );
                     }}
                   />
                 </div>
@@ -478,18 +506,6 @@ export const PremiumModal: React.FC<PremiumModalProps> = ({
                     className="w-full py-2.5 bg-white hover:bg-[#F1F5F9] text-[#0F172A] border border-[#E2E8F0] rounded-xl text-xs font-semibold cursor-pointer transition-colors"
                   >
                     Back to Plan Selection
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      soundManager.playTap();
-                      setShowAuthGate(false);
-                      executePurchaseFlow();
-                    }}
-                    className="text-[11px] text-[#64748B] hover:text-[#0F172A] underline transition-colors cursor-pointer"
-                  >
-                    Skip login and proceed as Guest anyway
                   </button>
                 </div>
               </div>
@@ -756,6 +772,22 @@ export const PremiumModal: React.FC<PremiumModalProps> = ({
                       </button>
                     )}
 
+                    {!subscription.isPremium && needsEmailVerification(currentUser) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          soundManager.playTap();
+                          onRequireVerification?.(
+                            'Please verify your email address before purchasing a new VocabClash VIP plan.'
+                          );
+                        }}
+                        className="w-full py-2 px-3 rounded-xl bg-[#FFFBEB] hover:bg-[#FEF3C7] border border-[#FDE68A] text-[#92400E] text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                      >
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0 text-[#B45309]" />
+                        <span>Verify your email first to unlock new VIP purchases</span>
+                      </button>
+                    )}
+
                     {/* Provider Security Subtext */}
                     <div className="flex flex-col items-center justify-center gap-1 text-[11px] text-[#475569]">
                       <div className="flex items-center justify-center gap-2">
@@ -890,11 +922,24 @@ export const PremiumModal: React.FC<PremiumModalProps> = ({
                     if (onUserChange) onUserChange(newUser);
                     if (newUser) {
                       setShowAuthGate(false);
-                      setStatusMessage({
-                        text: `Logged in as ${newUser.email || newUser.displayName}! You can now proceed with payment.`,
-                        type: 'success',
-                      });
+                      if (needsEmailVerification(newUser)) {
+                        const reason =
+                          'Please verify your email address before purchasing VocabClash VIP.';
+                        setStatusMessage({ text: reason, type: 'info' });
+                        onRequireVerification?.(reason);
+                      } else {
+                        setStatusMessage({
+                          text: `Logged in as ${newUser.email || newUser.displayName}! You can now proceed with payment.`,
+                          type: 'success',
+                        });
+                      }
                     }
+                  }}
+                  onRequireVerification={(_user, reason) => {
+                    setShowAuthGate(false);
+                    onRequireVerification?.(
+                      reason || 'Please verify your email address before purchasing VocabClash VIP.'
+                    );
                   }}
                 />
               </div>
@@ -909,18 +954,6 @@ export const PremiumModal: React.FC<PremiumModalProps> = ({
                   className="w-full py-2.5 bg-[#181B22] hover:bg-[#222630] text-white border border-[#272B36] rounded-xl text-xs font-semibold cursor-pointer transition-colors"
                 >
                   Back to Plan Selection
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    soundManager.playTap();
-                    setShowAuthGate(false);
-                    executePurchaseFlow();
-                  }}
-                  className="text-[11px] text-[#9CA3AF] hover:text-white underline transition-colors cursor-pointer"
-                >
-                  Skip login and proceed as Guest anyway
                 </button>
               </div>
             </div>
@@ -1184,6 +1217,22 @@ export const PremiumModal: React.FC<PremiumModalProps> = ({
                           </span>
                         </>
                       )}
+                    </button>
+                  )}
+
+                  {!subscription.isPremium && needsEmailVerification(currentUser) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundManager.playTap();
+                        onRequireVerification?.(
+                          'Please verify your email address before purchasing a new VocabClash VIP plan.'
+                        );
+                      }}
+                      className="w-full py-2 px-3 rounded-xl bg-[#2A1810] hover:bg-[#3A190A] border border-[#8A4423] text-[#FDBA74] text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                    >
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0 text-[#FB923C]" />
+                      <span>Verify your email first to unlock new VIP purchases</span>
                     </button>
                   )}
 

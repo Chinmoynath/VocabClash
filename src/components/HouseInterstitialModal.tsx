@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  X, 
-  Sparkles, 
+import {
+  X,
+  Check,
   ArrowRight
 } from 'lucide-react';
 import { soundManager } from '../utils/audio';
@@ -14,6 +14,12 @@ interface HouseInterstitialModalProps {
   onOpenPremium: () => void;
   isPremium?: boolean;
 }
+
+const VIP_HIGHLIGHTS = [
+  'Uninterrupted, ad-free practice',
+  'Focused vocabulary revision',
+  'Prepare for your target exam',
+] as const;
 
 export const HouseInterstitialModal: React.FC<HouseInterstitialModalProps> = ({
   onClose,
@@ -60,139 +66,48 @@ export const HouseInterstitialModal: React.FC<HouseInterstitialModalProps> = ({
     onOpenPremium();
   };
 
-  if (!isDark) {
-    return (
-      <div
-        id="house-interstitial-overlay"
-        className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn select-none"
-        role="dialog"
-        aria-modal="true"
-        aria-label="VocabClash Study Break"
-      >
-        <div
-          id="house-interstitial-card"
-          className="w-full max-w-md bg-white border border-[#E2E8F0] rounded-2xl sm:rounded-3xl p-4 sm:p-5 shadow-[0_20px_50px_rgba(15,23,42,0.16)] flex flex-col gap-3.5 sm:gap-4 relative max-h-[94dvh] overflow-y-auto no-scrollbar"
-        >
-          {/* Top Header Bar */}
-          <header className="shrink-0 flex items-center justify-between gap-2 pb-2.5 border-b border-[#E2E8F0]">
-            <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#F1F5F9] border border-[#E2E8F0]">
-              <span className="w-2 h-2 rounded-full bg-[#B45309] shrink-0" aria-hidden="true" />
-              <span className="text-[11px] font-bold tracking-wide text-[#0F172A]">
-                VOCABCLASH STUDY BREAK
-              </span>
-            </span>
-
-            <div className="flex items-center gap-2 shrink-0">
-              {canDismiss ? (
-                <button
-                  id="house-ad-close-circle-btn"
-                  type="button"
-                  onClick={handleDismiss}
-                  aria-label="Close study break"
-                  title="Close"
-                  className="w-9 h-9 rounded-full bg-white hover:bg-[#F8FAFC] border border-[#E2E8F0] text-[#475569] hover:text-[#0F172A] flex items-center justify-center transition-colors active:scale-95 cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              ) : (
-                <div
-                  id="house-ad-countdown-pill"
-                  className="bg-[#F1F5F9] text-[#475569] px-3 py-1.5 rounded-full text-xs font-daybreak-mono font-semibold flex items-center gap-1.5 border border-[#E2E8F0] tabular-nums"
-                >
-                  <span>Continue in</span>
-                  <span className="text-[#B45309] font-bold">{countdown}</span>
-                </div>
-              )}
-            </div>
-          </header>
-
-          {/* Editorial Promo Banner (Day Mode Asset — complete uncropped view) */}
-          <section
-            id="house-interstitial-ad-area"
-            aria-label="VocabClash study break message"
-            className="shrink-0 w-full rounded-2xl overflow-hidden border border-[#E2E8F0] bg-[#FAF8F5]"
-          >
-            <img
-              src="/assets/study-break-day-branded.png"
-              onError={(e) => {
-                const target = e.currentTarget;
-                if (!target.src.endsWith('/assets/aistudio/image_b0200bee.png') && !target.src.endsWith('/study-break-promo.png')) {
-                  target.src = '/assets/aistudio/image_b0200bee.png';
-                } else if (target.src.endsWith('/assets/aistudio/image_b0200bee.png')) {
-                  target.src = '/study-break-promo.png';
-                }
-              }}
-              alt="Turn preparation into progress. With the right tools. VocabClash English for Govt Exams"
-              className="w-full h-auto block scale-[1.03] origin-center select-none pointer-events-none"
-              loading="eager"
-              referrerPolicy="no-referrer"
-            />
-          </section>
-
-          {/* VocabClash VIP Offer Card */}
-          <section
-            id="house-interstitial-vip-section"
-            aria-label="VocabClash VIP membership"
-            className="shrink-0 bg-[#F8FAFC] border border-[#E2E8F0] rounded-2xl p-4 flex flex-col gap-3"
-          >
-            <div className="flex items-start gap-3">
-              <VocabClashLogo
-                size="md"
-                alt="VocabClash VIP"
-                className="w-12 h-12 rounded-xl border border-[#E2E8F0] shadow-xs shrink-0"
-              />
-              <div className="min-w-0 flex flex-col gap-0.5 text-left">
-                <h2 className="font-daybreak-serif text-lg font-bold text-[#0F172A] leading-tight">
-                  VocabClash VIP
-                </h2>
-                <p className="text-sm text-[#475569] leading-snug text-pretty">
-                  Practice without interruptions. Boost recall by 2.4x.
-                </p>
-              </div>
-            </div>
-
-            <div className="pt-3 border-t border-[#E2E8F0] flex flex-col gap-1 text-left">
-              <span className="text-base font-bold text-[#0F172A] tabular-nums">
-                Starting at ₹19/month
-              </span>
-              <span className="text-xs font-semibold text-[#6D28D9]">
-                Instant Activation · Cancel Anytime
-              </span>
-            </div>
-
-            <button
-              id="house-ad-upgrade-vip-btn"
-              type="button"
-              onClick={handleGoPremium}
-              className="w-full min-h-[46px] py-3 px-4 rounded-xl bg-[#9B2F00] hover:bg-[#5D1800] active:scale-[0.99] text-white font-bold text-sm tracking-wide flex items-center justify-center gap-2 transition-colors cursor-pointer"
-            >
-              <Sparkles className="w-4 h-4 text-white shrink-0" />
-              <span>UPGRADE TO VIP</span>
-              <ArrowRight className="w-4 h-4 shrink-0" />
-            </button>
-          </section>
-        </div>
-      </div>
-    );
-  }
-
   return (
     <div
       id="house-interstitial-overlay"
-      className="fixed inset-0 z-50 bg-[#0A0B0E]/92 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn select-none"
+      className={`fixed inset-0 z-50 backdrop-blur-md flex items-center justify-center p-2.5 sm:p-4 animate-fadeIn select-none ${
+        isDark ? 'bg-[#0A0B0E]/92' : 'bg-slate-900/50'
+      }`}
       role="dialog"
       aria-modal="true"
       aria-label="VocabClash Study Break"
     >
       <div
         id="house-interstitial-card"
-        className="w-full max-w-md bg-[#111318] border border-[#272B36] rounded-2xl p-4 sm:p-5 shadow-2xl flex flex-col gap-3.5 sm:gap-4 relative max-h-[94dvh] overflow-y-auto no-scrollbar"
+        className={`w-full max-w-md rounded-2xl sm:rounded-3xl p-3 sm:p-4 flex flex-col gap-2.5 sm:gap-3 relative max-h-[94dvh] overflow-y-auto no-scrollbar ${
+          isDark
+            ? 'bg-[#111318] border border-[#272B36] shadow-2xl'
+            : 'bg-white border border-[#E2E8F0] shadow-[0_20px_50px_rgba(15,23,42,0.16)]'
+        }`}
       >
-        {/* Top Header Bar with Study Break Indicator & 5-Second Countdown / Close Button */}
-        <header className="shrink-0 flex items-center justify-between gap-2 pb-2.5 border-b border-[#272B36]">
-          <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#181B22] border border-[#272B36]">
-            <span className="w-2 h-2 rounded-full bg-[#FB923C] shrink-0" aria-hidden="true" />
-            <span className="text-[11px] font-semibold tracking-wider text-white">
+        {/* Top Header Bar */}
+        <header
+          className={`shrink-0 flex items-center justify-between gap-2 pb-2 border-b ${
+            isDark ? 'border-[#272B36]' : 'border-[#E2E8F0]'
+          }`}
+        >
+          <span
+            className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-full border ${
+              isDark
+                ? 'bg-[#181B22] border-[#272B36]'
+                : 'bg-[#F1F5F9] border-[#E2E8F0]'
+            }`}
+          >
+            <span
+              className={`w-2 h-2 rounded-full shrink-0 ${
+                isDark ? 'bg-[#FB923C]' : 'bg-[#B45309]'
+              }`}
+              aria-hidden="true"
+            />
+            <span
+              className={`text-[11px] font-bold tracking-wide ${
+                isDark ? 'text-white' : 'text-[#0F172A]'
+              }`}
+            >
               VOCABCLASH STUDY BREAK
             </span>
           </span>
@@ -205,86 +120,158 @@ export const HouseInterstitialModal: React.FC<HouseInterstitialModalProps> = ({
                 onClick={handleDismiss}
                 aria-label="Close study break"
                 title="Close"
-                className="w-9 h-9 rounded-full bg-[#181B22] hover:bg-[#222630] border border-[#272B36] text-white flex items-center justify-center transition-colors active:scale-95 cursor-pointer"
+                className={`w-8 h-8 rounded-full border flex items-center justify-center transition-colors active:scale-95 cursor-pointer ${
+                  isDark
+                    ? 'bg-[#181B22] hover:bg-[#222630] border-[#272B36] text-white'
+                    : 'bg-white hover:bg-[#F8FAFC] border-[#E2E8F0] text-[#475569] hover:text-[#0F172A]'
+                }`}
               >
                 <X className="w-4 h-4" />
               </button>
             ) : (
               <div
                 id="house-ad-countdown-pill"
-                className="bg-[#181B22] text-[#D1D5DB] px-3 py-1.5 rounded-full text-xs font-daybreak-mono font-semibold flex items-center gap-1.5 border border-[#272B36] tabular-nums"
+                className={`px-2.5 py-1 rounded-full text-xs font-daybreak-mono font-semibold flex items-center gap-1.5 border tabular-nums ${
+                  isDark
+                    ? 'bg-[#181B22] text-[#D1D5DB] border-[#272B36]'
+                    : 'bg-[#F1F5F9] text-[#475569] border-[#E2E8F0]'
+                }`}
               >
                 <span>Continue in</span>
-                <span className="text-[#FB923C] font-bold">{countdown}</span>
+                <span className={isDark ? 'text-[#FB923C] font-bold' : 'text-[#B45309] font-bold'}>
+                  {countdown}
+                </span>
               </div>
             )}
           </div>
         </header>
 
-        {/* Study Break Banner (Night Mode Asset — complete uncropped view) */}
+        {/* Study Break Banner (Day / Night Theme Asset) */}
         <section
           id="house-interstitial-ad-area"
           aria-label="VocabClash study break message"
-          className="shrink-0 w-full rounded-xl overflow-hidden border border-[#272B36] bg-[#0A0B0E]"
+          className={`shrink-0 w-full rounded-xl overflow-hidden border ${
+            isDark
+              ? 'border-[#272B36] bg-[#0A0B0E]'
+              : 'border-[#E2E8F0] bg-[#FAF8F5]'
+          }`}
         >
           <img
-            src="/assets/study-break-night-branded.png"
+            src={isDark ? '/assets/study-break-night-branded.png' : '/assets/study-break-day-branded.png'}
             onError={(e) => {
               const target = e.currentTarget;
-              if (!target.src.endsWith('/assets/aistudio/image_d26eea9f.png') && !target.src.endsWith('/study-break-promo.png')) {
-                target.src = '/assets/aistudio/image_d26eea9f.png';
-              } else if (target.src.endsWith('/assets/aistudio/image_d26eea9f.png')) {
+              const fallbackAsset = isDark
+                ? '/assets/aistudio/image_d26eea9f.png'
+                : '/assets/aistudio/image_b0200bee.png';
+              if (!target.src.endsWith(fallbackAsset) && !target.src.endsWith('/study-break-promo.png')) {
+                target.src = fallbackAsset;
+              } else if (target.src.endsWith(fallbackAsset)) {
                 target.src = '/study-break-promo.png';
               }
             }}
-            alt="Turn preparation into progress. With the right tools. VocabClash — English for Govt Exams"
+            alt="Turn preparation into progress. With the right tools. VocabClash English for Govt Exams"
             className="w-full h-auto block scale-[1.03] origin-center select-none pointer-events-none"
             loading="eager"
             referrerPolicy="no-referrer"
           />
         </section>
 
-        {/* VocabClash VIP Offer Card */}
+        {/* Compact VocabClash VIP Card */}
         <section
           id="house-interstitial-vip-section"
           aria-label="VocabClash VIP membership"
-          className="shrink-0 bg-[#181B22] border border-[#272B36] rounded-xl p-4 flex flex-col gap-3"
+          className={`shrink-0 rounded-xl sm:rounded-2xl p-3 sm:p-3.5 border flex flex-col gap-2.5 ${
+            isDark
+              ? 'bg-[#181B22] border-[#272B36]'
+              : 'bg-[#F8FAFC] border-[#E2E8F0]'
+          }`}
         >
-          <div className="flex items-start gap-3">
+          {/* Logo & Headline */}
+          <div className="flex items-center gap-2.5">
             <VocabClashLogo
-              size="md"
+              size="sm"
               alt="VocabClash VIP"
-              className="w-12 h-12 rounded-xl border border-[#272B36] shadow-xs shrink-0"
+              className={`w-10 h-10 rounded-xl border shadow-xs shrink-0 ${
+                isDark ? 'border-[#272B36]' : 'border-[#E2E8F0]'
+              }`}
             />
-            <div className="min-w-0 flex flex-col gap-1 text-left">
-              <h2 className="font-daybreak-serif text-[18px] font-semibold text-white leading-tight">
+            <div className="min-w-0 text-left">
+              <h2
+                className={`font-daybreak-serif text-base sm:text-[17px] font-bold leading-tight ${
+                  isDark ? 'text-[#F8FAFC]' : 'text-[#0F172A]'
+                }`}
+              >
                 VocabClash VIP
               </h2>
-              <p className="text-sm text-[#D1D5DB] leading-snug text-pretty">
-                Practice without interruptions. Boost recall by 2.4x.
+              <p
+                className={`text-xs leading-snug ${
+                  isDark ? 'text-[#94A3B8]' : 'text-[#475569]'
+                }`}
+              >
+                Make every practice session count.
               </p>
             </div>
           </div>
 
-          <div className="pt-3 border-t border-[#272B36] flex items-baseline justify-between gap-2 flex-wrap text-left">
-            <span className="text-base font-semibold text-white tabular-nums">
-              Starting at ₹19/month
+          {/* 3 Compact Feature Points */}
+          <ul className="space-y-1.5 text-left">
+            {VIP_HIGHLIGHTS.map((point) => (
+              <li key={point} className="flex items-center gap-2">
+                <span
+                  className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 text-white ${
+                    isDark ? 'bg-[#C8430D]' : 'bg-[#C2410C]'
+                  }`}
+                  aria-hidden="true"
+                >
+                  <Check className="w-2.5 h-2.5 stroke-[3]" />
+                </span>
+                <span
+                  className={`text-xs font-medium leading-tight ${
+                    isDark ? 'text-[#E2E8F0]' : 'text-[#0F172A]'
+                  }`}
+                >
+                  {point}
+                </span>
+              </li>
+            ))}
+          </ul>
+
+          {/* Hairline Divider & Compact Price + CTA */}
+          <div
+            className={`pt-2 border-t flex flex-col items-center gap-1.5 text-center ${
+              isDark ? 'border-[#272B36]' : 'border-[#E2E8F0]'
+            }`}
+          >
+            <span
+              className={`text-base sm:text-lg font-extrabold tabular-nums leading-tight ${
+                isDark ? 'text-[#F8FAFC]' : 'text-[#0F172A]'
+              }`}
+            >
+              ₹19/month
             </span>
-            <span className="text-[11px] font-semibold text-[#FB923C]">
-              Instant Activation · Cancel Anytime
+
+            <button
+              id="house-ad-upgrade-vip-btn"
+              type="button"
+              onClick={handleGoPremium}
+              className={`w-full min-h-[42px] py-2.5 px-4 rounded-xl active:scale-[0.99] text-white font-bold text-sm tracking-wide flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+                isDark
+                  ? 'bg-[#C8430D] hover:bg-[#D94E14]'
+                  : 'bg-[#9B2F00] hover:bg-[#832700]'
+              }`}
+            >
+              <span>UNLOCK VIP</span>
+              <ArrowRight className="w-4 h-4 shrink-0" />
+            </button>
+
+            <span
+              className={`text-[11px] ${
+                isDark ? 'text-[#94A3B8]' : 'text-[#64748B]'
+              }`}
+            >
+              Instant activation · Cancel anytime
             </span>
           </div>
-
-          <button
-            id="house-ad-upgrade-vip-btn"
-            type="button"
-            onClick={handleGoPremium}
-            className="w-full min-h-[46px] py-3 px-4 rounded-xl bg-[#C2410C] hover:bg-[#8A4423] active:scale-[0.99] text-white font-semibold text-sm tracking-wide flex items-center justify-center gap-2 transition-colors cursor-pointer"
-          >
-            <Sparkles className="w-4 h-4 text-white shrink-0" />
-            <span>UPGRADE TO VIP</span>
-            <ArrowRight className="w-4 h-4 shrink-0" />
-          </button>
         </section>
       </div>
     </div>

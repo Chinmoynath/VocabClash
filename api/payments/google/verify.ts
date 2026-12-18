@@ -51,7 +51,15 @@ async function getFirebasePublicKeys(): Promise<{ [kid: string]: string }> {
 /**
  * Cryptographically verifies Firebase ID token signature and claims using RS256
  */
-async function verifyFirebaseIdToken(token: string): Promise<{ uid: string; email?: string }> {
+interface VerifiedFirebaseCaller {
+  uid: string;
+  email?: string;
+  emailVerified: boolean;
+  signInProvider: string | null;
+  isAnonymousOrGuest: boolean;
+}
+
+async function verifyFirebaseIdToken(token: string): Promise<VerifiedFirebaseCaller> {
   const parts = token.split('.');
   if (parts.length !== 3) {
     throw new Error('Malformed JWT token');
@@ -104,9 +112,21 @@ async function verifyFirebaseIdToken(token: string): Promise<{ uid: string; emai
     throw new Error('Cryptographic signature verification failed');
   }
 
+  const signInProvider =
+    typeof payload.firebase?.sign_in_provider === 'string'
+      ? payload.firebase.sign_in_provider
+      : null;
+  const cleanEmail = typeof payload.email === 'string' ? payload.email.trim().toLowerCase() : '';
+  const isAnonymousOrGuest =
+    signInProvider === 'anonymous' ||
+    cleanEmail.endsWith('@guest.vocabclash.internal');
+
   return {
     uid: payload.sub,
     email: payload.email,
+    emailVerified: payload.email_verified === true,
+    signInProvider,
+    isAnonymousOrGuest,
   };
 }
 
@@ -271,7 +291,7 @@ export default async function handler(req: any, res: any) {
       });
     }
 
-    let verifiedCaller: { uid: string; email?: string };
+    let verifiedCaller: VerifiedFirebaseCaller;
     try {
       verifiedCaller = await verifyFirebaseIdToken(idToken);
     } catch (authErr: any) {
@@ -284,7 +304,25 @@ export default async function handler(req: any, res: any) {
     }
 
     const verifiedUid = verifiedCaller.uid;
-    const { purchaseToken, sku, productId, planId } = req.body || {};
+    const { purchaseToken, sku, productId, planId, isRestore } = req.body || {};
+    const isRestoreRequest = isRestore === true;
+
+    if (verifiedCaller.isAnonymousOrGuest) {
+      return res.status(403).json({
+        success: false,
+        verified: false,
+        code: 'EMAIL_VERIFICATION_REQUIRED',
+        error: 'Please sign in with a verified email or Google account before purchasing VocabClash VIP.',
+      });
+    }
+    if (!verifiedCaller.emailVerified && !isRestoreRequest) {
+      return res.status(403).json({
+        success: false,
+        verified: false,
+        code: 'EMAIL_VERIFICATION_REQUIRED',
+        error: 'Please verify your email address before purchasing VocabClash VIP.',
+      });
+    }
 
     if (!purchaseToken || typeof purchaseToken !== 'string' || purchaseToken.trim().length < 5) {
       return res.status(400).json({
@@ -310,6 +348,7 @@ export default async function handler(req: any, res: any) {
     // 3. Token Replay Protection (Server Identity): Check if purchaseToken has already been claimed
     const tokenHash = crypto.createHash('sha256').update(purchaseToken).digest('hex');
     const tokenRecordUrl = `${FIRESTORE_BASE_URL}/google_play_purchases/${tokenHash}`;
+    let existingTokenClaimedByCaller = false;
 
     try {
       const existingTokenRes = await fetch(tokenRecordUrl, {
@@ -327,9 +366,36 @@ export default async function handler(req: any, res: any) {
             error: 'This Google Play purchase has already been claimed by another account.',
           });
         }
+        if (claimedBy === verifiedUid) {
+          existingTokenClaimedByCaller = true;
+        }
       }
     } catch (replayErr) {
       console.warn('[Token Replay] Check notice:', replayErr);
+    }
+
+    if (!verifiedCaller.emailVerified && isRestoreRequest && !existingTokenClaimedByCaller) {
+      let existingUserIsPremium = false;
+      try {
+        const userDocRes = await fetch(`${FIRESTORE_BASE_URL}/users/${verifiedUid}`, {
+          headers: { 'Authorization': `Bearer ${serverAccessToken}` },
+        });
+        if (userDocRes.ok) {
+          const userDoc = await userDocRes.json();
+          existingUserIsPremium =
+            userDoc?.fields?.subscription?.mapValue?.fields?.isPremium?.booleanValue === true;
+        }
+      } catch {
+        // fallback false
+      }
+      if (!existingUserIsPremium) {
+        return res.status(403).json({
+          success: false,
+          verified: false,
+          code: 'EMAIL_VERIFICATION_REQUIRED',
+          error: 'Please verify your email address before activating a new VocabClash VIP purchase.',
+        });
+      }
     }
 
     // 4. Verify purchase with Google Play Developer API (Android Publisher API)

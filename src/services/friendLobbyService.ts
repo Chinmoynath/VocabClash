@@ -14,6 +14,18 @@ import { PlayerProfile, QuestionCategory, ExamType, Question, FriendLobby } from
 import { getFilteredQuestions, getFirstMatchQuestions } from './matchmakingService';
 import { LiveDuelRoom } from './realtimeMatchmaking';
 import { isAndroidCapacitor } from '../utils/platform';
+import { needsEmailVerification } from './emailVerificationService';
+
+async function getFriendLobbyRequestHeaders(): Promise<Record<string, string>> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  try {
+    const token = await auth.currentUser?.getIdToken();
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+  } catch {}
+  return headers;
+}
 
 // In-memory cache of curated questions for the host to avoid re-generating or duplicating
 const hostQuestionsCache = new Map<string, Question[]>();
@@ -48,6 +60,9 @@ export async function createFriendLobby(
     );
     if (!authUser || !authUser.uid) {
       throw new Error('Authentication required before creating lobby');
+    }
+    if (needsEmailVerification(authUser)) {
+      return { success: false, error: 'Please verify your email address before creating a Friend Lobby.' };
     }
     const ac2Time = Date.now();
     const verifiedHost: PlayerProfile = {
@@ -232,9 +247,10 @@ export async function createFriendLobby(
     if (!isAndroidCapacitor()) {
       (async () => {
         try {
+          const lobbyHeaders = await getFriendLobbyRequestHeaders();
           await fetch('/api/lobby/create', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: lobbyHeaders,
             body: JSON.stringify({
               code,
               roomId,
@@ -285,6 +301,9 @@ export async function joinFriendLobby(
   const authUser = await ensureAuthenticatedUser();
   if (!authUser || !authUser.uid) {
     return { success: false, error: 'Authentication required before joining lobby.' };
+  }
+  if (needsEmailVerification(authUser)) {
+    return { success: false, error: 'Please verify your email address before joining a Friend Lobby.' };
   }
   const j1 = Date.now();
   console.log(`[FriendLobbyTiming] J1: authentication ready in ${j1 - j0}ms`);
@@ -439,14 +458,16 @@ export async function joinFriendLobby(
     // Sync with server API (web browser only)
     if (!isAndroidCapacitor()) {
       try {
-        fetch('/api/lobby/join', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            code: cleanCode,
-            guest: verifiedGuest,
-          }),
-        }).catch(() => {});
+        getFriendLobbyRequestHeaders().then((lobbyHeaders) =>
+          fetch('/api/lobby/join', {
+            method: 'POST',
+            headers: lobbyHeaders,
+            body: JSON.stringify({
+              code: cleanCode,
+              guest: verifiedGuest,
+            }),
+          })
+        ).catch(() => {});
       } catch {
         // ignore
       }
@@ -565,6 +586,9 @@ export async function launchFriendLobbyDuel(
     if (!authUser || !authUser.uid) {
       return { success: false, error: 'Authentication required before launching duel.' };
     }
+    if (needsEmailVerification(authUser)) {
+      return { success: false, error: 'Please verify your email address before starting a Friend Lobby battle.' };
+    }
 
     // Diagnostic validation: host identity must match authUser.uid
     if (lobby.host.id !== authUser.uid) {
@@ -651,15 +675,17 @@ export async function launchFriendLobbyDuel(
 
     // 3. Update Server API non-blocking in background (web browser only)
     if (!isAndroidCapacitor()) {
-      fetch('/api/lobby/start', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          code: lobby.code,
-          hostId: lobby.host.id,
-          questions,
-        }),
-      }).catch((serverErr) => {
+      getFriendLobbyRequestHeaders().then((lobbyHeaders) =>
+        fetch('/api/lobby/start', {
+          method: 'POST',
+          headers: lobbyHeaders,
+          body: JSON.stringify({
+            code: lobby.code,
+            hostId: lobby.host.id,
+            questions,
+          }),
+        })
+      ).catch((serverErr) => {
         console.warn('[FriendLobby] Server match start notice:', serverErr);
       });
     }

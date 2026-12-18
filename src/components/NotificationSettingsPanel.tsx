@@ -4,6 +4,8 @@ import {
   BellRing,
   CheckCircle2,
   SlidersHorizontal,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import {
   notificationService,
@@ -19,14 +21,21 @@ import { soundManager } from '../utils/audio';
 interface NotificationSettingsPanelProps {
   currentUserUid?: string | null;
   compact?: boolean;
+  soundEnabled?: boolean;
+  onToggleSound?: () => void;
 }
 
 export const NotificationSettingsPanel: React.FC<NotificationSettingsPanelProps> = ({
   currentUserUid,
   compact = false,
+  soundEnabled: soundEnabledProp,
+  onToggleSound,
 }) => {
   const [snapshot, setSnapshot] = useState<NotificationSnapshot>(() =>
     notificationService.getSnapshot()
+  );
+  const [localSoundEnabled, setLocalSoundEnabled] = useState<boolean>(() =>
+    soundManager.isSoundEnabled()
   );
   const [diagnostics, setDiagnostics] = useState<PushCapabilityDiagnostics | null>(null);
   const [devices, setDevices] = useState<UserRegisteredDevice[]>([]);
@@ -34,9 +43,39 @@ export const NotificationSettingsPanel: React.FC<NotificationSettingsPanelProps>
   const [isBusy, setIsBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
+  const effectiveSoundEnabled =
+    typeof soundEnabledProp === 'boolean' ? soundEnabledProp : localSoundEnabled;
+
   useEffect(() => {
     return notificationService.subscribe(setSnapshot);
   }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onSoundChanged = (event: Event) => {
+      const next = (event as CustomEvent<boolean>).detail;
+      if (typeof next === 'boolean') {
+        setLocalSoundEnabled(next);
+      } else {
+        setLocalSoundEnabled(soundManager.isSoundEnabled());
+      }
+    };
+    window.addEventListener('vocabclash:sound-changed', onSoundChanged);
+    return () => window.removeEventListener('vocabclash:sound-changed', onSoundChanged);
+  }, []);
+
+  const handleToggleAppSound = () => {
+    if (onToggleSound) {
+      onToggleSound();
+      return;
+    }
+    const nextVal = !soundManager.isSoundEnabled();
+    soundManager.setSoundEnabled(nextVal);
+    setLocalSoundEnabled(nextVal);
+    if (nextVal) {
+      soundManager.playTap();
+    }
+  };
 
   const refreshState = async () => {
     const diag = await notificationService.getDiagnostics();
@@ -208,6 +247,49 @@ export const NotificationSettingsPanel: React.FC<NotificationSettingsPanelProps>
           {feedback.text}
         </p>
       )}
+
+      {/* Sound & System Audio Toggle */}
+      <button
+        type="button"
+        id="notification-settings-sound-toggle"
+        onClick={handleToggleAppSound}
+        className={`w-full bg-white hover:bg-[#F8FAFC] dark:bg-[#111318] dark:hover:bg-[#181B22] border border-[#E2E8F0] dark:border-[#272B36] rounded-2xl dark:rounded-xl ${
+          compact ? 'px-3 py-2.5' : 'px-3.5 py-2.5'
+        } flex items-center justify-between gap-2 text-left transition cursor-pointer`}
+      >
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div
+            className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 border ${
+              effectiveSoundEnabled
+                ? 'bg-[#E6F7F5] border-[#CCF0EC] text-[#006A63] dark:bg-[#0D2C28] dark:border-[#14B8A6]/60 dark:text-[#2DD4BF]'
+                : 'bg-[#F1F5F9] border-[#E2E8F0] text-[#64748B] dark:bg-[#181B22] dark:border-[#272B36] dark:text-[#94A3B8]'
+            }`}
+          >
+            {effectiveSoundEnabled ? (
+              <Volume2 className="w-3.5 h-3.5" />
+            ) : (
+              <VolumeX className="w-3.5 h-3.5" />
+            )}
+          </div>
+          <div className="min-w-0">
+            <div className="text-xs font-bold text-[#0F172A] dark:text-white truncate">
+              App Sound Effects
+            </div>
+            <div className="text-[10px] text-[#64748B] dark:text-[#94A3B8] truncate">
+              Quiz, tap &amp; duel audio feedback
+            </div>
+          </div>
+        </div>
+        <span
+          className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full dark:rounded-md border shrink-0 ${
+            effectiveSoundEnabled
+              ? 'bg-[#E6F7F5] text-[#006A63] border-[#CCF0EC] dark:bg-[#0D2C28] dark:text-[#2DD4BF] dark:border-[#14B8A6]/60'
+              : 'bg-[#F1F5F9] text-[#64748B] border-[#E2E8F0] dark:bg-[#181B22] dark:text-[#9CA3AF] dark:border-[#272B36]'
+          }`}
+        >
+          {effectiveSoundEnabled ? 'On' : 'Off'}
+        </span>
+      </button>
 
       <div className={`bg-white dark:bg-[#111318] border border-[#E2E8F0] dark:border-[#272B36] rounded-2xl dark:rounded-xl ${compact ? 'p-3' : 'p-3.5'} space-y-2.5`}>
         <div className="flex items-center justify-between gap-2">

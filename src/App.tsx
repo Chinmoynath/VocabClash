@@ -142,6 +142,7 @@ import {
 import { PremiumModal } from './components/PremiumModal';
 import { InterstitialAdModal } from './components/InterstitialAdModal';
 import { HouseInterstitialModal } from './components/HouseInterstitialModal';
+import { PlayStoreReviewModal } from './components/PlayStoreReviewModal';
 import { StreakModal } from './components/StreakModal';
 import {
   PersonalizedOnboardingFlow,
@@ -187,11 +188,22 @@ import {
   isStudyVipPromoEligible,
   markStudyVipPromoShown,
 } from './services/studyVipPromoService';
+import {
+  isVocabClashMobileApp,
+  recordMobileAppUsageDay,
+  isPlayStoreReviewEligible,
+  markPlayStoreReviewShown,
+  snoozePlayStoreReview,
+  declinePlayStoreReview,
+  acceptPlayStoreReviewAndOpenStore,
+  getPlayStoreReviewState,
+} from './services/playStoreReviewService';
 import { ArticlesDashboard } from './components/admin/ArticlesDashboard';
 import { ArticleEditor } from './components/admin/ArticleEditor';
 import { PublicArticlesIndex } from './components/public/PublicArticlesIndex';
 import { PublicArticleDetail } from './components/public/PublicArticleDetail';
 import { Article } from './types/article';
+import { canAccessArticlesSection } from './services/articleService';
 import { isUserAdmin } from './services/pyqFirestoreService';
 import { BattleAnalyticsDashboard } from './components/admin/BattleAnalyticsDashboard';
 import { recordTabForLaunch, resolveInitialTab } from './utils/launchRoutingManager';
@@ -893,6 +905,18 @@ export default function App() {
     return false;
   });
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onSoundChanged = (event: Event) => {
+      const next = (event as CustomEvent<boolean>).detail;
+      if (typeof next === 'boolean') {
+        setSoundEnabled(next);
+      }
+    };
+    window.addEventListener('vocabclash:sound-changed', onSoundChanged);
+    return () => window.removeEventListener('vocabclash:sound-changed', onSoundChanged);
+  }, []);
+
   // Persistent PYQ Practice Filters (Persists across tabs, sessions, and cloud devices)
   const [practiceFilters, setPracticeFilters] = useState<{ category: QuestionCategory | 'mixed'; exam: ExamType }>(() => {
     if (typeof window !== 'undefined') {
@@ -1024,6 +1048,9 @@ export default function App() {
   const [showDueRevisionModal, setShowDueRevisionModal] = useState<boolean>(false);
   const [dueRevisionWords, setDueRevisionWords] = useState<SavedWord[]>([]);
   const [showMistakeQuizModal, setShowMistakeQuizModal] = useState<boolean>(false);
+  const [showPlayStoreReviewModal, setShowPlayStoreReviewModal] = useState<boolean>(false);
+  const [playStoreReviewActiveDays, setPlayStoreReviewActiveDays] = useState<number>(5);
+  const appMountTimeRef = useRef<number>(Date.now());
 
   const handleStartDueRevision = (dueWords: SavedWord[]) => {
     setDueRevisionWords(dueWords);
@@ -1295,6 +1322,13 @@ export default function App() {
       initNativeAdMob(subscription.isPremium);
     }
   }, [subscriptionHydrated, subscription.isPremium]);
+
+  // Record distinct active calendar days exclusively inside the VocabClash Android mobile app
+  useEffect(() => {
+    if (isVocabClashMobileApp()) {
+      recordMobileAppUsageDay();
+    }
+  }, []);
 
   // Instantly dismiss house ad / interstitial modals if user is or becomes VIP
   useEffect(() => {
@@ -2962,6 +2996,9 @@ export default function App() {
     import('@capacitor/app').then(({ App: CapApp }) => {
       const listenerPromise = CapApp.addListener('appStateChange', (state) => {
         if (state.isActive) {
+          if (isVocabClashMobileApp()) {
+            recordMobileAppUsageDay();
+          }
           performReconcile();
         } else {
           flushPendingVaultOnBackground();
@@ -3438,6 +3475,7 @@ export default function App() {
       showAdminImporter ||
       showBattleAnalytics ||
       showSscTop100CompletionModal ||
+      showPlayStoreReviewModal ||
       isMatchmaking ||
       (matchState && !isMatchCompleted)
     ) {
@@ -3469,6 +3507,7 @@ export default function App() {
         showFriendLobbyModal ||
         showOfflineWarningModal ||
         showDueRevisionModal ||
+        showPlayStoreReviewModal ||
         isMatchmaking ||
         (matchState && !isMatchCompleted)
       ) {
@@ -3493,15 +3532,116 @@ export default function App() {
     return true;
   };
 
+  // Safe non-intrusive gate for 5-day mobile Play Store rating prompt
+  const canSafelyShowPlayStoreReview = useCallback((): boolean => {
+    if (!isVocabClashMobileApp()) return false;
+    if (Date.now() - appMountTimeRef.current < 10_000) return false;
+
+    if (
+      showPlayStoreReviewModal ||
+      showPremiumModal ||
+      showProfileModal ||
+      showEditProfileModal ||
+      showAiModal ||
+      showStatsModal ||
+      showHouseAdModal ||
+      showAdModal ||
+      showStreakModal ||
+      showAppGuideModal ||
+      showTourModal ||
+      showPlayModeModal ||
+      showFriendLobbyModal ||
+      showOfflineWarningModal ||
+      showDueRevisionModal ||
+      showMistakeQuizModal ||
+      showAdminArticles ||
+      showAdminImporter ||
+      showAdminPushModal ||
+      showBattleAnalytics ||
+      showSscTop100CompletionModal ||
+      isMatchmaking ||
+      matchState !== null ||
+      Boolean(activeAiQuestion) ||
+      Boolean(activeArticleSlug) ||
+      Boolean(activeSeoSlug) ||
+      isViewingArticlesIndex ||
+      isViewingTop100 ||
+      Boolean(practiceCustomQueue) ||
+      Boolean(activeSscTop100Category)
+    ) {
+      return false;
+    }
+
+    return isPlayStoreReviewEligible();
+  }, [
+    showPlayStoreReviewModal,
+    showPremiumModal,
+    showProfileModal,
+    showEditProfileModal,
+    showAiModal,
+    showStatsModal,
+    showHouseAdModal,
+    showAdModal,
+    showStreakModal,
+    showAppGuideModal,
+    showTourModal,
+    showPlayModeModal,
+    showFriendLobbyModal,
+    showOfflineWarningModal,
+    showDueRevisionModal,
+    showMistakeQuizModal,
+    showAdminArticles,
+    showAdminImporter,
+    showAdminPushModal,
+    showBattleAnalytics,
+    showSscTop100CompletionModal,
+    isMatchmaking,
+    matchState,
+    activeAiQuestion,
+    activeArticleSlug,
+    activeSeoSlug,
+    isViewingArticlesIndex,
+    isViewingTop100,
+    practiceCustomQueue,
+    activeSscTop100Category,
+  ]);
+
+  const tryOpenPlayStoreReviewModal = useCallback((): boolean => {
+    if (!canSafelyShowPlayStoreReview()) return false;
+    const updatedState = markPlayStoreReviewShown();
+    setPlayStoreReviewActiveDays(updatedState.activeDates.length);
+    setShowPlayStoreReviewModal(true);
+    return true;
+  }, [canSafelyShowPlayStoreReview]);
+
+  // Trigger Play Store rating prompt softly during calm idle dwell outside active quizzes/duels
+  useEffect(() => {
+    if (!isVocabClashMobileApp()) return;
+    if (currentTab === 'practice' || currentTab === 'ai_coach') return;
+    if (showTourModal || isMatchmaking || matchState !== null) return;
+
+    const timer = window.setTimeout(() => {
+      tryOpenPlayStoreReviewModal();
+    }, 11_000);
+
+    return () => window.clearTimeout(timer);
+  }, [currentTab, showTourModal, isMatchmaking, matchState, tryOpenPlayStoreReviewModal]);
+
   // Switch navigation tabs with natural break interstitial check
   const handleNavigateTab = (newTab: TabType) => {
     if (isViewingTop100) {
       setIsViewingTop100(false);
     }
     if (newTab !== currentTab) {
+      let vipPromoTriggered = false;
       if (subscriptionHydratedRef.current && !subscription.isPremium) {
         triggerAdIfDue();
-        checkAndTriggerStudyVipPromo(250);
+        vipPromoTriggered = checkAndTriggerStudyVipPromo(250);
+      }
+      if (newTab === 'arena' && !vipPromoTriggered) {
+        window.setTimeout(() => {
+          tryOpenPlayStoreReviewModal();
+        }, 450);
       }
       setCurrentTab(newTab);
     }
@@ -4371,6 +4511,11 @@ export default function App() {
       if (showAdminPushModal) { setShowAdminPushModal(false); return; }
       if (showBattleAnalytics) { setShowBattleAnalytics(false); return; }
       if (showSscTop100CompletionModal) { setShowSscTop100CompletionModal(false); return; }
+      if (showPlayStoreReviewModal) {
+        snoozePlayStoreReview();
+        setShowPlayStoreReviewModal(false);
+        return;
+      }
 
       // Subscreens
       if (activeAiQuestion) { setActiveAiQuestion(null); return; }
@@ -4420,7 +4565,7 @@ export default function App() {
   }, [
     showAiModal, showProfileModal, showEditProfileModal, showPremiumModal, showAdModal, showHouseAdModal,
     showStreakModal, showStatsModal, showAppGuideModal, showTourModal, showPlayModeModal,
-    showFriendLobbyModal, showOfflineWarningModal, showDueRevisionModal,
+    showFriendLobbyModal, showOfflineWarningModal, showDueRevisionModal, showPlayStoreReviewModal,
     showAdminArticles, showAdminImporter, showAdminPushModal, showBattleAnalytics, showSscTop100CompletionModal,
     activeAiQuestion, activeArticleSlug, activeSeoSlug, isViewingArticlesIndex, isViewingTop100,
     practiceCustomQueue, activeSscTop100Category, isMatchmaking, matchState, currentTab, player.id
@@ -4454,11 +4599,13 @@ export default function App() {
         handleNavigateTab('ai_coach');
         break;
       case 'articles':
-        setIsViewingArticlesIndex(true);
-        setActiveArticleSlug(null);
-        setActiveSeoSlug(null);
-        if (typeof window !== 'undefined') {
-          window.history.pushState(null, '', '/articles');
+        if (canAccessArticlesSection(currentUser?.email)) {
+          setIsViewingArticlesIndex(true);
+          setActiveArticleSlug(null);
+          setActiveSeoSlug(null);
+          if (typeof window !== 'undefined') {
+            window.history.pushState(null, '', '/articles');
+          }
         }
         break;
       case 'premium':
@@ -4469,7 +4616,7 @@ export default function App() {
       default:
         break;
     }
-  }, [handleNavigateTab, handleStartMatchmaking, subscription.isPremium]);
+  }, [handleNavigateTab, handleStartMatchmaking, subscription.isPremium, currentUser?.email]);
 
   useEffect(() => {
     notificationService.initialize(currentUser?.uid || null).catch(() => {});
@@ -4495,8 +4642,23 @@ export default function App() {
   }, [handleNotificationRoute]);
   // --- END PHASE A NOTIFICATION ENGINE ---
 
+  const isCurrentUserAdmin = isUserAdmin(currentUser?.email);
+  const canAccessArticles = canAccessArticlesSection(currentUser?.email);
+
+  useEffect(() => {
+    if (isAuthResolving) return;
+    if (!canAccessArticles && (isViewingArticlesIndex || activeArticleSlug || showAdminArticles)) {
+      setIsViewingArticlesIndex(false);
+      setActiveArticleSlug(null);
+      setShowAdminArticles(false);
+      if (typeof window !== 'undefined' && window.location.pathname.toLowerCase().includes('/articles')) {
+        window.history.replaceState(null, '', '/');
+      }
+    }
+  }, [isAuthResolving, canAccessArticles, isViewingArticlesIndex, activeArticleSlug, showAdminArticles]);
+
   // 1. Render Admin Article Studio (/admin/articles)
-  if (showAdminArticles) {
+  if (showAdminArticles && isCurrentUserAdmin) {
     if (adminArticleMode === 'editor') {
       return (
         <ArticleEditor
@@ -4541,7 +4703,7 @@ export default function App() {
   }
 
   // 2. Render Public Crawlable Article Detail Page (/articles/:slug)
-  if (activeArticleSlug) {
+  if (activeArticleSlug && canAccessArticles) {
     return (
       <PublicArticleDetail
         articleSlug={activeArticleSlug}
@@ -4574,7 +4736,7 @@ export default function App() {
   }
 
   // 3. Render Public Articles Index Listing (/articles)
-  if (isViewingArticlesIndex) {
+  if (isViewingArticlesIndex && canAccessArticles) {
     return (
       <PublicArticlesIndex
         onSelectArticle={(slug) => {
@@ -4685,22 +4847,22 @@ export default function App() {
             soundManager.playTap();
             setShowTourModal(true);
           }}
-          onOpenArticles={() => {
+          onOpenArticles={canAccessArticles ? () => {
             soundManager.playTap();
             setIsViewingArticlesIndex(true);
             if (typeof window !== 'undefined') {
               window.history.pushState(null, '', '/articles');
             }
-          }}
-          isAdmin={(currentUser?.email?.toLowerCase() === 'nathchinmoy777@gmail.com' || (currentUser?.email && currentUser.email.toLowerCase().includes('admin')))}
-          onOpenAdminArticles={() => {
+          } : undefined}
+          isAdmin={isCurrentUserAdmin}
+          onOpenAdminArticles={isCurrentUserAdmin ? () => {
             soundManager.playTap();
             setShowAdminArticles(true);
             setAdminArticleMode('dashboard');
             if (typeof window !== 'undefined') {
               window.history.pushState(null, '', '/admin/articles');
             }
-          }}
+          } : undefined}
           onOpenAdminImporter={() => {
             soundManager.playTap();
             setShowAdminImporter(true);
@@ -4738,7 +4900,7 @@ export default function App() {
             soundManager.playTap();
             setShowTourModal(true);
           }}
-          isAdmin={(currentUser?.email?.toLowerCase() === 'nathchinmoy777@gmail.com' || (currentUser?.email && currentUser.email.toLowerCase().includes('admin')))}
+          isAdmin={isCurrentUserAdmin}
           onOpenBattleAnalytics={() => {
             soundManager.playTap();
             setShowBattleAnalytics(true);
@@ -4746,14 +4908,14 @@ export default function App() {
               window.history.pushState(null, '', '/admin/analytics');
             }
           }}
-          onOpenAdminArticles={() => {
+          onOpenAdminArticles={isCurrentUserAdmin ? () => {
             soundManager.playTap();
             setShowAdminArticles(true);
             setAdminArticleMode('dashboard');
             if (typeof window !== 'undefined') {
               window.history.pushState(null, '', '/admin/articles');
             }
-          }}
+          } : undefined}
           onOpenAdminImporter={() => {
             soundManager.playTap();
             setShowAdminImporter(true);
@@ -5626,6 +5788,28 @@ export default function App() {
           }}
         />
       )}
+
+      {/* 5-Day Mobile App Google Play Store Rating Prompt */}
+      <PlayStoreReviewModal
+        isOpen={showPlayStoreReviewModal && !matchState}
+        activeDaysCount={playStoreReviewActiveDays || getPlayStoreReviewState().activeDates.length}
+        onRateNow={async () => {
+          setShowPlayStoreReviewModal(false);
+          await acceptPlayStoreReviewAndOpenStore();
+        }}
+        onLater={() => {
+          snoozePlayStoreReview();
+          setShowPlayStoreReviewModal(false);
+        }}
+        onNo={() => {
+          declinePlayStoreReview();
+          setShowPlayStoreReviewModal(false);
+        }}
+        onDismissBackdrop={() => {
+          snoozePlayStoreReview();
+          setShowPlayStoreReviewModal(false);
+        }}
+      />
 
       {/* Private Admin PDF PYQ Importer Portal */}
       {showAdminImporter && (

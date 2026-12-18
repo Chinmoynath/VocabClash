@@ -6,6 +6,7 @@ import { MANUAL_ENTITLEMENT_GRANTS, grantAdminUserSubscription } from '../servic
 import { GoogleAuthCard } from './GoogleAuthCard';
 import { VocabClashLogo } from './VocabClashLogo';
 import { extractCleanUserName, resolvePlayerName } from '../utils/nameHelper';
+import { needsEmailVerification } from '../services/emailVerificationService';
 import { 
   User, 
   X, 
@@ -125,6 +126,7 @@ interface ProfileModalProps {
   onUserChange?: (user: FirebaseUser | null) => void;
   onManualSync?: () => void;
   onSignOut?: () => Promise<void>;
+  onRequireVerification?: (reason?: string) => void;
 }
 
 export const ProfileModal: React.FC<ProfileModalProps> = ({
@@ -147,6 +149,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   onUserChange,
   onManualSync,
   onSignOut,
+  onRequireVerification,
 }) => {
   const [isEditing, setIsEditing] = useState<boolean>(Boolean(initialEditing));
   const [isSaving, setIsSaving] = useState<boolean>(false);
@@ -589,6 +592,13 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                       <button
                         onClick={() => {
                           soundManager.playTap();
+                          if (currentUser && needsEmailVerification(currentUser)) {
+                            setShowResetConfirm(false);
+                            onRequireVerification?.(
+                              'Please verify your email address before resetting your career stats.'
+                            );
+                            return;
+                          }
                           onResetStats();
                           setShowResetConfirm(false);
                         }}
@@ -607,7 +617,16 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 ) : (
                   <button
                     type="button"
-                    onClick={() => setShowResetConfirm(true)}
+                    onClick={() => {
+                      if (currentUser && needsEmailVerification(currentUser)) {
+                        soundManager.playTap();
+                        onRequireVerification?.(
+                          'Please verify your email address before resetting your career stats.'
+                        );
+                        return;
+                      }
+                      setShowResetConfirm(true);
+                    }}
                     className="w-full text-center text-xs font-medium text-[#475569] hover:text-[#BA1A1A] dark:text-[#9CA3AF] dark:hover:text-white py-1.5 transition-colors cursor-pointer"
                   >
                     Calibrate / Reset Stats to 0 LP (Fresh Start)
@@ -628,6 +647,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 onUpdatePlayer={onUpdatePlayer}
                 onManualSync={onManualSync}
                 onSignOut={onSignOut}
+                onRequireVerification={(_user, reason) => onRequireVerification?.(reason)}
               />
             </div>
 

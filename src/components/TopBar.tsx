@@ -1,5 +1,5 @@
 import React from 'react';
-import { Flame, Volume2, VolumeX, Shield, Crown } from 'lucide-react';
+import { Flame, Shield, Crown } from 'lucide-react';
 import { PlayerProfile, UserSubscription, DailyStreakState } from '../types';
 import { NotificationActionRoute } from '../types/notifications';
 import { soundManager } from '../utils/audio';
@@ -180,12 +180,12 @@ export const TopBar: React.FC<TopBarProps> = ({
           }}
           className={`flex items-center gap-1 px-2 sm:px-3 py-1.5 rounded-full text-xs font-bold transition-all shadow-xs cursor-pointer ${
             subscription.isPremium
-              ? 'bg-[#FEF3C7] border border-[#FDE68A] text-[#B45309] hover:bg-[#FDE68A]/70 dark:bg-[#231738] dark:border-[#5B21B6]/70 dark:text-[#C4B5FD] dark:hover:bg-[#2D1D47]'
-              : 'bg-[#B45309] hover:bg-[#92400E] text-white shadow-sm active:scale-95'
+              ? 'bg-[#FEF3C7] border border-[#FDE68A] text-[#B45309] hover:bg-[#FDE68A]/70 dark:bg-[#2A1B0A] dark:border-[#854D0E]/70 dark:text-[#FBBF24] dark:hover:bg-[#36220B]'
+              : 'bg-[#B45309] hover:bg-[#92400E] dark:bg-[#C8430D] dark:hover:bg-[#D94E14] text-white shadow-sm active:scale-95'
           }`}
           title={subscription.isPremium ? 'View Premium Benefits' : 'Upgrade to Premium'}
         >
-          <Crown className={`w-3.5 h-3.5 shrink-0 ${subscription.isPremium ? 'text-[#B45309] fill-[#B45309]/20 dark:text-[#C4B5FD] dark:fill-[#C4B5FD]/25' : 'text-[#FEF3C7] fill-[#FDE68A]/45'}`} />
+          <Crown className={`w-3.5 h-3.5 shrink-0 ${subscription.isPremium ? 'text-[#B45309] fill-[#B45309]/20 dark:text-[#FBBF24] dark:fill-[#F59E0B]/25' : 'text-[#FEF3C7] fill-[#FDE68A]/45'}`} />
           <span className="text-[11px] sm:text-xs tracking-tight font-black">
             {subscription.isPremium ? 'VIP' : 'PRO'}
           </span>
@@ -226,30 +226,15 @@ export const TopBar: React.FC<TopBarProps> = ({
         {/* Day / Night Theme Switcher */}
         <ThemeToggleButton id="topbar-theme-toggle" />
 
-        {/* Notification Bell with Unread Red Dot */}
+        {/* Notification Bell with Unread Red Dot & Settings (includes Sound Toggle) */}
         <NotificationBell
           currentUserUid={currentUserUid}
           isAdmin={isAdmin}
           onNavigateRoute={onNotificationNavigate}
           onOpenAdminPushComposer={onOpenAdminPush}
+          soundEnabled={soundEnabled}
+          onToggleSound={onToggleSound}
         />
-
-        {/* Audio Toggle */}
-        <button
-          onClick={() => {
-            soundManager.playTap();
-            onToggleSound();
-          }}
-          className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-white hover:bg-[#F1F5F9] text-[#475569] border border-[#E2E8F0] dark:bg-[#171B24] dark:hover:bg-[#1F2430] dark:text-[#CBD5E1] dark:border-[#262C3A] flex items-center justify-center transition-all shrink-0 active:scale-95 shadow-xs cursor-pointer"
-          title={soundEnabled ? 'Mute Sound Effects' : 'Enable Sound Effects'}
-          aria-label={soundEnabled ? 'Mute Sound Effects' : 'Enable Sound Effects'}
-        >
-          {soundEnabled ? (
-            <Volume2 className="w-4 h-4 text-[#006A63] dark:text-[#CBD5E1]" />
-          ) : (
-            <VolumeX className="w-4 h-4 text-[#94A3B8] dark:text-[#64748B]" />
-          )}
-        </button>
       </div>
     </header>
   );

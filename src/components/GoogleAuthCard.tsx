@@ -10,6 +10,7 @@ interface GoogleAuthCardProps {
   onManualSync?: () => void;
   onSignOut?: () => Promise<void>;
   onSuccessClose?: () => void;
+  onRequireVerification?: (user: FirebaseUser, reason?: string) => void;
 }
 
 export const GoogleAuthCard: React.FC<GoogleAuthCardProps> = (props) => {

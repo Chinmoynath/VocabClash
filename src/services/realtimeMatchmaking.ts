@@ -15,6 +15,18 @@ import { db, auth, sanitizeForFirestore } from './firebaseService';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { PlayerProfile, Question, QuestionCategory, ExamType, PlayerAnswerRecord } from '../types';
 import { getFilteredQuestions, getFirstMatchQuestions, getTierFromLP, getTierTitle } from './matchmakingService';
+import { needsEmailVerification } from './emailVerificationService';
+
+async function getMatchmakingAuthHeaders(): Promise<Record<string, string>> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  try {
+    const token = await auth.currentUser?.getIdToken();
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+  } catch {}
+  return headers;
+}
 
 export type MatchmakingState = 'idle' | 'searching' | 'matched' | 'starting' | 'bot_fallback';
 
@@ -141,13 +153,21 @@ export class RealtimeMatchmakingManager {
     window.addEventListener('beforeunload', this.beforeUnloadHandler);
     window.addEventListener('pagehide', this.beforeUnloadHandler);
 
+    // Block unverified email/password accounts from entering competitive real-player queues
+    if (auth.currentUser && needsEmailVerification(auth.currentUser)) {
+      console.warn('[MATCHMAKING] Blocked unverified email user from entering competitive queue.');
+      this.currentState = 'idle';
+      return;
+    }
+
     // =========================================================================
     // CHANNEL 1: ULTRA-FAST SERVER MATCHMAKER (Instant cross-device pairing)
     // =========================================================================
     try {
+      const authHeaders = await getMatchmakingAuthHeaders();
       fetch('/api/matchmaking/join', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders,
         body: JSON.stringify({
           player,
           category,
@@ -155,7 +175,12 @@ export class RealtimeMatchmakingManager {
           roundCount,
           questions: initialCuratedQuestions,
         }),
-      }).then(res => res.json()).then(data => {
+      }).then(async (res) => {
+        if (res.status === 403) {
+          return null;
+        }
+        return res.json();
+      }).then(data => {
         if (this.hasMatched || this.currentState !== 'searching') return;
         if (data && data.success && data.matched && data.roomId && data.opponent) {
           console.log('[MATCHMAKING-SERVER] Instant match confirmed on join:', data.roomId);
@@ -247,7 +272,7 @@ export class RealtimeMatchmakingManager {
     // Unauthenticated guests rely on Channel 1 (Server Matchmaker), eliminating permission errors.
     // =========================================================================
     const currentUser = auth.currentUser;
-    if (currentUser && currentUser.uid) {
+    if (currentUser && currentUser.uid && !needsEmailVerification(currentUser)) {
       const authUid = currentUser.uid;
       this.currentUserId = authUid;
 

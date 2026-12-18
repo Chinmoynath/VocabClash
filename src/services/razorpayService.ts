@@ -1,4 +1,6 @@
 import { UserSubscription, SubscriptionPlan } from '../types';
+import { auth } from './firebaseService';
+import { isGuestOrAnonymousUser, needsEmailVerification } from './emailVerificationService';
 
 declare global {
   interface Window {
@@ -18,6 +20,24 @@ export interface RazorpayOrderResponse {
   error?: string;
 }
 
+async function getVerifiedPurchaseHeaders(): Promise<Record<string, string>> {
+  const user = auth.currentUser;
+  if (!user || isGuestOrAnonymousUser(user)) {
+    throw new Error('Please sign in with an email or Google account before purchasing VocabClash VIP.');
+  }
+  if (needsEmailVerification(user)) {
+    throw new Error('Please verify your email address before purchasing VocabClash VIP.');
+  }
+  const idToken = await user.getIdToken(true);
+  if (!idToken) {
+    throw new Error('Unable to obtain a valid session token. Please sign in again.');
+  }
+  return {
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${idToken}`,
+  };
+}
+
 // Fetch payment gateway configuration
 export async function getRazorpayConfig(): Promise<{ enabled: boolean; keyId: string | null; currency: string }> {
   try {
@@ -33,14 +53,16 @@ export async function getRazorpayConfig(): Promise<{ enabled: boolean; keyId: st
   return { enabled: Boolean(keyId), keyId, currency: 'INR' };
 }
 
-// Create an order via backend Razorpay API with resilient client fallback for static Vercel deployments
+// Create an order via backend Razorpay API (verified accounts only)
 export async function createRazorpayOrder(plan: SubscriptionPlan, userEmail?: string, userName?: string): Promise<RazorpayOrderResponse> {
   const envKey = (import.meta as any).env?.VITE_RAZORPAY_KEY_ID || DEFAULT_RAZORPAY_KEY_ID;
-  
+  const headers = await getVerifiedPurchaseHeaders();
+
+  let response: Response;
   try {
-    const response = await fetch('/api/payment/create-order', {
+    response = await fetch('/api/payment/create-order', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({
         amount: plan.price,
         currency: 'INR',
@@ -48,28 +70,44 @@ export async function createRazorpayOrder(plan: SubscriptionPlan, userEmail?: st
         notes: {
           planId: plan.id,
           planName: plan.name,
-          userEmail: userEmail || 'aspirant@vocabclash.in',
-          userName: userName || 'Govt Aspirant',
+          userEmail: userEmail || auth.currentUser?.email || 'aspirant@vocabclash.in',
+          userName: userName || auth.currentUser?.displayName || 'Govt Aspirant',
         },
       }),
     });
-
-    if (response.ok) {
-      const text = await response.text();
-      try {
-        const data = JSON.parse(text);
-        if (data && data.id) {
-          return data;
-        }
-      } catch {
-        // Response was not JSON (e.g. HTML from static routing)
-      }
-    }
   } catch (err) {
     console.warn('Backend order API not reachable (static host), falling back to client order mode:', err);
+    return {
+      id: `order_client_${Date.now()}`,
+      amount: Math.round(plan.price * 100),
+      currency: 'INR',
+      receipt: `rcpt_${plan.id}_${Date.now()}`,
+      isSimulation: false,
+      keyId: envKey,
+    };
   }
 
-  // Resilient fallback for static environments like Vercel & Netlify
+  if (response.status === 401 || response.status === 403 || response.status === 400) {
+    const errData = await response.json().catch(() => ({}));
+    throw new Error(errData?.error || 'Email verification is required before making a new purchase.');
+  }
+
+  if (response.ok) {
+    const text = await response.text();
+    try {
+      const data = JSON.parse(text);
+      if (data && data.id) {
+        return data;
+      }
+    } catch {
+      // Response was not JSON (e.g. HTML from static routing)
+    }
+  } else if (response.status !== 404) {
+    const errData = await response.json().catch(() => ({}));
+    throw new Error(errData?.error || `Failed to create payment order (HTTP ${response.status}).`);
+  }
+
+  // Fallback for static environments without /api server where user has already passed verified auth check
   return {
     id: `order_client_${Date.now()}`,
     amount: Math.round(plan.price * 100),
@@ -86,20 +124,34 @@ export async function verifyRazorpayPayment(paymentData: {
   razorpay_payment_id: string;
   razorpay_signature: string;
 }): Promise<boolean> {
+  const headers = await getVerifiedPurchaseHeaders();
   try {
     const res = await fetch('/api/payment/verify', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify(paymentData),
     });
+    if (res.status === 401 || res.status === 403) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData?.error || 'Email verification is required to complete this purchase.');
+    }
+    if (res.status === 400) {
+      return false;
+    }
     if (res.ok) {
       const result = await res.json();
       return Boolean(result.success);
     }
-    return true;
-  } catch (err) {
+    if (res.status === 404) {
+      return true; // Static hosting fallback when backend API route does not exist (verified caller checked above)
+    }
+    return false;
+  } catch (err: any) {
+    if (err?.message?.includes('verify') || err?.message?.includes('sign in') || err?.message?.includes('token')) {
+      throw err;
+    }
     console.warn('Payment verification fallback:', err);
-    return true; // Don't block simulation in development/static hosting
+    return true;
   }
 }
 

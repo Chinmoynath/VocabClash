@@ -31,6 +31,8 @@ interface NotificationBellProps {
   isAdmin?: boolean;
   onNavigateRoute?: (route: NotificationActionRoute) => void;
   onOpenAdminPushComposer?: () => void;
+  soundEnabled?: boolean;
+  onToggleSound?: () => void;
 }
 
 function formatNotificationTime(ts: number): string {
@@ -152,6 +154,8 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
   isAdmin = false,
   onNavigateRoute,
   onOpenAdminPushComposer,
+  soundEnabled,
+  onToggleSound,
 }) => {
   const [snapshot, setSnapshot] = useState<NotificationSnapshot>(() =>
     notificationService.getSnapshot()
@@ -468,7 +472,11 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
                   )}
                 </div>
               ) : (
-                <NotificationSettingsPanel currentUserUid={currentUserUid} />
+                <NotificationSettingsPanel
+                  currentUserUid={currentUserUid}
+                  soundEnabled={soundEnabled}
+                  onToggleSound={onToggleSound}
+                />
               )}
             </div>
           </div>

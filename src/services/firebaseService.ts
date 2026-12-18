@@ -871,6 +871,12 @@ export async function registerWithEmailPassword(
     const resolvedNewUser = auth.currentUser || userCredential.user;
     syncAnalyticsUserTypeFromAuth(resolvedNewUser);
     trackSignup('email');
+    try {
+      const { sendVerificationEmailToUser } = await import('./emailVerificationService');
+      await sendVerificationEmailToUser(resolvedNewUser, { ignoreCooldown: true });
+    } catch (verifErr) {
+      console.warn('Initial verification email send notice:', verifErr);
+    }
     return resolvedNewUser;
   } catch (error: any) {
     setPendingRegistrationDisplayName(null);
@@ -1718,20 +1724,22 @@ export async function atomicIncrementLPInFirestore(
 
           transaction.set(userDocRef, userUpdate, { merge: true });
 
-          // Keep public leaderboard doc in sync
-          const leaderboardUpdate: Record<string, any> = {
-            uid,
-            rankPoints: newLP,
-            matchesPlayed: newMatchesPlayed,
-            matchesWon: newMatchesWon,
-            winRate: accuracyRate,
-            updatedAt: Date.now(),
-          };
-          if (userData?.player?.name) leaderboardUpdate.name = userData.player.name;
-          if (userData?.player?.avatar) leaderboardUpdate.avatar = userData.player.avatar;
-          if (userData?.player?.photoURL) leaderboardUpdate.photoURL = userData.player.photoURL;
-          if (userData?.player?.targetExam) leaderboardUpdate.targetExam = userData.player.targetExam;
-          transaction.set(leaderboardDocRef, leaderboardUpdate, { merge: true });
+          // Keep public leaderboard doc in sync ONLY for verified users
+          if (auth.currentUser?.uid === uid && auth.currentUser.emailVerified === true) {
+            const leaderboardUpdate: Record<string, any> = {
+              uid,
+              rankPoints: newLP,
+              matchesPlayed: newMatchesPlayed,
+              matchesWon: newMatchesWon,
+              winRate: accuracyRate,
+              updatedAt: Date.now(),
+            };
+            if (userData?.player?.name) leaderboardUpdate.name = userData.player.name;
+            if (userData?.player?.avatar) leaderboardUpdate.avatar = userData.player.avatar;
+            if (userData?.player?.photoURL) leaderboardUpdate.photoURL = userData.player.photoURL;
+            if (userData?.player?.targetExam) leaderboardUpdate.targetExam = userData.player.targetExam;
+            transaction.set(leaderboardDocRef, leaderboardUpdate, { merge: true });
+          }
         },
         { maxAttempts: 4, timeoutMs: 12000 }
       );
@@ -1756,10 +1764,12 @@ export async function atomicIncrementLPInFirestore(
           'player.rankPoints': increment(lpDelta),
           updatedAt: Date.now(),
         });
-        await updateDoc(leaderboardDocRef, {
-          rankPoints: increment(lpDelta),
-          updatedAt: Date.now(),
-        }).catch(() => {});
+        if (auth.currentUser?.uid === uid && auth.currentUser.emailVerified === true) {
+          await updateDoc(leaderboardDocRef, {
+            rankPoints: increment(lpDelta),
+            updatedAt: Date.now(),
+          }).catch(() => {});
+        }
         return null;
       } catch (fallbackErr) {
         if (!isActiveAuthenticatedOwner(uid) && isFirestorePermissionDeniedError(fallbackErr)) {

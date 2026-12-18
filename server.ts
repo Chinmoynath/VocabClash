@@ -347,9 +347,12 @@ app.get('/api/payment/config', (req, res) => {
   });
 });
 
-// Create Order endpoint
+// Create Order endpoint (requires verified Firebase account)
 app.post('/api/payment/create-order', async (req, res) => {
   try {
+    const caller = await requireVerifiedEmailCaller(req, res, 'Please verify your email address before purchasing VocabClash VIP.');
+    if (!caller) return;
+
     const { amount, currency = 'INR', receipt, notes } = req.body;
 
     if (!amount || amount <= 0) {
@@ -375,7 +378,7 @@ app.post('/api/payment/create-order', async (req, res) => {
       amount: Math.round(amount * 100), // amount in paise
       currency,
       receipt: receipt || `rcpt_${Date.now()}`,
-      notes: notes || {},
+      notes: { ...(notes || {}), verifiedUid: caller.uid },
     };
 
     const order = await rzp.orders.create(options);
@@ -391,9 +394,12 @@ app.post('/api/payment/create-order', async (req, res) => {
   }
 });
 
-// Verify Payment endpoint
-app.post('/api/payment/verify', (req, res) => {
+// Verify Payment endpoint (requires verified Firebase account)
+app.post('/api/payment/verify', async (req, res) => {
   try {
+    const caller = await requireVerifiedEmailCaller(req, res, 'Please verify your email address before verifying VocabClash VIP payment.');
+    if (!caller) return;
+
     const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body;
 
     const keySecret = process.env.RAZORPAY_KEY_SECRET;
@@ -493,7 +499,17 @@ async function getFirebasePublicKeys(): Promise<{ [kid: string]: string }> {
   }
 }
 
-async function verifyFirebaseIdToken(token: string, projectId: string): Promise<{ uid: string; email?: string }> {
+interface VerifiedFirebaseCaller {
+  uid: string;
+  email?: string;
+  emailVerified: boolean;
+  signInProvider: string | null;
+  isAnonymousOrGuest: boolean;
+}
+
+const FIREBASE_PROJECT_ID = 'tactile-world-jq6d2';
+
+async function verifyFirebaseIdToken(token: string, projectId: string): Promise<VerifiedFirebaseCaller> {
   const parts = token.split('.');
   if (parts.length !== 3) {
     throw new Error('Malformed JWT token');
@@ -545,10 +561,72 @@ async function verifyFirebaseIdToken(token: string, projectId: string): Promise<
     throw new Error('Cryptographic signature verification failed');
   }
 
+  const signInProvider =
+    typeof payload.firebase?.sign_in_provider === 'string'
+      ? payload.firebase.sign_in_provider
+      : null;
+  const cleanEmail = typeof payload.email === 'string' ? payload.email.trim().toLowerCase() : '';
+  const isAnonymousOrGuest =
+    signInProvider === 'anonymous' ||
+    cleanEmail.endsWith('@guest.vocabclash.internal');
+
   return {
     uid: payload.sub,
     email: payload.email,
+    emailVerified: payload.email_verified === true,
+    signInProvider,
+    isAnonymousOrGuest,
   };
+}
+
+async function extractVerifiedBearerCaller(req: any): Promise<VerifiedFirebaseCaller | null> {
+  const authHeader = req.headers.authorization || '';
+  if (!authHeader.startsWith('Bearer ')) {
+    return null;
+  }
+  const idToken = authHeader.slice(7).trim();
+  if (!idToken) return null;
+  return verifyFirebaseIdToken(idToken, FIREBASE_PROJECT_ID);
+}
+
+async function requireVerifiedEmailCaller(
+  req: any,
+  res: any,
+  verificationMessage: string
+): Promise<VerifiedFirebaseCaller | null> {
+  const authHeader = req.headers.authorization || '';
+  const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  if (!idToken) {
+    res.status(401).json({
+      success: false,
+      code: 'AUTH_REQUIRED',
+      error: 'Authentication required. Please sign in first.',
+    });
+    return null;
+  }
+
+  let caller: VerifiedFirebaseCaller;
+  try {
+    caller = await verifyFirebaseIdToken(idToken, FIREBASE_PROJECT_ID);
+  } catch (authErr: any) {
+    res.status(401).json({
+      success: false,
+      code: 'INVALID_AUTH_TOKEN',
+      error: `Unauthorized: ${authErr?.message || 'Invalid Firebase ID token'}`,
+    });
+    return null;
+  }
+
+  if (caller.isAnonymousOrGuest || !caller.emailVerified) {
+    res.status(403).json({
+      success: false,
+      code: 'EMAIL_VERIFICATION_REQUIRED',
+      error: verificationMessage,
+    });
+    return null;
+  }
+
+  return caller;
 }
 
 let cachedServerPlayAccessToken: string | null = null;
@@ -679,7 +757,7 @@ app.post('/api/payments/google/verify', async (req, res) => {
       });
     }
 
-    let verifiedCaller: { uid: string; email?: string };
+    let verifiedCaller: VerifiedFirebaseCaller;
     try {
       verifiedCaller = await verifyFirebaseIdToken(idToken, projectId);
     } catch (authErr: any) {
@@ -691,7 +769,27 @@ app.post('/api/payments/google/verify', async (req, res) => {
     }
 
     const verifiedUid = verifiedCaller.uid;
-    const { purchaseToken, sku, productId, planId } = req.body || {};
+    const { purchaseToken, sku, productId, planId, isRestore } = req.body || {};
+    const isRestoreRequest = isRestore === true;
+
+    // Require verified email for all new purchases; guests cannot buy VIP.
+    // Unverified existing accounts may only restore a pre-existing VIP/owned token (never create new purchases).
+    if (verifiedCaller.isAnonymousOrGuest) {
+      return res.status(403).json({
+        success: false,
+        verified: false,
+        code: 'EMAIL_VERIFICATION_REQUIRED',
+        error: 'Please sign in with a verified email or Google account before purchasing VocabClash VIP.',
+      });
+    }
+    if (!verifiedCaller.emailVerified && !isRestoreRequest) {
+      return res.status(403).json({
+        success: false,
+        verified: false,
+        code: 'EMAIL_VERIFICATION_REQUIRED',
+        error: 'Please verify your email address before purchasing VocabClash VIP.',
+      });
+    }
 
     // 2. Validate input parameters
     if (!purchaseToken || typeof purchaseToken !== 'string' || purchaseToken.trim().length < 5) {
@@ -718,6 +816,7 @@ app.post('/api/payments/google/verify', async (req, res) => {
     // 4. Token Replay Protection (Server Identity): Check if purchaseToken has already been claimed
     const tokenHash = crypto.createHash('sha256').update(purchaseToken).digest('hex');
     const tokenRecordUrl = `${baseUrl}/google_play_purchases/${tokenHash}`;
+    let existingTokenClaimedByCaller = false;
 
     try {
       const existingTokenRes = await fetch(tokenRecordUrl, {
@@ -735,9 +834,36 @@ app.post('/api/payments/google/verify', async (req, res) => {
             error: 'This Google Play purchase has already been claimed by another account.',
           });
         }
+        if (claimedBy === verifiedUid) {
+          existingTokenClaimedByCaller = true;
+        }
       }
     } catch (replayErr) {
       console.warn('[Token Replay] Check notice:', replayErr);
+    }
+
+    if (!verifiedCaller.emailVerified && isRestoreRequest && !existingTokenClaimedByCaller) {
+      let existingUserIsPremium = false;
+      try {
+        const userDocRes = await fetch(`${baseUrl}/users/${verifiedUid}`, {
+          headers: { 'Authorization': `Bearer ${serverAccessToken}` },
+        });
+        if (userDocRes.ok) {
+          const userDoc = await userDocRes.json();
+          existingUserIsPremium =
+            userDoc?.fields?.subscription?.mapValue?.fields?.isPremium?.booleanValue === true;
+        }
+      } catch {
+        // fallback false
+      }
+      if (!existingUserIsPremium) {
+        return res.status(403).json({
+          success: false,
+          verified: false,
+          code: 'EMAIL_VERIFICATION_REQUIRED',
+          error: 'Please verify your email address before activating a new VocabClash VIP purchase.',
+        });
+      }
     }
 
     // 5. Verify purchase with Google Play Developer API (Android Publisher v3)
@@ -1111,14 +1237,52 @@ setInterval(() => {
 }, 5000);
 
 // Fast 1v1 Matchmaking Join / Match Endpoint
-app.post('/api/matchmaking/join', (req, res) => {
+app.post('/api/matchmaking/join', async (req, res) => {
   try {
+    let bearerCaller: VerifiedFirebaseCaller | null = null;
+    try {
+      bearerCaller = await extractVerifiedBearerCaller(req);
+    } catch (authErr: any) {
+      return res.status(401).json({
+        success: false,
+        code: 'INVALID_AUTH_TOKEN',
+        error: `Unauthorized: ${authErr?.message || 'Invalid Firebase ID token'}`,
+      });
+    }
+
     const { player, category = 'mixed', exam = 'SSC CGL', roundCount = 10, questions = [] } = req.body;
     if (!player || !player.id) {
       return res.status(400).json({ success: false, error: 'Player profile with id is required' });
     }
 
-    const uid = player.id;
+    if (bearerCaller) {
+      if (!bearerCaller.isAnonymousOrGuest && !bearerCaller.emailVerified) {
+        return res.status(403).json({
+          success: false,
+          code: 'EMAIL_VERIFICATION_REQUIRED',
+          error: 'Please verify your email address to join competitive 1v1 matchmaking.',
+        });
+      }
+      if (player.id !== bearerCaller.uid) {
+        return res.status(403).json({
+          success: false,
+          code: 'UID_MISMATCH',
+          error: 'Authenticated user does not match matchmaking player ID.',
+        });
+      }
+    } else if (
+      typeof player.email === 'string' &&
+      player.email.trim().length > 0 &&
+      !player.email.trim().toLowerCase().endsWith('@guest.vocabclash.internal')
+    ) {
+      return res.status(403).json({
+        success: false,
+        code: 'EMAIL_VERIFICATION_REQUIRED',
+        error: 'Verified Firebase authentication is required for registered email accounts.',
+      });
+    }
+
+    const uid = bearerCaller ? bearerCaller.uid : player.id;
     const now = Date.now();
 
     // Look for another waiting human candidate in queue (excluding current player, active within last 12s, matching category)
@@ -1279,9 +1443,16 @@ app.post('/api/matchmaking/leave', (req, res) => {
   }
 });
 
-// Create or Register Lobby Endpoint
-app.post('/api/lobby/create', (req, res) => {
+// Create or Register Lobby Endpoint (requires verified email Firebase account)
+app.post('/api/lobby/create', async (req, res) => {
   try {
+    const caller = await requireVerifiedEmailCaller(
+      req,
+      res,
+      'Please verify your email address before creating a 6-digit Friend Lobby.'
+    );
+    if (!caller) return;
+
     const { 
       code: customCode, 
       roomId: customRoomId, 
@@ -1294,6 +1465,9 @@ app.post('/api/lobby/create', (req, res) => {
 
     if (!host || !host.id) {
       return res.status(400).json({ success: false, error: 'Host player profile is required' });
+    }
+    if (host.id !== caller.uid) {
+      return res.status(403).json({ success: false, error: 'Host ID must match verified account UID' });
     }
 
     // Use requested code if provided and valid, otherwise generate unique 6-digit code
@@ -1335,15 +1509,25 @@ app.post('/api/lobby/create', (req, res) => {
   }
 });
 
-// Join Lobby Endpoint
-app.post('/api/lobby/join', (req, res) => {
+// Join Lobby Endpoint (requires verified email Firebase account)
+app.post('/api/lobby/join', async (req, res) => {
   try {
+    const caller = await requireVerifiedEmailCaller(
+      req,
+      res,
+      'Please verify your email address before joining a 6-digit Friend Lobby.'
+    );
+    if (!caller) return;
+
     const { code, guest } = req.body;
     if (!code || typeof code !== 'string') {
       return res.status(400).json({ success: false, error: '6-digit room code is required' });
     }
     if (!guest || !guest.id) {
       return res.status(400).json({ success: false, error: 'Guest player profile is required' });
+    }
+    if (guest.id !== caller.uid) {
+      return res.status(403).json({ success: false, error: 'Guest ID must match verified account UID' });
     }
 
     const cleanCode = code.trim().replace(/\D/g, '');
@@ -1387,9 +1571,16 @@ app.get('/api/lobby/:code', (req, res) => {
   res.json({ success: true, lobby });
 });
 
-// Start Match in Lobby Endpoint
-app.post('/api/lobby/start', (req, res) => {
+// Start Match in Lobby Endpoint (requires verified email Firebase account matching host)
+app.post('/api/lobby/start', async (req, res) => {
   try {
+    const caller = await requireVerifiedEmailCaller(
+      req,
+      res,
+      'Please verify your email address before starting a Friend Lobby match.'
+    );
+    if (!caller) return;
+
     const { code, hostId, questions } = req.body;
     const cleanCode = (code || '').trim().replace(/\D/g, '');
     const lobby = serverLobbies.get(cleanCode);
@@ -1398,7 +1589,7 @@ app.post('/api/lobby/start', (req, res) => {
       return res.status(404).json({ success: false, error: 'Lobby not found' });
     }
 
-    if (lobby.host.id !== hostId) {
+    if (lobby.host.id !== caller.uid || lobby.host.id !== hostId) {
       return res.status(403).json({ success: false, error: 'Only the host can start the duel' });
     }
 

@@ -37,6 +37,16 @@ import { isUserAdmin } from './pyqFirestoreService';
 const ARTICLES_COLLECTION = 'articles';
 
 /**
+ * Toggle to `true` when ready to make the Articles section visible to all users.
+ * While `false`, Articles (and /articles routes) are visible strictly to verified admins.
+ */
+export const PUBLIC_ARTICLES_ENABLED = false;
+
+export function canAccessArticlesSection(email?: string | null): boolean {
+  return PUBLIC_ARTICLES_ENABLED || isUserAdmin(email);
+}
+
+/**
  * Generate a clean URL slug from article title
  */
 export function generateSlug(title: string): string {
