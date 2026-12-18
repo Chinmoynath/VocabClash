@@ -385,8 +385,9 @@ class QuestionReviewScheduler {
 
   // Local Storage persistence
   private loadFromLocalStorage() {
-    if (typeof window === 'undefined' || !window.localStorage) return;
+    if (typeof window === 'undefined') return;
     try {
+      if (!window.localStorage) return;
       const storageKey = this.getStorageKey();
       let raw = localStorage.getItem(storageKey);
       
@@ -420,8 +421,9 @@ class QuestionReviewScheduler {
   }
 
   private saveToLocalStorage() {
-    if (typeof window === 'undefined' || !window.localStorage) return;
+    if (typeof window === 'undefined') return;
     try {
+      if (!window.localStorage) return;
       const array = Array.from(this.reviewStates.values());
       localStorage.setItem(this.getStorageKey(), JSON.stringify(array));
     } catch (e) {
@@ -431,8 +433,9 @@ class QuestionReviewScheduler {
 
   // Migration from legacy mastery data (vocabclash_pyq_mastery_v2)
   private performLegacyMigration() {
-    if (typeof window === 'undefined' || !window.localStorage) return;
+    if (typeof window === 'undefined') return;
     try {
+      if (!window.localStorage) return;
       const migrated = localStorage.getItem(STORAGE_KEY_MIGRATION);
       if (migrated) return;
 
@@ -562,9 +565,11 @@ class QuestionReviewScheduler {
     this.currentAuthUid = null;
     this.initialized = false;
     this.lastReconcileTime = 0;
-    if (typeof window !== 'undefined' && window.localStorage) {
+    if (typeof window !== 'undefined') {
       try {
-        localStorage.removeItem(STORAGE_KEY_REVIEWS_PREFIX);
+        if (window.localStorage) {
+          localStorage.removeItem(STORAGE_KEY_REVIEWS_PREFIX);
+        }
       } catch (e) {
         console.warn('Failed to clear review states from localStorage:', e);
       }

@@ -71,6 +71,7 @@ import {
 } from '../services/analyticsService';
 import { User as FirebaseUser } from 'firebase/auth';
 import { GuestConversionModal } from './GuestConversionModal';
+import { safeGetLocalStorage, safeSetLocalStorage, safeGetSessionStorage } from '../utils/safeStorage';
 
 interface PracticeModeProps {
   pyqScore: number;
@@ -276,19 +277,13 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
   }>({ correctCount: 0, mistakeCount: 0, accuracy: 0 });
 
   const guestPyqSessionCountRef = useRef<number>(
-    typeof window !== 'undefined'
-      ? parseInt(sessionStorage.getItem('vocabclash_guest_pyq_session_count') || '0', 10) || 0
-      : 0
+    parseInt(safeGetSessionStorage('vocabclash_guest_pyq_session_count') || '0', 10) || 0
   );
   const guestPyqCorrectCountRef = useRef<number>(
-    typeof window !== 'undefined'
-      ? parseInt(sessionStorage.getItem('vocabclash_guest_pyq_session_correct') || '0', 10) || 0
-      : 0
+    parseInt(safeGetSessionStorage('vocabclash_guest_pyq_session_correct') || '0', 10) || 0
   );
   const guestPyqMistakeCountRef = useRef<number>(
-    typeof window !== 'undefined'
-      ? parseInt(sessionStorage.getItem('vocabclash_guest_pyq_session_mistakes') || '0', 10) || 0
-      : 0
+    parseInt(safeGetSessionStorage('vocabclash_guest_pyq_session_mistakes') || '0', 10) || 0
   );
 
   // Continuous drill session state - persists across tab switches for today and resets on a new day
@@ -734,7 +729,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
 
   // Auto-advance countdown timer settings (0 = off, 3, 5, 8 seconds)
   const [autoAdvanceSec, setAutoAdvanceSec] = useState<number>(() => {
-    const saved = localStorage.getItem('vocabclash_pyq_autonext');
+    const saved = safeGetLocalStorage('vocabclash_pyq_autonext');
     return saved !== null ? Number(saved) : 0;
   });
   const [countdown, setCountdown] = useState<number>(0);
@@ -742,7 +737,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
 
   const handleSetAutoAdvance = (sec: number) => {
     setAutoAdvanceSec(sec);
-    localStorage.setItem('vocabclash_pyq_autonext', String(sec));
+    safeSetLocalStorage('vocabclash_pyq_autonext', String(sec));
     if (sec === 0) {
       setCountdown(0);
     } else if (isAnswered) {
@@ -1140,7 +1135,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
     if (isAdvancingRef.current) return;
 
     // Check if non-logged-in guest completed 10 questions and hasn't seen the prompt yet
-    const promptAlreadyShown = typeof window !== 'undefined' && localStorage.getItem('guestPyqSignupPromptShown') === 'true';
+    const promptAlreadyShown = safeGetLocalStorage('guestPyqSignupPromptShown') === 'true';
     if (!currentUser && guestPyqSessionCountRef.current >= 10 && !promptAlreadyShown) {
       setIsCountdownPaused(true);
       setShowGuestPyqModal(true);

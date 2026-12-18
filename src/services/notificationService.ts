@@ -20,6 +20,7 @@ import { auth, db } from './firebaseService';
 import { isAndroidCapacitor, isNativeCapacitor, isWebBrowser } from '../utils/platform';
 import { resolveVapidConfig } from '../config/notificationConfig';
 import { isOnboardingPendingOnFreshLaunch } from '../utils/onboardingManager';
+import { safeGetLocalStorage } from '../utils/safeStorage';
 import type {
   AdminCampaignStudioData,
   AdminNotificationStatusResponse,
@@ -306,15 +307,15 @@ class VocabClashNotificationService {
 
   constructor() {
     this.readState = safeJsonParse<NotificationReadState>(
-      typeof window !== 'undefined' ? localStorage.getItem(STORAGE_KEYS.READ_STATE) : null,
+      safeGetLocalStorage(STORAGE_KEYS.READ_STATE),
       { lastReadAt: 0, readIds: [] }
     );
     this.dismissedIds = safeJsonParse<string[]>(
-      typeof window !== 'undefined' ? localStorage.getItem(STORAGE_KEYS.DISMISSED_IDS) : null,
+      safeGetLocalStorage(STORAGE_KEYS.DISMISSED_IDS),
       []
     );
     const savedPrefs = safeJsonParse<Partial<NotificationPreferences>>(
-      typeof window !== 'undefined' ? localStorage.getItem(STORAGE_KEYS.PREFS) : null,
+      safeGetLocalStorage(STORAGE_KEYS.PREFS),
       {}
     );
     this.preferences = {
@@ -326,10 +327,8 @@ class VocabClashNotificationService {
       },
       timezone: getUserTimezone(),
     };
-    if (typeof window !== 'undefined') {
-      this.registeredTokenFingerprint = localStorage.getItem(STORAGE_KEYS.REGISTERED_FINGERPRINT);
-      this.practiceCompletedForPrompt = localStorage.getItem(STORAGE_KEYS.PRACTICE_COMPLETED) === '1';
-    }
+    this.registeredTokenFingerprint = safeGetLocalStorage(STORAGE_KEYS.REGISTERED_FINGERPRINT);
+    this.practiceCompletedForPrompt = safeGetLocalStorage(STORAGE_KEYS.PRACTICE_COMPLETED) === '1';
   }
 
   public async initialize(uid: string | null): Promise<void> {

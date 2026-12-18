@@ -181,29 +181,41 @@ export function getISTPreviousMonthRange(nowMs: number = Date.now()): DateRange 
 }
 
 /**
+ * Reads local normalized attempts array from localStorage along with read failure status
+ */
+function readLocalAttemptsWithStatus(): { attempts: NormalizedAttempt[]; readFailed: boolean } {
+  if (typeof window === 'undefined') return { attempts: [], readFailed: false };
+  try {
+    const storage = window.localStorage;
+    if (!storage) return { attempts: [], readFailed: true };
+    const raw = storage.getItem(STORAGE_KEY_ATTEMPTS_LOG);
+    if (!raw) return { attempts: [], readFailed: false };
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return { attempts: [], readFailed: true };
+    return { attempts: parsed, readFailed: false };
+  } catch (e) {
+    console.warn('Failed to parse local attempts log:', e);
+    return { attempts: [], readFailed: true };
+  }
+}
+
+/**
  * Reads local normalized attempts array from localStorage
  */
 function getLocalAttempts(): NormalizedAttempt[] {
-  if (typeof window === 'undefined' || !window.localStorage) return [];
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY_ATTEMPTS_LOG);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch (e) {
-    console.warn('Failed to parse local attempts log:', e);
-    return [];
-  }
+  return readLocalAttemptsWithStatus().attempts;
 }
 
 /**
  * Saves local normalized attempts array to localStorage
  */
 function saveLocalAttempts(attempts: NormalizedAttempt[]): void {
-  if (typeof window === 'undefined' || !window.localStorage) return;
+  if (typeof window === 'undefined') return;
   try {
+    const storage = window.localStorage;
+    if (!storage) return;
     const trimmed = attempts.slice(-MAX_LOCAL_ATTEMPTS);
-    localStorage.setItem(STORAGE_KEY_ATTEMPTS_LOG, JSON.stringify(trimmed));
+    storage.setItem(STORAGE_KEY_ATTEMPTS_LOG, JSON.stringify(trimmed));
   } catch (e) {
     console.warn('Failed to save local attempts log:', e);
   }
@@ -240,9 +252,11 @@ export function recordAttemptEvent(data: {
     responseTimeMs: data.responseTimeMs,
   };
 
-  const current = getLocalAttempts();
-  current.push(attempt);
-  saveLocalAttempts(current);
+  const { attempts: current, readFailed } = readLocalAttemptsWithStatus();
+  if (!readFailed) {
+    current.push(attempt);
+    saveLocalAttempts(current);
+  }
 
   // Dispatch browser update event
   if (typeof window !== 'undefined') {
@@ -394,8 +408,9 @@ export function getAuthoritativeAttempts(): NormalizedAttempt[] {
  * Resets locally cached authoritative attempts on user sign-out
  */
 export function resetAuthoritativeAttempts(): void {
-  if (typeof window === 'undefined' || !window.localStorage) return;
+  if (typeof window === 'undefined') return;
   try {
+    if (!window.localStorage) return;
     localStorage.removeItem(STORAGE_KEY_ATTEMPTS_LOG);
   } catch (e) {
     console.warn('Failed to reset authoritative attempts log:', e);

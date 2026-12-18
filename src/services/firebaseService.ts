@@ -93,6 +93,7 @@ import {
   selectInlineVaultSlice,
   splitVaultIntoChunks,
 } from '../utils/vaultSyncUtils';
+import { safeGetLocalStorage } from '../utils/safeStorage';
 
 // Suppress internal Firestore connection retry & offline warnings
 try {
@@ -805,11 +806,11 @@ export async function checkRedirectAuthResult(): Promise<FirebaseUser | null> {
     }
     return null;
   } catch (err: any) {
-    if (typeof sessionStorage !== 'undefined') {
-      try {
+    try {
+      if (typeof sessionStorage !== 'undefined') {
         sessionStorage.removeItem('vclash_auth_redirect_pending');
-      } catch {}
-    }
+      }
+    } catch {}
     const code = String(err?.code || '').toLowerCase();
     const msg = String(err?.message || err || '').toLowerCase();
     console.error('[Auth: Diagnostic] getRedirectResult error:', { code, message: msg });
@@ -2323,9 +2324,16 @@ export async function fetchUserDataWithStatus(
   
   try {
     if (isFirestoreQuotaExhausted() && typeof window !== 'undefined') {
-      const cached = localStorage.getItem(`vocabclash_cloud_backup_${uid}`);
+      const cached = safeGetLocalStorage(`vocabclash_cloud_backup_${uid}`);
       if (cached) {
-        return { status: 'FOUND', data: JSON.parse(cached) as UserCloudData };
+        try {
+          const parsed = JSON.parse(cached);
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            return { status: 'FOUND', data: parsed as UserCloudData };
+          }
+        } catch {
+          // Ignore corrupted local backup and fall through cleanly to Firestore read
+        }
       }
     }
 
@@ -2353,10 +2361,13 @@ export async function fetchUserDataWithStatus(
     if (docSnapResult === TIMEOUT_TOKEN) {
       console.warn(`[Firestore] getDoc timed out after ${timeoutMs}ms for ${uid}`);
       if (typeof window !== 'undefined') {
-        const cached = localStorage.getItem(`vocabclash_cloud_backup_${uid}`);
+        const cached = safeGetLocalStorage(`vocabclash_cloud_backup_${uid}`);
         if (cached) {
           try {
-            return { status: 'ERROR_OR_TIMEOUT', data: JSON.parse(cached) as UserCloudData };
+            const parsed = JSON.parse(cached);
+            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+              return { status: 'ERROR_OR_TIMEOUT', data: parsed as UserCloudData };
+            }
           } catch {}
         }
       }
@@ -2489,12 +2500,15 @@ export async function fetchUserDataWithStatus(
   } catch (err) {
     handleFirestoreError(err, OperationType.GET, path);
     if (typeof window !== 'undefined') {
-      try {
-        const cached = localStorage.getItem(`vocabclash_cloud_backup_${uid}`);
-        if (cached) {
-          return { status: 'ERROR_OR_TIMEOUT', data: JSON.parse(cached) as UserCloudData, error: err };
-        }
-      } catch { /* ignore */ }
+      const cached = safeGetLocalStorage(`vocabclash_cloud_backup_${uid}`);
+      if (cached) {
+        try {
+          const parsed = JSON.parse(cached);
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            return { status: 'ERROR_OR_TIMEOUT', data: parsed as UserCloudData, error: err };
+          }
+        } catch { /* ignore */ }
+      }
     }
     return { status: 'ERROR_OR_TIMEOUT', data: null, error: err };
   }

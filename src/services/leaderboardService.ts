@@ -11,6 +11,7 @@ import {
 import { db, auth, sanitizeForFirestore } from './firebaseService';
 import { PlayerProfile, LeaderboardUser } from '../types';
 import { INITIAL_LEADERBOARD, OPPONENT_POOL } from '../data/mockQuestions';
+import { safeGetLocalStorage } from '../utils/safeStorage';
 
 export const TOTAL_LEADERBOARD_ASPIRANTS = 5480;
 
@@ -250,7 +251,7 @@ export async function syncUserToLeaderboard(
       avatar: player.avatar || '👨‍💼',
       photoURL: resolvedPhotoURL,
       countryCode: player.countryCode || 'IN',
-      targetExam: player.targetExam || (typeof window !== 'undefined' ? localStorage.getItem('vocabclash_user_chosen_target_exam') : null) || 'SSC CGL - Assistant Section Officer (ASO - CSS / MEA / IB / 4600 GP)',
+      targetExam: player.targetExam || safeGetLocalStorage('vocabclash_user_chosen_target_exam') || 'SSC CGL - Assistant Section Officer (ASO - CSS / MEA / IB / 4600 GP)',
       rankPoints: sanitizedLP,
       tierTitle: sanitizedTierTitle,
       winRate: sanitizedWinRate,
@@ -336,7 +337,7 @@ export function buildMergedLeaderboard(
     avatar: currentPlayer.avatar || '👨‍💼',
     photoURL: currentUserPhotoURL,
     countryCode: currentPlayer.countryCode || 'IN',
-    targetExam: currentPlayer.targetExam || (typeof window !== 'undefined' ? localStorage.getItem('vocabclash_user_chosen_target_exam') : null) || 'SSC CGL - Assistant Section Officer (ASO - CSS / MEA / IB / 4600 GP)',
+    targetExam: currentPlayer.targetExam || safeGetLocalStorage('vocabclash_user_chosen_target_exam') || 'SSC CGL - Assistant Section Officer (ASO - CSS / MEA / IB / 4600 GP)',
     rankPoints: typeof currentPlayer.rankPoints === 'number' ? Math.max(0, currentPlayer.rankPoints) : 100,
     tierTitle: currentPlayer.tierTitle || 'Aspirant',
     winRate: typeof currentPlayer.accuracyRate === 'number' ? currentPlayer.accuracyRate : 0,
@@ -375,7 +376,7 @@ export function buildMergedLeaderboard(
       photoURL: isMe ? currentUserPhotoURL : realUser.photoURL,
       rankPoints: isMe ? currentPlayer.rankPoints : realUser.rankPoints,
       targetExam: isMe 
-        ? (currentPlayer.targetExam || (typeof window !== 'undefined' ? localStorage.getItem('vocabclash_user_chosen_target_exam') : null) || realUser.targetExam) 
+        ? (currentPlayer.targetExam || safeGetLocalStorage('vocabclash_user_chosen_target_exam') || realUser.targetExam) 
         : realUser.targetExam,
     });
   }

@@ -28,6 +28,7 @@ import { UserAvatar } from './UserAvatar';
 import { ExamAppearancesBadge } from './ExamAppearancesBadge';
 import { getAdaptiveQuestionTextClass } from '../utils/questionTypography';
 import { useTheme } from '../contexts/ThemeContext';
+import { safeGetSessionStorage } from '../utils/safeStorage';
 import { 
   Zap, 
   Clock, 
@@ -184,7 +185,7 @@ export const LiveDuelArena: React.FC<LiveDuelArenaProps> = ({
       const isFriendLobbyMatch = Boolean(matchState.realRoomId && matchState.realRoomId.startsWith('duel_friend_'));
       if (isFriendLobbyMatch) {
         hasLoggedQ1RenderRef.current = true;
-        const storedRole = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('vclash_friend_lobby_role') : null;
+        const storedRole = safeGetSessionStorage('vclash_friend_lobby_role');
         const isHostPlayer = storedRole === 'guest' ? false : (storedRole === 'host' ? true : (liveRoom ? liveRoom.player1.id === myPlayerId : true));
         if (isHostPlayer) {
           console.log(`[FriendLobbyTiming] S3: host first question rendered at ${Date.now()} (Q: ${currentQuestion.wordOrPhrase || currentQuestion.question})`);

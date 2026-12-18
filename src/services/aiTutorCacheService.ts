@@ -69,13 +69,15 @@ export function getDailyAiGenerationStatus(isPremium: boolean = false): {
 
   const today = getTodayKey();
   let count = 0;
-  if (typeof window !== 'undefined' && window.localStorage) {
+  if (typeof window !== 'undefined') {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY_DAILY_AI_USAGE);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && parsed.date === today && typeof parsed.count === 'number') {
-          count = parsed.count;
+      if (window.localStorage) {
+        const raw = localStorage.getItem(STORAGE_KEY_DAILY_AI_USAGE);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && parsed.date === today && typeof parsed.count === 'number') {
+            count = parsed.count;
+          }
         }
       }
     } catch {}
@@ -96,15 +98,17 @@ export function getDailyAiGenerationStatus(isPremium: boolean = false): {
  * ONLY called after a genuinely successful Gemini generation.
  */
 export function recordAiGenerationUsed(): number {
-  if (typeof window === 'undefined' || !window.localStorage) return 0;
+  if (typeof window === 'undefined') return 0;
   const today = getTodayKey();
   const current = getDailyAiGenerationStatus(false);
   const nextCount = current.count + 1;
   try {
-    localStorage.setItem(
-      STORAGE_KEY_DAILY_AI_USAGE,
-      JSON.stringify({ date: today, count: nextCount })
-    );
+    if (window.localStorage) {
+      localStorage.setItem(
+        STORAGE_KEY_DAILY_AI_USAGE,
+        JSON.stringify({ date: today, count: nextCount })
+      );
+    }
   } catch {}
   return Math.max(0, FREE_TIER_DAILY_LIMIT - nextCount);
 }

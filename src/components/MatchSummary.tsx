@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { 
   Trophy, 
   Award, 
@@ -19,9 +19,7 @@ import {
   Filter,
   CheckCircle2,
   XCircle,
-  Brain,
   Layers,
-  ChevronRight,
   ChevronDown,
   ChevronUp,
   BookOpen,
@@ -642,6 +640,7 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
   const [showShareModal, setShowShareModal] = useState<boolean>(false);
   const [activeTab, setActiveTab] = useState<'summary' | 'solutions'>('summary');
   const [filterType, setFilterType] = useState<'all' | 'mistakes' | 'correct'>('all');
+  const containerRef = useRef<HTMLDivElement>(null);
   
   if (!matchState) {
     return (
@@ -789,6 +788,22 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
     }
   }, [isWinner]);
 
+  useEffect(() => {
+    const resetScroll = () => {
+      if (containerRef.current) {
+        containerRef.current.scrollTop = 0;
+      }
+      const mainEl = document.getElementById('app-main-content');
+      if (mainEl) {
+        mainEl.scrollTop = 0;
+      }
+      window.scrollTo(0, 0);
+    };
+    resetScroll();
+    const frameId = window.requestAnimationFrame(resetScroll);
+    return () => window.cancelAnimationFrame(frameId);
+  }, [activeTab, filterType]);
+
   // Filter questions based on user selection
   const filteredQuestions = questions.map((q, idx) => {
     const pAns = playerAnswers[idx];
@@ -808,31 +823,32 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
 
   return (
     <div
+      ref={containerRef}
       className={`flex-1 min-h-0 w-full overflow-y-auto ${
         isDark ? 'bg-[#0A0B0E]' : 'bg-[#F8FAFC]'
-      } ${activeTab === 'solutions' ? 'p-0' : 'px-4 sm:px-6 py-4 sm:py-6'}`}
+      } ${activeTab === 'solutions' ? 'p-0' : 'px-3 sm:px-6 py-2.5 sm:py-4'}`}
     >
       {activeTab === 'summary' ? (
-        <div className="max-w-3xl lg:max-w-4xl mx-auto space-y-4 sm:space-y-5 pb-12">
+        <div className="max-w-2xl lg:max-w-3xl mx-auto space-y-2.5 sm:space-y-3 pb-3">
           {/* HERO RESULT CARD */}
           <div
             className={
               isDark
-                ? `bg-[#111318] rounded-xl border p-5 sm:p-6 relative overflow-hidden text-center flex flex-col items-center gap-4 ${
+                ? `bg-[#111318] rounded-xl border p-3 sm:p-5 relative overflow-hidden text-center flex flex-col items-center gap-2.5 sm:gap-3.5 ${
                     isWinner
                       ? 'border-[#14B8A6]'
                       : isDraw
                       ? 'border-[#3E4454]'
                       : 'border-[#DC2626]'
                   }`
-                : 'bg-white border border-[#E2E8F0] rounded-2xl p-5 sm:p-7 relative overflow-hidden text-center flex flex-col items-center gap-4'
+                : 'bg-white border border-[#E2E8F0] rounded-2xl p-3 sm:p-5 relative overflow-hidden text-center flex flex-col items-center gap-2.5 sm:gap-3.5'
             }
           >
             {/* Outcome Emblem & Title */}
-            <div className="relative z-10 flex flex-col items-center space-y-2">
+            <div className="relative z-10 flex flex-col items-center space-y-1">
               {isDark ? (
                 <div
-                  className={`w-12 h-12 rounded-xl border flex items-center justify-center ${
+                  className={`w-9 h-9 sm:w-11 sm:h-11 rounded-xl border flex items-center justify-center ${
                     isWinner
                       ? 'bg-[#0D2C28] border-[#14B8A6] text-[#2DD4BF]'
                       : isDraw
@@ -841,13 +857,13 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
                   }`}
                 >
                   {isWinner ? (
-                    <Trophy className="w-6 h-6" />
+                    <Trophy className="w-5 h-5 sm:w-5.5 sm:h-5.5" />
                   ) : isDraw ? (
-                    <Award className="w-6 h-6" />
+                    <Award className="w-5 h-5 sm:w-5.5 sm:h-5.5" />
                   ) : (
                     <svg
                       viewBox="0 0 24 24"
-                      className="w-6 h-6"
+                      className="w-5 h-5 sm:w-5.5 sm:h-5.5"
                       fill="none"
                       aria-hidden="true"
                     >
@@ -867,7 +883,7 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
                 </div>
               ) : (
                 <div
-                  className={`w-14 h-14 rounded-2xl border border-[#E2E8F0] flex items-center justify-center ${
+                  className={`w-9 h-9 sm:w-11 sm:h-11 rounded-xl border border-[#E2E8F0] flex items-center justify-center ${
                     isWinner
                       ? 'bg-[#E6F7F5] text-[#006A63]'
                       : isDraw
@@ -876,13 +892,13 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
                   }`}
                 >
                   {isWinner ? (
-                    <Trophy className="w-7 h-7" />
+                    <Trophy className="w-5 h-5 sm:w-5.5 sm:h-5.5" />
                   ) : isDraw ? (
-                    <Award className="w-7 h-7" />
+                    <Award className="w-5 h-5 sm:w-5.5 sm:h-5.5" />
                   ) : (
                     <svg
                       viewBox="0 0 24 24"
-                      className="w-7 h-7"
+                      className="w-5 h-5 sm:w-5.5 sm:h-5.5"
                       fill="none"
                       aria-hidden="true"
                     >
@@ -905,14 +921,14 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
               <h1
                 className={
                   isDark
-                    ? `font-['Domine',serif] text-2xl sm:text-3xl font-bold uppercase tracking-wider ${
+                    ? `font-['Domine',serif] text-xl sm:text-2xl font-bold uppercase tracking-wider leading-none ${
                         isWinner
                           ? 'text-[#2DD4BF]'
                           : isDraw
                           ? 'text-white'
                           : 'text-[#F87171]'
                       }`
-                    : `font-['Domine',serif] text-[28px] sm:text-3xl font-bold uppercase tracking-tight ${
+                    : `font-['Domine',serif] text-xl sm:text-2xl font-bold uppercase tracking-tight leading-none ${
                         isWinner
                           ? 'text-[#006A63]'
                           : isDraw
@@ -927,33 +943,33 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
               <p
                 className={
                   isDark
-                    ? 'text-sm text-[#D1D5DB] max-w-md mx-auto leading-relaxed'
-                    : 'text-sm text-[#475569] max-w-md mx-auto leading-relaxed'
+                    ? 'text-xs sm:text-sm text-[#D1D5DB] max-w-md mx-auto leading-snug'
+                    : 'text-xs sm:text-sm text-[#475569] max-w-md mx-auto leading-snug'
                 }
               >
                 {isWinner
-                  ? 'Splendid Performance! Promoted higher in Govt Exam Leaderboard.'
+                  ? 'Splendid match! Promoted on the leaderboard.'
                   : isDraw
-                  ? 'Well fought match! Both aspirants demonstrated strong vocabulary.'
-                  : 'Close fight! Review mistakes and performance diagnostic to master these PYQs.'}
+                  ? 'Well fought! Both aspirants scored evenly.'
+                  : 'Close fight! Tap Solutions below to review PYQs.'}
               </p>
             </div>
 
             {/* HEAD-TO-HEAD DUEL BOX */}
-            <div className={`relative z-10 w-full grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-xl mx-auto items-stretch ${isDark ? 'mt-3' : 'mt-1'}`}>
+            <div className="relative z-10 w-full grid grid-cols-2 gap-2.5 sm:gap-3.5 max-w-xl mx-auto items-stretch pt-2">
               {/* Player Box */}
               <div
                 className={
                   isDark
-                    ? 'bg-[#181B22] border border-[#8A4423] rounded-xl p-4 pt-6 flex flex-col items-center justify-between gap-2.5 text-center relative'
-                    : 'bg-[#F8FAFC] border border-[#B45309] rounded-2xl p-4 flex flex-col items-center justify-between gap-2.5 text-center relative'
+                    ? 'bg-[#181B22] border border-[#8A4423] rounded-xl p-2.5 pt-4 sm:p-3.5 sm:pt-4.5 flex flex-col items-center justify-between gap-1.5 sm:gap-2 text-center relative'
+                    : 'bg-[#F8FAFC] border border-[#B45309] rounded-2xl p-2.5 pt-4 sm:p-3.5 sm:pt-4.5 flex flex-col items-center justify-between gap-1.5 sm:gap-2 text-center relative'
                 }
               >
                 <div
                   className={
                     isDark
-                      ? 'absolute -top-3 left-1/2 -translate-x-1/2 bg-[#C2410C] text-white text-[11px] font-semibold uppercase tracking-wider px-3 py-0.5 rounded-full'
-                      : 'px-2.5 py-0.5 rounded-full bg-[#FEF3C7] text-[#B45309] font-mono text-[11px] font-semibold uppercase'
+                      ? 'absolute -top-2.5 left-1/2 -translate-x-1/2 bg-[#C2410C] text-white text-[10px] font-semibold uppercase tracking-wider px-2.5 py-0.5 rounded-full whitespace-nowrap'
+                      : 'absolute -top-2.5 left-1/2 -translate-x-1/2 bg-[#FEF3C7] border border-[#F59E0B]/40 text-[#B45309] font-mono text-[10px] font-semibold uppercase px-2.5 py-0.5 rounded-full whitespace-nowrap'
                   }
                 >
                   YOU
@@ -964,35 +980,35 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
                   name={player?.name || 'You'}
                   className={
                     isDark
-                      ? 'w-12 h-12 rounded-xl bg-[#111318] border border-[#8A4423] text-white font-semibold flex items-center justify-center text-lg shrink-0 overflow-hidden'
-                      : 'w-12 h-12 rounded-xl bg-[#FFEDE8] text-[#9B2F00] border border-[#9B2F00] flex items-center justify-center text-2xl shrink-0 overflow-hidden'
+                      ? 'w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-[#111318] border border-[#8A4423] text-white font-semibold flex items-center justify-center text-base sm:text-lg shrink-0 overflow-hidden'
+                      : 'w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-[#FFEDE8] text-[#9B2F00] border border-[#9B2F00] flex items-center justify-center text-lg sm:text-xl shrink-0 overflow-hidden'
                   }
                 />
                 <div className="min-w-0 w-full">
-                  <div className={isDark ? 'font-semibold text-base text-white truncate' : 'font-semibold text-base text-[#0F172A] truncate'}>
+                  <div className={isDark ? 'font-semibold text-xs sm:text-sm text-white truncate' : 'font-semibold text-xs sm:text-sm text-[#0F172A] truncate'}>
                     {player?.name || 'You'}
                   </div>
                 </div>
                 <div
                   className={
                     isDark
-                      ? 'w-full bg-[#111318] border border-[#272B36] rounded-xl py-3 px-4 flex items-center justify-between gap-2 relative group/score'
-                      : 'w-full bg-white border border-[#E2E8F0] rounded-xl py-2.5 px-3 flex items-center justify-between gap-2 relative group/score'
+                      ? 'w-full bg-[#111318] border border-[#272B36] rounded-xl py-1.5 px-2 sm:py-2 sm:px-3 flex items-center justify-between gap-1 relative group/score'
+                      : 'w-full bg-white border border-[#E2E8F0] rounded-xl py-1.5 px-2 sm:py-2 sm:px-3 flex items-center justify-between gap-1 relative group/score'
                   }
                 >
-                  <div className="w-8 shrink-0" />
-                  <div className="flex flex-col items-center">
+                  <div className="w-7 sm:w-8 shrink-0" />
+                  <div className="flex flex-col items-center min-w-0">
                     <div
                       className={
                         isDark
-                          ? 'text-2xl font-bold text-white font-mono tabular-nums tracking-tight'
-                          : 'text-2xl font-bold text-[#B45309] font-mono tabular-nums tracking-tight'
+                          ? 'text-xl sm:text-2xl font-bold text-white font-mono tabular-nums tracking-tight leading-tight'
+                          : 'text-xl sm:text-2xl font-bold text-[#B45309] font-mono tabular-nums tracking-tight leading-tight'
                       }
                     >
                       {playerScore}
                     </div>
                     <div
-                      className={`text-xs font-mono mt-0.5 tabular-nums font-semibold ${
+                      className={`text-[11px] font-mono tabular-nums font-semibold ${
                         isDark
                           ? playerLpChange >= 0 ? 'text-[#2DD4BF]' : 'text-[#F87171]'
                           : playerLpChange >= 0 ? 'text-[#006A63]' : 'text-[#BA1A1A]'
@@ -1016,8 +1032,8 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
                     title="Share result"
                     className={
                       isDark
-                        ? 'w-8 h-8 shrink-0 flex items-center justify-center rounded-lg bg-[#181B22] hover:bg-[#222630] border border-[#272B36] text-[#9CA3AF] hover:text-white transition-colors active:scale-90 cursor-pointer group/btn'
-                        : 'w-8 h-8 shrink-0 flex items-center justify-center rounded-lg bg-[#F1F5F9] hover:bg-[#E2E8F0] text-[#475569] hover:text-[#0F172A] transition-colors active:scale-90 cursor-pointer group/btn'
+                        ? 'w-7 h-7 sm:w-8 sm:h-8 shrink-0 flex items-center justify-center rounded-lg bg-[#181B22] hover:bg-[#222630] border border-[#272B36] text-[#9CA3AF] hover:text-white transition-colors active:scale-90 cursor-pointer group/btn'
+                        : 'w-7 h-7 sm:w-8 sm:h-8 shrink-0 flex items-center justify-center rounded-lg bg-[#F1F5F9] hover:bg-[#E2E8F0] text-[#475569] hover:text-[#0F172A] transition-colors active:scale-90 cursor-pointer group/btn'
                     }
                   >
                     <Share2 className="w-3.5 h-3.5 group-hover/btn:scale-110 transition-transform" />
@@ -1029,15 +1045,15 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
               <div
                 className={
                   isDark
-                    ? 'bg-[#181B22] border border-[#272B36] rounded-xl p-4 pt-6 flex flex-col items-center justify-between gap-2.5 text-center relative'
-                    : 'bg-[#F8FAFC] border border-[#E2E8F0] rounded-2xl p-4 flex flex-col items-center justify-between gap-2.5 text-center relative'
+                    ? 'bg-[#181B22] border border-[#272B36] rounded-xl p-2.5 pt-4 sm:p-3.5 sm:pt-4.5 flex flex-col items-center justify-between gap-1.5 sm:gap-2 text-center relative'
+                    : 'bg-[#F8FAFC] border border-[#E2E8F0] rounded-2xl p-2.5 pt-4 sm:p-3.5 sm:pt-4.5 flex flex-col items-center justify-between gap-1.5 sm:gap-2 text-center relative'
                 }
               >
                 <div
                   className={
                     isDark
-                      ? 'absolute -top-3 left-1/2 -translate-x-1/2 bg-[#111318] border border-[#3E4454] text-[#D1D5DB] text-[11px] font-semibold uppercase tracking-wider px-3 py-0.5 rounded-full'
-                      : 'px-2.5 py-0.5 rounded-full bg-[#F1F5F9] text-[#475569] font-mono text-[11px] font-semibold uppercase'
+                      ? 'absolute -top-2.5 left-1/2 -translate-x-1/2 bg-[#111318] border border-[#3E4454] text-[#D1D5DB] text-[10px] font-semibold uppercase tracking-wider px-2.5 py-0.5 rounded-full whitespace-nowrap'
+                      : 'absolute -top-2.5 left-1/2 -translate-x-1/2 bg-[#F1F5F9] border border-[#E2E8F0] text-[#475569] font-mono text-[10px] font-semibold uppercase px-2.5 py-0.5 rounded-full whitespace-nowrap'
                   }
                 >
                   OPPONENT
@@ -1048,33 +1064,33 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
                   name={opponent.name || 'Opponent'}
                   className={
                     isDark
-                      ? 'w-12 h-12 rounded-xl bg-[#3A190A] border border-[#8A4423] text-[#FB923C] font-semibold flex items-center justify-center text-lg shrink-0 overflow-hidden'
-                      : 'w-12 h-12 rounded-xl bg-[#FEF3C7] text-[#B45309] border border-[#B45309] flex items-center justify-center text-2xl shrink-0 overflow-hidden'
+                      ? 'w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-[#3A190A] border border-[#8A4423] text-[#FB923C] font-semibold flex items-center justify-center text-base sm:text-lg shrink-0 overflow-hidden'
+                      : 'w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-[#FEF3C7] text-[#B45309] border border-[#B45309] flex items-center justify-center text-lg sm:text-xl shrink-0 overflow-hidden'
                   }
                 />
                 <div className="min-w-0 w-full">
-                  <div className={isDark ? 'font-semibold text-base text-white truncate' : 'font-semibold text-base text-[#0F172A] truncate'}>
+                  <div className={isDark ? 'font-semibold text-xs sm:text-sm text-white truncate' : 'font-semibold text-xs sm:text-sm text-[#0F172A] truncate'}>
                     {opponent.name || 'Opponent'}
                   </div>
                 </div>
                 <div
                   className={
                     isDark
-                      ? 'w-full bg-[#111318] border border-[#272B36] rounded-xl py-3 px-4 flex flex-col items-center'
-                      : 'w-full bg-white border border-[#E2E8F0] rounded-xl py-2.5 px-3 flex flex-col items-center'
+                      ? 'w-full bg-[#111318] border border-[#272B36] rounded-xl py-1.5 px-2 sm:py-2 sm:px-3 flex flex-col items-center'
+                      : 'w-full bg-white border border-[#E2E8F0] rounded-xl py-1.5 px-2 sm:py-2 sm:px-3 flex flex-col items-center'
                   }
                 >
                   <div
                     className={
                       isDark
-                        ? 'text-2xl font-bold text-[#FB923C] font-mono tabular-nums tracking-tight'
-                        : 'text-2xl font-bold text-[#B45309] font-mono tabular-nums tracking-tight'
+                        ? 'text-xl sm:text-2xl font-bold text-[#FB923C] font-mono tabular-nums tracking-tight leading-tight'
+                        : 'text-xl sm:text-2xl font-bold text-[#B45309] font-mono tabular-nums tracking-tight leading-tight'
                     }
                   >
                     {opponentScore}
                   </div>
                   <div
-                    className={`text-xs font-mono mt-0.5 tabular-nums font-semibold ${
+                    className={`text-[11px] font-mono tabular-nums font-semibold ${
                       isDark
                         ? opponentLpChange >= 0 ? 'text-[#2DD4BF]' : 'text-[#F87171]'
                         : opponentLpChange >= 0 ? 'text-[#006A63]' : 'text-[#BA1A1A]'
@@ -1087,34 +1103,34 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
             </div>
 
             {/* MATCH METRICS 3-COLUMN GRID */}
-            <div className="relative z-10 w-full grid grid-cols-3 gap-2.5 max-w-xl mx-auto items-stretch">
+            <div className="relative z-10 w-full grid grid-cols-3 gap-2 sm:gap-2.5 max-w-xl mx-auto items-stretch">
               <div
                 className={
                   isDark
-                    ? 'h-full bg-[#181B22] border border-[#272B36] rounded-xl p-3 flex flex-col items-center justify-between gap-1 text-center min-w-0'
-                    : 'bg-[#F8FAFC] border border-[#E2E8F0] rounded-2xl p-3 flex flex-col items-center justify-center gap-0.5 text-center'
+                    ? 'h-full bg-[#181B22] border border-[#272B36] rounded-xl p-2 sm:p-2.5 flex flex-col items-center justify-center gap-0.5 text-center min-w-0'
+                    : 'bg-[#F8FAFC] border border-[#E2E8F0] rounded-2xl p-2 sm:p-2.5 flex flex-col items-center justify-center gap-0.5 text-center min-w-0'
                 }
               >
                 <div
                   className={
                     isDark
-                      ? 'text-[11px] font-semibold text-[#9CA3AF] uppercase tracking-wider flex items-center justify-center gap-1'
-                      : 'text-[11px] font-semibold text-[#475569] uppercase tracking-wider'
+                      ? 'text-[10px] sm:text-[11px] font-semibold text-[#9CA3AF] uppercase tracking-wider flex items-center justify-center gap-1'
+                      : 'text-[10px] sm:text-[11px] font-semibold text-[#475569] uppercase tracking-wider'
                   }
                 >
-                  {isDark && <Target className="w-3 h-3 text-[#FB923C] shrink-0" />}
+                  {isDark && <Target className="w-3 h-3 text-[#FB923C] shrink-0 hidden sm:inline" />}
                   <span>Accuracy</span>
                 </div>
                 <div
                   className={
                     isDark
-                      ? 'text-lg font-bold text-white font-mono tabular-nums'
-                      : 'text-lg sm:text-xl font-bold text-[#0051AF] font-mono tabular-nums'
+                      ? 'text-base sm:text-lg font-bold text-white font-mono tabular-nums'
+                      : 'text-base sm:text-lg font-bold text-[#0051AF] font-mono tabular-nums'
                   }
                 >
                   {accuracyPct}%
                 </div>
-                <div className={isDark ? 'text-[11px] text-[#9CA3AF] tabular-nums' : 'text-[11px] font-medium text-[#475569] tabular-nums'}>
+                <div className={isDark ? 'text-[10px] sm:text-[11px] text-[#9CA3AF] tabular-nums' : 'text-[10px] sm:text-[11px] font-medium text-[#475569] tabular-nums'}>
                   {correctCount}/{totalQuestions} Correct
                 </div>
               </div>
@@ -1122,69 +1138,56 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
               <div
                 className={
                   isDark
-                    ? 'h-full bg-[#181B22] border border-[#272B36] rounded-xl p-3 flex flex-col items-center justify-between gap-1 text-center min-w-0'
-                    : 'bg-[#F8FAFC] border border-[#E2E8F0] rounded-2xl p-3 flex flex-col items-center justify-center gap-0.5 text-center'
+                    ? 'h-full bg-[#181B22] border border-[#272B36] rounded-xl p-2 sm:p-2.5 flex flex-col items-center justify-center gap-0.5 text-center min-w-0'
+                    : 'bg-[#F8FAFC] border border-[#E2E8F0] rounded-2xl p-2 sm:p-2.5 flex flex-col items-center justify-center gap-0.5 text-center min-w-0'
                 }
               >
                 <div
                   className={
                     isDark
-                      ? 'text-[11px] font-semibold text-[#9CA3AF] uppercase tracking-wider flex items-center justify-center gap-1'
-                      : 'text-[11px] font-semibold text-[#475569] uppercase tracking-wider'
+                      ? 'text-[10px] sm:text-[11px] font-semibold text-[#9CA3AF] uppercase tracking-wider flex items-center justify-center gap-1'
+                      : 'text-[10px] sm:text-[11px] font-semibold text-[#475569] uppercase tracking-wider'
                   }
                 >
-                  {isDark && <Zap className="w-3 h-3 text-[#FB923C] shrink-0" />}
+                  {isDark && <Zap className="w-3 h-3 text-[#FB923C] shrink-0 hidden sm:inline" />}
                   <span>Max Streak</span>
                 </div>
                 <div
                   className={
                     isDark
-                      ? 'text-lg font-bold text-[#FB923C] font-mono tabular-nums'
-                      : 'text-lg sm:text-xl font-bold text-[#B45309] font-mono tabular-nums'
+                      ? 'text-base sm:text-lg font-bold text-[#FB923C] font-mono tabular-nums'
+                      : 'text-base sm:text-lg font-bold text-[#B45309] font-mono tabular-nums'
                   }
                 >
                   {maxCombo}x
                 </div>
-                <div className={isDark ? 'text-[11px] text-[#9CA3AF]' : 'text-[11px] font-medium text-[#475569]'}>
-                  {isDark ? 'Combo Multiplier' : 'Combo'}
+                <div className={isDark ? 'text-[10px] sm:text-[11px] text-[#9CA3AF]' : 'text-[10px] sm:text-[11px] font-medium text-[#475569]'}>
+                  Combo
                 </div>
               </div>
 
-              {/* Solution Launcher Tile */}
+              {/* Solution Launcher Tile (Sleek Black) */}
               <button
+                type="button"
                 onClick={handleReviewSolutionsClick}
                 id="match-summary-solution-tile"
                 className={
                   isDark
-                    ? 'h-full bg-[#3A190A] hover:bg-[#4A200D] border border-[#8A4423] rounded-xl p-3 flex flex-col items-center justify-between gap-1 text-center transition-colors active:scale-95 group cursor-pointer min-w-0'
-                    : 'bg-[#F3E8FF] hover:bg-[#EDE9FE] border border-[#6D28D9] rounded-2xl p-3 flex flex-col items-center justify-center gap-0.5 text-center transition-colors active:scale-95 group cursor-pointer'
+                    ? 'h-full bg-[#050608] hover:bg-[#10131A] border border-[#3E4454] rounded-xl p-2 sm:p-2.5 flex flex-col items-center justify-center gap-0.5 text-center transition-colors active:scale-95 group cursor-pointer min-w-0'
+                    : 'h-full bg-[#0B0D12] hover:bg-[#171B24] border border-[#0B0D12] rounded-2xl p-2 sm:p-2.5 flex flex-col items-center justify-center gap-0.5 text-center transition-colors active:scale-95 group cursor-pointer min-w-0'
                 }
               >
-                <div
-                  className={
-                    isDark
-                      ? 'text-[11px] font-semibold text-[#FB923C] uppercase tracking-wider flex items-center justify-center gap-1'
-                      : 'text-[11px] font-semibold text-[#6D28D9] uppercase tracking-wider'
-                  }
-                >
-                  {isDark && <Brain className="w-3 h-3 text-[#FB923C] shrink-0" />}
+                <div className="text-[10px] sm:text-[11px] font-semibold text-[#CBD5E1] uppercase tracking-wider flex items-center justify-center gap-1">
                   <span>Solutions</span>
+                  <ArrowRight className="w-3 h-3 text-[#FB923C] group-hover:translate-x-0.5 transition-transform shrink-0" />
                 </div>
-                <div
-                  className={
-                    isDark
-                      ? 'text-base font-bold text-white font-mono tabular-nums flex items-center justify-center gap-0.5'
-                      : 'text-base sm:text-lg font-bold text-[#0F172A] font-mono tabular-nums flex items-center justify-center gap-0.5'
-                  }
-                >
+                <div className="text-base sm:text-lg font-bold text-white font-mono tabular-nums flex items-center justify-center gap-0.5">
                   <span>{totalQuestions} PYQs</span>
                 </div>
                 <div
-                  className={
-                    isDark
-                      ? 'text-[11px] font-semibold text-[#FB923C] tabular-nums'
-                      : 'text-[11px] font-semibold text-[#6D28D9] tabular-nums'
-                  }
+                  className={`text-[10px] sm:text-[11px] font-semibold tabular-nums ${
+                    mistakeCount > 0 ? 'text-[#FB923C]' : 'text-[#2DD4BF]'
+                  }`}
                 >
                   {mistakeCount > 0 ? `${mistakeCount} Mistakes` : '100% Correct'}
                 </div>
@@ -1192,105 +1195,44 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
             </div>
           </div>
 
-          {/* BIG PROMINENT "REVIEW ANSWERS" / "REVIEW MY MISTAKES" HERO BUTTON */}
-          <div className="max-w-xl mx-auto">
-            <button
-              onClick={handleReviewSolutionsClick}
-              id="match-summary-review-btn"
-              className={
-                isDark
-                  ? 'w-full text-left bg-[#C2410C] hover:bg-[#9A3412] border border-[#FB923C] rounded-xl p-4 flex items-center justify-between gap-3 transition-colors active:scale-[0.99] cursor-pointer group'
-                  : 'w-full text-left bg-[#F3E8FF] hover:bg-[#EDE9FE]/80 border border-[#6D28D9] rounded-2xl p-4 sm:p-5 flex items-center justify-between gap-3 transition-colors active:scale-[0.99] cursor-pointer group'
-              }
-            >
-              <div className="flex items-start sm:items-center gap-3.5 text-left">
-                <div
-                  className={
-                    isDark
-                      ? 'w-10 h-10 rounded-lg bg-[#3A190A] border border-[#8A4423] text-white flex items-center justify-center shrink-0'
-                      : 'w-11 h-11 rounded-xl bg-[#6D28D9] text-white flex items-center justify-center shrink-0'
-                  }
-                >
-                  <BookOpen className="w-5 h-5" />
-                </div>
-                <div className="space-y-1">
-                  <div
-                    className={
-                      isDark
-                        ? 'text-base font-semibold text-white flex items-center gap-2 flex-wrap'
-                        : 'text-base font-semibold text-[#0F172A] flex items-center gap-2 flex-wrap'
-                    }
-                  >
-                    <span>
-                      {mistakeCount > 0
-                        ? isDark
-                          ? `Review My ${mistakeCount} Mistakes →`
-                          : `Review My ${mistakeCount} Mistakes`
-                        : isDark
-                        ? 'Review All Answers →'
-                        : 'Review All Answers'}
-                    </span>
-                    {!isDark && mistakeCount > 0 && (
-                      <span className="text-[11px] font-mono bg-[#FEF3C7] text-[#B45309] font-semibold px-2.5 py-0.5 rounded-full uppercase tabular-nums">
-                        {mistakeCount} to revise
-                      </span>
-                    )}
-                  </div>
-                  <div className={isDark ? 'text-xs text-white/90 leading-snug' : 'text-xs sm:text-sm text-[#475569] leading-snug'}>
-                    Inspect all questions, Hindi meanings, answer analysis & performance breakdown
-                  </div>
-                </div>
-              </div>
-              {isDark ? (
-                mistakeCount > 0 ? (
-                  <span className="px-3 py-1 rounded-full bg-white text-[#0A0B0E] font-semibold text-[11px] uppercase tracking-wide shrink-0 tabular-nums">
-                    {mistakeCount} To Revise
-                  </span>
-                ) : (
-                  <ChevronRight className="w-5 h-5 text-white group-hover:translate-x-1 transition-transform shrink-0" />
-                )
-              ) : (
-                <ChevronRight className="w-5 h-5 text-[#6D28D9] group-hover:translate-x-1 transition-transform shrink-0" />
-              )}
-            </button>
-          </div>
-
           {/* PRIMARY ACTION BUTTONS (Play Next Match & Lobby) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 max-w-xl mx-auto">
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-3 max-w-xl mx-auto">
             <button
+              type="button"
               onClick={() => {
                 soundManager.playTap();
                 onPlayAgain();
               }}
               className={
                 isDark
-                  ? 'bg-white hover:bg-[#E5E7EB] text-[#0A0B0E] font-semibold p-3.5 sm:p-4 rounded-xl flex items-center justify-center gap-2 text-sm transition-colors active:scale-[0.98] cursor-pointer'
-                  : 'bg-[#9B2F00] hover:bg-[#7A2400] text-white font-semibold p-3.5 sm:p-4 rounded-xl flex items-center justify-center gap-2 text-sm transition-colors active:scale-[0.98] cursor-pointer'
+                  ? 'bg-white hover:bg-[#E5E7EB] text-[#0A0B0E] font-semibold py-2.5 sm:py-3.5 px-3 sm:px-4 rounded-xl flex items-center justify-center gap-1.5 sm:gap-2 text-xs sm:text-sm transition-colors active:scale-[0.98] cursor-pointer whitespace-nowrap'
+                  : 'bg-[#9B2F00] hover:bg-[#7A2400] text-white font-semibold py-2.5 sm:py-3.5 px-3 sm:px-4 rounded-xl flex items-center justify-center gap-1.5 sm:gap-2 text-xs sm:text-sm transition-colors active:scale-[0.98] cursor-pointer whitespace-nowrap'
               }
             >
-              <RotateCcw className="w-4 h-4" />
+              <RotateCcw className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
               <span>PLAY NEXT MATCH</span>
             </button>
 
             <button
+              type="button"
               onClick={() => {
                 soundManager.playTap();
                 onBackToLobby();
               }}
               className={
                 isDark
-                  ? 'bg-[#111318] hover:bg-[#181B22] text-white font-semibold p-3.5 sm:p-4 rounded-xl border border-[#272B36] flex items-center justify-center gap-2 text-sm transition-colors active:scale-[0.98] cursor-pointer'
-                  : 'bg-white hover:bg-[#F1F5F9] text-[#0F172A] font-semibold p-3.5 sm:p-4 rounded-xl border border-[#E2E8F0] flex items-center justify-center gap-2 text-sm transition-colors active:scale-[0.98] cursor-pointer'
+                  ? 'bg-[#111318] hover:bg-[#181B22] text-white font-semibold py-2.5 sm:py-3.5 px-3 sm:px-4 rounded-xl border border-[#272B36] flex items-center justify-center gap-1.5 sm:gap-2 text-xs sm:text-sm transition-colors active:scale-[0.98] cursor-pointer whitespace-nowrap'
+                  : 'bg-white hover:bg-[#F1F5F9] text-[#0F172A] font-semibold py-2.5 sm:py-3.5 px-3 sm:px-4 rounded-xl border border-[#E2E8F0] flex items-center justify-center gap-1.5 sm:gap-2 text-xs sm:text-sm transition-colors active:scale-[0.98] cursor-pointer whitespace-nowrap'
               }
             >
               <span>RETURN TO LOBBY</span>
-              <ArrowRight className="w-4 h-4" />
+              <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
             </button>
           </div>
 
           {/* AdSense Unit (Omitted after first duel for clean onboarding & retention, gated by ADS_ENABLED) */}
           {ADS_ENABLED && !isPremium && player.matchesPlayed > 1 && (
-            <div className="py-1 max-w-xl mx-auto">
+            <div className="pt-1 max-w-xl mx-auto">
               <AdSenseUnit slotId={ADSENSE_BANNER_SLOT} format="horizontal" isPremium={isPremium} />
             </div>
           )}
@@ -1308,128 +1250,85 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
                 : 'sticky top-0 z-30 w-full bg-[#F8FAFC]/95 border-b border-[#E2E8F0] backdrop-blur-md'
             }
           >
-            <div className="max-w-3xl lg:max-w-4xl mx-auto px-4 sm:px-6 py-3.5 space-y-3">
-              <div className="flex flex-col gap-2.5">
-                <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="max-w-3xl lg:max-w-4xl mx-auto px-3 sm:px-6 py-2 sm:py-2.5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundManager.playTap();
+                    setActiveTab('summary');
+                  }}
+                  className={
+                    isDark
+                      ? 'px-2.5 py-1.5 rounded-full bg-[#181B22] hover:bg-[#222630] text-[#D1D5DB] hover:text-white border border-[#272B36] text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer active:scale-95 shrink-0'
+                      : 'px-3 py-1.5 rounded-full bg-white hover:bg-[#F1F5F9] text-[#0F172A] border border-[#E2E8F0] text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer active:scale-95 shrink-0'
+                  }
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Back to Result</span>
+                </button>
+
+                <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                   <button
-                    onClick={() => {
-                      soundManager.playTap();
-                      setActiveTab('summary');
-                    }}
-                    className={
-                      isDark
-                        ? 'px-3 py-1.5 rounded-full bg-[#181B22] hover:bg-[#222630] text-[#D1D5DB] hover:text-white border border-[#272B36] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer active:scale-95 shrink-0'
-                        : 'px-3.5 py-1.5 rounded-full bg-white hover:bg-[#F1F5F9] text-[#0F172A] border border-[#E2E8F0] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer active:scale-95 shrink-0'
-                    }
-                  >
-                    <ArrowLeft className="w-3.5 h-3.5" />
-                    <span>Back to Result</span>
-                  </button>
-
-                  {/* Desktop Quick Match Triggers */}
-                  <div className="hidden sm:flex items-center gap-2 shrink-0">
-                    <button
-                      onClick={() => {
-                        soundManager.playTap();
-                        onPlayAgain();
-                      }}
-                      className={
-                        isDark
-                          ? 'bg-white hover:bg-[#E5E7EB] text-[#0A0B0E] font-semibold px-4 py-2 rounded-xl text-xs flex items-center justify-center gap-1.5 active:scale-95 cursor-pointer transition-colors'
-                          : 'bg-[#9B2F00] hover:bg-[#7A2400] text-white font-semibold px-4 py-2 rounded-full text-xs flex items-center justify-center gap-1.5 active:scale-95 cursor-pointer transition-colors'
-                      }
-                    >
-                      <RotateCcw className="w-3.5 h-3.5" />
-                      <span>Play Next</span>
-                    </button>
-
-                    <button
-                      onClick={() => {
-                        soundManager.playTap();
-                        onBackToLobby();
-                      }}
-                      className={
-                        isDark
-                          ? 'bg-[#181B22] hover:bg-[#222630] text-white border border-[#272B36] font-semibold px-4 py-2 rounded-xl text-xs flex items-center justify-center gap-1.5 active:scale-95 cursor-pointer transition-colors'
-                          : 'bg-white hover:bg-[#F1F5F9] text-[#0F172A] border border-[#E2E8F0] font-semibold px-4 py-2 rounded-full text-xs flex items-center justify-center gap-1.5 active:scale-95 cursor-pointer transition-colors'
-                      }
-                    >
-                      <span>Lobby</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-
-                {/* Title + Score Pill */}
-                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                  <h2
-                    className={
-                      isDark
-                        ? 'text-base sm:text-lg font-semibold text-white flex items-start sm:items-center gap-2 leading-snug'
-                        : "font-['Domine',serif] text-xl sm:text-2xl font-bold text-[#0F172A] flex items-start sm:items-center gap-2 leading-snug"
-                    }
-                  >
-                    <Brain className={`w-5 h-5 shrink-0 mt-0.5 sm:mt-0 ${isDark ? 'text-[#FB923C]' : 'text-[#0051AF]'}`} />
-                    <span>Match Solutions & Performance Diagnostic</span>
-                  </h2>
-
-                  {/* Score vs Pill */}
-                  <div
-                    className={
-                      isDark
-                        ? 'inline-flex self-start items-center gap-2 px-3.5 py-1.5 rounded-xl bg-[#181B22] border border-[#8A4423] font-mono text-xs tabular-nums'
-                        : 'inline-flex self-start items-center gap-1.5 px-3.5 py-1 rounded-full bg-white border border-[#E2E8F0] font-mono text-xs tabular-nums'
-                    }
-                  >
-                    <span className={isDark ? 'text-[#D1D5DB] font-medium' : 'text-[#0F172A] font-medium'}>Score:</span>
-                    <span className={isDark ? 'text-white font-semibold' : 'text-[#0F172A] font-semibold'}>
-                      {matchState.playerScore}
-                    </span>
-                    <span className={isDark ? 'text-[#9CA3AF] font-medium' : 'text-[#475569] font-medium'}>vs</span>
-                    <span className={isDark ? 'text-[#FB923C] font-semibold' : 'text-[#0F172A] font-semibold'}>
-                      {matchState.opponentScore}
-                    </span>
-                    <span className={isDark ? 'text-[#9CA3AF]' : 'text-[#94A3B8]'}>·</span>
-                    <span className={isDark ? 'text-[#D1D5DB] font-medium' : 'text-[#0051AF] font-semibold'}>
-                      Accuracy:
-                    </span>
-                    <span className={isDark ? 'text-[#FB923C] font-semibold' : 'text-[#0051AF] font-semibold'}>
-                      {accuracyPct}%
-                    </span>
-                  </div>
-                </div>
-
-                {/* Mobile Quick Match Triggers */}
-                <div className="grid grid-cols-2 gap-2.5 sm:hidden">
-                  <button
+                    type="button"
                     onClick={() => {
                       soundManager.playTap();
                       onPlayAgain();
                     }}
                     className={
                       isDark
-                        ? 'bg-white hover:bg-[#E5E7EB] text-[#0A0B0E] font-semibold px-4 py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 active:scale-95 cursor-pointer transition-colors'
-                        : 'bg-[#9B2F00] hover:bg-[#7A2400] text-white font-semibold px-4 py-2.5 rounded-full text-xs flex items-center justify-center gap-1.5 active:scale-95 cursor-pointer transition-colors'
+                        ? 'bg-white hover:bg-[#E5E7EB] text-[#0A0B0E] font-semibold px-3 sm:px-3.5 py-1.5 rounded-xl text-xs flex items-center justify-center gap-1 active:scale-95 cursor-pointer transition-colors'
+                        : 'bg-[#9B2F00] hover:bg-[#7A2400] text-white font-semibold px-3 sm:px-3.5 py-1.5 rounded-full text-xs flex items-center justify-center gap-1 active:scale-95 cursor-pointer transition-colors'
                     }
                   >
-                    <RotateCcw className="w-3.5 h-3.5" />
+                    <RotateCcw className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                     <span>Play Next</span>
                   </button>
 
                   <button
+                    type="button"
                     onClick={() => {
                       soundManager.playTap();
                       onBackToLobby();
                     }}
                     className={
                       isDark
-                        ? 'bg-[#181B22] hover:bg-[#222630] text-white border border-[#272B36] font-semibold px-4 py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 active:scale-95 cursor-pointer transition-colors'
-                        : 'bg-white hover:bg-[#F1F5F9] text-[#0F172A] border border-[#E2E8F0] font-semibold px-4 py-2.5 rounded-full text-xs flex items-center justify-center gap-1.5 active:scale-95 cursor-pointer transition-colors'
+                        ? 'bg-[#181B22] hover:bg-[#222630] text-white border border-[#272B36] font-semibold px-3 sm:px-3.5 py-1.5 rounded-xl text-xs flex items-center justify-center gap-1 active:scale-95 cursor-pointer transition-colors'
+                        : 'bg-white hover:bg-[#F1F5F9] text-[#0F172A] border border-[#E2E8F0] font-semibold px-3 sm:px-3.5 py-1.5 rounded-full text-xs flex items-center justify-center gap-1 active:scale-95 cursor-pointer transition-colors'
                     }
                   >
                     <span>Lobby</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
+                    <ArrowRight className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                   </button>
+                </div>
+              </div>
+
+              {/* Compact Title + Score */}
+              <div className="flex items-center justify-between gap-2">
+                <h2
+                  className={
+                    isDark
+                      ? "font-['Domine',serif] text-base sm:text-lg font-bold text-white leading-tight"
+                      : "font-['Domine',serif] text-base sm:text-lg font-bold text-[#0F172A] leading-tight"
+                  }
+                >
+                  Match Solutions
+                </h2>
+
+                <div
+                  className={
+                    isDark
+                      ? 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#181B22] border border-[#272B36] font-mono text-xs tabular-nums shrink-0'
+                      : 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-[#E2E8F0] font-mono text-xs tabular-nums shrink-0'
+                  }
+                >
+                  <span className={isDark ? 'text-white font-semibold' : 'text-[#0F172A] font-semibold'}>
+                    {matchState.playerScore}
+                  </span>
+                  <span className={isDark ? 'text-[#9CA3AF]' : 'text-[#64748B]'}>vs</span>
+                  <span className={isDark ? 'text-[#FB923C] font-semibold' : 'text-[#9B2F00] font-semibold'}>
+                    {matchState.opponentScore}
+                  </span>
                 </div>
               </div>
 
@@ -1442,18 +1341,19 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
                 }
               >
                 <button
+                  type="button"
                   onClick={() => {
                     soundManager.playTap();
                     setFilterType('all');
                   }}
                   className={
                     isDark
-                      ? `px-2.5 py-2 rounded-lg text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer tabular-nums ${
+                      ? `px-2 py-1.5 rounded-lg text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer tabular-nums ${
                           filterType === 'all'
                             ? 'bg-[#3A190A] text-white border border-[#8A4423]'
                             : 'text-[#D1D5DB] hover:text-white border border-transparent'
                         }`
-                      : `px-2.5 py-2 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                      : `px-2 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                           filterType === 'all'
                             ? 'bg-white text-[#0F172A] border border-[#E2E8F0] shadow-xs'
                             : 'text-[#475569] hover:text-[#0F172A] border border-transparent'
@@ -1464,18 +1364,19 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
                 </button>
 
                 <button
+                  type="button"
                   onClick={() => {
                     soundManager.playTap();
                     setFilterType('mistakes');
                   }}
                   className={
                     isDark
-                      ? `px-2.5 py-2 rounded-lg text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer tabular-nums ${
+                      ? `px-2 py-1.5 rounded-lg text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer tabular-nums ${
                           filterType === 'mistakes'
                             ? 'bg-[#3A190A] text-white border border-[#8A4423]'
                             : 'text-[#D1D5DB] hover:text-white border border-transparent'
                         }`
-                      : `px-2.5 py-2 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                      : `px-2 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                           filterType === 'mistakes'
                             ? 'bg-white text-[#0F172A] border border-[#E2E8F0] shadow-xs'
                             : 'text-[#475569] hover:text-[#0F172A] border border-transparent'
@@ -1487,18 +1388,19 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
                 </button>
 
                 <button
+                  type="button"
                   onClick={() => {
                     soundManager.playTap();
                     setFilterType('correct');
                   }}
                   className={
                     isDark
-                      ? `px-2.5 py-2 rounded-lg text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer tabular-nums ${
+                      ? `px-2 py-1.5 rounded-lg text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer tabular-nums ${
                           filterType === 'correct'
                             ? 'bg-[#3A190A] text-white border border-[#8A4423]'
                             : 'text-[#D1D5DB] hover:text-white border border-transparent'
                         }`
-                      : `px-2.5 py-2 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                      : `px-2 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                           filterType === 'correct'
                             ? 'bg-white text-[#0F172A] border border-[#E2E8F0] shadow-xs'
                             : 'text-[#475569] hover:text-[#0F172A] border border-transparent'
@@ -1513,7 +1415,7 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
           </div>
 
           {/* Questions List: Centered Cards with rich visual breakdown */}
-          <div className="flex-1 max-w-3xl lg:max-w-4xl w-full mx-auto px-4 sm:px-6 py-4 sm:py-6 space-y-4 pb-16">
+          <div className="flex-1 max-w-3xl lg:max-w-4xl w-full mx-auto px-3 sm:px-6 py-3 sm:py-4 space-y-3.5 pb-12">
             {filteredQuestions.length === 0 ? (
               <div
                 className={

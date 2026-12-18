@@ -163,16 +163,18 @@ export async function getVocabMentorReport(
   const storageKey = `${STORAGE_KEY_REPORT_PREFIX}${periodKey}`;
 
   // 1. Check local storage cache
-  if (!forceRefresh && typeof window !== 'undefined' && window.localStorage) {
+  if (!forceRefresh && typeof window !== 'undefined') {
     try {
-      const raw = localStorage.getItem(storageKey);
-      if (raw) {
-        const cached = JSON.parse(raw);
-        if (cached && cached.report && cached.periodKey === periodKey) {
-          const questionDiff = Math.abs((cached.totalAttempted || 0) - analytics.totalAttempted);
-          // If within 10 questions and generated recently, reuse!
-          if (questionDiff < 10) {
-            return cached.report;
+      if (window.localStorage) {
+        const raw = localStorage.getItem(storageKey);
+        if (raw) {
+          const cached = JSON.parse(raw);
+          if (cached && cached.report && cached.periodKey === periodKey) {
+            const questionDiff = Math.abs((cached.totalAttempted || 0) - analytics.totalAttempted);
+            // If within 10 questions and generated recently, reuse!
+            if (questionDiff < 10) {
+              return cached.report;
+            }
           }
         }
       }
@@ -267,17 +269,19 @@ function saveReportToCache(
   storageKey: string
 ): void {
   // Save locally
-  if (typeof window !== 'undefined' && window.localStorage) {
+  if (typeof window !== 'undefined') {
     try {
-      localStorage.setItem(
-        storageKey,
-        JSON.stringify({
-          report,
-          periodKey,
-          totalAttempted: analytics.totalAttempted,
-          savedAt: Date.now(),
-        })
-      );
+      if (window.localStorage) {
+        localStorage.setItem(
+          storageKey,
+          JSON.stringify({
+            report,
+            periodKey,
+            totalAttempted: analytics.totalAttempted,
+            savedAt: Date.now(),
+          })
+        );
+      }
     } catch {}
   }
 

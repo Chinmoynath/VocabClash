@@ -15,6 +15,7 @@ export default defineConfig(() => {
     server: {
       // HMR is disabled in AI Studio
       hmr: false,
+      allowedHosts: true as const,
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
     },
   };

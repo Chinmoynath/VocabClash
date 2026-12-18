@@ -35,9 +35,10 @@ export class BattleHistoryService {
 
   public getRecords(): BattleRecord[] {
     if (this.cache) return this.cache;
-    if (typeof window === 'undefined' || !window.localStorage) return [];
+    if (typeof window === 'undefined') return [];
 
     try {
+      if (!window.localStorage) return [];
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
@@ -74,9 +75,11 @@ export class BattleHistoryService {
     const updated = [newRecord, ...list].slice(0, 250);
     this.cache = updated;
 
-    if (typeof window !== 'undefined' && window.localStorage) {
+    if (typeof window !== 'undefined') {
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+        if (window.localStorage) {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+        }
       } catch (e) {
         console.warn('Failed to save battle record:', e);
       }

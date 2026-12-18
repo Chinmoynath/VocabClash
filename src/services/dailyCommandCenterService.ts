@@ -94,10 +94,11 @@ export const CATEGORY_DISPLAY_NAMES: Record<string, string> = {
  * Reads any active Top 100 category currently in progress from localStorage
  */
 export function getActiveTop100Progress(): ActiveTop100Info | null {
-  if (typeof window === 'undefined' || !window.localStorage) return null;
+  if (typeof window === 'undefined') return null;
   const categories: SscTop100Category[] = ['synonyms', 'antonyms', 'ows', 'idioms'];
   for (const cat of categories) {
     try {
+      if (!window.localStorage) return null;
       const localStr = localStorage.getItem(`vclash_ssc100_${cat}`);
       if (localStr) {
         const parsed = JSON.parse(localStr);

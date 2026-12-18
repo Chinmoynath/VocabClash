@@ -298,10 +298,11 @@ class SscTop100Service {
    */
   public resetLocalProgress(): void {
     this.progressMemoryCache.clear();
-    if (typeof window === 'undefined' || !window.localStorage) return;
+    if (typeof window === 'undefined') return;
     const categories: SscTop100Category[] = ['synonyms', 'antonyms', 'ows', 'idioms'];
     for (const cat of categories) {
       try {
+        if (!window.localStorage) return;
         localStorage.removeItem(`vclash_ssc100_${cat}`);
       } catch {
         // Safe ignore

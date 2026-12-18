@@ -56,28 +56,36 @@ export function isAdSystemActive(): boolean {
 export function getLastAdTimestamp(): number {
   if (!isAdSystemActive()) return 0;
   if (typeof window === 'undefined') return 0;
-  const val = localStorage.getItem(STORAGE_KEY_LAST_AD);
-  if (!val) {
-    // When someone first arrives, initialize to now so they get a full 10-minute grace period
-    const init = Date.now();
-    localStorage.setItem(STORAGE_KEY_LAST_AD, init.toString());
-    return init;
+  try {
+    const val = localStorage.getItem(STORAGE_KEY_LAST_AD);
+    if (!val) {
+      // When someone first arrives, initialize to now so they get a full 10-minute grace period
+      const init = Date.now();
+      localStorage.setItem(STORAGE_KEY_LAST_AD, init.toString());
+      return init;
+    }
+    return parseInt(val, 10) || 0;
+  } catch {
+    return Date.now();
   }
-  return parseInt(val, 10) || 0;
 }
 
 export function recordAdShown(): void {
   if (!isAdSystemActive()) return;
   if (typeof window === 'undefined') return;
-  localStorage.setItem(STORAGE_KEY_LAST_AD, Date.now().toString());
-  console.log('[AdMob:cooldown-recorded] 10-minute cooldown timestamp recorded');
+  try {
+    localStorage.setItem(STORAGE_KEY_LAST_AD, Date.now().toString());
+    console.log('[AdMob:cooldown-recorded] 10-minute cooldown timestamp recorded');
+  } catch {}
 }
 
 export function resetAdTimerForTest(): void {
   if (!isAdSystemActive()) return;
   if (typeof window === 'undefined') return;
   const tenMinsAgo = Date.now() - AD_INTERVAL_MS - 1000;
-  localStorage.setItem(STORAGE_KEY_LAST_AD, tenMinsAgo.toString());
+  try {
+    localStorage.setItem(STORAGE_KEY_LAST_AD, tenMinsAgo.toString());
+  } catch {}
 }
 
 export function isAdDue(isPremium: boolean, matchesPlayed?: number): boolean {

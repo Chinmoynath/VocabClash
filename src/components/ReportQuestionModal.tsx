@@ -1,21 +1,17 @@
 import React, { useState, useEffect } from 'react';
 import { soundManager } from '../utils/audio';
-import { 
-  X, 
-  AlertTriangle, 
-  Flag, 
-  Send, 
-  Check, 
-  Mail, 
-  Copy, 
-  BookOpen, 
-  HelpCircle, 
-  Sparkles,
-  CheckCircle2
+import {
+  X,
+  Flag,
+  Check,
+  Mail,
+  Copy,
+  CheckCircle2,
 } from 'lucide-react';
 import { Question } from '../types';
 import { submitQuestionReport } from '../services/pyqQualityAuditService';
 import { openMailto } from '../utils/externalLinks';
+import { useTheme } from '../contexts/ThemeContext';
 
 interface ReportQuestionModalProps {
   question: Question;
@@ -41,6 +37,7 @@ export const ReportQuestionModal: React.FC<ReportQuestionModalProps> = ({
   userEmail,
   userName,
 }) => {
+  const { isDark } = useTheme();
   const [selectedReason, setSelectedReason] = useState<string>('wrong_answer');
   const [notes, setNotes] = useState<string>('');
   const [copied, setCopied] = useState<boolean>(false);
@@ -53,7 +50,7 @@ export const ReportQuestionModal: React.FC<ReportQuestionModalProps> = ({
 
   const getReportBody = () => {
     const reasonLabel = REPORT_REASONS.find(r => r.id === selectedReason)?.label || selectedReason;
-    
+
     return `
 ========================================
 VOCABCLASH QUESTION DISCREPANCY REPORT
@@ -96,7 +93,6 @@ Timestamp: ${new Date().toISOString()}
     setIsSubmitting(true);
     let resolved = false;
 
-    // Safety timeout: ensure button never spins endlessly under any network conditions
     const safetyTimer = setTimeout(() => {
       if (!resolved) {
         resolved = true;
@@ -149,54 +145,102 @@ Timestamp: ${new Date().toISOString()}
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 animate-fadeIn">
-      <div className="w-full max-w-md bg-slate-900 border border-slate-700/90 rounded-3xl p-4 sm:p-5 shadow-2xl relative max-h-[92vh] overflow-y-auto space-y-4 no-scrollbar">
+    <div
+      className={`fixed inset-0 z-50 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 animate-fadeIn ${
+        isDark ? 'bg-black/75' : 'bg-slate-900/50'
+      }`}
+      onClick={onClose}
+    >
+      <div
+        className={`w-full max-w-md rounded-3xl p-4 sm:p-5 relative max-h-[92vh] overflow-y-auto space-y-4 no-scrollbar transition-colors ${
+          isDark
+            ? 'bg-[#12151C] border border-[#1F2430] text-[#F8FAFC] shadow-[0_20px_48px_rgba(0,0,0,0.65)]'
+            : 'bg-white border border-[#E2E8F0] text-[#0F172A] shadow-[0_14px_34px_rgba(15,23,42,0.12)]'
+        }`}
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Header */}
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-2xl bg-rose-500/20 border border-rose-400/30 flex items-center justify-center text-rose-400">
+          <div className="flex items-center gap-2.5">
+            <div
+              className={`w-8 h-8 rounded-2xl border flex items-center justify-center ${
+                isDark
+                  ? 'bg-[#2A1215] border-[#7F1D1D] text-rose-400'
+                  : 'bg-[#FEF2F2] border-[#FECACA] text-[#BA1A1A]'
+              }`}
+            >
               <Flag className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="font-extrabold text-sm text-slate-100 flex items-center gap-1.5">
+              <h3 className={`font-extrabold text-sm flex items-center gap-1.5 ${isDark ? 'text-[#F8FAFC]' : 'text-[#0F172A]'}`}>
                 Report Question
               </h3>
-              <p className="text-[11px] text-slate-400">Help maintain 100% accurate PYQ answer keys</p>
+              <p className={`text-[11px] ${isDark ? 'text-[#94A3B8]' : 'text-[#64748B]'}`}>
+                Help maintain 100% accurate PYQ answer keys
+              </p>
             </div>
           </div>
           <button
+            type="button"
             onClick={() => {
               soundManager.playTap();
               onClose();
             }}
-            className="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-750 text-slate-400 flex items-center justify-center border border-slate-700"
+            aria-label="Close report modal"
+            className={`w-8 h-8 rounded-full flex items-center justify-center border transition-colors cursor-pointer ${
+              isDark
+                ? 'bg-[#171B24] hover:bg-[#1E2430] text-[#94A3B8] hover:text-[#F8FAFC] border-[#262C3A]'
+                : 'bg-[#F8FAFC] hover:bg-[#F1F5F9] text-[#475569] hover:text-[#0F172A] border-[#E2E8F0]'
+            }`}
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Question Snapshot Card */}
-        <div className="bg-slate-850 border border-slate-750 rounded-2xl p-3 space-y-2">
+        <div
+          className={`border rounded-2xl p-3 space-y-2 ${
+            isDark
+              ? 'bg-[#171B24] border-[#262C3A]'
+              : 'bg-[#F8FAFC] border-[#E2E8F0]'
+          }`}
+        >
           <div className="flex items-center justify-between text-[11px]">
-            <span className="font-bold text-amber-400 uppercase font-mono tracking-wider">
+            <span
+              className={`font-bold uppercase font-mono tracking-wider ${
+                isDark ? 'text-amber-400' : 'text-[#B45309]'
+              }`}
+            >
               {question.category}
             </span>
-            <span className="text-slate-400 text-[10px]">
-              ID: <span className="font-mono text-slate-300">{question.id}</span>
+            <span className={`text-[10px] ${isDark ? 'text-[#94A3B8]' : 'text-[#64748B]'}`}>
+              ID: <span className={`font-mono ${isDark ? 'text-[#CBD5E1]' : 'text-[#334155]'}`}>{question.id}</span>
             </span>
           </div>
 
-          <div className="text-sm font-black text-slate-100">
-            "{question.wordOrPhrase}"
+          <div className={`text-sm font-black ${isDark ? 'text-[#F8FAFC]' : 'text-[#0F172A]'}`}>
+            &quot;{question.wordOrPhrase}&quot;
           </div>
 
-          <div className="bg-slate-900/80 p-2 rounded-xl border border-slate-800 text-xs text-slate-300 space-y-1">
-            <div className="text-[11px] text-slate-400">
-              Marked Answer: <b className="text-emerald-400 font-bold">{correctOptionText}</b>
+          <div
+            className={`p-2 rounded-xl border text-xs space-y-1 ${
+              isDark
+                ? 'bg-[#12151C] border-[#262C3A] text-[#CBD5E1]'
+                : 'bg-white border-[#E2E8F0] text-[#334155]'
+            }`}
+          >
+            <div className={`text-[11px] ${isDark ? 'text-[#94A3B8]' : 'text-[#64748B]'}`}>
+              Marked Answer:{' '}
+              <b className={`font-bold ${isDark ? 'text-[#2DD4BF]' : 'text-[#006A63]'}`}>
+                {correctOptionText}
+              </b>
             </div>
             {question.hindiMeaning && (
-              <div className="text-[11px] text-slate-400">
-                Hindi Meaning: <span className="text-slate-200">{question.hindiMeaning}</span>
+              <div className={`text-[11px] ${isDark ? 'text-[#94A3B8]' : 'text-[#64748B]'}`}>
+                Hindi Meaning:{' '}
+                <span className={isDark ? 'text-[#E2E8F0]' : 'text-[#0F172A]'}>
+                  {question.hindiMeaning}
+                </span>
               </div>
             )}
           </div>
@@ -204,36 +248,43 @@ Timestamp: ${new Date().toISOString()}
 
         {/* Issue Selection */}
         <div className="space-y-1.5">
-          <label className="text-[11px] font-bold text-slate-300">
+          <label className={`text-[11px] font-bold ${isDark ? 'text-[#CBD5E1]' : 'text-[#334155]'}`}>
             What is the issue with this question?
           </label>
           <div className="space-y-1">
-            {REPORT_REASONS.map(reason => (
-              <label
-                key={reason.id}
-                onClick={() => soundManager.playTap()}
-                className={`flex items-center gap-2 p-2 rounded-xl border cursor-pointer transition-all ${
-                  selectedReason === reason.id
-                    ? 'bg-rose-950/40 border-rose-500/80 text-rose-200 shadow-sm'
-                    : 'bg-slate-850 hover:bg-slate-800 border-slate-750 text-slate-300'
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="report_reason"
-                  checked={selectedReason === reason.id}
-                  onChange={() => setSelectedReason(reason.id)}
-                  className="w-3.5 h-3.5 text-rose-500 accent-rose-500"
-                />
-                <span className="text-xs font-medium">{reason.label}</span>
-              </label>
-            ))}
+            {REPORT_REASONS.map(reason => {
+              const isSelected = selectedReason === reason.id;
+              return (
+                <label
+                  key={reason.id}
+                  onClick={() => soundManager.playTap()}
+                  className={`flex items-center gap-2 p-2 rounded-xl border cursor-pointer transition-all ${
+                    isSelected
+                      ? isDark
+                        ? 'bg-[#2A1215]/75 border-rose-500/80 text-rose-200 shadow-sm'
+                        : 'bg-[#FEF2F2] border-[#BA1A1A] text-[#7F1D1D] shadow-sm'
+                      : isDark
+                        ? 'bg-[#171B24] hover:bg-[#1E2430] border-[#262C3A] text-[#CBD5E1]'
+                        : 'bg-[#F8FAFC] hover:bg-[#F1F5F9] border-[#E2E8F0] text-[#334155]'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="report_reason"
+                    checked={isSelected}
+                    onChange={() => setSelectedReason(reason.id)}
+                    className={`w-3.5 h-3.5 ${isDark ? 'accent-rose-500' : 'accent-[#BA1A1A]'}`}
+                  />
+                  <span className="text-xs font-medium">{reason.label}</span>
+                </label>
+              );
+            })}
           </div>
         </div>
 
         {/* Aspirant Note */}
         <div className="space-y-1.5">
-          <label className="text-[11px] font-bold text-slate-300">
+          <label className={`text-[11px] font-bold ${isDark ? 'text-[#CBD5E1]' : 'text-[#334155]'}`}>
             Additional Notes / Correct Explanation:
           </label>
           <textarea
@@ -241,7 +292,11 @@ Timestamp: ${new Date().toISOString()}
             value={notes}
             onChange={e => setNotes(e.target.value)}
             placeholder="e.g. As per SSC CGL 2023 official answer key, option B should be correct because..."
-            className="w-full bg-slate-850 border border-slate-700 rounded-xl p-2.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-rose-400 resize-none shadow-inner"
+            className={`w-full border rounded-xl p-2.5 text-xs focus:outline-none resize-none transition-colors ${
+              isDark
+                ? 'bg-[#171B24] border-[#262C3A] text-[#F8FAFC] placeholder-[#64748B] focus:border-rose-400 shadow-inner'
+                : 'bg-[#F8FAFC] border-[#CBD5E1] text-[#0F172A] placeholder-[#94A3B8] focus:border-[#BA1A1A]'
+            }`}
           />
         </div>
 
@@ -249,13 +304,26 @@ Timestamp: ${new Date().toISOString()}
         <div className="space-y-2">
           {submitted ? (
             <div className="space-y-2">
-              <div className="p-3 bg-emerald-950/80 border border-emerald-700/60 rounded-2xl text-center text-xs text-emerald-200 font-semibold flex items-center justify-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+              <div
+                className={`p-3 border rounded-2xl text-center text-xs font-semibold flex items-center justify-center gap-2 ${
+                  isDark
+                    ? 'bg-emerald-950/80 border-emerald-700/60 text-emerald-200'
+                    : 'bg-[#E6F7F5] border-[#99E2DB] text-[#004D47]'
+                }`}
+              >
+                <CheckCircle2
+                  className={`w-4 h-4 shrink-0 ${isDark ? 'text-[#2DD4BF]' : 'text-[#006A63]'}`}
+                />
                 <span>Report logged successfully for Admin Review!</span>
               </div>
               <button
+                type="button"
                 onClick={onClose}
-                className="w-full bg-slate-800 hover:bg-slate-750 text-slate-200 font-bold p-2.5 rounded-xl text-xs transition-colors"
+                className={`w-full font-bold p-2.5 rounded-xl text-xs border transition-colors cursor-pointer ${
+                  isDark
+                    ? 'bg-[#171B24] hover:bg-[#1E2430] text-[#E2E8F0] border-[#262C3A]'
+                    : 'bg-[#F8FAFC] hover:bg-[#F1F5F9] text-[#0F172A] border-[#CBD5E1]'
+                }`}
               >
                 Close
               </button>
@@ -263,9 +331,14 @@ Timestamp: ${new Date().toISOString()}
           ) : (
             <>
               <button
+                type="button"
                 onClick={handleSubmitReport}
                 disabled={isSubmitting}
-                className="w-full bg-rose-600 hover:bg-rose-500 active:scale-98 disabled:opacity-50 text-white font-extrabold p-3 rounded-2xl text-xs flex items-center justify-center gap-2 shadow-lg shadow-rose-950 transition-all"
+                className={`w-full active:scale-[0.98] disabled:opacity-50 text-white font-extrabold p-3 rounded-2xl text-xs flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                  isDark
+                    ? 'bg-rose-600 hover:bg-rose-500 shadow-lg shadow-black/40'
+                    : 'bg-[#BA1A1A] hover:bg-[#991B1B] shadow-md shadow-[#BA1A1A]/20'
+                }`}
               >
                 {isSubmitting ? (
                   <>
@@ -284,24 +357,32 @@ Timestamp: ${new Date().toISOString()}
                 <button
                   type="button"
                   onClick={handleSendEmail}
-                  className="flex-1 bg-slate-800/80 hover:bg-slate-750 border border-slate-700 text-slate-300 font-medium p-2 rounded-xl text-[11px] flex items-center justify-center gap-1.5 transition-colors"
+                  className={`flex-1 border font-medium p-2 rounded-xl text-[11px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                    isDark
+                      ? 'bg-[#171B24] hover:bg-[#1E2430] border-[#262C3A] text-[#CBD5E1]'
+                      : 'bg-[#F8FAFC] hover:bg-[#F1F5F9] border-[#E2E8F0] text-[#334155]'
+                  }`}
                 >
-                  <Mail className="w-3.5 h-3.5 text-slate-400" />
+                  <Mail className={`w-3.5 h-3.5 ${isDark ? 'text-[#94A3B8]' : 'text-[#64748B]'}`} />
                   <span>Email Support</span>
                 </button>
                 <button
                   type="button"
                   onClick={handleCopy}
-                  className="flex-1 bg-slate-800/80 hover:bg-slate-750 border border-slate-700 text-slate-300 font-medium p-2 rounded-xl text-[11px] flex items-center justify-center gap-1.5 transition-colors"
+                  className={`flex-1 border font-medium p-2 rounded-xl text-[11px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                    isDark
+                      ? 'bg-[#171B24] hover:bg-[#1E2430] border-[#262C3A] text-[#CBD5E1]'
+                      : 'bg-[#F8FAFC] hover:bg-[#F1F5F9] border-[#E2E8F0] text-[#334155]'
+                  }`}
                 >
                   {copied ? (
                     <>
-                      <Check className="w-3.5 h-3.5 text-emerald-400" />
-                      <span className="text-emerald-400">Copied!</span>
+                      <Check className={`w-3.5 h-3.5 ${isDark ? 'text-[#2DD4BF]' : 'text-[#006A63]'}`} />
+                      <span className={isDark ? 'text-[#2DD4BF]' : 'text-[#006A63]'}>Copied!</span>
                     </>
                   ) : (
                     <>
-                      <Copy className="w-3.5 h-3.5 text-slate-400" />
+                      <Copy className={`w-3.5 h-3.5 ${isDark ? 'text-[#94A3B8]' : 'text-[#64748B]'}`} />
                       <span>Copy Info</span>
                     </>
                   )}

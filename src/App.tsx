@@ -76,6 +76,11 @@ import {
   writeLocalVaultCache,
   writeVaultTombstones
 } from './utils/vaultSyncUtils';
+import {
+  safeGetLocalStorage,
+  safeSetLocalStorage,
+  safeRemoveLocalStorage,
+} from './utils/safeStorage';
 import { 
   auth, 
   saveUserDataToFirestore, 
@@ -309,23 +314,128 @@ export function cleanupLegacyUnscopedPlayerStorage(): void {
   } catch {}
 }
 
+let inMemoryFallbackGuestId: string | null = null;
+
+function generateFreshGuestId(): string {
+  return `guest_${Date.now().toString(36)}_${Math.random().toString(36).substring(2, 8)}`;
+}
+
 // Generates and persists a unique device guest ID so no two guest devices ever collide
 export function getOrCreateGuestId(): string {
   if (typeof window !== 'undefined') {
     try {
-      let gid = localStorage.getItem('vocabclash_guest_uid');
-      if (!gid || gid === 'user-live-1' || gid === 'user-cgl-1') {
-        gid = `guest_${Date.now().toString(36)}_${Math.random().toString(36).substring(2, 8)}`;
-        localStorage.setItem('vocabclash_guest_uid', gid);
+      const storage = window.localStorage;
+      if (storage) {
+        let gid = storage.getItem('vocabclash_guest_uid');
+        if (!gid || gid === 'user-live-1' || gid === 'user-cgl-1') {
+          gid = inMemoryFallbackGuestId || generateFreshGuestId();
+          inMemoryFallbackGuestId = gid;
+          try {
+            storage.setItem('vocabclash_guest_uid', gid);
+          } catch { /* ignore restricted/quota writes */ }
+        } else {
+          inMemoryFallbackGuestId = gid;
+        }
+        return gid;
       }
-      return gid;
-    } catch { /* ignore */ }
+    } catch { /* ignore restricted storage */ }
   }
-  return `guest_${Date.now().toString(36)}_${Math.random().toString(36).substring(2, 8)}`;
+  if (!inMemoryFallbackGuestId) {
+    inMemoryFallbackGuestId = generateFreshGuestId();
+  }
+  return inMemoryFallbackGuestId;
+}
+
+export type SubscriptionEntitlementStatus = 'unknown' | 'confirmed_free' | 'confirmed_vip';
+
+export function resolveInitialSubscriptionEntitlement(uid?: string | null): {
+  subscription: UserSubscription;
+  status: SubscriptionEntitlementStatus;
+  hydrated: boolean;
+} {
+  const targetUid = uid !== undefined ? uid : safeGetLocalStorage('vocabclash_last_active_user_uid');
+  const userKey = getSubscriptionStorageKey(targetUid);
+  const saved = safeGetLocalStorage(userKey) || safeGetLocalStorage(STORAGE_KEY_SUBSCRIPTION);
+  if (saved) {
+    try {
+      const parsed = JSON.parse(saved);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        const effective = resolveEffectiveSubscription(parsed);
+        if (effective.isPremium) {
+          return {
+            subscription: effective,
+            status: 'confirmed_vip',
+            hydrated: true,
+          };
+        }
+      }
+    } catch {
+      // Corrupted cache must remain unknown rather than downgrading to confirmed_free
+    }
+  }
+  return {
+    subscription: { ...INITIAL_SUBSCRIPTION },
+    status: 'unknown',
+    hydrated: false,
+  };
+}
+
+export function resolveSubscriptionOnCloudTimeout(params: {
+  uid: string;
+  email?: string | null;
+  cloudBackupSubscription?: UserSubscription | null;
+  cachedUserSubscriptionRaw?: string | null;
+  inMemorySubscription?: UserSubscription | null;
+  isSwitchingUser: boolean;
+  now?: number;
+}): {
+  subscription: UserSubscription | null;
+  status: SubscriptionEntitlementStatus;
+  hydrated: boolean;
+} {
+  const now = params.now ?? Date.now();
+  const manual = resolveManualEntitlement(params.uid, params.email);
+  if (manual && manual.isPremium) {
+    return { subscription: manual, status: 'confirmed_vip', hydrated: true };
+  }
+
+  if (params.cloudBackupSubscription) {
+    const effectiveBackup = resolveEffectiveSubscription(params.cloudBackupSubscription, now);
+    if (effectiveBackup.isPremium) {
+      return { subscription: effectiveBackup, status: 'confirmed_vip', hydrated: true };
+    }
+  }
+
+  if (params.cachedUserSubscriptionRaw) {
+    try {
+      const parsed = JSON.parse(params.cachedUserSubscriptionRaw);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        const effectiveCached = resolveEffectiveSubscription(parsed, now);
+        if (effectiveCached.isPremium) {
+          return { subscription: effectiveCached, status: 'confirmed_vip', hydrated: true };
+        }
+      }
+    } catch {
+      // Corrupted cache must never downgrade VIP or resolve as confirmed_free
+    }
+  }
+
+  if (!params.isSwitchingUser && params.inMemorySubscription) {
+    const effectiveInMem = resolveEffectiveSubscription(params.inMemorySubscription, now);
+    if (effectiveInMem.isPremium) {
+      return { subscription: effectiveInMem, status: 'confirmed_vip', hydrated: true };
+    }
+  }
+
+  return {
+    subscription: null,
+    status: 'unknown',
+    hydrated: false,
+  };
 }
 
 const resolveTargetExam = (cloudExam?: string | null, localExam?: string | null): string => {
-  const explicit = typeof window !== 'undefined' ? localStorage.getItem('vocabclash_user_chosen_target_exam') : null;
+  const explicit = safeGetLocalStorage('vocabclash_user_chosen_target_exam');
   if (explicit && explicit.trim()) return explicit;
   // If local exam is customized (not the legacy default), prefer it over a stale default
   if (localExam && localExam !== 'SSC CGL 2026 (GST Inspector)' && localExam.trim()) {
@@ -349,7 +459,7 @@ const INITIAL_PLAYER: PlayerProfile = {
   avatar: '👨‍💼',
   country: 'India',
   countryCode: 'IN',
-  targetExam: (typeof window !== 'undefined' && localStorage.getItem('vocabclash_user_chosen_target_exam')) || 'SSC CGL - Assistant Section Officer (ASO - CSS / MEA / IB / 4600 GP)',
+  targetExam: safeGetLocalStorage('vocabclash_user_chosen_target_exam') || 'SSC CGL - Assistant Section Officer (ASO - CSS / MEA / IB / 4600 GP)',
   rankPoints: 0,
   pyqScore: 0,
   tier: 'Aspirant',
@@ -720,11 +830,8 @@ export default function App() {
 
   // Saved words (Mistake vault) — restored from UID-scoped v3 cache, backup, or legacy v2
   const [savedWords, setSavedWords] = useState<SavedWord[]>(() => {
-    if (typeof window !== 'undefined') {
-      const lastActiveUid = localStorage.getItem('vocabclash_last_active_user_uid');
-      return readLocalVaultCache(lastActiveUid, { includeGuestFallback: false });
-    }
-    return [];
+    const lastActiveUid = safeGetLocalStorage('vocabclash_last_active_user_uid');
+    return readLocalVaultCache(lastActiveUid, { includeGuestFallback: false });
   });
   const savedWordsRef = useRef<SavedWord[]>(savedWords);
   savedWordsRef.current = savedWords;
@@ -735,47 +842,64 @@ export default function App() {
   const vaultSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const vaultRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // VIP / Premium Subscription state
-  const [subscription, setSubscription] = useState<UserSubscription>(() => {
-    if (typeof window !== 'undefined') {
-      const lastActiveUid = localStorage.getItem('vocabclash_last_active_user_uid');
-      const userKey = getSubscriptionStorageKey(lastActiveUid);
-      const saved = localStorage.getItem(userKey) || localStorage.getItem(STORAGE_KEY_SUBSCRIPTION);
-      if (saved) {
-        try { return resolveEffectiveSubscription(JSON.parse(saved)); } catch { /* ignore */ }
-      }
-    }
-    return INITIAL_SUBSCRIPTION;
-  });
+  // VIP / Premium Subscription state & tri-state entitlement tracker
+  const initialSubscriptionResolutionRef = useRef(resolveInitialSubscriptionEntitlement());
+  const [subscription, setSubscription] = useState<UserSubscription>(
+    () => initialSubscriptionResolutionRef.current.subscription
+  );
   const subscriptionRef = useRef<UserSubscription>(subscription);
   subscriptionRef.current = subscription;
 
+  const [subscriptionStatus, setSubscriptionStatus] = useState<SubscriptionEntitlementStatus>(
+    () => initialSubscriptionResolutionRef.current.status
+  );
+  const subscriptionStatusRef = useRef<SubscriptionEntitlementStatus>(subscriptionStatus);
+  subscriptionStatusRef.current = subscriptionStatus;
+
   // Explicit subscription entitlement hydration guard:
   // Starts FALSE when app/auth session begins and entitlement has not yet resolved from cloud/billing.
-  // Becomes TRUE only when confirmed from Firestore cloud subscription, local verified VIP cache,
-  // Google Play purchase reconciliation, or confirmed unauthenticated/guest state.
-  const [subscriptionHydrated, setSubscriptionHydrated] = useState<boolean>(() => {
-    if (typeof window !== 'undefined') {
-      const lastActiveUid = localStorage.getItem('vocabclash_last_active_user_uid');
-      const userKey = getSubscriptionStorageKey(lastActiveUid);
-      const saved = localStorage.getItem(userKey) || localStorage.getItem(STORAGE_KEY_SUBSCRIPTION);
-      if (saved) {
-        try {
-          const parsed = resolveEffectiveSubscription(JSON.parse(saved));
-          if (parsed && parsed.isPremium) {
-            return true; // Confirmed active VIP from previous valid session
-          }
-        } catch { /* ignore */ }
-      }
-    }
-    return false;
-  });
+  // Becomes TRUE when confirmed from Firestore, valid VIP cache, Play Billing, guest state,
+  // or after the bounded unknown-network grace period (without persisting isPremium: false).
+  const [subscriptionHydrated, setSubscriptionHydrated] = useState<boolean>(
+    () => initialSubscriptionResolutionRef.current.hydrated
+  );
   const subscriptionHydratedRef = useRef<boolean>(subscriptionHydrated);
+  const subscriptionTimeoutReleaseRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Keep ref synchronized with state
+  const clearSubscriptionTimeoutRelease = useCallback(() => {
+    if (subscriptionTimeoutReleaseRef.current) {
+      clearTimeout(subscriptionTimeoutReleaseRef.current);
+      subscriptionTimeoutReleaseRef.current = null;
+    }
+  }, []);
+
+  const scheduleBoundedSubscriptionHydrationRelease = useCallback((expectedUid: string) => {
+    clearSubscriptionTimeoutRelease();
+    subscriptionTimeoutReleaseRef.current = setTimeout(() => {
+      subscriptionTimeoutReleaseRef.current = null;
+      if (
+        activeAuthUidRef.current === expectedUid &&
+        subscriptionStatusRef.current === 'unknown' &&
+        !subscriptionRef.current.isPremium
+      ) {
+        // Release ad/UI hydration lock after bounded grace window while keeping status 'unknown'
+        // so unknown network state neither suppresses ads forever nor writes free state to storage.
+        subscriptionHydratedRef.current = true;
+        setSubscriptionHydrated(true);
+      }
+    }, 4500);
+  }, [clearSubscriptionTimeoutRelease]);
+
+  // Keep refs synchronized with state
   useEffect(() => {
     subscriptionHydratedRef.current = subscriptionHydrated;
   }, [subscriptionHydrated]);
+
+  useEffect(() => {
+    return () => {
+      clearSubscriptionTimeoutRelease();
+    };
+  }, [clearSubscriptionTimeoutRelease]);
 
   // Daily Streak state (evaluates day difference and resets to 0 if 1 day missed)
   const [streak, setStreak] = useState<DailyStreakState>(() => getInitialStreak());
@@ -1468,15 +1592,18 @@ export default function App() {
           isAnonymous: user.isAnonymous,
           providerId: user.providerData?.[0]?.providerId || 'firebase'
         });
-        const lastActiveUid = typeof window !== 'undefined' ? localStorage.getItem('vocabclash_last_active_user_uid') : null;
+        const lastActiveUid = safeGetLocalStorage('vocabclash_last_active_user_uid');
         const previousUid = previousUserUidRef.current;
         const priorUid = previousUid || lastActiveUid;
         const isSwitchingUser = !!priorUid && priorUid !== user.uid;
         if (isSwitchingUser) {
           console.log('[Auth] Account switch detected:', priorUid, '->', user.uid, '- purging previous user local cache');
+          clearSubscriptionTimeoutRelease();
           clearUserDataOnSignOut(priorUid);
           setPlayer({ ...INITIAL_PLAYER });
           setSubscription({ ...INITIAL_SUBSCRIPTION });
+          subscriptionStatusRef.current = 'unknown';
+          setSubscriptionStatus('unknown');
           subscriptionHydratedRef.current = false;
           setSubscriptionHydrated(false);
           savedWordsRef.current = [];
@@ -1487,21 +1614,25 @@ export default function App() {
           vaultDirtyRef.current = false;
           setIsProfileReady(false);
         }
-        if (typeof window !== 'undefined') {
-          localStorage.setItem('vocabclash_last_active_user_uid', user.uid);
-        }
+        safeSetLocalStorage('vocabclash_last_active_user_uid', user.uid);
 
         // SYNCHRONOUS USER SUBSCRIPTION RESTORATION:
         // If user already has a valid active VIP subscription cached under their UID, hydrate immediately
         const userSubKey = getSubscriptionStorageKey(user.uid);
-        const cachedUserSubRaw = typeof window !== 'undefined' ? localStorage.getItem(userSubKey) : null;
+        const cachedUserSubRaw = safeGetLocalStorage(userSubKey);
         if (cachedUserSubRaw) {
           try {
-            const parsedCachedSub = resolveEffectiveSubscription(JSON.parse(cachedUserSubRaw));
-            if (parsedCachedSub.isPremium) {
-              setSubscription(parsedCachedSub);
-              subscriptionHydratedRef.current = true;
-              setSubscriptionHydrated(true);
+            const parsedRaw = JSON.parse(cachedUserSubRaw);
+            if (parsedRaw && typeof parsedRaw === 'object' && !Array.isArray(parsedRaw)) {
+              const parsedCachedSub = resolveEffectiveSubscription(parsedRaw);
+              if (parsedCachedSub.isPremium) {
+                clearSubscriptionTimeoutRelease();
+                setSubscription(parsedCachedSub);
+                subscriptionStatusRef.current = 'confirmed_vip';
+                setSubscriptionStatus('confirmed_vip');
+                subscriptionHydratedRef.current = true;
+                setSubscriptionHydrated(true);
+              }
             }
           } catch {}
         }
@@ -1532,7 +1663,7 @@ export default function App() {
         setVaultHydratedUid(null);
         vaultHydratedUidRef.current = null;
         // Synchronously load user.uid's own local streak & vault cache
-        const hasExplicitLocalStreak = typeof window !== 'undefined' && Boolean(localStorage.getItem(getStreakStorageKey(user.uid)));
+        const hasExplicitLocalStreak = Boolean(safeGetLocalStorage(getStreakStorageKey(user.uid)));
         const userPreloadStreak = getInitialStreak(user.uid);
         setStreak(userPreloadStreak);
         if (hasExplicitLocalStreak && activeAuthUidRef.current === user.uid) {
@@ -1791,13 +1922,15 @@ export default function App() {
             const resolvedSub = resolveEffectiveSubscription(candidateSub);
 
             if (activeAuthUidRef.current === user.uid) {
+              clearSubscriptionTimeoutRelease();
+              const nextSubStatus: SubscriptionEntitlementStatus = resolvedSub.isPremium ? 'confirmed_vip' : 'confirmed_free';
               setSubscription(resolvedSub);
+              subscriptionStatusRef.current = nextSubStatus;
+              setSubscriptionStatus(nextSubStatus);
               subscriptionHydratedRef.current = true;
               setSubscriptionHydrated(true);
-              try {
-                localStorage.setItem(STORAGE_KEY_SUBSCRIPTION, JSON.stringify(resolvedSub));
-                localStorage.setItem(getSubscriptionStorageKey(user.uid), JSON.stringify(resolvedSub));
-              } catch {}
+              safeSetLocalStorage(STORAGE_KEY_SUBSCRIPTION, JSON.stringify(resolvedSub));
+              safeSetLocalStorage(getSubscriptionStorageKey(user.uid), JSON.stringify(resolvedSub));
               if (resolvedSub.isPremium) {
                 setShowHouseAdModal(false);
               }
@@ -1964,8 +2097,7 @@ export default function App() {
             {
               const localOnb = getStoredOnboardingState(user.uid);
               const legacySeen =
-                typeof window !== 'undefined' &&
-                localStorage.getItem(LEGACY_ONBOARDING_SEEN_KEY) === 'true';
+                safeGetLocalStorage(LEGACY_ONBOARDING_SEEN_KEY) === 'true';
               const totals = getPersistentTotals(user.uid);
               const dailyMap = getDailyStatsMap(user.uid);
               const bypass = shouldBypassOnboarding({
@@ -2091,11 +2223,16 @@ export default function App() {
             });
             setIsProfileReady(true);
 
+            clearSubscriptionTimeoutRelease();
             const manualEntitlement = resolveManualEntitlement(user.uid, user.email);
             if (manualEntitlement) {
               setSubscription(manualEntitlement);
+              subscriptionStatusRef.current = manualEntitlement.isPremium ? 'confirmed_vip' : 'confirmed_free';
+              setSubscriptionStatus(subscriptionStatusRef.current);
             } else {
               setSubscription(INITIAL_SUBSCRIPTION);
+              subscriptionStatusRef.current = 'confirmed_free';
+              setSubscriptionStatus('confirmed_free');
             }
             subscriptionHydratedRef.current = true;
             setSubscriptionHydrated(true);
@@ -2182,8 +2319,7 @@ export default function App() {
               } else {
                 const localOnb = getStoredOnboardingState(user.uid);
                 const legacySeen =
-                  typeof window !== 'undefined' &&
-                  localStorage.getItem(LEGACY_ONBOARDING_SEEN_KEY) === 'true';
+                  safeGetLocalStorage(LEGACY_ONBOARDING_SEEN_KEY) === 'true';
                 const totals = getPersistentTotals(user.uid);
                 const dailyMap = getDailyStatsMap(user.uid);
                 const bypass = shouldBypassOnboarding({
@@ -2214,15 +2350,33 @@ export default function App() {
           } else {
             // fetchResult.status === 'ERROR_OR_TIMEOUT'
             // Timeout, network failure, or Firestore error.
-            // CRITICAL SAFETY RULE: NEVER overwrite cloud data with default values (0 LP / Level 1 / [])!
+            // CRITICAL SAFETY RULE: NEVER overwrite cloud data or downgrade VIP entitlement!
             console.warn(`[Sync] Cloud profile fetch timed out or failed for ${user.uid} (${fetchResult.status}). Preserving authenticated UI state without cloud overwrite.`);
             
-            const manualEntitlement = resolveManualEntitlement(user.uid, user.email);
-            if (manualEntitlement) {
-              setSubscription(manualEntitlement);
+            const timeoutResolution = resolveSubscriptionOnCloudTimeout({
+              uid: user.uid,
+              email: user.email,
+              cloudBackupSubscription: cloudData?.subscription || null,
+              cachedUserSubscriptionRaw: safeGetLocalStorage(getSubscriptionStorageKey(user.uid)) || (!isSwitchingUser ? safeGetLocalStorage(STORAGE_KEY_SUBSCRIPTION) : null),
+              inMemorySubscription: subscriptionRef.current,
+              isSwitchingUser,
+            });
+            if (timeoutResolution.status === 'confirmed_vip' && timeoutResolution.subscription) {
+              clearSubscriptionTimeoutRelease();
+              setSubscription(timeoutResolution.subscription);
+              subscriptionStatusRef.current = 'confirmed_vip';
+              setSubscriptionStatus('confirmed_vip');
+              subscriptionHydratedRef.current = true;
+              setSubscriptionHydrated(true);
+              safeSetLocalStorage(STORAGE_KEY_SUBSCRIPTION, JSON.stringify(timeoutResolution.subscription));
+              safeSetLocalStorage(getSubscriptionStorageKey(user.uid), JSON.stringify(timeoutResolution.subscription));
+              setShowHouseAdModal(false);
+            } else {
+              subscriptionStatusRef.current = 'unknown';
+              setSubscriptionStatus('unknown');
+              // Do not immediately confirm free; allow a bounded grace window before releasing ads/UI
+              scheduleBoundedSubscriptionHydrationRelease(user.uid);
             }
-            subscriptionHydratedRef.current = true;
-            setSubscriptionHydrated(true);
 
             // Preserve any cached local/backup vault items during transient network timeout
             const fallbackTombstones = readVaultTombstones(user.uid);
@@ -2254,18 +2408,46 @@ export default function App() {
               }));
             }
             // If user had an existing UID-scoped local streak cache explicitly stored, mark ownership as user.uid
-            const hadExplicitLocalStreak = typeof window !== 'undefined' && Boolean(localStorage.getItem(getStreakStorageKey(user.uid)));
+            const hadExplicitLocalStreak = Boolean(safeGetLocalStorage(getStreakStorageKey(user.uid)));
             if (hadExplicitLocalStreak && activeAuthUidRef.current === user.uid) {
               streakHydratedUidRef.current = user.uid;
               setStreakHydratedUid(user.uid);
             }
-            // Schedule an automatic recovery fetch so vaultHydratedUidRef recovers cleanly as soon as network responds
+            // Schedule an automatic recovery fetch so vault & subscription recover cleanly as soon as network responds
             setTimeout(() => {
-              if (activeAuthUidRef.current !== user.uid || vaultHydratedUidRef.current === user.uid) return;
+              const needsVaultRecovery = vaultHydratedUidRef.current !== user.uid;
+              const needsSubRecovery = subscriptionStatusRef.current === 'unknown';
+              if (activeAuthUidRef.current !== user.uid || (!needsVaultRecovery && !needsSubRecovery)) return;
               fetchUserDataWithStatus(user.uid, 8000)
                 .then((retryRes) => {
                   if (activeAuthUidRef.current !== user.uid) return;
                   if (retryRes.status === 'FOUND' && retryRes.data) {
+                    const retryManual = resolveManualEntitlement(user.uid, user.email);
+                    let retryCandidate: UserSubscription | null = null;
+                    if (retryRes.data.subscription) {
+                      retryCandidate = retryRes.data.subscription;
+                      if (retryManual?.isPremium && (!retryRes.data.subscription.isPremium || (retryRes.data.subscription.expiresAt && retryRes.data.subscription.expiresAt < Date.now()))) {
+                        retryCandidate = retryManual;
+                      }
+                    } else if (retryManual) {
+                      retryCandidate = retryManual;
+                    }
+                    const retryResolvedSub = resolveEffectiveSubscription(retryCandidate);
+                    if (retryResolvedSub.isPremium || subscriptionStatusRef.current !== 'confirmed_vip') {
+                      clearSubscriptionTimeoutRelease();
+                      const nextStatus: SubscriptionEntitlementStatus = retryResolvedSub.isPremium ? 'confirmed_vip' : 'confirmed_free';
+                      setSubscription(retryResolvedSub);
+                      subscriptionStatusRef.current = nextStatus;
+                      setSubscriptionStatus(nextStatus);
+                      subscriptionHydratedRef.current = true;
+                      setSubscriptionHydrated(true);
+                      safeSetLocalStorage(STORAGE_KEY_SUBSCRIPTION, JSON.stringify(retryResolvedSub));
+                      safeSetLocalStorage(getSubscriptionStorageKey(user.uid), JSON.stringify(retryResolvedSub));
+                      if (retryResolvedSub.isPremium) {
+                        setShowHouseAdModal(false);
+                      }
+                    }
+
                     const retryTombstones = mergeTombstones(
                       readVaultTombstones(user.uid),
                       retryRes.data.vaultTombstones || []
@@ -2306,14 +2488,34 @@ export default function App() {
                         : null;
                       reconcileUserDailyTarget(user.uid, retryRes.data.dailyTarget, retryHistory);
                     }
+                  } else if (retryRes.status === 'NOT_FOUND' && subscriptionStatusRef.current !== 'confirmed_vip') {
+                    clearSubscriptionTimeoutRelease();
+                    const retryManual = resolveManualEntitlement(user.uid, user.email);
+                    const nextSub = retryManual || { ...INITIAL_SUBSCRIPTION };
+                    const nextStatus: SubscriptionEntitlementStatus = nextSub.isPremium ? 'confirmed_vip' : 'confirmed_free';
+                    setSubscription(nextSub);
+                    subscriptionStatusRef.current = nextStatus;
+                    setSubscriptionStatus(nextStatus);
+                    subscriptionHydratedRef.current = true;
+                    setSubscriptionHydrated(true);
                   }
                 })
-                .catch(() => {});
+                .catch(() => {})
+                .finally(() => {
+                  if (activeAuthUidRef.current === user.uid && subscriptionStatusRef.current === 'unknown') {
+                    clearSubscriptionTimeoutRelease();
+                    subscriptionHydratedRef.current = true;
+                    setSubscriptionHydrated(true);
+                  }
+                });
             }, 4000);
           }
         } catch (error) {
           if (activeAuthUidRef.current === user.uid) {
             console.warn('Session cloud data fetch failed, keeping local state safe:', error);
+            if (subscriptionStatusRef.current === 'unknown' && !subscriptionRef.current.isPremium) {
+              scheduleBoundedSubscriptionHydrationRelease(user.uid);
+            }
           }
         } finally {
           if (activeAuthUidRef.current === user.uid) {
@@ -2321,12 +2523,16 @@ export default function App() {
             setIsSyncing(false);
             setSessionLoaded(true);
             setIsProfileReady(true);
-            subscriptionHydratedRef.current = true;
-            setSubscriptionHydrated(true);
+            if (subscriptionStatusRef.current !== 'unknown' || subscriptionRef.current.isPremium) {
+              clearSubscriptionTimeoutRelease();
+              subscriptionHydratedRef.current = true;
+              setSubscriptionHydrated(true);
+            }
           }
         }
       } else {
         // If transitioning from a logged-in user to null (e.g. sign out occurred or token revoked)
+        clearSubscriptionTimeoutRelease();
         syncAnalyticsUserTypeFromAuth(null);
         top100ProgressService.handleSignOut();
         activeAuthUidRef.current = null;
@@ -2338,15 +2544,15 @@ export default function App() {
         vaultHydratedUidRef.current = null;
         vaultExplicitMutationRef.current = false;
         vaultDirtyRef.current = false;
-        const signingOutUid = previousUserUidRef.current || (typeof window !== 'undefined' ? localStorage.getItem('vocabclash_last_active_user_uid') : null);
+        const signingOutUid = previousUserUidRef.current || safeGetLocalStorage('vocabclash_last_active_user_uid');
         if (signingOutUid) {
           clearUserDataOnSignOut(signingOutUid);
         }
-        if (typeof window !== 'undefined') {
-          localStorage.removeItem('vocabclash_last_active_user_uid');
-        }
+        safeRemoveLocalStorage('vocabclash_last_active_user_uid');
         setPlayer({ ...INITIAL_PLAYER });
         setSubscription({ ...INITIAL_SUBSCRIPTION });
+        subscriptionStatusRef.current = 'confirmed_free';
+        setSubscriptionStatus('confirmed_free');
         subscriptionHydratedRef.current = true;
         setSubscriptionHydrated(true);
         savedWordsRef.current = [];
@@ -2379,9 +2585,7 @@ export default function App() {
         // Evaluate guest first-launch onboarding strictly after auth resolves (never flashes for signed-in users)
         {
           const guestOnb = getStoredOnboardingState(null);
-          const legacySeen =
-            typeof window !== 'undefined' &&
-            localStorage.getItem(LEGACY_ONBOARDING_SEEN_KEY) === 'true';
+          const legacySeen = safeGetLocalStorage(LEGACY_ONBOARDING_SEEN_KEY) === 'true';
           const guestStreak = getInitialStreak('guest');
           const guestTarget = getDailyTargetState(null);
           const guestTotals = getPersistentTotals(null);
@@ -2476,14 +2680,15 @@ export default function App() {
   }, [savedWords, currentUser, vaultHydratedUid, isAuthResolving]);
 
   useEffect(() => {
-    try {
-      const key = getSubscriptionStorageKey(currentUser?.uid);
-      localStorage.setItem(key, JSON.stringify(subscription));
-      if (currentUser?.uid) {
-        localStorage.removeItem(STORAGE_KEY_SUBSCRIPTION);
-      }
-    } catch {}
-  }, [subscription, currentUser]);
+    if (subscriptionStatus === 'unknown' && !subscription.isPremium) {
+      return;
+    }
+    const key = getSubscriptionStorageKey(currentUser?.uid);
+    safeSetLocalStorage(key, JSON.stringify(subscription));
+    if (currentUser?.uid) {
+      safeRemoveLocalStorage(STORAGE_KEY_SUBSCRIPTION);
+    }
+  }, [subscription, subscriptionStatus, currentUser]);
 
   // Save to user-scoped localStorage on streak change (Strictly guarded by streak hydration ownership)
   useEffect(() => {
@@ -2510,7 +2715,7 @@ export default function App() {
           currentUser.uid,
           { 
             player, 
-            subscription, 
+            subscription: (subscriptionStatusRef.current === 'unknown' && !subscription.isPremium) ? undefined : subscription, 
             streak, 
             savedWords: savedWordsRef.current, 
             dailyTarget: getDailyTargetState(currentUser.uid),
@@ -2612,14 +2817,21 @@ export default function App() {
         return;
       }
       if (cloudData.subscription && activeAuthUidRef.current === listenerUid && currentUser.uid === listenerUid) {
-        const cloudSub = resolveEffectiveSubscription(cloudData.subscription);
+        clearSubscriptionTimeoutRelease();
+        const manualEntitlement = resolveManualEntitlement(listenerUid, currentUser.email);
+        let candidateSub = cloudData.subscription;
+        if (manualEntitlement?.isPremium && (!cloudData.subscription.isPremium || (cloudData.subscription.expiresAt && cloudData.subscription.expiresAt < Date.now()))) {
+          candidateSub = manualEntitlement;
+        }
+        const cloudSub = resolveEffectiveSubscription(candidateSub);
+        const nextStatus: SubscriptionEntitlementStatus = cloudSub.isPremium ? 'confirmed_vip' : 'confirmed_free';
         setSubscription(cloudSub);
+        subscriptionStatusRef.current = nextStatus;
+        setSubscriptionStatus(nextStatus);
         subscriptionHydratedRef.current = true;
         setSubscriptionHydrated(true);
-        try {
-          localStorage.setItem(STORAGE_KEY_SUBSCRIPTION, JSON.stringify(cloudSub));
-          localStorage.setItem(getSubscriptionStorageKey(listenerUid), JSON.stringify(cloudSub));
-        } catch {}
+        safeSetLocalStorage(STORAGE_KEY_SUBSCRIPTION, JSON.stringify(cloudSub));
+        safeSetLocalStorage(getSubscriptionStorageKey(listenerUid), JSON.stringify(cloudSub));
         if (cloudSub.isPremium) {
           setShowHouseAdModal(false);
         }
@@ -2880,17 +3092,26 @@ export default function App() {
             setStreak(prev => evaluateStreakIntegrity(prev, getTodayDateString(), currentUser.uid));
           }
 
-          if (freshCloud.subscription && activeAuthUidRef.current === currentUser.uid) {
-            const effectiveSub = resolveEffectiveSubscription(freshCloud.subscription);
-            setSubscription(effectiveSub);
-            subscriptionHydratedRef.current = true;
-            setSubscriptionHydrated(true);
-            try {
-              localStorage.setItem(STORAGE_KEY_SUBSCRIPTION, JSON.stringify(effectiveSub));
-              localStorage.setItem(getSubscriptionStorageKey(currentUser.uid), JSON.stringify(effectiveSub));
-            } catch {}
-            if (effectiveSub.isPremium) {
-              setShowHouseAdModal(false);
+          if (activeAuthUidRef.current === currentUser.uid) {
+            const manualEntitlement = resolveManualEntitlement(currentUser.uid, currentUser.email);
+            if (freshCloud.subscription || manualEntitlement || subscriptionStatusRef.current === 'unknown') {
+              clearSubscriptionTimeoutRelease();
+              let candidateSub: UserSubscription | null = freshCloud.subscription || null;
+              if (manualEntitlement?.isPremium && (!candidateSub || !candidateSub.isPremium || (candidateSub.expiresAt && candidateSub.expiresAt < Date.now()))) {
+                candidateSub = manualEntitlement;
+              }
+              const effectiveSub = resolveEffectiveSubscription(candidateSub);
+              const nextStatus: SubscriptionEntitlementStatus = effectiveSub.isPremium ? 'confirmed_vip' : 'confirmed_free';
+              setSubscription(effectiveSub);
+              subscriptionStatusRef.current = nextStatus;
+              setSubscriptionStatus(nextStatus);
+              subscriptionHydratedRef.current = true;
+              setSubscriptionHydrated(true);
+              safeSetLocalStorage(STORAGE_KEY_SUBSCRIPTION, JSON.stringify(effectiveSub));
+              safeSetLocalStorage(getSubscriptionStorageKey(currentUser.uid), JSON.stringify(effectiveSub));
+              if (effectiveSub.isPremium) {
+                setShowHouseAdModal(false);
+              }
             }
           }
 
@@ -3112,14 +3333,15 @@ export default function App() {
         if (verifiedSub && verifiedSub.isPremium) {
           const effectiveSub = resolveEffectiveSubscription(verifiedSub);
           if (effectiveSub.isPremium) {
+            clearSubscriptionTimeoutRelease();
             console.log('[GooglePlayReconcile] Confirmed active Google Play entitlement from backend:', effectiveSub.planId);
             setSubscription(effectiveSub);
+            subscriptionStatusRef.current = 'confirmed_vip';
+            setSubscriptionStatus('confirmed_vip');
             subscriptionHydratedRef.current = true;
             setSubscriptionHydrated(true);
-            try {
-              localStorage.setItem(STORAGE_KEY_SUBSCRIPTION, JSON.stringify(effectiveSub));
-              localStorage.setItem(getSubscriptionStorageKey(targetUid), JSON.stringify(effectiveSub));
-            } catch {}
+            safeSetLocalStorage(STORAGE_KEY_SUBSCRIPTION, JSON.stringify(effectiveSub));
+            safeSetLocalStorage(getSubscriptionStorageKey(targetUid), JSON.stringify(effectiveSub));
             setShowHouseAdModal(false);
             if (typeof window !== 'undefined') {
               window.dispatchEvent(new CustomEvent('user-stats-updated'));
@@ -3245,9 +3467,7 @@ export default function App() {
 
       setCurrentUser(user);
       previousUserUidRef.current = user.uid;
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('vocabclash_last_active_user_uid', user.uid);
-      }
+      safeSetLocalStorage('vocabclash_last_active_user_uid', user.uid);
       setPlayer(prev => {
         const nextName = (prev.name && prev.name !== INITIAL_PLAYER.name && prev.id === user.uid)
           ? prev.name
@@ -3354,8 +3574,11 @@ export default function App() {
 
     // Immediately clear active user's identity from UI so their avatar/name vanishes instantly
     setIsProfileReady(true);
+    clearSubscriptionTimeoutRelease();
     setPlayer({ ...INITIAL_PLAYER });
     setSubscription({ ...INITIAL_SUBSCRIPTION });
+    subscriptionStatusRef.current = 'confirmed_free';
+    setSubscriptionStatus('confirmed_free');
     subscriptionHydratedRef.current = true;
     setSubscriptionHydrated(true);
     savedWordsRef.current = [];
@@ -3368,11 +3591,9 @@ export default function App() {
     previousUserUidRef.current = null;
     questionReviewScheduler.setAuthUser(null);
     rankStore.handleLogout(userToSignOut?.uid);
-    if (typeof window !== 'undefined') {
-      localStorage.removeItem('vocabclash_last_active_user_uid');
-      if (userToSignOut?.uid) {
-        clearUserDataOnSignOut(userToSignOut.uid);
-      }
+    safeRemoveLocalStorage('vocabclash_last_active_user_uid');
+    if (typeof window !== 'undefined' && userToSignOut?.uid) {
+      clearUserDataOnSignOut(userToSignOut.uid);
     }
 
     // 2. Perform sign out with timeout
@@ -5726,8 +5947,12 @@ export default function App() {
           currentUserEmail={currentUser?.email || undefined}
           onClose={() => setShowPremiumModal(false)}
           onUpdateSubscription={updated => {
+            clearSubscriptionTimeoutRelease();
             const effective = resolveEffectiveSubscription(updated);
+            const nextStatus: SubscriptionEntitlementStatus = effective.isPremium ? 'confirmed_vip' : 'confirmed_free';
             setSubscription(effective);
+            subscriptionStatusRef.current = nextStatus;
+            setSubscriptionStatus(nextStatus);
             subscriptionHydratedRef.current = true;
             setSubscriptionHydrated(true);
             if (effective.isPremium) {

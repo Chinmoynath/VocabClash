@@ -13,6 +13,7 @@ import { soundManager } from '../utils/audio';
 import { extractCleanUserName } from '../utils/nameHelper';
 import { validateProperEmail, validateAspirantName, COMMON_AUTOCOMPLETE_DOMAINS } from '../utils/emailValidator';
 import { needsEmailVerification } from '../services/emailVerificationService';
+import { safeGetSessionStorage } from '../utils/safeStorage';
 import { 
   Cloud, 
   CheckCircle2, 
@@ -86,14 +87,14 @@ export const AuthCard: React.FC<AuthCardProps> = ({
         if (onSuccessClose) {
           setTimeout(onSuccessClose, 1000);
         }
-      } else if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('vclash_auth_redirect_pending') === '1') {
+      } else if (safeGetSessionStorage('vclash_auth_redirect_pending') === '1') {
         setSuccessMsg('Connecting to Google Sign-In...');
       }
     } catch (err: any) {
       console.warn('Google Sign-In notice:', err);
       setErrorMsg(getFriendlyAuthErrorMessage(err));
     } finally {
-      if (typeof sessionStorage === 'undefined' || sessionStorage.getItem('vclash_auth_redirect_pending') !== '1') {
+      if (safeGetSessionStorage('vclash_auth_redirect_pending') !== '1') {
         setLoading(false);
       }
     }

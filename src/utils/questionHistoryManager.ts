@@ -49,29 +49,38 @@ function getTodayString(): string {
 /**
  * Loads persistent history of recently seen words/question IDs
  */
-export function getPersistentSeenWords(): string[] {
-  if (typeof window === 'undefined' || !window.localStorage) return [];
+function readPersistentSeenWordsWithStatus(): { words: string[]; readFailed: boolean } {
+  if (typeof window === 'undefined') return { words: [], readFailed: false };
   try {
+    const storage = window.localStorage;
+    if (!storage) return { words: [], readFailed: true };
     const key = getSeenHistoryKey();
-    let raw = localStorage.getItem(key);
-    // Fallback to unscoped key if scoped is not yet initialized for existing users
+    let raw = storage.getItem(key);
     if (!raw && currentHistoryUid) {
-      raw = localStorage.getItem(STORAGE_KEY_SEEN_HISTORY_PREFIX);
+      raw = storage.getItem(STORAGE_KEY_SEEN_HISTORY_PREFIX);
     }
-    if (!raw) return [];
+    if (!raw) return { words: [], readFailed: false };
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch (e) {
-    return [];
+    if (Array.isArray(parsed)) {
+      return { words: parsed, readFailed: false };
+    }
+    return { words: [], readFailed: true };
+  } catch {
+    return { words: [], readFailed: true };
   }
+}
+
+export function getPersistentSeenWords(): string[] {
+  return readPersistentSeenWordsWithStatus().words;
 }
 
 /**
  * Gets words seen today
  */
 export function getTodaySeenWords(): Set<string> {
-  if (typeof window === 'undefined' || !window.localStorage) return new Set();
+  if (typeof window === 'undefined') return new Set();
   try {
+    if (!window.localStorage) return new Set();
     const key = getDailySeenKey();
     let raw = localStorage.getItem(key);
     if (!raw && currentHistoryUid) {
@@ -93,36 +102,44 @@ export function getTodaySeenWords(): Set<string> {
  * Records a question or word as seen/solved
  */
 export function recordQuestionSeen(wordOrPhrase: string, questionId?: string): void {
-  if (typeof window === 'undefined' || !window.localStorage || !wordOrPhrase) return;
+  if (typeof window === 'undefined' || !wordOrPhrase) return;
   const cleanWord = wordOrPhrase.trim().toUpperCase();
 
   try {
-    // 1. Update overall LRU history
-    const history = getPersistentSeenWords();
-    const filtered = history.filter(w => w !== cleanWord && (!questionId || w !== questionId));
-    filtered.push(cleanWord);
-    if (questionId) filtered.push(questionId);
+    if (!window.localStorage) return;
+    // 1. Update overall LRU history only when existing history read/parsed cleanly
+    const { words: history, readFailed: historyReadFailed } = readPersistentSeenWordsWithStatus();
+    if (!historyReadFailed) {
+      const filtered = history.filter(w => w !== cleanWord && (!questionId || w !== questionId));
+      filtered.push(cleanWord);
+      if (questionId) filtered.push(questionId);
 
-    // Keep within capacity limit
-    const trimmed = filtered.slice(-MAX_HISTORY_SIZE);
-    localStorage.setItem(getSeenHistoryKey(), JSON.stringify(trimmed));
+      // Keep within capacity limit
+      const trimmed = filtered.slice(-MAX_HISTORY_SIZE);
+      localStorage.setItem(getSeenHistoryKey(), JSON.stringify(trimmed));
+    }
 
-    // 2. Update daily seen record
+    // 2. Update daily seen record only when existing daily record read/parsed cleanly
     const today = getTodayString();
     let currentDaily: string[] = [];
+    let dailyReadFailed = false;
     const rawDaily = localStorage.getItem(getDailySeenKey()) || (currentHistoryUid ? localStorage.getItem(STORAGE_KEY_DAILY_SEEN_PREFIX) : null);
     if (rawDaily) {
       try {
         const parsed: DailySeenRecord = JSON.parse(rawDaily);
-        if (parsed.dateStr === today && Array.isArray(parsed.wordSet)) {
-          currentDaily = parsed.wordSet;
+        if (parsed && typeof parsed === 'object') {
+          if (parsed.dateStr === today && Array.isArray(parsed.wordSet)) {
+            currentDaily = parsed.wordSet;
+          }
+        } else {
+          dailyReadFailed = true;
         }
-      } catch (e) {
-        currentDaily = [];
+      } catch {
+        dailyReadFailed = true;
       }
     }
 
-    if (!currentDaily.includes(cleanWord)) {
+    if (!dailyReadFailed && !currentDaily.includes(cleanWord)) {
       currentDaily.push(cleanWord);
       localStorage.setItem(
         getDailySeenKey(),
@@ -147,8 +164,9 @@ export function recordBatchQuestionsSeen(wordsOrIds: string[]): void {
  * Ensures questions/concepts solved on any device are instantly marked as seen on this device.
  */
 export function syncHistoryWithReviewStates(reviewStates: Array<{ conceptDisplay?: string; memoryKey?: string; recentQuestionIds?: string[]; seenCount?: number }>): void {
-  if (typeof window === 'undefined' || !window.localStorage || !Array.isArray(reviewStates) || reviewStates.length === 0) return;
+  if (typeof window === 'undefined' || !Array.isArray(reviewStates) || reviewStates.length === 0) return;
   try {
+    if (!window.localStorage) return;
     const existing = new Set(getPersistentSeenWords());
     let modified = false;
 
@@ -192,21 +210,25 @@ export function syncHistoryWithReviewStates(reviewStates: Array<{ conceptDisplay
  * Clears history for testing/reset if requested
  */
 export function resetQuestionHistory(): void {
-  if (typeof window === 'undefined' || !window.localStorage) return;
-  localStorage.removeItem(getSeenHistoryKey());
-  localStorage.removeItem(getDailySeenKey());
-  localStorage.removeItem(getSpeedBlitzKey());
-  localStorage.removeItem(STORAGE_KEY_SEEN_HISTORY_PREFIX);
-  localStorage.removeItem(STORAGE_KEY_DAILY_SEEN_PREFIX);
-  localStorage.removeItem(STORAGE_KEY_SPEED_BLITZ_RECENT_PREFIX);
+  if (typeof window === 'undefined') return;
+  try {
+    if (!window.localStorage) return;
+    localStorage.removeItem(getSeenHistoryKey());
+    localStorage.removeItem(getDailySeenKey());
+    localStorage.removeItem(getSpeedBlitzKey());
+    localStorage.removeItem(STORAGE_KEY_SEEN_HISTORY_PREFIX);
+    localStorage.removeItem(STORAGE_KEY_DAILY_SEEN_PREFIX);
+    localStorage.removeItem(STORAGE_KEY_SPEED_BLITZ_RECENT_PREFIX);
+  } catch {}
 }
 
 /**
  * Gets recently shown Speed Blitz question IDs in LRU order (oldest first).
  */
 export function getRecentSpeedBlitzQuestionIds(): string[] {
-  if (typeof window === 'undefined' || !window.localStorage) return [];
+  if (typeof window === 'undefined') return [];
   try {
+    if (!window.localStorage) return [];
     const raw = localStorage.getItem(getSpeedBlitzKey()) || (currentHistoryUid ? localStorage.getItem(STORAGE_KEY_SPEED_BLITZ_RECENT_PREFIX) : null);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
@@ -221,8 +243,9 @@ export function getRecentSpeedBlitzQuestionIds(): string[] {
  * Stores up to MAX_SPEED_BLITZ_RECENT_SIZE IDs in FIFO order so recent questions are deprioritized.
  */
 export function recordSpeedBlitzQuestionsShown(questionIds: string[]): void {
-  if (typeof window === 'undefined' || !window.localStorage || !Array.isArray(questionIds) || questionIds.length === 0) return;
+  if (typeof window === 'undefined' || !Array.isArray(questionIds) || questionIds.length === 0) return;
   try {
+    if (!window.localStorage) return;
     const existing = getRecentSpeedBlitzQuestionIds();
     const newIdsSet = new Set(questionIds.map(String).filter(Boolean));
     const filtered = existing.filter(id => !newIdsSet.has(id));
@@ -239,17 +262,21 @@ export function recordSpeedBlitzQuestionsShown(questionIds: string[]): void {
  * Clears only the Speed Blitz recent question history
  */
 export function clearSpeedBlitzRecentHistory(): void {
-  if (typeof window === 'undefined' || !window.localStorage) return;
-  localStorage.removeItem(getSpeedBlitzKey());
-  localStorage.removeItem(STORAGE_KEY_SPEED_BLITZ_RECENT_PREFIX);
+  if (typeof window === 'undefined') return;
+  try {
+    if (!window.localStorage) return;
+    localStorage.removeItem(getSpeedBlitzKey());
+    localStorage.removeItem(STORAGE_KEY_SPEED_BLITZ_RECENT_PREFIX);
+  } catch {}
 }
 
 /**
  * Clears all question history, daily seen sets, and speed blitz history on sign out
  */
 export function clearSeenHistory(): void {
-  if (typeof window === 'undefined' || !window.localStorage) return;
+  if (typeof window === 'undefined') return;
   try {
+    if (!window.localStorage) return;
     localStorage.removeItem(getSeenHistoryKey());
     localStorage.removeItem(getDailySeenKey());
     localStorage.removeItem(getSpeedBlitzKey());

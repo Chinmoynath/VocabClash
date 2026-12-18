@@ -824,9 +824,11 @@ export async function getRecentBattleEvents(count: number = 20): Promise<BattleA
 export async function resetBattleAnalytics(): Promise<void> {
   saveLocalSummary(INITIAL_BATTLE_SUMMARY);
   if (typeof window !== 'undefined') {
-    localStorage.removeItem(LOCAL_STORAGE_EVENTS_KEY);
-    sessionStorage.removeItem(ACTIVE_BATTLE_SESSION_KEY);
-    localStorage.removeItem(LAST_COMPLETED_BATTLE_KEY);
+    try {
+      localStorage.removeItem(LOCAL_STORAGE_EVENTS_KEY);
+      sessionStorage.removeItem(ACTIVE_BATTLE_SESSION_KEY);
+      localStorage.removeItem(LAST_COMPLETED_BATTLE_KEY);
+    } catch {}
   }
 
   try {

@@ -48,8 +48,9 @@ export function readVaultTombstones(
   userId?: string | null,
   now: number = Date.now()
 ): VaultRemovalTombstone[] {
-  if (typeof window === 'undefined' || !window.localStorage) return [];
+  if (typeof window === 'undefined') return [];
   try {
+    if (!window.localStorage) return [];
     const raw = localStorage.getItem(getVaultTombstonesStorageKey(userId));
     if (!raw) return [];
     const parsed = JSON.parse(raw);
@@ -75,8 +76,9 @@ export function writeVaultTombstones(
   tombstones: VaultRemovalTombstone[],
   now: number = Date.now()
 ): void {
-  if (typeof window === 'undefined' || !window.localStorage) return;
+  if (typeof window === 'undefined') return;
   try {
+    if (!window.localStorage) return;
     const cleaned = tombstones
       .filter((t) => t && t.id && now - t.removedAt <= TOMBSTONE_TTL_MS)
       .slice(-MAX_TOMBSTONES);
@@ -326,38 +328,43 @@ export function readLocalVaultCache(
   userId?: string | null,
   opts?: { includeGuestFallback?: boolean }
 ): SavedWord[] {
-  if (typeof window === 'undefined' || !window.localStorage) return [];
-  const tombstones = readVaultTombstones(userId);
+  if (typeof window === 'undefined') return [];
+  try {
+    if (!window.localStorage) return [];
+    const tombstones = readVaultTombstones(userId);
 
-  if (isAuthenticatedUid(userId)) {
-    const primary = parseRawVaultList(localStorage.getItem(getVaultPrimaryStorageKey(userId)));
-    const backup = parseRawVaultList(localStorage.getItem(getVaultBackupStorageKey(userId)));
-    const cloudBackup = parseRawVaultList(
-      localStorage.getItem(`vocabclash_cloud_backup_${userId}`)
-    );
+    if (isAuthenticatedUid(userId)) {
+      const primary = parseRawVaultList(localStorage.getItem(getVaultPrimaryStorageKey(userId)));
+      const backup = parseRawVaultList(localStorage.getItem(getVaultBackupStorageKey(userId)));
+      const cloudBackup = parseRawVaultList(
+        localStorage.getItem(`vocabclash_cloud_backup_${userId}`)
+      );
 
-    let merged = mergeVaultLists(primary, backup, tombstones);
-    merged = mergeVaultLists(merged, cloudBackup, tombstones);
+      let merged = mergeVaultLists(primary, backup, tombstones);
+      merged = mergeVaultLists(merged, cloudBackup, tombstones);
 
-    if (opts?.includeGuestFallback) {
-      const guestV3 = parseRawVaultList(localStorage.getItem(getVaultPrimaryStorageKey(null)));
-      const legacyV2 = parseRawVaultList(localStorage.getItem(LEGACY_VAULT_STORAGE_KEY));
-      const guestMerged = mergeVaultLists(guestV3, legacyV2, tombstones);
-      if (guestMerged.length > 0) {
-        merged = mergeVaultLists(merged, guestMerged, tombstones);
+      if (opts?.includeGuestFallback) {
+        const guestV3 = parseRawVaultList(localStorage.getItem(getVaultPrimaryStorageKey(null)));
+        const legacyV2 = parseRawVaultList(localStorage.getItem(LEGACY_VAULT_STORAGE_KEY));
+        const guestMerged = mergeVaultLists(guestV3, legacyV2, tombstones);
+        if (guestMerged.length > 0) {
+          merged = mergeVaultLists(merged, guestMerged, tombstones);
+        }
       }
+
+      return merged;
     }
 
+    const guestPrimary = parseRawVaultList(localStorage.getItem(getVaultPrimaryStorageKey(null)));
+    const legacy = parseRawVaultList(localStorage.getItem(LEGACY_VAULT_STORAGE_KEY));
+    const guestBackup = parseRawVaultList(localStorage.getItem(getVaultBackupStorageKey(null)));
+
+    let merged = mergeVaultLists(guestPrimary, legacy, tombstones);
+    merged = mergeVaultLists(merged, guestBackup, tombstones);
     return merged;
+  } catch {
+    return [];
   }
-
-  const guestPrimary = parseRawVaultList(localStorage.getItem(getVaultPrimaryStorageKey(null)));
-  const legacy = parseRawVaultList(localStorage.getItem(LEGACY_VAULT_STORAGE_KEY));
-  const guestBackup = parseRawVaultList(localStorage.getItem(getVaultBackupStorageKey(null)));
-
-  let merged = mergeVaultLists(guestPrimary, legacy, tombstones);
-  merged = mergeVaultLists(merged, guestBackup, tombstones);
-  return merged;
 }
 
 /**
@@ -369,8 +376,9 @@ export function writeLocalVaultCache(
   vault: SavedWord[],
   opts?: { explicitEmpty?: boolean; clearLegacy?: boolean }
 ): void {
-  if (typeof window === 'undefined' || !window.localStorage) return;
+  if (typeof window === 'undefined') return;
   try {
+    if (!window.localStorage) return;
     const serialized = JSON.stringify(vault);
     localStorage.setItem(getVaultPrimaryStorageKey(userId), serialized);
     if (vault.length > 0 || opts?.explicitEmpty) {
@@ -513,8 +521,9 @@ export function selectInlineVaultSlice(
 }
 
 export function clearLocalVaultForSignOut(specificUid?: string | null): void {
-  if (typeof window === 'undefined' || !window.localStorage) return;
+  if (typeof window === 'undefined') return;
   try {
+    if (!window.localStorage) return;
     localStorage.removeItem(LEGACY_VAULT_STORAGE_KEY);
     localStorage.removeItem(getVaultPrimaryStorageKey(null));
     localStorage.removeItem(getVaultBackupStorageKey(null));

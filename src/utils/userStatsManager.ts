@@ -77,27 +77,35 @@ function getPreviousMonthKey(currentYearMonth: string): string {
   return `${year}-${String(month).padStart(2, '0')}`;
 }
 
-export function getDailyStatsMap(uid?: string | null): Record<string, DailyAccuracyRecord> {
-  if (typeof window === 'undefined' || !window.localStorage) return {};
+function readDailyStatsMapWithStatus(uid?: string | null): { map: Record<string, DailyAccuracyRecord>; readFailed: boolean } {
+  if (typeof window === 'undefined') return { map: {}, readFailed: false };
   const targetUid = uid !== undefined ? uid : activeStatsUid;
   try {
-    const raw = localStorage.getItem(getDailyStatsStorageKey(targetUid));
+    const storage = window.localStorage;
+    if (!storage) return { map: {}, readFailed: true };
+    const raw = storage.getItem(getDailyStatsStorageKey(targetUid));
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === 'object' && Object.keys(parsed).length > 0) {
-        return parsed;
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return { map: parsed, readFailed: false };
       }
+      return { map: {}, readFailed: true };
     }
+    return { map: {}, readFailed: false };
   } catch {
-    // fallback
+    return { map: {}, readFailed: true };
   }
-  return {};
+}
+
+export function getDailyStatsMap(uid?: string | null): Record<string, DailyAccuracyRecord> {
+  return readDailyStatsMapWithStatus(uid).map;
 }
 
 export function saveDailyStatsMap(map: Record<string, DailyAccuracyRecord>, uid?: string | null): void {
-  if (typeof window === 'undefined' || !window.localStorage) return;
+  if (typeof window === 'undefined') return;
   const targetUid = uid !== undefined ? uid : activeStatsUid;
   try {
+    if (!window.localStorage) return;
     localStorage.setItem(getDailyStatsStorageKey(targetUid), JSON.stringify(map));
     if (targetUid && targetUid !== 'guest') {
       localStorage.removeItem(LEGACY_STORAGE_KEY_DAILY_STATS);
@@ -107,23 +115,32 @@ export function saveDailyStatsMap(map: Record<string, DailyAccuracyRecord>, uid?
   }
 }
 
-export function getPersistentTotals(uid?: string | null): PersistentStatsTotals {
-  if (typeof window === 'undefined' || !window.localStorage) {
-    return createEmptyTotals();
+function readPersistentTotalsWithStatus(uid?: string | null): { totals: PersistentStatsTotals; readFailed: boolean } {
+  if (typeof window === 'undefined') {
+    return { totals: createEmptyTotals(), readFailed: false };
   }
   const targetUid = uid !== undefined ? uid : activeStatsUid;
   try {
-    const raw = localStorage.getItem(getStatsTotalsStorageKey(targetUid));
+    const storage = window.localStorage;
+    if (!storage) {
+      return { totals: createEmptyTotals(), readFailed: true };
+    }
+    const raw = storage.getItem(getStatsTotalsStorageKey(targetUid));
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed.totalSolved === 'number') {
-        return parsed;
+      if (parsed && typeof parsed === 'object' && typeof parsed.totalSolved === 'number') {
+        return { totals: parsed, readFailed: false };
       }
+      return { totals: createEmptyTotals(), readFailed: true };
     }
+    return { totals: createEmptyTotals(), readFailed: false };
   } catch {
-    // fallback
+    return { totals: createEmptyTotals(), readFailed: true };
   }
-  return createEmptyTotals();
+}
+
+export function getPersistentTotals(uid?: string | null): PersistentStatsTotals {
+  return readPersistentTotalsWithStatus(uid).totals;
 }
 
 function createEmptyTotals(): PersistentStatsTotals {
@@ -144,9 +161,10 @@ function createEmptyTotals(): PersistentStatsTotals {
 }
 
 function savePersistentTotals(totals: PersistentStatsTotals, uid?: string | null): void {
-  if (typeof window === 'undefined' || !window.localStorage) return;
+  if (typeof window === 'undefined') return;
   const targetUid = uid !== undefined ? uid : activeStatsUid;
   try {
+    if (!window.localStorage) return;
     localStorage.setItem(getStatsTotalsStorageKey(targetUid), JSON.stringify(totals));
     if (targetUid && targetUid !== 'guest') {
       localStorage.removeItem(LEGACY_STORAGE_KEY_STATS_TOTALS);
@@ -196,7 +214,7 @@ export function recordQuestionAttempt(params: {
 }): void {
   const { isCorrect, responseTimeMs, category, pyqPoints = 0, questionId, conceptKey, source } = params;
   const today = getTodayStr();
-  const dailyMap = getDailyStatsMap();
+  const { map: dailyMap, readFailed: dailyReadFailed } = readDailyStatsMapWithStatus();
 
   const normCat = normalizeCategory(category);
   const cat: QuestionCategory = normCat !== 'uncategorized' ? normCat : 'synonyms';
@@ -240,10 +258,12 @@ export function recordQuestionAttempt(params: {
   }
 
   dailyMap[today] = currentDayRecord;
-  saveDailyStatsMap(dailyMap);
+  if (!dailyReadFailed) {
+    saveDailyStatsMap(dailyMap);
+  }
 
   // 2. Update lifetime totals
-  const totals = getPersistentTotals();
+  const { totals, readFailed: totalsReadFailed } = readPersistentTotalsWithStatus();
   totals.totalSolved += 1;
   if (isCorrect) {
     totals.totalCorrect += 1;
@@ -264,7 +284,9 @@ export function recordQuestionAttempt(params: {
   }
 
   totals.lastUpdated = Date.now();
-  savePersistentTotals(totals);
+  if (!totalsReadFailed) {
+    savePersistentTotals(totals);
+  }
 
   // 3. Log into authoritative normalized attempts pipeline
   recordAttemptEvent({
@@ -658,8 +680,9 @@ export async function hydrateStatsFromCloud(uid: string): Promise<void> {
  * Resets stats for a fresh start
  */
 export function resetUserStats(uid?: string | null): void {
-  if (typeof window === 'undefined' || !window.localStorage) return;
+  if (typeof window === 'undefined') return;
   try {
+    if (!window.localStorage) return;
     if (uid) {
       localStorage.removeItem(getDailyStatsStorageKey(uid));
       localStorage.removeItem(getStatsTotalsStorageKey(uid));

@@ -421,23 +421,32 @@ export function isDailyQuestionSolvedToday(
 export function getInitialStreak(uid?: string | null): DailyStreakState {
   const today = getTodayDateString();
   const targetUid = uid !== undefined ? uid : activeStreakUid;
+  let readFailed = false;
 
   if (typeof window !== 'undefined') {
     const key = getStreakStorageKey(targetUid);
-    const saved = localStorage.getItem(key);
-    if (saved) {
-      try {
-        const parsed: DailyStreakState = JSON.parse(saved);
-        return evaluateStreakIntegrity(parsed, today, targetUid);
-      } catch (e) {
-        console.error('Failed to parse streak state', e);
+    try {
+      const storage = window.localStorage;
+      const saved = storage ? storage.getItem(key) : null;
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          return evaluateStreakIntegrity(parsed as DailyStreakState, today, targetUid);
+        }
+        readFailed = true;
       }
+    } catch (e) {
+      console.error('Failed to parse streak state', e);
+      readFailed = true;
     }
   }
 
-  // Brand new / unhydrated user: Starts at fresh 0 days until cloud hydrates or question is solved
+  // Brand new / unhydrated user: Starts at fresh 0 days until cloud hydrates or question is solved.
+  // Never overwrite disk storage if reading or JSON parsing failed.
   const initial = createFreshStreak();
-  saveStreakState(initial, targetUid);
+  if (!readFailed) {
+    saveStreakState(initial, targetUid);
+  }
   return initial;
 }
 

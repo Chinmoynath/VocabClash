@@ -241,8 +241,9 @@ function persistTargetConfigSilently(
   targetUid: string | null,
   updatedAt?: number
 ): void {
-  if (typeof window === 'undefined' || !window.localStorage) return;
+  if (typeof window === 'undefined') return;
   try {
+    if (!window.localStorage) return;
     const sanitized = clampDailyTargetQuestions(targetQuestions);
     localStorage.setItem(
       getDailyTargetConfigStorageKey(targetUid),
@@ -261,17 +262,19 @@ function persistTargetConfigSilently(
 
 export function getDailyTargetConfig(uid?: string | null): DailyTargetConfig {
   const targetUid = normalizeTargetUid(uid);
-  if (typeof window !== 'undefined' && window.localStorage) {
+  if (typeof window !== 'undefined') {
     try {
-      const raw = localStorage.getItem(getDailyTargetConfigStorageKey(targetUid));
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        const target = clampDailyTargetQuestions(parsed.targetQuestions);
-        const updatedAt =
-          typeof parsed.updatedAt === 'number' && Number.isFinite(parsed.updatedAt)
-            ? parsed.updatedAt
-            : undefined;
-        return { targetQuestions: target, ...(updatedAt !== undefined ? { updatedAt } : {}) };
+      if (window.localStorage) {
+        const raw = localStorage.getItem(getDailyTargetConfigStorageKey(targetUid));
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          const target = clampDailyTargetQuestions(parsed.targetQuestions);
+          const updatedAt =
+            typeof parsed.updatedAt === 'number' && Number.isFinite(parsed.updatedAt)
+              ? parsed.updatedAt
+              : undefined;
+          return { targetQuestions: target, ...(updatedAt !== undefined ? { updatedAt } : {}) };
+        }
       }
     } catch {
       // fallback
@@ -305,25 +308,33 @@ export function getDailyTargetState(uid?: string | null): DailyTargetState {
   const today = getDailyTargetTodayDateString();
   const targetUid = normalizeTargetUid(uid);
   const config = getDailyTargetConfig(targetUid);
+  let readFailed = false;
 
-  if (typeof window !== 'undefined' && window.localStorage) {
+  if (typeof window !== 'undefined') {
     try {
-      const raw = localStorage.getItem(getDailyTargetStateStorageKey(targetUid));
-      if (raw) {
-        const parsed = sanitizeDailyTargetState(JSON.parse(raw), config.targetQuestions);
-        if (parsed && parsed.date === today) {
-          // Keep config & state targetQuestions synchronized using the newer timestamp
-          const cfgTs = config.updatedAt ?? 0;
-          const stateCfgTs = parsed.configUpdatedAt ?? 0;
-          if (cfgTs > stateCfgTs && config.targetQuestions !== parsed.targetQuestions) {
-            parsed.targetQuestions = config.targetQuestions;
-            parsed.configUpdatedAt = cfgTs;
+      const storage = window.localStorage;
+      if (storage) {
+        const raw = storage.getItem(getDailyTargetStateStorageKey(targetUid));
+        if (raw) {
+          const parsed = sanitizeDailyTargetState(JSON.parse(raw), config.targetQuestions);
+          if (!parsed) {
+            readFailed = true;
+          } else if (parsed.date === today) {
+            // Keep config & state targetQuestions synchronized using the newer timestamp
+            const cfgTs = config.updatedAt ?? 0;
+            const stateCfgTs = parsed.configUpdatedAt ?? 0;
+            if (cfgTs > stateCfgTs && config.targetQuestions !== parsed.targetQuestions) {
+              parsed.targetQuestions = config.targetQuestions;
+              parsed.configUpdatedAt = cfgTs;
+            }
+            return parsed;
           }
-          return parsed;
         }
+      } else {
+        readFailed = true;
       }
     } catch {
-      // fallback
+      readFailed = true;
     }
   }
 
@@ -336,8 +347,11 @@ export function getDailyTargetState(uid?: string | null): DailyTargetState {
     ...(config.updatedAt !== undefined ? { configUpdatedAt: config.updatedAt } : {}),
   };
 
-  // Persist silently without dispatching events during a render-phase read
-  saveDailyTargetState(fresh, targetUid, { silent: true, source: 'local' });
+  // Persist silently without dispatching events during a render-phase read,
+  // ONLY when storage read succeeded (never overwrite existing progress on read/parse failure).
+  if (!readFailed) {
+    saveDailyTargetState(fresh, targetUid, { silent: true, source: 'local' });
+  }
   return fresh;
 }
 
@@ -363,13 +377,15 @@ export function saveDailyTargetState(
   };
 
   // Anti-regression guard: a cloud hydration write must NEVER overwrite higher same-day local progress
-  if (source === 'cloud' && typeof window !== 'undefined' && window.localStorage) {
+  if (source === 'cloud' && typeof window !== 'undefined') {
     try {
-      const existingRaw = localStorage.getItem(getDailyTargetStateStorageKey(targetUid));
-      if (existingRaw) {
-        const existing = sanitizeDailyTargetState(JSON.parse(existingRaw), config.targetQuestions);
-        if (existing && existing.date === nextState.date) {
-          nextState = mergeDailyTargetStates(existing, nextState, nextState.date);
+      if (window.localStorage) {
+        const existingRaw = localStorage.getItem(getDailyTargetStateStorageKey(targetUid));
+        if (existingRaw) {
+          const existing = sanitizeDailyTargetState(JSON.parse(existingRaw), config.targetQuestions);
+          if (existing && existing.date === nextState.date) {
+            nextState = mergeDailyTargetStates(existing, nextState, nextState.date);
+          }
         }
       }
     } catch {
@@ -377,29 +393,31 @@ export function saveDailyTargetState(
     }
   }
 
-  if (typeof window !== 'undefined' && window.localStorage) {
+  if (typeof window !== 'undefined') {
     try {
-      localStorage.setItem(getDailyTargetStateStorageKey(targetUid), JSON.stringify(nextState));
-      // Keep config storage synced with state's targetQuestions so cloud target preferences stick
-      persistTargetConfigSilently(
-        nextState.targetQuestions,
-        targetUid,
-        nextState.configUpdatedAt ?? nextState.lastUpdated
-      );
-      if (targetUid) {
-        localStorage.removeItem(LEGACY_STORAGE_KEY_DAILY_TARGET_STATE);
-      }
-      if (!options?.silent) {
-        const detail: DailyTargetUpdatedEventDetail = {
-          ...nextState,
-          __source: source,
-          __uid: targetUid,
-          __immediateSync: Boolean(options?.immediateSync),
-        };
-        window.dispatchEvent(new CustomEvent('daily-target-updated', { detail }));
+      if (window.localStorage) {
+        localStorage.setItem(getDailyTargetStateStorageKey(targetUid), JSON.stringify(nextState));
+        // Keep config storage synced with state's targetQuestions so cloud target preferences stick
+        persistTargetConfigSilently(
+          nextState.targetQuestions,
+          targetUid,
+          nextState.configUpdatedAt ?? nextState.lastUpdated
+        );
+        if (targetUid) {
+          localStorage.removeItem(LEGACY_STORAGE_KEY_DAILY_TARGET_STATE);
+        }
       }
     } catch {
-      // ignore
+      // ignore storage errors
+    }
+    if (!options?.silent) {
+      const detail: DailyTargetUpdatedEventDetail = {
+        ...nextState,
+        __source: source,
+        __uid: targetUid,
+        __immediateSync: Boolean(options?.immediateSync),
+      };
+      window.dispatchEvent(new CustomEvent('daily-target-updated', { detail }));
     }
   }
 

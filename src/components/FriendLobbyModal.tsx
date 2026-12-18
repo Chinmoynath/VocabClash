@@ -51,6 +51,7 @@ import { soundManager } from '../utils/audio';
 import { isAndroidCapacitor } from '../utils/platform';
 import { validateProperEmail } from '../utils/emailValidator';
 import { openExternalUrl } from '../utils/externalLinks';
+import { safeGetSessionStorage, safeSetSessionStorage } from '../utils/safeStorage';
 import { UserAvatar } from './UserAvatar';
 import { 
   createFriendLobby, 
@@ -254,9 +255,7 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
       if (result.success && result.questions && result.questions.length > 0) {
         // Authoritative questions fetched successfully from live_rooms
         isMatchLaunchedRef.current = true;
-        if (typeof sessionStorage !== 'undefined') {
-          sessionStorage.setItem('vclash_friend_lobby_role', 'guest');
-        }
+        safeSetSessionStorage('vclash_friend_lobby_role', 'guest');
         soundManager.playMatchFound();
 
         const g5 = Date.now();
@@ -291,14 +290,14 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
         if (onUserChange) {
           onUserChange(user);
         }
-      } else if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('vclash_auth_redirect_pending') === '1') {
+      } else if (safeGetSessionStorage('vclash_auth_redirect_pending') === '1') {
         setAuthSuccessMessage('Connecting to Google Sign-In...');
       }
     } catch (err: any) {
       console.error('Friend Lobby Sign-In Error:', err);
       setAuthError(getFriendlyAuthErrorMessage(err));
     } finally {
-      if (typeof sessionStorage === 'undefined' || sessionStorage.getItem('vclash_auth_redirect_pending') !== '1') {
+      if (safeGetSessionStorage('vclash_auth_redirect_pending') !== '1') {
         setIsSigningIn(false);
       }
     }
@@ -492,9 +491,7 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
       // Prevent double-launch: set isMatchLaunchedRef.current BEFORE calling onStartMatch
       if (!isMatchLaunchedRef.current) {
         isMatchLaunchedRef.current = true;
-        if (typeof sessionStorage !== 'undefined') {
-          sessionStorage.setItem('vclash_friend_lobby_role', 'host');
-        }
+        safeSetSessionStorage('vclash_friend_lobby_role', 'host');
         soundManager.playMatchFound();
 
         const opponent = activeLobby.guest;

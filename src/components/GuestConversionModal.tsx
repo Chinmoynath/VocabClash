@@ -31,6 +31,7 @@ import {
   recordBattleSignupCompleted 
 } from '../services/battleAnalyticsService';
 import { useTheme } from '../contexts/ThemeContext';
+import { safeGetSessionStorage } from '../utils/safeStorage';
 
 export interface GuestConversionModalProps {
   isOpen: boolean;
@@ -107,14 +108,14 @@ export const GuestConversionModal: React.FC<GuestConversionModalProps> = ({
         soundManager.playVictory();
         recordBattleSignupCompleted(user.uid, 'google');
         onSuccess(user);
-      } else if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('vclash_auth_redirect_pending') === '1') {
+      } else if (safeGetSessionStorage('vclash_auth_redirect_pending') === '1') {
         setInfoMessage('Connecting to Google Sign-In...');
       }
     } catch (err: any) {
       console.warn('Guest Conversion Google Sign-In Error:', err);
       setErrorMessage(getFriendlyAuthErrorMessage(err));
     } finally {
-      if (typeof sessionStorage === 'undefined' || sessionStorage.getItem('vclash_auth_redirect_pending') !== '1') {
+      if (safeGetSessionStorage('vclash_auth_redirect_pending') !== '1') {
         setLoading(false);
       }
     }

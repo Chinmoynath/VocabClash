@@ -1,22 +1,22 @@
 import React, { useState } from 'react';
 import { soundManager } from '../utils/audio';
-import { 
-  X, 
-  Mail, 
-  Copy, 
-  Check, 
-  LifeBuoy, 
-  CreditCard, 
-  AlertTriangle, 
-  Lightbulb, 
-  MessageSquare, 
-  ShieldCheck, 
-  ExternalLink,
+import {
+  X,
+  Mail,
+  Copy,
+  Check,
+  LifeBuoy,
+  CreditCard,
+  AlertTriangle,
+  Lightbulb,
+  MessageSquare,
+  ShieldCheck,
   ChevronRight,
-  Send
+  Send,
 } from 'lucide-react';
 import { PlayerProfile, UserSubscription } from '../types';
 import { openMailto } from '../utils/externalLinks';
+import { useTheme } from '../contexts/ThemeContext';
 
 interface SupportModalProps {
   onClose: () => void;
@@ -33,6 +33,7 @@ export const SupportModal: React.FC<SupportModalProps> = ({
   prefilledSubject,
   prefilledBody,
 }) => {
+  const { isDark } = useTheme();
   const [copied, setCopied] = useState<boolean>(false);
   const [selectedTopic, setSelectedTopic] = useState<string>('general');
   const [customMessage, setCustomMessage] = useState<string>(prefilledBody || '');
@@ -87,54 +88,103 @@ Date: ${new Date().toLocaleDateString('en-IN')}
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 animate-fadeIn">
-      <div className="w-full max-w-md bg-slate-900 border border-slate-700/90 rounded-3xl p-4 sm:p-5 shadow-2xl relative max-h-[92vh] overflow-y-auto space-y-4 no-scrollbar">
+    <div
+      className={`fixed inset-0 z-50 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 animate-fadeIn ${
+        isDark ? 'bg-black/75' : 'bg-slate-900/50'
+      }`}
+      onClick={onClose}
+    >
+      <div
+        className={`w-full max-w-md rounded-3xl p-4 sm:p-5 relative max-h-[92vh] overflow-y-auto space-y-4 no-scrollbar transition-colors ${
+          isDark
+            ? 'bg-[#12151C] border border-[#1F2430] text-[#F8FAFC] shadow-[0_20px_48px_rgba(0,0,0,0.65)]'
+            : 'bg-white border border-[#E2E8F0] text-[#0F172A] shadow-[0_14px_34px_rgba(15,23,42,0.12)]'
+        }`}
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Header */}
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="w-9 h-9 rounded-2xl bg-sky-500/20 border border-sky-400/30 flex items-center justify-center text-sky-400">
+          <div className="flex items-center gap-2.5">
+            <div
+              className={`w-9 h-9 rounded-2xl border flex items-center justify-center ${
+                isDark
+                  ? 'bg-[#0B2239] border-[#1E3A5F] text-[#38BDF8]'
+                  : 'bg-[#EFF6FF] border-[#BFDBFE] text-[#0051AF]'
+              }`}
+            >
               <LifeBuoy className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="font-extrabold text-sm text-slate-100 flex items-center gap-1.5">
-                VocabClash Help & Support
+              <h3 className={`font-extrabold text-sm flex items-center gap-1.5 ${isDark ? 'text-[#F8FAFC]' : 'text-[#0F172A]'}`}>
+                VocabClash Help &amp; Support
               </h3>
-              <p className="text-[11px] text-slate-400">Direct assistance for all Govt Exam aspirants</p>
+              <p className={`text-[11px] ${isDark ? 'text-[#94A3B8]' : 'text-[#64748B]'}`}>
+                Direct assistance for all Govt Exam aspirants
+              </p>
             </div>
           </div>
           <button
+            type="button"
             onClick={() => {
               soundManager.playTap();
               onClose();
             }}
-            className="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-750 text-slate-400 flex items-center justify-center border border-slate-700"
+            aria-label="Close support modal"
+            className={`w-8 h-8 rounded-full flex items-center justify-center border transition-colors cursor-pointer ${
+              isDark
+                ? 'bg-[#171B24] hover:bg-[#1E2430] text-[#94A3B8] hover:text-[#F8FAFC] border-[#262C3A]'
+                : 'bg-[#F8FAFC] hover:bg-[#F1F5F9] text-[#475569] hover:text-[#0F172A] border-[#E2E8F0]'
+            }`}
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Support Email Card */}
-        <div className="bg-gradient-to-r from-sky-950/80 via-slate-850 to-indigo-950/80 border border-sky-500/30 rounded-2xl p-3.5 space-y-2">
+        <div
+          className={`rounded-2xl p-3.5 space-y-2 border ${
+            isDark
+              ? 'bg-gradient-to-r from-[#0B2239]/85 via-[#171B24] to-[#1A1C35]/85 border-[#1E3A5F]'
+              : 'bg-[#EFF6FF] border-[#BFDBFE]'
+          }`}
+        >
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-sky-300 uppercase tracking-wider flex items-center gap-1.5">
-              <Mail className="w-3.5 h-3.5 text-sky-400" />
+            <span
+              className={`text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 ${
+                isDark ? 'text-[#7DD3FC]' : 'text-[#0051AF]'
+              }`}
+            >
+              <Mail className={`w-3.5 h-3.5 ${isDark ? 'text-[#38BDF8]' : 'text-[#0051AF]'}`} />
               Official Support Email
             </span>
-            <span className="text-[10px] text-slate-400 font-mono">Response: &lt; 24 hrs</span>
+            <span className={`text-[10px] font-mono ${isDark ? 'text-[#94A3B8]' : 'text-[#475569]'}`}>
+              Response: &lt; 24 hrs
+            </span>
           </div>
 
-          <div className="flex items-center justify-between bg-slate-900/90 border border-slate-700/80 rounded-xl px-3 py-2">
-            <span className="text-xs font-mono font-bold text-slate-100 select-all">
+          <div
+            className={`flex items-center justify-between border rounded-xl px-3 py-2 ${
+              isDark
+                ? 'bg-[#12151C] border-[#262C3A]'
+                : 'bg-white border-[#BFDBFE]'
+            }`}
+          >
+            <span className={`text-xs font-mono font-bold select-all ${isDark ? 'text-[#F8FAFC]' : 'text-[#0F172A]'}`}>
               {SUPPORT_EMAIL}
             </span>
             <button
+              type="button"
               onClick={handleCopyEmail}
-              className="flex items-center gap-1 text-[11px] font-bold px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 transition-colors"
+              className={`flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-lg border transition-colors cursor-pointer ${
+                isDark
+                  ? 'bg-[#171B24] hover:bg-[#1E2430] text-[#7DD3FC] border-[#262C3A]'
+                  : 'bg-[#F8FAFC] hover:bg-[#EFF6FF] text-[#0051AF] border-[#CBD5E1]'
+              }`}
             >
               {copied ? (
                 <>
-                  <Check className="w-3 h-3 text-emerald-400" />
-                  <span className="text-emerald-400">Copied!</span>
+                  <Check className={`w-3 h-3 ${isDark ? 'text-[#2DD4BF]' : 'text-[#006A63]'}`} />
+                  <span className={isDark ? 'text-[#2DD4BF]' : 'text-[#006A63]'}>Copied!</span>
                 </>
               ) : (
                 <>
@@ -148,29 +198,37 @@ Date: ${new Date().toLocaleDateString('en-IN')}
 
         {/* Quick Topic Selector */}
         <div className="space-y-1.5">
-          <label className="text-[11px] font-bold text-slate-300">How can we help you today?</label>
+          <label className={`text-[11px] font-bold ${isDark ? 'text-[#CBD5E1]' : 'text-[#334155]'}`}>
+            How can we help you today?
+          </label>
           <div className="grid grid-cols-2 gap-1.5 text-xs">
             {[
-              { id: 'payment', label: 'Payment / VIP Pass', icon: CreditCard, color: 'text-amber-400' },
-              { id: 'question', label: 'Report Question / PYQ', icon: AlertTriangle, color: 'text-rose-400' },
-              { id: 'bug', label: 'Report Bug / Glitch', icon: MessageSquare, color: 'text-sky-400' },
-              { id: 'feature', label: 'Suggest New Feature', icon: Lightbulb, color: 'text-emerald-400' },
+              { id: 'payment', label: 'Payment / VIP Pass', icon: CreditCard, darkColor: 'text-amber-400', lightColor: 'text-[#B45309]' },
+              { id: 'question', label: 'Report Question / PYQ', icon: AlertTriangle, darkColor: 'text-rose-400', lightColor: 'text-[#BA1A1A]' },
+              { id: 'bug', label: 'Report Bug / Glitch', icon: MessageSquare, darkColor: 'text-sky-400', lightColor: 'text-[#0051AF]' },
+              { id: 'feature', label: 'Suggest New Feature', icon: Lightbulb, darkColor: 'text-emerald-400', lightColor: 'text-[#006A63]' },
             ].map(topic => {
               const Icon = topic.icon;
+              const isSelected = selectedTopic === topic.id;
               return (
                 <button
                   key={topic.id}
+                  type="button"
                   onClick={() => {
                     soundManager.playTap();
                     setSelectedTopic(topic.id);
                   }}
-                  className={`p-2 rounded-xl border flex items-center gap-2 text-left font-medium transition-all ${
-                    selectedTopic === topic.id
-                      ? 'bg-sky-600/20 border-sky-400 text-slate-100 shadow-sm'
-                      : 'bg-slate-850 hover:bg-slate-800 border-slate-750 text-slate-400'
+                  className={`p-2 rounded-xl border flex items-center gap-2 text-left font-medium transition-all cursor-pointer ${
+                    isSelected
+                      ? isDark
+                        ? 'bg-[#0B2239] border-[#38BDF8] text-[#F8FAFC] shadow-sm'
+                        : 'bg-[#EFF6FF] border-[#0051AF] text-[#002E69] shadow-sm'
+                      : isDark
+                        ? 'bg-[#171B24] hover:bg-[#1E2430] border-[#262C3A] text-[#94A3B8] hover:text-[#CBD5E1]'
+                        : 'bg-[#F8FAFC] hover:bg-[#F1F5F9] border-[#E2E8F0] text-[#475569] hover:text-[#0F172A]'
                   }`}
                 >
-                  <Icon className={`w-3.5 h-3.5 ${topic.color} shrink-0`} />
+                  <Icon className={`w-3.5 h-3.5 ${isDark ? topic.darkColor : topic.lightColor} shrink-0`} />
                   <span className="text-[11px] leading-tight font-semibold">{topic.label}</span>
                 </button>
               );
@@ -180,7 +238,7 @@ Date: ${new Date().toLocaleDateString('en-IN')}
 
         {/* Custom Message Field */}
         <div className="space-y-1.5">
-          <label className="text-[11px] font-bold text-slate-300">
+          <label className={`text-[11px] font-bold ${isDark ? 'text-[#CBD5E1]' : 'text-[#334155]'}`}>
             Details / Explanation (Optional):
           </label>
           <textarea
@@ -188,69 +246,100 @@ Date: ${new Date().toLocaleDateString('en-IN')}
             value={customMessage}
             onChange={e => setCustomMessage(e.target.value)}
             placeholder="Describe what happened or how we can help..."
-            className="w-full bg-slate-850 border border-slate-700 rounded-xl p-2.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-400 resize-none shadow-inner"
+            className={`w-full border rounded-xl p-2.5 text-xs focus:outline-none resize-none transition-colors ${
+              isDark
+                ? 'bg-[#171B24] border-[#262C3A] text-[#F8FAFC] placeholder-[#64748B] focus:border-[#38BDF8] shadow-inner'
+                : 'bg-[#F8FAFC] border-[#CBD5E1] text-[#0F172A] placeholder-[#94A3B8] focus:border-[#0051AF]'
+            }`}
           />
         </div>
 
         {/* 1-Click Send Email Action */}
         <div className="space-y-2">
           <button
+            type="button"
             onClick={handleSendEmail}
-            className="w-full bg-sky-600 hover:bg-sky-500 active:scale-98 text-white font-extrabold p-3 rounded-2xl text-xs flex items-center justify-center gap-2 shadow-lg shadow-sky-950 transition-all"
+            className={`w-full active:scale-[0.99] text-white font-extrabold p-3 rounded-2xl text-xs flex items-center justify-center gap-2 transition-all cursor-pointer ${
+              isDark
+                ? 'bg-[#0284C7] hover:bg-[#0EA5E9] shadow-lg shadow-black/40'
+                : 'bg-[#0051AF] hover:bg-[#003F8A] shadow-md shadow-[#0051AF]/20'
+            }`}
           >
             <Send className="w-4 h-4" />
             <span>Open Email Client ({SUPPORT_EMAIL})</span>
           </button>
 
           {sentToast && (
-            <div className="text-center text-[11px] text-emerald-400 font-bold animate-fadeIn">
+            <div className={`text-center text-[11px] font-bold animate-fadeIn ${isDark ? 'text-[#2DD4BF]' : 'text-[#006A63]'}`}>
               Opening your default email app with pre-filled details...
             </div>
           )}
         </div>
 
         {/* Frequently Asked Questions */}
-        <div className="space-y-2 pt-1 border-t border-slate-800">
-          <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+        <div className={`space-y-2 pt-2 border-t ${isDark ? 'border-[#1F2430]' : 'border-[#E2E8F0]'}`}>
+          <div className={`text-[11px] font-bold uppercase tracking-wider ${isDark ? 'text-[#94A3B8]' : 'text-[#64748B]'}`}>
             Common Aspirant Queries
           </div>
 
-          <div className="space-y-1.5 text-xs text-slate-300">
-            <details className="bg-slate-850/80 border border-slate-750 rounded-xl p-2.5 group">
-              <summary className="font-bold text-slate-200 cursor-pointer list-none flex items-center justify-between text-[11px]">
-                <span>💳 Amount deducted but VIP Pass not showing?</span>
-                <ChevronRight className="w-3.5 h-3.5 text-slate-400 group-open:rotate-90 transition-transform" />
-              </summary>
-              <p className="mt-1.5 text-[11px] text-slate-400 leading-relaxed">
-                Razorpay payments activate automatically within 30 seconds. If it takes longer, tap "Sign In with Google" to sync your subscription or email your Payment ID to <b>support@vocabclash.in</b> for instant activation.
-              </p>
-            </details>
-
-            <details className="bg-slate-850/80 border border-slate-750 rounded-xl p-2.5 group">
-              <summary className="font-bold text-slate-200 cursor-pointer list-none flex items-center justify-between text-[11px]">
-                <span>❓ Found an error in question or answer key?</span>
-                <ChevronRight className="w-3.5 h-3.5 text-slate-400 group-open:rotate-90 transition-transform" />
-              </summary>
-              <p className="mt-1.5 text-[11px] text-slate-400 leading-relaxed">
-                Click the <b>"Report Question"</b> button on any PYQ drill card to send us the exact question ID. Our English exam subject experts review and fix discrepancies within 24 hours.
-              </p>
-            </details>
-
-            <details className="bg-slate-850/80 border border-slate-750 rounded-xl p-2.5 group">
-              <summary className="font-bold text-slate-200 cursor-pointer list-none flex items-center justify-between text-[11px]">
-                <span>🔄 How to save my streak across different devices?</span>
-                <ChevronRight className="w-3.5 h-3.5 text-slate-400 group-open:rotate-90 transition-transform" />
-              </summary>
-              <p className="mt-1.5 text-[11px] text-slate-400 leading-relaxed">
-                Simply sign in with Google in your Aspirant Profile. Your LP, Rank, 24,000+ mastery statistics, and Mistake Vault will sync automatically.
-              </p>
-            </details>
+          <div className="space-y-1.5 text-xs">
+            {[
+              {
+                title: '💳 Amount deducted but VIP Pass not showing?',
+                body: (
+                  <>
+                    Razorpay payments activate automatically within 30 seconds. If it takes longer, tap &quot;Sign In with Google&quot; to sync your subscription or email your Payment ID to <b>support@vocabclash.in</b> for instant activation.
+                  </>
+                ),
+              },
+              {
+                title: '❓ Found an error in question or answer key?',
+                body: (
+                  <>
+                    Click the <b>&quot;Report Question&quot;</b> button on any PYQ drill card to send us the exact question ID. Our English exam subject experts review and fix discrepancies within 24 hours.
+                  </>
+                ),
+              },
+              {
+                title: '🔄 How to save my streak across different devices?',
+                body: (
+                  <>
+                    Simply sign in with Google in your Aspirant Profile. Your LP, Rank, 24,000+ mastery statistics, and Mistake Vault will sync automatically.
+                  </>
+                ),
+              },
+            ].map((item) => (
+              <details
+                key={item.title}
+                className={`border rounded-xl p-2.5 group ${
+                  isDark
+                    ? 'bg-[#171B24] border-[#262C3A]'
+                    : 'bg-[#F8FAFC] border-[#E2E8F0]'
+                }`}
+              >
+                <summary
+                  className={`font-bold cursor-pointer list-none flex items-center justify-between text-[11px] ${
+                    isDark ? 'text-[#F8FAFC]' : 'text-[#0F172A]'
+                  }`}
+                >
+                  <span>{item.title}</span>
+                  <ChevronRight
+                    className={`w-3.5 h-3.5 group-open:rotate-90 transition-transform shrink-0 ${
+                      isDark ? 'text-[#94A3B8]' : 'text-[#64748B]'
+                    }`}
+                  />
+                </summary>
+                <p className={`mt-1.5 text-[11px] leading-relaxed ${isDark ? 'text-[#94A3B8]' : 'text-[#475569]'}`}>
+                  {item.body}
+                </p>
+              </details>
+            ))}
           </div>
         </div>
 
         {/* Footer Guarantee */}
-        <div className="flex items-center justify-center gap-1.5 text-[10px] text-slate-400 pt-1">
-          <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+        <div className={`flex items-center justify-center gap-1.5 text-[10px] pt-1 ${isDark ? 'text-[#94A3B8]' : 'text-[#64748B]'}`}>
+          <ShieldCheck className={`w-3.5 h-3.5 ${isDark ? 'text-[#2DD4BF]' : 'text-[#006A63]'}`} />
           <span>Official Support Team • VocabClash India</span>
         </div>
       </div>

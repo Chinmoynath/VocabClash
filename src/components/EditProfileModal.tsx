@@ -7,6 +7,7 @@ import { parseTargetExam } from './CadreRankCard';
 import { TARGET_EXAM_GROUPS } from './ProfileModal';
 import { resolvePlayerName } from '../utils/nameHelper';
 import { useTheme } from '../contexts/ThemeContext';
+import { safeGetLocalStorage } from '../utils/safeStorage';
 
 interface EditProfileModalProps {
   player: PlayerProfile;
@@ -31,7 +32,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
   const [avatar, setAvatar] = useState<string>(player.avatar);
   const [targetExam, setTargetExam] = useState<string>(
     player.targetExam ||
-    (typeof window !== 'undefined' ? localStorage.getItem('vocabclash_user_chosen_target_exam') : null) ||
+    safeGetLocalStorage('vocabclash_user_chosen_target_exam') ||
     'SSC CGL - Assistant Section Officer (ASO - CSS / MEA / IB / 4600 GP)'
   );
   const [selectedPhotoURL, setSelectedPhotoURL] = useState<string | null | undefined>(
