@@ -382,6 +382,7 @@ export interface UserCloudData {
   practiceFilters?: {
     category: QuestionCategory | 'mixed';
     exam: ExamType;
+    subExams?: ExamType[];
   };
   dailyTarget?: DailyTargetState | null;
   onboarding?: OnboardingPreferencesState | null;
@@ -1444,6 +1445,7 @@ export async function saveUserDataToFirestore(
     practiceFilters?: {
       category: QuestionCategory | 'mixed';
       exam: ExamType;
+      subExams?: ExamType[];
     };
     dailyTarget?: DailyTargetState | null;
   },
@@ -2283,6 +2285,7 @@ export async function saveOnboardingPreferencesToFirestore(
     practiceFilters?: {
       category: QuestionCategory | 'mixed';
       exam: ExamType;
+      subExams?: ExamType[];
     };
     onboarding: OnboardingPreferencesState;
   }

@@ -169,6 +169,7 @@ export interface PlayerProfile {
   practiceFilters?: {
     category: QuestionCategory | 'mixed';
     exam: ExamType;
+    subExams?: ExamType[];
   };
 }
 

@@ -35,6 +35,159 @@ export const EXAM_FAMILY_SUB_TAGS: Record<CanonicalExamFamily, string[]> = {
   other: [],
 };
 
+export interface PyqSubExamChip {
+  id: ExamType;
+  label: string;
+  shortLabel: string;
+}
+
+export const PYQ_SUB_EXAM_CHIPS: Record<CanonicalExamFamily, PyqSubExamChip[]> = {
+  ssc: [
+    { id: 'SSC_CGL', label: 'CGL (Tier 1/2)', shortLabel: 'CGL' },
+    { id: 'SSC_CHSL', label: 'CHSL (10+2)', shortLabel: 'CHSL' },
+    { id: 'SSC_CPO', label: 'CPO (SI)', shortLabel: 'CPO' },
+    { id: 'SSC_MTS', label: 'MTS & Havaldar', shortLabel: 'MTS' },
+    { id: 'SSC_STENO', label: 'Steno & Phase', shortLabel: 'Steno' },
+  ],
+  dsssb: [
+    { id: 'DSSSB_ASO', label: 'ASO / DASS Gr-II', shortLabel: 'ASO' },
+    { id: 'DSSSB_JA', label: 'Junior Assistant (JA)', shortLabel: 'JA' },
+    { id: 'DSSSB_MTS', label: 'MTS', shortLabel: 'MTS' },
+    { id: 'DSSSB_UDC_SSA', label: 'UDC / SSA / HC', shortLabel: 'UDC/SSA' },
+    { id: 'DSSSB_PGT_TGT', label: 'PRT / TGT / PGT', shortLabel: 'Teaching' },
+  ],
+  banking: [
+    { id: 'BANK_SBI_PO', label: 'SBI PO', shortLabel: 'SBI PO' },
+    { id: 'BANK_IBPS_PO', label: 'IBPS PO', shortLabel: 'IBPS PO' },
+    { id: 'BANK_SBI_CLERK', label: 'SBI Clerk', shortLabel: 'SBI Clerk' },
+    { id: 'BANK_IBPS_CLERK', label: 'IBPS Clerk', shortLabel: 'IBPS Clerk' },
+    { id: 'BANK_RRB_RBI', label: 'RRB & RBI Asst/PO', shortLabel: 'RRB/RBI' },
+  ],
+  defence: [
+    { id: 'DEF_CDS', label: 'CDS (UPSC)', shortLabel: 'CDS' },
+    { id: 'DEF_AFCAT', label: 'AFCAT', shortLabel: 'AFCAT' },
+    { id: 'DEF_NDA', label: 'NDA / NA', shortLabel: 'NDA' },
+    { id: 'DEF_CAPF', label: 'CAPF (AC)', shortLabel: 'CAPF' },
+  ],
+  railways: [
+    { id: 'RRB_NTPC', label: 'RRB NTPC', shortLabel: 'NTPC' },
+    { id: 'RRB_GROUP_D', label: 'RRB Group D', shortLabel: 'Group D' },
+  ],
+  other: [],
+};
+
+export function getFamilyBoardExamId(family: 'all' | CanonicalExamFamily): ExamType {
+  switch (family) {
+    case 'ssc':
+      return 'SSC';
+    case 'dsssb':
+      return 'DSSSB';
+    case 'banking':
+      return 'BANKING';
+    case 'defence':
+      return 'DEFENCE';
+    case 'railways':
+      return 'RRB_NTPC';
+    default:
+      return 'ALL';
+  }
+}
+
+export function isBoardLevelExam(exam: ExamType | string | undefined | null): boolean {
+  if (!exam) return true;
+  const upper = String(exam).toUpperCase().trim();
+  return upper === 'ALL' || upper === 'ALL_EXAMS' || upper === 'SSC' || upper === 'DSSSB' || upper === 'BANKING' || upper === 'DEFENCE';
+}
+
+export function deriveSubExamsFromExamType(exam: ExamType | string | undefined | null): ExamType[] {
+  if (!exam || isBoardLevelExam(exam)) return [];
+  const family = normalizeFilterToFamily(exam);
+  if (family === 'all') return [];
+  const validIds = new Set((PYQ_SUB_EXAM_CHIPS[family] || []).map(c => c.id));
+  if (validIds.has(exam as ExamType)) {
+    return [exam as ExamType];
+  }
+  return [];
+}
+
+export function normalizeSubExamSelection(
+  exam: ExamType | string | undefined | null,
+  subExams?: ExamType[] | null
+): {
+  family: 'all' | CanonicalExamFamily;
+  boardExam: ExamType;
+  subExams: ExamType[];
+  canonicalExam: ExamType;
+} {
+  const family = normalizeFilterToFamily(exam);
+  if (family === 'all') {
+    return {
+      family: 'all',
+      boardExam: 'ALL',
+      subExams: [],
+      canonicalExam: 'ALL',
+    };
+  }
+
+  const boardExam = getFamilyBoardExamId(family);
+  const chips = PYQ_SUB_EXAM_CHIPS[family] || [];
+  const validIds = new Set<ExamType>(chips.map(c => c.id));
+
+  let resolved: ExamType[] = [];
+  if (Array.isArray(subExams) && subExams.length > 0) {
+    const seen = new Set<ExamType>();
+    for (const item of subExams) {
+      if (validIds.has(item) && !seen.has(item)) {
+        seen.add(item);
+        resolved.push(item);
+      }
+    }
+  }
+
+  if (resolved.length === 0 && exam && !isBoardLevelExam(exam) && validIds.has(exam as ExamType)) {
+    resolved = [exam as ExamType];
+  }
+
+  // Selecting every available sub-exam in a board is equivalent to "All"
+  if (chips.length > 0 && resolved.length >= chips.length) {
+    resolved = [];
+  }
+
+  const canonicalExam: ExamType = resolved.length === 1 ? resolved[0] : boardExam;
+  return {
+    family,
+    boardExam,
+    subExams: resolved,
+    canonicalExam,
+  };
+}
+
+export function formatPyqFilterButtonLabel(
+  exam: ExamType | string | undefined | null,
+  subExams?: ExamType[] | null
+): string {
+  const { family, subExams: resolved } = normalizeSubExamSelection(exam, subExams);
+  if (family === 'all') return 'All Exams';
+
+  const boardLabel =
+    family === 'ssc'
+      ? 'SSC'
+      : family === 'dsssb'
+      ? 'DSSSB'
+      : family === 'banking'
+      ? 'Banking'
+      : family === 'defence'
+      ? 'Defence'
+      : 'Railways';
+
+  if (resolved.length === 0) return boardLabel;
+  if (resolved.length === 1) {
+    const chip = (PYQ_SUB_EXAM_CHIPS[family] || []).find(c => c.id === resolved[0]);
+    return chip ? `${boardLabel} · ${chip.shortLabel}` : boardLabel;
+  }
+  return `${boardLabel} (${resolved.length})`;
+}
+
 export const EXAM_SUB_OPTIONS: Record<CanonicalExamFamily, SubExamOption[]> = {
   ssc: [
     { id: 'SSC', label: 'All SSC Shifts', tag: 'Combined', family: 'ssc' },
@@ -355,85 +508,140 @@ export function matchesExamFamilyFilter(
 }
 
 /**
+ * Checks whether a question matches the active exam board + optional multi-select sub-exams.
+ * - If subExams is empty/omitted and exam is a board (e.g. 'SSC'), matches all questions in that board.
+ * - If one or more subExams are selected (e.g. ['SSC_CGL', 'SSC_CHSL']), matches any question in that board
+ *   that appeared in AT LEAST ONE of the selected sub-exams (even if it also appeared in unselected exams like CPO).
+ */
+export function matchesExamFilterSelection(
+  question: Question | { examFamily?: string; exam?: string; appearances?: ExamAppearance[]; examHistory?: string[] } | undefined | null,
+  exam: ExamType | string | undefined | null,
+  subExams?: ExamType[] | null
+): boolean {
+  if (!question) return false;
+  const { family, canonicalExam, subExams: resolvedSubExams } = normalizeSubExamSelection(exam, subExams);
+  if (family === 'all') return true;
+
+  const questionFamily = normalizeExamFamily(question);
+  if (questionFamily !== family) {
+    return false;
+  }
+
+  if (resolvedSubExams.length === 0) {
+    return matchesExamFamilyFilter(question, canonicalExam);
+  }
+
+  return resolvedSubExams.some(subId => matchGranularSubExam(question, String(subId).toUpperCase().trim()));
+}
+
+/**
+ * Builds normalized per-source metadata strings so multi-appearance matching does not leak across
+ * unrelated appearances (e.g. 'SBI Clerk' + 'IBPS PO' won't falsely combine into 'SBI PO',
+ * and 'DSSSB MTS' won't falsely satisfy 'SSC_MTS').
+ */
+function extractQuestionExamEntries(question: any): { text: string; family: CanonicalExamFamily }[] {
+  const rawEntries: string[] = [];
+
+  if (question.exam && typeof question.exam === 'string') {
+    const primaryText = [question.exam, typeof question.tier === 'string' ? question.tier : ''].filter(Boolean).join(' ');
+    rawEntries.push(primaryText);
+  } else if (question.tier && typeof question.tier === 'string') {
+    rawEntries.push(question.tier);
+  }
+
+  if (Array.isArray(question.appearances)) {
+    for (const app of question.appearances) {
+      if (!app) continue;
+      const appText = [app.examFamily || '', app.exam || '', app.tier || ''].filter(Boolean).join(' ');
+      if (appText.trim()) rawEntries.push(appText);
+    }
+  }
+
+  if (Array.isArray(question.examHistory)) {
+    for (const tag of question.examHistory) {
+      if (typeof tag === 'string' && tag.trim()) rawEntries.push(tag);
+    }
+  }
+
+  return rawEntries.map(raw => ({
+    text: raw.toLowerCase(),
+    family: normalizeExamStringToFamily(raw),
+  }));
+}
+
+/**
  * Robust matcher for granular sub-exams within a board family.
  */
 function matchGranularSubExam(question: any, subFilter: string): boolean {
-  const texts: string[] = [];
-  if (question.exam && typeof question.exam === 'string') texts.push(question.exam.toLowerCase());
-  if (question.tier && typeof question.tier === 'string') texts.push(question.tier.toLowerCase());
-  if (Array.isArray(question.appearances)) {
-    for (const app of question.appearances) {
-      if (app && app.exam) texts.push(String(app.exam).toLowerCase());
-      if (app && app.tier) texts.push(String(app.tier).toLowerCase());
-    }
-  }
-  if (Array.isArray(question.examHistory)) {
-    for (const tag of question.examHistory) {
-      if (typeof tag === 'string') texts.push(tag.toLowerCase());
-    }
-  }
-  const combined = texts.join(' ');
+  const expectedFamily = normalizeFilterToFamily(subFilter);
+  const allEntries = extractQuestionExamEntries(question);
+  const entries = (expectedFamily !== 'all')
+    ? allEntries.filter(e => e.family === expectedFamily || e.family === 'other')
+    : allEntries;
+
+  const hasEntry = (predicate: (entry: string) => boolean): boolean =>
+    entries.some(e => predicate(e.text));
 
   switch (subFilter) {
     // DSSSB Sub-exams
     case 'DSSSB_ASO':
-      return combined.includes('aso') || combined.includes('assistant section') || combined.includes('dass') || combined.includes('grade-ii') || combined.includes('grade 2') || combined.includes('gr-ii');
+      return hasEntry(t => t.includes('aso') || t.includes('assistant section') || t.includes('dass') || t.includes('grade-ii') || t.includes('grade 2') || t.includes('gr-ii'));
     case 'DSSSB_DASS_G2':
-      return combined.includes('dass') || combined.includes('grade-ii') || combined.includes('grade 2') || combined.includes('gr-ii');
+      return hasEntry(t => t.includes('dass') || t.includes('grade-ii') || t.includes('grade 2') || t.includes('gr-ii'));
     case 'DSSSB_JA':
-      return combined.includes('junior assistant') || combined.includes('ja') || combined.includes('stenographer') || combined.includes('steno') || combined.includes('ldc') || combined.includes('lower division');
+      return hasEntry(t => t.includes('junior assistant') || /\bja\b/.test(t) || t.includes('stenographer') || t.includes('steno') || /\bldc\b/.test(t) || t.includes('lower division'));
     case 'DSSSB_MTS':
-      return combined.includes('mts') || combined.includes('multi tasking') || combined.includes('multitasking') || combined.includes('peon') || combined.includes('attendant');
+      return hasEntry(t => /\bmts\b/.test(t) || t.includes('multi tasking') || t.includes('multitasking') || t.includes('peon') || t.includes('attendant'));
     case 'DSSSB_UDC_SSA':
-      return combined.includes('udc') || combined.includes('ssa') || combined.includes('upper division') || combined.includes('senior secretariat') || combined.includes('head clerk') || combined.includes('section officer');
+      return hasEntry(t => /\budc\b/.test(t) || /\bssa\b/.test(t) || t.includes('upper division') || t.includes('senior secretariat') || t.includes('head clerk') || t.includes('section officer'));
     case 'DSSSB_PGT_TGT':
-      return combined.includes('tgt') || combined.includes('pgt') || combined.includes('prt') || combined.includes('teacher') || combined.includes('teaching') || combined.includes('educator');
+      return hasEntry(t => /\btgt\b/.test(t) || /\bpgt\b/.test(t) || /\bprt\b/.test(t) || t.includes('teacher') || t.includes('teaching') || t.includes('educator'));
     case 'DSSSB_OTHER':
-      return combined.includes('dsssb') || combined.includes('delhi');
+      return hasEntry(t => t.includes('dsssb') || t.includes('delhi'));
 
     // SSC Sub-exams
     case 'SSC_CGL':
-      return combined.includes('cgl') || combined.includes('combined graduate');
+      return hasEntry(t => /\bcgl\b/.test(t) || t.includes('combined graduate'));
     case 'SSC_CHSL':
-      return combined.includes('chsl') || combined.includes('combined higher') || combined.includes('10+2') || combined.includes('10 2');
+      return hasEntry(t => /\bchsl\b/.test(t) || t.includes('combined higher') || t.includes('10+2') || /\b10\s+2\b/.test(t));
     case 'SSC_CPO':
-      return combined.includes('cpo') || combined.includes('central police') || combined.includes('delhi police') || combined.includes('si');
+      return hasEntry(t => /\bcpo\b/.test(t) || t.includes('central police') || t.includes('delhi police') || /\bsi\b/.test(t) || t.includes('sub inspector') || t.includes('sub-inspector'));
     case 'SSC_MTS':
-      return combined.includes('mts') || combined.includes('multi tasking') || combined.includes('multitasking') || combined.includes('havaldar');
+      return hasEntry(t => /\bmts\b/.test(t) || t.includes('multi tasking') || t.includes('multitasking') || t.includes('havaldar'));
     case 'SSC_STENO':
-      return combined.includes('steno') || combined.includes('selection post') || combined.includes('phase');
+      return hasEntry(t => t.includes('steno') || t.includes('selection post') || t.includes('phase'));
 
     // Banking Sub-exams
     case 'BANK_SBI_PO':
-      return combined.includes('sbi po') || (combined.includes('sbi') && combined.includes('po'));
+      return hasEntry(t => t.includes('sbi po') || (t.includes('sbi') && /\bpo\b/.test(t)));
     case 'BANK_IBPS_PO':
-      return combined.includes('ibps po') || (combined.includes('ibps') && combined.includes('po'));
+      return hasEntry(t => (t.includes('ibps po') && !t.includes('rrb')) || (t.includes('ibps') && !t.includes('rrb') && /\bpo\b/.test(t)));
     case 'BANK_SBI_CLERK':
-      return combined.includes('sbi clerk') || (combined.includes('sbi') && combined.includes('clerk'));
+      return hasEntry(t => t.includes('sbi clerk') || (t.includes('sbi') && t.includes('clerk')));
     case 'BANK_IBPS_CLERK':
-      return combined.includes('ibps clerk') || (combined.includes('ibps') && combined.includes('clerk'));
+      return hasEntry(t => (t.includes('ibps clerk') && !t.includes('rrb')) || (t.includes('ibps') && !t.includes('rrb') && t.includes('clerk')));
     case 'BANK_RRB_RBI':
-      return combined.includes('rrb') || combined.includes('rbi') || combined.includes('nabard');
+      return hasEntry(t => (/\brrb\b/.test(t) && !t.includes('ntpc') && !t.includes('group d') && !t.includes('group-d')) || /\brbi\b/.test(t) || t.includes('nabard'));
     case 'BANK_PO':
-      return combined.includes('po') || combined.includes('probationary');
+      return hasEntry(t => /\bpo\b/.test(t) || t.includes('probationary'));
 
     // Defence Sub-exams
     case 'DEF_CDS':
-      return combined.includes('cds');
+      return hasEntry(t => /\bcds\b/.test(t));
     case 'DEF_AFCAT':
-      return combined.includes('afcat') || combined.includes('air force');
+      return hasEntry(t => t.includes('afcat') || t.includes('air force'));
     case 'DEF_NDA':
-      return combined.includes('nda') || combined.includes('naval academy');
+      return hasEntry(t => /\bnda\b/.test(t) || t.includes('naval academy'));
     case 'DEF_CAPF':
-      return combined.includes('capf') || combined.includes('central armed police') || combined.includes('commandant');
+      return hasEntry(t => t.includes('capf') || t.includes('central armed police') || t.includes('commandant'));
     case 'CDS_NDA':
-      return combined.includes('cds') || combined.includes('nda') || combined.includes('afcat');
+      return hasEntry(t => /\bcds\b/.test(t) || /\bnda\b/.test(t) || t.includes('afcat'));
 
     // Railways Sub-exams
     case 'RRB_NTPC':
-      return combined.includes('ntpc');
+      return hasEntry(t => t.includes('ntpc'));
     case 'RRB_GROUP_D':
-      return combined.includes('group d') || combined.includes('group-d');
+      return hasEntry(t => t.includes('group d') || t.includes('group-d'));
 
     default:
       return true;

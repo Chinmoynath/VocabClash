@@ -24,7 +24,7 @@ import { questionReviewScheduler } from './services/questionReviewScheduler';
 import { LiveRoomFinalResult, forfeitLiveRoom } from './services/realtimeMatchmaking';
 import { soundManager } from './utils/audio';
 import { isAdDue, resetAdTimerForTest, recordAdShown, ADMOB_ENABLED, ADMOB_BANNER_ENABLED, ADS_ENABLED, USE_HOUSE_INTERSTITIAL, isAdSystemActive } from './utils/adManager';
-import { matchesExamFamilyFilter } from './utils/examFamilyUtils';
+import { deriveSubExamsFromExamType, matchesExamFamilyFilter, matchesExamFilterSelection, normalizeSubExamSelection } from './utils/examFamilyUtils';
 import { extractCleanUserName, formatNameFromEmail, resolvePlayerName } from './utils/nameHelper';
 import { 
   getInitialStreak, 
@@ -548,8 +548,18 @@ function sanitizeProfile(raw: any, googleUser?: FirebaseUser | null): PlayerProf
 
   const resolvedId = googleUser ? googleUser.uid : (raw.id && raw.id !== 'user-live-1' && raw.id !== 'user-cgl-1' ? raw.id : deviceGuestId);
 
-  const practiceFilters = raw.practiceFilters && typeof raw.practiceFilters === 'object' && raw.practiceFilters.category && raw.practiceFilters.exam
-    ? { category: raw.practiceFilters.category, exam: raw.practiceFilters.exam }
+  const rawPracticeFilters = raw.practiceFilters && typeof raw.practiceFilters === 'object' && raw.practiceFilters.category && raw.practiceFilters.exam
+    ? raw.practiceFilters
+    : null;
+  const normalizedPracticeSub = rawPracticeFilters
+    ? normalizeSubExamSelection(rawPracticeFilters.exam, Array.isArray(rawPracticeFilters.subExams) ? rawPracticeFilters.subExams : undefined)
+    : null;
+  const practiceFilters = rawPracticeFilters && normalizedPracticeSub
+    ? {
+        category: rawPracticeFilters.category,
+        exam: normalizedPracticeSub.canonicalExam,
+        subExams: normalizedPracticeSub.subExams,
+      }
     : undefined;
 
   const resolvedTargetExam = resolveTargetExam(raw.targetExam);
@@ -1043,27 +1053,34 @@ export default function App() {
   }, []);
 
   // Persistent PYQ Practice Filters (Persists across tabs, sessions, and cloud devices)
-  const [practiceFilters, setPracticeFilters] = useState<{ category: QuestionCategory | 'mixed'; exam: ExamType }>(() => {
+  const [practiceFilters, setPracticeFilters] = useState<{ category: QuestionCategory | 'mixed'; exam: ExamType; subExams?: ExamType[] }>(() => {
     if (typeof window !== 'undefined') {
       try {
         const saved = localStorage.getItem('vocabclash_pyq_filter_pref') || localStorage.getItem('vocabclash_pyq_filter_preferences_v1');
         if (saved) {
           const parsed = JSON.parse(saved);
           if (parsed && (parsed.category || parsed.exam)) {
+            const normalized = normalizeSubExamSelection(parsed.exam || 'ALL', Array.isArray(parsed.subExams) ? parsed.subExams : undefined);
             return {
               category: parsed.category || 'mixed',
-              exam: parsed.exam || 'ALL',
+              exam: normalized.canonicalExam,
+              subExams: normalized.subExams,
             };
           }
         }
       } catch {}
     }
-    return { category: 'mixed', exam: 'ALL' };
+    return { category: 'mixed', exam: 'ALL', subExams: [] };
   });
 
   const handleSelectExam = (newExam: ExamType) => {
-    setSelectedExam(newExam);
-    const nextFilters = { ...practiceFilters, exam: newExam };
+    const normalized = normalizeSubExamSelection(newExam, deriveSubExamsFromExamType(newExam));
+    setSelectedExam(normalized.canonicalExam);
+    const nextFilters = {
+      ...practiceFilters,
+      exam: normalized.canonicalExam,
+      subExams: normalized.subExams,
+    };
     setPracticeFilters(nextFilters);
     try {
       localStorage.setItem('vocabclash_pyq_filter_pref', JSON.stringify(nextFilters));
@@ -1075,7 +1092,7 @@ export default function App() {
     }));
     // If a custom target queue from another exam was active, clear it so user's filter takes effect
     if (practiceCustomQueue) {
-      const allMatch = practiceCustomQueue.every(q => matchesExamFamilyFilter(q, newExam));
+      const allMatch = practiceCustomQueue.every(q => matchesExamFilterSelection(q, normalized.canonicalExam, normalized.subExams));
       if (!allMatch) {
         setPracticeCustomQueue(null);
         setPracticeModeBannerTitle(null);
@@ -1084,10 +1101,15 @@ export default function App() {
     }
   };
 
-  const handleUpdatePracticeFilter = (newCat: QuestionCategory | 'mixed', newExam: ExamType) => {
-    const nextFilters = { category: newCat, exam: newExam };
+  const handleUpdatePracticeFilter = (newCat: QuestionCategory | 'mixed', newExam: ExamType, newSubExams?: ExamType[]) => {
+    const normalized = normalizeSubExamSelection(newExam, newSubExams);
+    const nextFilters = {
+      category: newCat,
+      exam: normalized.canonicalExam,
+      subExams: normalized.subExams,
+    };
     setPracticeFilters(nextFilters);
-    setSelectedExam(newExam);
+    setSelectedExam(normalized.canonicalExam);
     try {
       localStorage.setItem('vocabclash_pyq_filter_pref', JSON.stringify(nextFilters));
       localStorage.setItem('vocabclash_pyq_filter_preferences_v1', JSON.stringify(nextFilters));
@@ -1098,7 +1120,7 @@ export default function App() {
     }));
     // If a custom target queue from another exam was active, clear it so user's filter takes effect
     if (practiceCustomQueue) {
-      const allMatch = practiceCustomQueue.every(q => matchesExamFamilyFilter(q, newExam));
+      const allMatch = practiceCustomQueue.every(q => matchesExamFilterSelection(q, normalized.canonicalExam, normalized.subExams));
       if (!allMatch) {
         setPracticeCustomQueue(null);
         setPracticeModeBannerTitle(null);
@@ -1906,12 +1928,22 @@ export default function App() {
             }
 
             if (cloudP.practiceFilters) {
-              setPracticeFilters(cloudP.practiceFilters);
-              if (cloudP.practiceFilters.exam) {
-                setSelectedExam(cloudP.practiceFilters.exam);
+              const normalizedCloud = normalizeSubExamSelection(
+                cloudP.practiceFilters.exam,
+                Array.isArray(cloudP.practiceFilters.subExams) ? cloudP.practiceFilters.subExams : undefined
+              );
+              const sanitizedCloudFilters = {
+                category: cloudP.practiceFilters.category,
+                exam: normalizedCloud.canonicalExam,
+                subExams: normalizedCloud.subExams,
+              };
+              setPracticeFilters(sanitizedCloudFilters);
+              if (sanitizedCloudFilters.exam) {
+                setSelectedExam(sanitizedCloudFilters.exam);
               }
               try {
-                localStorage.setItem('vocabclash_pyq_filter_pref', JSON.stringify(cloudP.practiceFilters));
+                localStorage.setItem('vocabclash_pyq_filter_pref', JSON.stringify(sanitizedCloudFilters));
+                localStorage.setItem('vocabclash_pyq_filter_preferences_v1', JSON.stringify(sanitizedCloudFilters));
               } catch {}
             }
 
@@ -2292,9 +2324,14 @@ export default function App() {
               if (transfer.shouldApplyGuestPreferences && transfer.resolvedOnboarding) {
                 const carried = transfer.resolvedOnboarding;
                 const resolvedExamPrefs = resolveOnboardingExamPreferences(carried.selectedExams);
+                const carriedNormalized = normalizeSubExamSelection(
+                  resolvedExamPrefs.practiceFilterExam,
+                  deriveSubExamsFromExamType(resolvedExamPrefs.practiceFilterExam)
+                );
                 const carriedFilters = {
                   category: (newPlayer.practiceFilters?.category || 'mixed') as QuestionCategory | 'mixed',
-                  exam: resolvedExamPrefs.practiceFilterExam,
+                  exam: carriedNormalized.canonicalExam,
+                  subExams: carriedNormalized.subExams,
                 };
                 const updatedNewPlayer: PlayerProfile = {
                   ...newPlayer,
@@ -5345,6 +5382,7 @@ export default function App() {
                 pyqScore={player.pyqScore || 0}
                 category={practiceFilters.category}
                 exam={practiceFilters.exam}
+                subExams={practiceFilters.subExams}
                 onFilterChange={handleUpdatePracticeFilter}
                 onUpdatePyqScore={handleUpdatePyqScore}
                 onBookmarkQuestion={handleBookmarkQuestion}
@@ -5780,9 +5818,14 @@ export default function App() {
           setShowProfileModal(true);
         }}
         onSavePreferences={async (payload: OnboardingSavePayload): Promise<OnboardingSaveResult> => {
+          const nextNormalized = normalizeSubExamSelection(
+            payload.practiceFilterExam,
+            deriveSubExamsFromExamType(payload.practiceFilterExam)
+          );
           const nextFilters = {
             category: (practiceFilters.category || 'mixed') as QuestionCategory | 'mixed',
-            exam: payload.practiceFilterExam,
+            exam: nextNormalized.canonicalExam,
+            subExams: nextNormalized.subExams,
           };
 
           // 1. Update player targetExam, preferredExams & practiceFilters without altering LP/rank/tier/level
@@ -5905,6 +5948,7 @@ export default function App() {
               practiceFilters: {
                 category: (practiceFilters.category || 'mixed') as QuestionCategory | 'mixed',
                 exam: resolved.practiceFilterExam,
+                subExams: deriveSubExamsFromExamType(resolved.practiceFilterExam),
               },
               onboarding: updatedState,
             }).catch(() => {});

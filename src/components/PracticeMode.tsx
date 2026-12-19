@@ -88,7 +88,15 @@ import { QuestionSolutionBreakdown } from './QuestionSolutionBreakdown';
 import { isAndroidCapacitor } from '../utils/platform';
 import { openExternalUrl } from '../utils/externalLinks';
 import { VaultFlyAnimation, VaultFlyItem } from './VaultFlyAnimation';
-import { EXAM_FAMILY_PILLS, EXAM_FAMILY_SUB_TAGS, normalizeFilterToFamily, matchesExamFamilyFilter } from '../utils/examFamilyUtils';
+import {
+  EXAM_FAMILY_PILLS,
+  PYQ_SUB_EXAM_CHIPS,
+  normalizeFilterToFamily,
+  normalizeSubExamSelection,
+  matchesExamFilterSelection,
+  formatPyqFilterButtonLabel,
+  getFamilyBoardExamId,
+} from '../utils/examFamilyUtils';
 import { questionBankEngine } from '../services/questionBankEngine';
 import { 
   trackPracticeStart, 
@@ -111,7 +119,8 @@ interface PracticeModeProps {
   pyqScore: number;
   category?: QuestionCategory | 'mixed';
   exam?: ExamType;
-  onFilterChange?: (category: QuestionCategory | 'mixed', exam: ExamType) => void;
+  subExams?: ExamType[];
+  onFilterChange?: (category: QuestionCategory | 'mixed', exam: ExamType, subExams?: ExamType[]) => void;
   onUpdatePyqScore: (delta: number) => void;
   onBookmarkQuestion: (question: Question) => void;
   onOpenAiTutor: (question: Question) => void;
@@ -151,6 +160,7 @@ export interface StoredActiveDrill {
   isAnswered: boolean;
   category: QuestionCategory | 'mixed';
   exam: ExamType;
+  subExams?: ExamType[];
   customSessionTitle?: string | null;
   customQueueIndex?: number;
 }
@@ -187,6 +197,7 @@ export const STORAGE_KEY_PYQ_FILTER = 'vocabclash_pyq_filter_preferences_v1';
 export interface PyqFilterPreferences {
   category: QuestionCategory | 'mixed';
   exam: ExamType;
+  subExams?: ExamType[];
 }
 
 export const getStoredPyqFilterPreferences = (): PyqFilterPreferences => {
@@ -196,9 +207,14 @@ export const getStoredPyqFilterPreferences = (): PyqFilterPreferences => {
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && (parsed.category || parsed.exam)) {
+          const normalized = normalizeSubExamSelection(
+            parsed.exam || 'ALL',
+            Array.isArray(parsed.subExams) ? parsed.subExams : undefined
+          );
           return {
             category: parsed.category || 'mixed',
-            exam: parsed.exam || 'ALL',
+            exam: normalized.canonicalExam,
+            subExams: normalized.subExams,
           };
         }
       }
@@ -207,6 +223,7 @@ export const getStoredPyqFilterPreferences = (): PyqFilterPreferences => {
   return {
     category: 'mixed',
     exam: 'ALL',
+    subExams: [],
   };
 };
 
@@ -261,6 +278,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
   pyqScore,
   category: categoryProp,
   exam: examProp,
+  subExams: subExamsProp,
   onFilterChange,
   onUpdatePyqScore,
   onBookmarkQuestion,
@@ -295,7 +313,12 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
     return categoryProp || getStoredPyqFilterPreferences().category;
   });
   const [exam, setExam] = useState<ExamType>(() => {
-    return examProp || getStoredPyqFilterPreferences().exam;
+    const stored = getStoredPyqFilterPreferences();
+    return normalizeSubExamSelection(examProp || stored.exam, subExamsProp !== undefined ? subExamsProp : stored.subExams).canonicalExam;
+  });
+  const [subExams, setSubExams] = useState<ExamType[]>(() => {
+    const stored = getStoredPyqFilterPreferences();
+    return normalizeSubExamSelection(examProp || stored.exam, subExamsProp !== undefined ? subExamsProp : stored.subExams).subExams;
   });
 
   // Strict admin check for inline PYQ editing (never visible to non-admins or guests)
@@ -362,8 +385,14 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
       return customTargetQueue[startIdx];
     }
 
-    const initialCat = categoryProp || getStoredPyqFilterPreferences().category;
-    const initialEx = examProp || getStoredPyqFilterPreferences().exam;
+    const storedPrefs = getStoredPyqFilterPreferences();
+    const initialCat = categoryProp || storedPrefs.category;
+    const normalizedInit = normalizeSubExamSelection(
+      examProp || storedPrefs.exam,
+      subExamsProp !== undefined ? subExamsProp : storedPrefs.subExams
+    );
+    const initialEx = normalizedInit.canonicalExam;
+    const initialSubs = normalizedInit.subExams;
 
     // Never change active question on navigation/tab-switch if it matches current filter,
     // but always resolve the freshest canonical version so edits & hidden flags apply immediately
@@ -371,7 +400,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
       const canonicalStored = questionBankEngine.getCanonicalQuestionById(initialStoredDrill.question.id) || initialStoredDrill.question;
       if (!canonicalStored.isHidden) {
         const matchesCategory = initialCat === 'mixed' || canonicalStored.category === initialCat;
-        const matchesExam = initialEx === 'ALL' || matchesExamFamilyFilter(canonicalStored, initialEx);
+        const matchesExam = matchesExamFilterSelection(canonicalStored, initialEx, initialSubs);
         if (matchesCategory && matchesExam) {
           return canonicalStored;
         }
@@ -379,13 +408,14 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
     }
 
     const initHistory = getPersistentSeenWords().slice(-100);
-    const newQ = getNextDrillQuestion(initialCat, initialEx, initHistory);
+    const newQ = getNextDrillQuestion(initialCat, initialEx, initHistory, initialSubs);
     saveStoredActiveDrill({
       question: newQ,
       selectedOption: null,
       isAnswered: false,
       category: initialCat,
       exam: initialEx,
+      subExams: initialSubs,
     });
     return newQ;
   });
@@ -395,7 +425,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
     if (categoryProp && categoryProp !== category) {
       setCategory(categoryProp);
       if (categoryProp !== 'mixed' && currentQ?.category !== categoryProp && !customTargetQueue) {
-        const nextQ = getNextDrillQuestion(categoryProp, exam, recentWordsHistory);
+        const nextQ = getNextDrillQuestion(categoryProp, exam, recentWordsHistory, subExams);
         setCurrentQ(nextQ);
         setSelectedOption(null);
         setIsAnswered(false);
@@ -407,32 +437,46 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
           isAnswered: false,
           category: categoryProp,
           exam,
+          subExams,
         });
       }
     }
-  }, [categoryProp, category, exam, currentQ, recentWordsHistory, customTargetQueue]);
+  }, [categoryProp, category, exam, subExams, currentQ, recentWordsHistory, customTargetQueue]);
 
   useEffect(() => {
-    if (examProp && examProp !== exam) {
-      setExam(examProp);
-      // Immediately reset active question if it does not match the new exam filter
-      if (examProp !== 'ALL' && !matchesExamFamilyFilter(currentQ, examProp)) {
-        const nextQ = getNextDrillQuestion(category, examProp, recentWordsHistory);
-        setCurrentQ(nextQ);
-        setSelectedOption(null);
-        setIsAnswered(false);
-        setCountdown(0);
-        setIsCountdownPaused(false);
-        saveStoredActiveDrill({
-          question: nextQ,
-          selectedOption: null,
-          isAnswered: false,
-          category,
-          exam: examProp,
-        });
+    if (examProp !== undefined || subExamsProp !== undefined) {
+      const nextNormalized = normalizeSubExamSelection(
+        examProp ?? exam,
+        subExamsProp !== undefined ? subExamsProp : subExams
+      );
+      const examChanged = nextNormalized.canonicalExam !== exam;
+      const subsChanged =
+        nextNormalized.subExams.length !== subExams.length ||
+        nextNormalized.subExams.some((id, idx) => subExams[idx] !== id);
+
+      if (examChanged || subsChanged) {
+        setExam(nextNormalized.canonicalExam);
+        setSubExams(nextNormalized.subExams);
+        // Immediately reset active question if it does not match the new exam / sub-exam filter
+        if (!matchesExamFilterSelection(currentQ, nextNormalized.canonicalExam, nextNormalized.subExams)) {
+          const nextQ = getNextDrillQuestion(category, nextNormalized.canonicalExam, recentWordsHistory, nextNormalized.subExams);
+          setCurrentQ(nextQ);
+          setSelectedOption(null);
+          setIsAnswered(false);
+          setCountdown(0);
+          setIsCountdownPaused(false);
+          saveStoredActiveDrill({
+            question: nextQ,
+            selectedOption: null,
+            isAnswered: false,
+            category,
+            exam: nextNormalized.canonicalExam,
+            subExams: nextNormalized.subExams,
+          });
+        }
       }
     }
-  }, [examProp, exam, category, recentWordsHistory, currentQ]);
+  }, [examProp, subExamsProp, exam, subExams, category, recentWordsHistory, currentQ]);
 
   // Custom targeted coaching drill state
   const validInitialIndex = useMemo(() => {
@@ -666,9 +710,9 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
 
         // Standard PYQ Drill: if current unanswered question is now hidden or deleted, swap to another eligible question
         if (!canonical || canonical.isHidden) {
-          const replacement = getNextDrillQuestion(category, exam, recentWordsHistory);
-          const safeReplacement = (exam !== 'ALL' && !matchesExamFamilyFilter(replacement, exam))
-            ? questionBankEngine.getNextDrillQuestion(category, exam, recentWordsHistory)
+          const replacement = getNextDrillQuestion(category, exam, recentWordsHistory, subExams);
+          const safeReplacement = !matchesExamFilterSelection(replacement, exam, subExams)
+            ? questionBankEngine.getNextDrillQuestion(category, exam, recentWordsHistory, subExams)
             : replacement;
           setCurrentQ(safeReplacement);
           setSelectedOption(null);
@@ -678,6 +722,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
             isAnswered: false,
             category,
             exam,
+            subExams,
           });
           return;
         }
@@ -694,6 +739,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
             isAnswered: false,
             category,
             exam,
+            subExams,
           });
         }
         return;
@@ -709,13 +755,14 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
             isAnswered,
             category,
             exam,
+            subExams,
             customSessionTitle,
             customQueueIndex,
           });
         }
       }
     });
-  }, [currentQ, selectedOption, isAnswered, category, exam, customTargetQueue, customSessionTitle, customQueueIndex, recentWordsHistory]);
+  }, [currentQ, selectedOption, isAnswered, category, exam, subExams, customTargetQueue, customSessionTitle, customQueueIndex, recentWordsHistory]);
   const [flyItems, setFlyItems] = useState<VaultFlyItem[]>([]);
   const [showAllOptionBreakdown, setShowAllOptionBreakdown] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
@@ -740,6 +787,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
   const [isFilterOpen, setIsFilterOpen] = useState<boolean>(false);
   const [pendingCategory, setPendingCategory] = useState<QuestionCategory | 'mixed'>(category);
   const [pendingExam, setPendingExam] = useState<ExamType>(exam);
+  const [pendingSubExams, setPendingSubExams] = useState<ExamType[]>(subExams);
   const [isAppliedAnimation, setIsAppliedAnimation] = useState<boolean>(false);
   const filterPopoverRef = useRef<HTMLDivElement | null>(null);
 
@@ -870,23 +918,31 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isActive, isAnswered, currentQ, showReportModal, showSupportModal, showAdminEditModal, bookmarkedIds]);
 
-  const handleApplyFilter = (newCat: QuestionCategory | 'mixed', newExam: ExamType) => {
+  const handleApplyFilter = (newCat: QuestionCategory | 'mixed', newExam: ExamType, newSubExams?: ExamType[]) => {
     soundManager.playTap();
+    const normalized = normalizeSubExamSelection(newExam, newSubExams);
     setCategory(newCat);
-    setExam(newExam);
-    saveStoredPyqFilterPreferences({ category: newCat, exam: newExam });
+    setExam(normalized.canonicalExam);
+    setSubExams(normalized.subExams);
+    saveStoredPyqFilterPreferences({
+      category: newCat,
+      exam: normalized.canonicalExam,
+      subExams: normalized.subExams,
+    });
     if (onFilterChange) {
-      onFilterChange(newCat, newExam);
+      onFilterChange(newCat, normalized.canonicalExam, normalized.subExams);
     }
     if (customTargetQueue && onExitCustomQueue) {
-      const allMatch = customTargetQueue.every(q => matchesExamFamilyFilter(q, newExam));
+      const allMatch = customTargetQueue.every(q =>
+        matchesExamFilterSelection(q, normalized.canonicalExam, normalized.subExams)
+      );
       if (!allMatch) {
         onExitCustomQueue();
       }
     }
     hasFiredPracticeStartRef.current = false;
     batchCorrectCountRef.current = 0;
-    const nextQ = getNextDrillQuestion(newCat, newExam, recentWordsHistory);
+    const nextQ = getNextDrillQuestion(newCat, normalized.canonicalExam, recentWordsHistory, normalized.subExams);
     setCurrentQ(nextQ);
     setSelectedOption(null);
     setIsAnswered(false);
@@ -897,7 +953,8 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
       selectedOption: null,
       isAnswered: false,
       category: newCat,
-      exam: newExam,
+      exam: normalized.canonicalExam,
+      subExams: normalized.subExams,
     });
   };
 
@@ -912,6 +969,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
       isAnswered: true,
       category,
       exam,
+      subExams,
       customSessionTitle,
       customQueueIndex,
     });
@@ -1061,7 +1119,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
     }
 
     // Handle Custom Targeted Coaching Queue if active and matches current exam filter
-    if (customTargetQueue && customTargetQueue.length > 0 && customTargetQueue.every(q => matchesExamFamilyFilter(q, exam))) {
+    if (customTargetQueue && customTargetQueue.length > 0 && customTargetQueue.every(q => matchesExamFilterSelection(q, exam, subExams))) {
       // Find next non-hidden question in customTargetQueue while overlaying saved canonical corrections
       let nextIdx = customQueueIndex + 1;
       let resolvedNextQ: Question | null = null;
@@ -1131,9 +1189,9 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
     }
 
     // Pull next adaptive repetition question strictly respecting exam filter
-    const nextQ = getNextDrillQuestion(category, exam, [...recentWordsHistory, currentQ.wordOrPhrase]);
-    const safeQ = (exam !== 'ALL' && !matchesExamFamilyFilter(nextQ, exam))
-      ? questionBankEngine.getNextDrillQuestion(category, exam, recentWordsHistory)
+    const nextQ = getNextDrillQuestion(category, exam, [...recentWordsHistory, currentQ.wordOrPhrase], subExams);
+    const safeQ = !matchesExamFilterSelection(nextQ, exam, subExams)
+      ? questionBankEngine.getNextDrillQuestion(category, exam, recentWordsHistory, subExams)
       : nextQ;
     setCurrentQ(safeQ);
     
@@ -1158,6 +1216,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
       isAnswered: false,
       category,
       exam,
+      subExams,
     });
 
     setTimeout(() => {
@@ -1635,6 +1694,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                     if (!isFilterOpen) {
                       setPendingCategory(category);
                       setPendingExam(exam);
+                      setPendingSubExams(subExams);
                       setIsAppliedAnimation(false);
                     }
                     setIsFilterOpen(prev => !prev);
@@ -1652,15 +1712,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                 >
                   <Filter className="w-3.5 h-3.5 text-[#C2410C] dark:text-[#FB923C] shrink-0" />
                   <span className="text-[11px] font-bold whitespace-nowrap">
-                    {normalizeFilterToFamily(exam) === 'all'
-                      ? 'All Exams'
-                      : normalizeFilterToFamily(exam) === 'ssc'
-                      ? 'SSC'
-                      : normalizeFilterToFamily(exam) === 'dsssb'
-                      ? 'DSSSB'
-                      : normalizeFilterToFamily(exam) === 'banking'
-                      ? 'Banking'
-                      : 'Defence'}
+                    {formatPyqFilterButtonLabel(exam, subExams)}
                   </span>
                   <ChevronDown className={`w-3 h-3 text-[#6B7280] dark:text-[#9CA3AF] transition-transform duration-200 shrink-0 ${isFilterOpen ? 'rotate-180 text-[#C2410C] dark:text-[#FB923C]' : ''}`} />
                 </button>
@@ -1676,6 +1728,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                       onFilterGuidanceDismissed?.();
                       setPendingCategory(category);
                       setPendingExam(exam);
+                      setPendingSubExams(subExams);
                       setIsAppliedAnimation(false);
                       setIsFilterOpen(true);
                     }}
@@ -1749,7 +1802,13 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                               type="button"
                               onClick={() => {
                                 soundManager.playTap();
-                                setPendingExam(pill.id as ExamType);
+                                if (pill.id === 'ALL') {
+                                  setPendingExam('ALL');
+                                  setPendingSubExams([]);
+                                } else if (pill.family !== activeFam) {
+                                  setPendingExam(pill.id as ExamType);
+                                  setPendingSubExams([]);
+                                }
                               }}
                               className={`px-2.5 py-1.5 rounded-xl border text-xs font-bold transition-all text-center cursor-pointer flex items-center justify-center gap-1 active:scale-95 ${
                                 isSelected
@@ -1764,24 +1823,78 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                         })}
                       </div>
 
-                      {/* Included Sub-Exam Preview Tags */}
-                      {normalizeFilterToFamily(pendingExam) !== 'all' && EXAM_FAMILY_SUB_TAGS[normalizeFilterToFamily(pendingExam)]?.length > 0 && (
-                        <div className="pt-1.5 bg-[#FAF8F5] dark:bg-[#181B22] border border-[#E5E0D8] dark:border-[#272B36] rounded-xl p-2 space-y-1">
-                          <span className="text-[10px] uppercase font-bold tracking-wider text-[#6B7280] dark:text-[#9CA3AF] block">
-                            Included In {normalizeFilterToFamily(pendingExam).toUpperCase()}:
-                          </span>
-                          <div className="flex flex-wrap gap-1">
-                            {EXAM_FAMILY_SUB_TAGS[normalizeFilterToFamily(pendingExam)].map((tag, idx) => (
-                              <span
-                                key={idx}
-                                className="px-2 py-0.5 rounded-md bg-[#EFF6FF] border border-[#DBEAFE] text-[#0051AF] dark:bg-[#111318] dark:border-[#272B36] dark:text-[#D1D5DB] font-medium text-[10px]"
-                              >
-                                {tag}
+                      {/* Touchable Multi-Select Sub-Exam Chips */}
+                      {(() => {
+                        const activeFam = normalizeFilterToFamily(pendingExam);
+                        const chips = activeFam !== 'all' ? (PYQ_SUB_EXAM_CHIPS[activeFam] || []) : [];
+                        if (activeFam === 'all' || chips.length === 0) return null;
+                        const boardExamId = getFamilyBoardExamId(activeFam);
+                        const isAllSelected = pendingSubExams.length === 0;
+
+                        return (
+                          <div className="pt-1.5 bg-[#FAF8F5] dark:bg-[#181B22] border border-[#E5E0D8] dark:border-[#272B36] rounded-xl p-2 space-y-1.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[10px] uppercase font-bold tracking-wider text-[#6B7280] dark:text-[#9CA3AF]">
+                                Included In {activeFam.toUpperCase()}:
                               </span>
-                            ))}
+                              <span className="text-[10px] font-semibold text-[#9A3412] dark:text-[#FB923C]">
+                                {isAllSelected ? 'All selected' : `${pendingSubExams.length} selected`}
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  soundManager.playTap();
+                                  setPendingSubExams([]);
+                                  setPendingExam(boardExamId);
+                                }}
+                                aria-pressed={isAllSelected}
+                                className={`px-2.5 py-1 rounded-lg border text-[11px] transition-all cursor-pointer flex items-center gap-1 active:scale-95 ${
+                                  isAllSelected
+                                    ? 'bg-[#FFF7ED] border-[#C2410C] text-[#9A3412] font-bold shadow-2xs dark:bg-[#3A190A] dark:border-[#FB923C]/80 dark:text-[#FDBA74]'
+                                    : 'bg-white border-[#E5E0D8] text-[#374151] hover:border-[#C2410C]/40 hover:text-[#111318] dark:bg-[#111318] dark:border-[#272B36] dark:text-[#9CA3AF] dark:hover:border-[#8A4423] dark:hover:text-white font-medium'
+                                }`}
+                              >
+                                {isAllSelected && <Check className="w-2.5 h-2.5 stroke-[3] text-[#C2410C] dark:text-[#FB923C] shrink-0" />}
+                                <span>All</span>
+                              </button>
+
+                              {chips.map(chip => {
+                                const isChipSelected = pendingSubExams.includes(chip.id);
+                                return (
+                                  <button
+                                    key={chip.id}
+                                    type="button"
+                                    onClick={() => {
+                                      soundManager.playTap();
+                                      const exists = pendingSubExams.includes(chip.id);
+                                      let next = exists
+                                        ? pendingSubExams.filter(id => id !== chip.id)
+                                        : [...pendingSubExams, chip.id];
+
+                                      if (next.length >= chips.length) {
+                                        next = [];
+                                      }
+                                      setPendingSubExams(next);
+                                      setPendingExam(next.length === 1 ? next[0] : boardExamId);
+                                    }}
+                                    aria-pressed={isChipSelected}
+                                    className={`px-2 py-1 rounded-lg border text-[11px] transition-all cursor-pointer flex items-center gap-1 active:scale-95 ${
+                                      isChipSelected
+                                        ? 'bg-[#FFF7ED] border-[#C2410C] text-[#9A3412] font-bold shadow-2xs dark:bg-[#3A190A] dark:border-[#FB923C]/80 dark:text-[#FDBA74]'
+                                        : 'bg-white border-[#E5E0D8] text-[#374151] hover:border-[#C2410C]/40 hover:text-[#111318] dark:bg-[#111318] dark:border-[#272B36] dark:text-[#9CA3AF] dark:hover:border-[#8A4423] dark:hover:text-white font-medium'
+                                    }`}
+                                  >
+                                    {isChipSelected && <Check className="w-2.5 h-2.5 stroke-[3] text-[#C2410C] dark:text-[#FB923C] shrink-0" />}
+                                    <span>{chip.label}</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
                           </div>
-                        </div>
-                      )}
+                        );
+                      })()}
                     </div>
 
                     {/* Vocab Section / Category Option */}
@@ -1835,7 +1948,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                         onClick={() => {
                           soundManager.playTap();
                           setIsAppliedAnimation(true);
-                          handleApplyFilter(pendingCategory, pendingExam);
+                          handleApplyFilter(pendingCategory, pendingExam, pendingSubExams);
                           setTimeout(() => {
                             setIsFilterOpen(false);
                             setIsAppliedAnimation(false);

@@ -21,8 +21,10 @@ import {
 } from '../utils/questionHistoryManager';
 import {
   matchesExamFamilyFilter,
+  matchesExamFilterSelection,
   normalizeExamFamily,
   normalizeFilterToFamily,
+  normalizeSubExamSelection,
 } from '../utils/examFamilyUtils';
 import { getTodayDateString } from './dailyChallengeService';
 
@@ -65,6 +67,7 @@ const DEFENCE_TEMPLATES: GeneratedExamTemplate[] = [
   { examFamily: 'Defence', exam: 'AFCAT', year: 2023, tier: 'Online Examination' },
   { examFamily: 'Defence', exam: 'NDA', year: 2024, tier: 'Written Examination' },
   { examFamily: 'Defence', exam: 'NDA', year: 2023, tier: 'Written Examination' },
+  { examFamily: 'Defence', exam: 'CAPF', year: 2024, tier: 'Assistant Commandant' },
 ];
 
 const DSSSB_TEMPLATES: GeneratedExamTemplate[] = [
@@ -1241,7 +1244,10 @@ export class QuestionBankEngine {
    * Centralized Helper: Check if a question matches a selected Exam target
    * Strictly enforces family boundaries (SSC, Banking, Defence, All).
    */
-  public matchesExam(question: Question, targetExam: ExamType | string): boolean {
+  public matchesExam(question: Question, targetExam: ExamType | string, subExams?: ExamType[]): boolean {
+    if (subExams && subExams.length > 0) {
+      return matchesExamFilterSelection(question, targetExam, subExams);
+    }
     return matchesExamFamilyFilter(question, targetExam);
   }
 
@@ -1839,9 +1845,39 @@ export class QuestionBankEngine {
    * Preserves the question's content (word, options, category, explanation) while ensuring
    * accurate exam tags (e.g. DSSSB ASO, SSC CGL, IBPS PO) so filters never run out of questions.
    */
-  public adaptQuestionToExam(question: Question, targetExam: ExamType | string): Question {
-    const family = normalizeFilterToFamily(targetExam);
+  public adaptQuestionToExam(question: Question, targetExam: ExamType | string, subExams?: ExamType[]): Question {
+    const normalizedSel = normalizeSubExamSelection(targetExam, subExams);
+    const family = normalizedSel.family;
     if (family === 'all') return question;
+
+    const pickedSubId = normalizedSel.subExams.length > 0
+      ? normalizedSel.subExams[Math.floor(Math.random() * normalizedSel.subExams.length)]
+      : null;
+
+    const subExamTagMap: Partial<Record<ExamType, { exam: string; tier: string }>> = {
+      SSC_CGL: { exam: 'SSC CGL', tier: 'Tier-I' },
+      SSC_CHSL: { exam: 'SSC CHSL', tier: 'Tier-I' },
+      SSC_CPO: { exam: 'SSC CPO', tier: 'Paper-I' },
+      SSC_MTS: { exam: 'SSC MTS', tier: 'CBE' },
+      SSC_STENO: { exam: 'SSC Stenographer', tier: 'CBE' },
+      BANK_SBI_PO: { exam: 'SBI PO', tier: 'Phase-I' },
+      BANK_IBPS_PO: { exam: 'IBPS PO', tier: 'Preliminary Examination' },
+      BANK_SBI_CLERK: { exam: 'SBI Clerk', tier: 'Main Examination' },
+      BANK_IBPS_CLERK: { exam: 'IBPS Clerk', tier: 'Main Examination' },
+      BANK_RRB_RBI: { exam: 'IBPS RRB PO', tier: 'Main Examination' },
+      DEF_CDS: { exam: 'CDS', tier: 'Written Examination' },
+      DEF_AFCAT: { exam: 'AFCAT', tier: 'Online Examination' },
+      DEF_NDA: { exam: 'NDA', tier: 'Written Examination' },
+      DEF_CAPF: { exam: 'CAPF', tier: 'Assistant Commandant' },
+      DSSSB_ASO: { exam: 'DSSSB ASO', tier: 'Tier-I' },
+      DSSSB_DASS_G2: { exam: 'DSSSB DASS Grade-II', tier: 'Tier-I' },
+      DSSSB_JA: { exam: 'DSSSB Junior Assistant', tier: 'CBE' },
+      DSSSB_MTS: { exam: 'DSSSB MTS', tier: 'Tier-I' },
+      DSSSB_UDC_SSA: { exam: 'DSSSB UDC / SSA', tier: 'Tier-I' },
+      DSSSB_PGT_TGT: { exam: 'DSSSB TGT / PGT', tier: 'CBE' },
+    };
+
+    const explicitSubTag = pickedSubId ? subExamTagMap[pickedSubId] : undefined;
 
     let examFamily = 'SSC';
     let examName = 'SSC CGL';
@@ -1852,43 +1888,39 @@ export class QuestionBankEngine {
     if (family === 'dsssb') {
       examFamily = 'DSSSB';
       const dsssbExams = ['DSSSB ASO', 'DSSSB DASS Gr-II', 'DSSSB Junior Assistant', 'DSSSB MTS', 'DSSSB UDC / SSA'];
-      examName = dsssbExams[Math.floor(Math.random() * dsssbExams.length)];
-      tier = 'Tier-I';
+      examName = explicitSubTag?.exam || dsssbExams[Math.floor(Math.random() * dsssbExams.length)];
+      tier = explicitSubTag?.tier || 'Tier-I';
       appearances = [
-        { examFamily: 'DSSSB', exam: examName, year: 2024, tier: 'Tier-I' },
-        { examFamily: 'DSSSB', exam: 'DSSSB MTS', year: 2023, tier: 'CBE' },
+        { examFamily: 'DSSSB', exam: examName, year: 2024, tier },
       ];
-      examHistory = [`${examName} 2024`, 'DSSSB MTS 2023'];
+      examHistory = [`${examName} 2024 ${tier}`];
     } else if (family === 'banking') {
       examFamily = 'Banking';
       const bankExams = ['IBPS PO', 'SBI PO', 'IBPS Clerk', 'SBI Clerk', 'RBI Assistant'];
-      examName = bankExams[Math.floor(Math.random() * bankExams.length)];
-      tier = 'Phase-I';
+      examName = explicitSubTag?.exam || bankExams[Math.floor(Math.random() * bankExams.length)];
+      tier = explicitSubTag?.tier || 'Phase-I';
       appearances = [
-        { examFamily: 'Banking', exam: examName, year: 2024, tier: 'Phase-I' },
-        { examFamily: 'Banking', exam: 'SBI PO', year: 2023, tier: 'Phase-II' },
+        { examFamily: 'Banking', exam: examName, year: 2024, tier },
       ];
-      examHistory = [`${examName} 2024 Phase-I`, 'SBI PO 2023'];
+      examHistory = [`${examName} 2024 ${tier}`];
     } else if (family === 'defence') {
       examFamily = 'Defence';
-      const defExams = ['CDS', 'AFCAT', 'NDA'];
-      examName = defExams[Math.floor(Math.random() * defExams.length)];
-      tier = 'Written Examination';
+      const defExams = ['CDS', 'AFCAT', 'NDA', 'CAPF'];
+      examName = explicitSubTag?.exam || defExams[Math.floor(Math.random() * defExams.length)];
+      tier = explicitSubTag?.tier || 'Written Examination';
       appearances = [
-        { examFamily: 'Defence', exam: examName, year: 2024, tier: 'Written Examination' },
-        { examFamily: 'Defence', exam: 'CDS', year: 2023, tier: 'Written Examination' },
+        { examFamily: 'Defence', exam: examName, year: 2024, tier },
       ];
-      examHistory = [`${examName} 2024`, 'CDS 2023'];
+      examHistory = [`${examName} 2024 ${tier}`];
     } else {
       examFamily = 'SSC';
       const sscExams = ['SSC CGL', 'SSC CHSL', 'SSC CPO', 'SSC MTS'];
-      examName = sscExams[Math.floor(Math.random() * sscExams.length)];
-      tier = 'Tier-I';
+      examName = explicitSubTag?.exam || sscExams[Math.floor(Math.random() * sscExams.length)];
+      tier = explicitSubTag?.tier || 'Tier-I';
       appearances = [
-        { examFamily: 'SSC', exam: examName, year: 2024, tier: 'Tier-I' },
-        { examFamily: 'SSC', exam: 'SSC CHSL', year: 2023, tier: 'Tier-I' },
+        { examFamily: 'SSC', exam: examName, year: 2024, tier },
       ];
-      examHistory = [`${examName} 2024 Tier-I`, 'SSC CHSL 2023'];
+      examHistory = [`${examName} 2024 ${tier}`];
     }
 
     return {
@@ -1976,19 +2008,22 @@ export class QuestionBankEngine {
   public getNextDrillQuestion(
     category: QuestionCategory | 'mixed',
     exam: ExamType = 'ALL',
-    recentWordsHistory: string[] = []
+    recentWordsHistory: string[] = [],
+    subExams?: ExamType[]
   ): Question {
     this.init();
 
-    const targetFamily = normalizeFilterToFamily(exam);
+    const normalizedFilter = normalizeSubExamSelection(exam, subExams);
+    const targetFamily = normalizedFilter.family;
+    const effectiveSubExams = normalizedFilter.subExams;
     const categories: QuestionCategory[] = ['synonyms', 'antonyms', 'ows', 'idioms'];
     let targetCategory = category === 'mixed' ? this.chooseMixedCategory() : category;
     let catMap = this.playableConcepts.get(targetCategory);
 
-    // Filter concepts to only those containing variants matching the exam filter
+    // Filter concepts to only those containing variants matching the exam filter (and optional sub-exams)
     let allConcepts = catMap ? Array.from(catMap.values()) : [];
     let poolOfConcepts = (targetFamily !== 'all')
-      ? allConcepts.filter(group => group.variants.some(v => this.matchesExam(v, exam)))
+      ? allConcepts.filter(group => group.variants.some(v => this.matchesExam(v, exam, effectiveSubExams)))
       : allConcepts;
 
     // If selected category has no matching concepts for this exam, check other categories ONLY IF category is 'mixed'
@@ -1997,7 +2032,7 @@ export class QuestionBankEngine {
         const otherMap = this.playableConcepts.get(otherCat);
         if (!otherMap) continue;
         const otherGroups = Array.from(otherMap.values()).filter(group =>
-          group.variants.some(v => this.matchesExam(v, exam))
+          group.variants.some(v => this.matchesExam(v, exam, effectiveSubExams))
         );
         if (otherGroups.length > 0) {
           targetCategory = otherCat;
@@ -2012,7 +2047,7 @@ export class QuestionBankEngine {
     // If still no concepts found in playableConcepts for this category & exam:
     if (poolOfConcepts.length === 0) {
       // 1. Try to find any questions in targetCategory matching exam
-      const catMatching = this.getPlayablePool(targetCategory).filter(q => exam === 'ALL' || this.matchesExam(q, exam));
+      const catMatching = this.getPlayablePool(targetCategory).filter(q => targetFamily === 'all' || this.matchesExam(q, exam, effectiveSubExams));
       if (catMatching.length > 0) {
         const unseen = catMatching.filter(q => !recentWordsHistory.includes(q.wordOrPhrase));
         const candidatePool = unseen.length > 0 ? unseen : catMatching;
@@ -2032,7 +2067,7 @@ export class QuestionBankEngine {
         const unseen = catPool.filter(q => !recentWordsHistory.includes(q.wordOrPhrase));
         const candidatePool = unseen.length > 0 ? unseen : catPool;
         const picked = candidatePool[Math.floor(Math.random() * candidatePool.length)];
-        const adapted = this.adaptQuestionToExam(picked, exam);
+        const adapted = this.adaptQuestionToExam(picked, exam, effectiveSubExams);
         const mKey = adapted.memoryKey || buildMemoryKey(adapted.category, adapted.wordOrPhrase, adapted.options, adapted.correctIndex);
         return {
           ...adapted,
@@ -2047,7 +2082,7 @@ export class QuestionBankEngine {
       const unseenAll = allQuestions.filter(q => !recentWordsHistory.includes(q.wordOrPhrase));
       const pool = unseenAll.length > 0 ? unseenAll : allQuestions;
       const picked = pool[Math.floor(Math.random() * pool.length)];
-      const adapted = this.adaptQuestionToExam(picked, exam);
+      const adapted = this.adaptQuestionToExam(picked, exam, effectiveSubExams);
       return {
         ...adapted,
         memoryKey: adapted.memoryKey || adapted.id,
@@ -2172,7 +2207,7 @@ export class QuestionBankEngine {
     // 3. Select Question Variant within the chosen Concept matching target exam
     // RULE #5: SAME CONCEPT, DIFFERENT PYQ (prefer different question variant before repeating exact PYQ)
     const matchingVariants = (targetFamily !== 'all')
-      ? selectedGroup.variants.filter(v => this.matchesExam(v, exam))
+      ? selectedGroup.variants.filter(v => this.matchesExam(v, exam, effectiveSubExams))
       : selectedGroup.variants;
 
     const candidateVariants = (targetFamily !== 'all')
@@ -2212,12 +2247,12 @@ export class QuestionBankEngine {
     }
 
     // FINAL ELIGIBILITY CHECK: Enforce strictly that the chosen question passes the exam filter
-    if (targetFamily !== 'all' && (!chosenQuestion || !this.matchesExam(chosenQuestion, exam))) {
+    if (targetFamily !== 'all' && (!chosenQuestion || !this.matchesExam(chosenQuestion, exam, effectiveSubExams))) {
       // Collect all matching variants from poolOfConcepts
       const fallbackCandidates: Question[] = [];
       for (const g of poolOfConcepts) {
         for (const v of g.variants) {
-          if (this.matchesExam(v, exam)) {
+          if (this.matchesExam(v, exam, effectiveSubExams)) {
             fallbackCandidates.push(v);
           }
         }
@@ -2225,7 +2260,7 @@ export class QuestionBankEngine {
       if (fallbackCandidates.length > 0) {
         chosenQuestion = fallbackCandidates[Math.floor(Math.random() * fallbackCandidates.length)];
       } else {
-        const directMatch = this.getAllAvailableQuestions().filter(q => this.matchesExam(q, exam));
+        const directMatch = this.getAllAvailableQuestions().filter(q => this.matchesExam(q, exam, effectiveSubExams));
         if (directMatch.length > 0) {
           chosenQuestion = directMatch[Math.floor(Math.random() * directMatch.length)];
         }
@@ -2239,7 +2274,7 @@ export class QuestionBankEngine {
       const picked = pool.length > 0
         ? pool[Math.floor(Math.random() * pool.length)]
         : this.resolveRuntimeQuestion(this.synonymsPool[Math.floor(Math.random() * this.synonymsPool.length)]);
-      chosenQuestion = this.adaptQuestionToExam(picked, exam);
+      chosenQuestion = this.adaptQuestionToExam(picked, exam, effectiveSubExams);
     }
 
     return {

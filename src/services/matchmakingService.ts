@@ -34,9 +34,10 @@ export function deduplicateAndEnsureCount(
 export function getNextDrillQuestion(
   category: QuestionCategory | 'mixed',
   exam: ExamType,
-  recentWordsHistory: string[] = []
+  recentWordsHistory: string[] = [],
+  subExams?: ExamType[]
 ): Question {
-  return questionBankEngine.getNextDrillQuestion(category, exam, recentWordsHistory);
+  return questionBankEngine.getNextDrillQuestion(category, exam, recentWordsHistory, subExams);
 }
 
 export function getCategoryQuestionCount(category: QuestionCategory | 'mixed'): number {
