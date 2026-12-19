@@ -328,7 +328,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
                       {currentUserUid && (
                         <button
                           type="button"
-                          onClick={() => notificationService.loadInbox(true)}
+                          onClick={() => notificationService.loadInbox(true, true)}
                           disabled={snapshot.inboxLoading}
                           className="text-[11px] text-[#6B7280] hover:text-[#C2410C] dark:text-slate-400 dark:hover:text-amber-300 flex items-center gap-1 cursor-pointer"
                         >

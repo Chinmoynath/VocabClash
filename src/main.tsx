@@ -6,6 +6,7 @@ import App from './App.tsx';
 import './index.css';
 import { ThemeProvider, readStoredThemePreference, resolveTheme } from './contexts/ThemeContext';
 import { isWebBrowser, cleanupServiceWorkersIfNative, isNativeCapacitor, configureNativeStatusBar } from './utils/platform';
+import { shouldEnableVercelTelemetry } from './utils/telemetryGate';
 
 // Early initialization for native Capacitor Android status bar
 if (typeof window !== 'undefined' && isNativeCapacitor()) {
@@ -137,12 +138,14 @@ if (typeof window !== 'undefined') {
   }
 }
 
+const enableVercelTelemetry = shouldEnableVercelTelemetry();
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ThemeProvider>
       <App />
-      <SpeedInsights />
-      <Analytics />
+      {enableVercelTelemetry && <SpeedInsights />}
+      {enableVercelTelemetry && <Analytics />}
     </ThemeProvider>
   </StrictMode>,
 );

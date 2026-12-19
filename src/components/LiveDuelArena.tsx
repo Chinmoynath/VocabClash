@@ -196,7 +196,18 @@ export const LiveDuelArena: React.FC<LiveDuelArenaProps> = ({
     }
   }, [currentQIndex, currentQuestion, matchState.realRoomId, liveRoom, myPlayerId]);
 
-  // 1. REAL-PLAYER REAL-TIME SUBSCRIPTION
+  const currentQIndexRef = useRef<number>(currentQIndex);
+  const isWaitingForOpponentRef = useRef<boolean>(isWaitingForOpponent);
+  const opponentAnsweredRef = useRef<boolean>(opponentAnsweredState.answered);
+  const totalQCountRef = useRef<number>(matchState.questions.length);
+  const onCompleteMatchRef = useRef(onCompleteMatch);
+  currentQIndexRef.current = currentQIndex;
+  isWaitingForOpponentRef.current = isWaitingForOpponent;
+  opponentAnsweredRef.current = opponentAnsweredState.answered;
+  totalQCountRef.current = matchState.questions.length;
+  onCompleteMatchRef.current = onCompleteMatch;
+
+  // 1. REAL-PLAYER REAL-TIME SUBSCRIPTION (subscribe once per room session)
   useEffect(() => {
     if (!isRealMatch || !roomId) return;
 
@@ -227,11 +238,14 @@ export const LiveDuelArena: React.FC<LiveDuelArenaProps> = ({
         setLiveOpponentCombo(authOpponentCombo);
       }
 
+      const activeQIndex = currentQIndexRef.current;
+
       // Check opponent answer for current question
       if (roomData.answers && roomData.answers[oppPlayerId]) {
         const oppAnswers = roomData.answers[oppPlayerId];
-        const currentQAnswer = oppAnswers[currentQIndex];
-        if (currentQAnswer && !opponentAnsweredState.answered) {
+        const currentQAnswer = oppAnswers[activeQIndex];
+        if (currentQAnswer && !opponentAnsweredRef.current) {
+          opponentAnsweredRef.current = true;
           setOpponentAnsweredState({
             answered: true,
             isCorrect: currentQAnswer.isCorrect,
@@ -251,12 +265,12 @@ export const LiveDuelArena: React.FC<LiveDuelArenaProps> = ({
       }
 
       // Check for match completion: ONLY when both players have finished or room is finalized
-      const totalQCount = matchState.questions.length;
-      const isOnLastQuestion = currentQIndex + 1 >= totalQCount || currentQIndex >= totalQCount;
-      if ((isOnLastQuestion || isWaitingForOpponent) && !hasCompletedRef.current) {
+      const totalQCount = totalQCountRef.current;
+      const isOnLastQuestion = activeQIndex + 1 >= totalQCount || activeQIndex >= totalQCount;
+      if ((isOnLastQuestion || isWaitingForOpponentRef.current) && !hasCompletedRef.current) {
         if (roomData.finalResult && roomData.finalResult.finalised) {
           hasCompletedRef.current = true;
-          onCompleteMatch(roomData.finalResult, {
+          onCompleteMatchRef.current(roomData.finalResult, {
             playerScore: currentLiveScoresRef.current.playerScore,
             opponentScore: currentLiveScoresRef.current.opponentScore,
             combo: currentLiveScoresRef.current.combo,
@@ -285,7 +299,7 @@ export const LiveDuelArena: React.FC<LiveDuelArenaProps> = ({
             };
             hasCompletedRef.current = true;
             forceFinalizeLiveRoom(roomId, myPlayerId, pScore, oScore, calculatedFinalResult).catch(() => {});
-            onCompleteMatch(calculatedFinalResult, {
+            onCompleteMatchRef.current(calculatedFinalResult, {
               playerScore: pScore,
               opponentScore: oScore,
               combo: currentLiveScoresRef.current.combo,
@@ -299,7 +313,7 @@ export const LiveDuelArena: React.FC<LiveDuelArenaProps> = ({
     return () => {
       unsubscribe();
     };
-  }, [isRealMatch, roomId, myPlayerId, oppPlayerId, currentQIndex, isWaitingForOpponent, matchState.questions.length, onCompleteMatch]);
+  }, [isRealMatch, roomId, myPlayerId, oppPlayerId]);
 
   // Listen to network changes for mid-match disconnection handling (Chess.com style)
   useEffect(() => {

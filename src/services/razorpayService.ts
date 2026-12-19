@@ -155,19 +155,40 @@ export async function verifyRazorpayPayment(paymentData: {
   }
 }
 
-// Helper to ensure Razorpay Checkout script is loaded
+let razorpayScriptPromise: Promise<boolean> | null = null;
+
+// Helper to ensure Razorpay Checkout script is loaded strictly on checkout demand
 export function loadRazorpayScript(): Promise<boolean> {
-  return new Promise((resolve) => {
-    if (window.Razorpay) {
-      resolve(true);
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return Promise.resolve(false);
+  }
+  if (window.Razorpay) {
+    return Promise.resolve(true);
+  }
+  if (razorpayScriptPromise) {
+    return razorpayScriptPromise;
+  }
+  razorpayScriptPromise = new Promise((resolve) => {
+    const existing = document.querySelector<HTMLScriptElement>('script[src="https://checkout.razorpay.com/v1/checkout.js"]');
+    if (existing) {
+      existing.addEventListener('load', () => resolve(Boolean(window.Razorpay)), { once: true });
+      existing.addEventListener('error', () => {
+        razorpayScriptPromise = null;
+        resolve(false);
+      }, { once: true });
       return;
     }
     const script = document.createElement('script');
     script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+    script.async = true;
     script.onload = () => resolve(true);
-    script.onerror = () => resolve(false);
+    script.onerror = () => {
+      razorpayScriptPromise = null;
+      resolve(false);
+    };
     document.body.appendChild(script);
   });
+  return razorpayScriptPromise;
 }
 
 // Open Razorpay Standard Checkout Popup

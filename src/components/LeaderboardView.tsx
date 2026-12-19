@@ -143,12 +143,12 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
   const totalAspirantsCount = leaderboard.totalAspirants;
   const isInTop10 = userRank <= 10;
 
-  // Start scoped leaderboard listener on mount and cleanup immediately on unmount
+  // Start scoped leaderboard listener on mount (when stale/needed) and cleanup immediately on unmount
   useEffect(() => {
     rankStore.updatePlayer(player);
-    rankStore.startLeaderboardSubscription();
+    rankStore.mountRanksView();
     return () => {
-      rankStore.stopLeaderboardSubscription();
+      rankStore.unmountRanksView();
     };
   }, []);
 
@@ -439,7 +439,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                 </span>
                 <button
                   type="button"
-                  onClick={() => rankStore.silentRevalidate()}
+                  onClick={() => rankStore.silentRevalidate(true)}
                   className="p-1 rounded-lg hover:bg-[#F3EFE9] text-[#6B7280] hover:text-[#C2410C] dark:hover:bg-[#181B22] dark:text-[#9CA3AF] dark:hover:text-white transition-colors cursor-pointer"
                   title="Refresh Leaderboard"
                   aria-label="Refresh Leaderboard"

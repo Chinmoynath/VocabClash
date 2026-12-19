@@ -1,7 +1,8 @@
 import { Question, QuestionCategory } from '../types';
 import { db, auth, isActiveAuthenticatedOwner } from './firebaseService';
-import { collection, doc, writeBatch, getDocs, query, orderBy, limit, startAfter, DocumentData, QueryDocumentSnapshot } from 'firebase/firestore';
+import { collection, doc, writeBatch, getDocs, query, where, orderBy, limit, startAfter, DocumentData, QueryDocumentSnapshot } from 'firebase/firestore';
 import { syncHistoryWithReviewStates, setHistoryAuthUid } from '../utils/questionHistoryManager';
+import { safeGetLocalStorage, safeSetLocalStorage } from '../utils/safeStorage';
 
 export type ReviewLevel = 'new' | 'learning' | 'familiar' | 'strong' | 'mastered';
 export type ReviewGrade = 'again' | 'hard' | 'good' | 'easy';
@@ -35,6 +36,8 @@ export interface ReviewState {
 
 const STORAGE_KEY_REVIEWS_PREFIX = 'vocabclash_review_states_v3';
 const STORAGE_KEY_MIGRATION = 'vocabclash_v3_migration_done';
+const STORAGE_KEY_REVIEW_CURSOR_PREFIX = 'vocabclash_review_cursor_v1';
+const REVIEW_RECONCILE_THROTTLE_MS = 120000; // 2 minutes minimum between resume reconciles
 
 function getTodayStr(): string {
   const d = new Date();
@@ -58,6 +61,7 @@ class QuestionReviewScheduler {
   private lastReconcileTime: number = 0;
   private isReconciling: boolean = false;
   private listenersAttached: boolean = false;
+  private lastCloudCursorByUid: Map<string, number> = new Map();
 
   public init() {
     if (this.initialized) return;
@@ -69,6 +73,24 @@ class QuestionReviewScheduler {
 
   private getStorageKey(): string {
     return this.currentAuthUid ? `${STORAGE_KEY_REVIEWS_PREFIX}_${this.currentAuthUid}` : STORAGE_KEY_REVIEWS_PREFIX;
+  }
+
+  private getCloudCursor(uid: string): number {
+    const cached = this.lastCloudCursorByUid.get(uid);
+    if (typeof cached === 'number' && cached > 0) return cached;
+    const raw = safeGetLocalStorage(`${STORAGE_KEY_REVIEW_CURSOR_PREFIX}_${uid}`);
+    const parsed = raw ? Number(raw) : 0;
+    const val = Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+    if (val > 0) this.lastCloudCursorByUid.set(uid, val);
+    return val;
+  }
+
+  private setCloudCursor(uid: string, cursorMs: number): void {
+    if (!uid || !Number.isFinite(cursorMs) || cursorMs <= 0) return;
+    const prev = this.getCloudCursor(uid);
+    const next = Math.max(prev, cursorMs);
+    this.lastCloudCursorByUid.set(uid, next);
+    safeSetLocalStorage(`${STORAGE_KEY_REVIEW_CURSOR_PREFIX}_${uid}`, String(next));
   }
 
   private setupLifecycleListeners() {
@@ -91,8 +113,9 @@ class QuestionReviewScheduler {
       this.flushCloudSync().catch(() => {});
     });
 
-    // 3. Window focus (returning to tab)
+    // 3. Window focus (returning to tab) — shares 120s throttle & skips hidden docs
     window.addEventListener('focus', () => {
+      if (document.visibilityState === 'hidden') return;
       if (this.currentAuthUid) {
         this.reconcileWithCloud(this.currentAuthUid).catch(() => {});
       }
@@ -101,8 +124,8 @@ class QuestionReviewScheduler {
     // 4. Online event (network reconnection)
     window.addEventListener('online', () => {
       this.flushCloudSync().catch(() => {});
-      if (this.currentAuthUid) {
-        this.reconcileWithCloud(this.currentAuthUid, true).catch(() => {});
+      if (this.currentAuthUid && document.visibilityState !== 'hidden') {
+        this.reconcileWithCloud(this.currentAuthUid, Date.now() - this.lastReconcileTime > 15000).catch(() => {});
       }
     });
   }
@@ -596,23 +619,34 @@ class QuestionReviewScheduler {
   }
 
   /**
-   * Comprehensive cloud hydration supporting >1000 records using pagination.
-   * Merges authoritative cloud review state into local Map deterministically.
+   * Incremental & paginated cloud hydration for review_progress subcollection.
+   * Uses persisted updatedAt cursor when local states already exist so resume reconciles
+   * fetch ONLY changed records instead of scanning all 500-doc pages.
    */
   public async hydrateUserProgressFromCloud(uid: string): Promise<number> {
     if (!isActiveAuthenticatedOwner(uid)) return 0;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return 0;
     try {
       const colRef = collection(db, 'users', uid, 'review_progress');
+      const cursorMs = this.getCloudCursor(uid);
+      const useIncremental = cursorMs > 0 && this.reviewStates.size > 0;
+      const sinceCursor = Math.max(0, cursorMs - 5000);
+
       let count = 0;
+      let maxUpdatedAtSeen = cursorMs;
       let lastDoc: QueryDocumentSnapshot<DocumentData> | null = null;
       let hasMore = true;
       const PAGE_SIZE = 500;
 
       while (hasMore) {
         if (!isActiveAuthenticatedOwner(uid)) return count;
-        const q = lastDoc
-          ? query(colRef, orderBy('updatedAt', 'desc'), startAfter(lastDoc), limit(PAGE_SIZE))
-          : query(colRef, orderBy('updatedAt', 'desc'), limit(PAGE_SIZE));
+        const q = useIncremental
+          ? (lastDoc
+              ? query(colRef, where('updatedAt', '>', sinceCursor), orderBy('updatedAt', 'desc'), startAfter(lastDoc), limit(PAGE_SIZE))
+              : query(colRef, where('updatedAt', '>', sinceCursor), orderBy('updatedAt', 'desc'), limit(PAGE_SIZE)))
+          : (lastDoc
+              ? query(colRef, orderBy('updatedAt', 'desc'), startAfter(lastDoc), limit(PAGE_SIZE))
+              : query(colRef, orderBy('updatedAt', 'desc'), limit(PAGE_SIZE)));
 
         const snap = await getDocs(q);
         if (!isActiveAuthenticatedOwner(uid) || snap.empty) {
@@ -628,6 +662,7 @@ class QuestionReviewScheduler {
             const isPending = this.pendingSyncKeys.has(key);
 
             const cloudTime = data.updatedAt || data.lastSeenAt || 0;
+            if (cloudTime > maxUpdatedAtSeen) maxUpdatedAtSeen = cloudTime;
             const localTime = existing ? (existing.updatedAt || existing.lastSeenAt || 0) : 0;
 
             if (!existing) {
@@ -680,6 +715,7 @@ class QuestionReviewScheduler {
         this.saveToLocalStorage();
         syncHistoryWithReviewStates(Array.from(this.reviewStates.values()));
       }
+      this.setCloudCursor(uid, Math.max(maxUpdatedAtSeen, Date.now() - 5000));
       this.lastReconcileTime = Date.now();
       return count;
     } catch (err) {
@@ -690,14 +726,16 @@ class QuestionReviewScheduler {
 
   /**
    * Lightweight reconciliation when app resumes, receives focus, or reconnects.
-   * Throttled to at most once per 30 seconds unless force=true.
+   * Throttled to at most once per 2 minutes unless force=true.
    */
   public async reconcileWithCloud(uid?: string, force: boolean = false): Promise<boolean> {
     const targetUid = uid || this.currentAuthUid;
     if (!targetUid || this.isReconciling) return false;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
+    if (!force && typeof document !== 'undefined' && document.visibilityState === 'hidden') return false;
 
     const now = Date.now();
-    if (!force && now - this.lastReconcileTime < 30000) {
+    if (!force && now - this.lastReconcileTime < REVIEW_RECONCILE_THROTTLE_MS) {
       return false; // Throttled
     }
 
@@ -705,7 +743,7 @@ class QuestionReviewScheduler {
     try {
       // First flush any local pending changes so cloud gets them
       await this.flushCloudSync();
-      // Then rehydrate updated records from cloud
+      // Then rehydrate updated records from cloud (incremental when cursor exists)
       const updatedCount = await this.hydrateUserProgressFromCloud(targetUid);
       this.lastReconcileTime = Date.now();
 

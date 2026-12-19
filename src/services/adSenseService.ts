@@ -49,6 +49,7 @@ declare global {
 }
 
 import { isNativeCapacitor } from '../utils/platform';
+import { isAppBackgrounded } from '../utils/appLifecycleManager';
 
 let scriptInjected = false;
 
@@ -63,9 +64,11 @@ export function initGoogleAdSense(): void {
     return;
   }
 
-  // Prevent SDK injection and network loading while ads are disabled
+  // Prevent SDK injection and network loading while ads are disabled, backgrounded, or offline
   if (!ADS_ENABLED) return;
   if (typeof window === 'undefined') return;
+  if (isAppBackgrounded()) return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
   if (scriptInjected) return;
 
   // Check if script tag already exists in HTML
@@ -100,6 +103,8 @@ export function pushAdSenseRequest(): boolean {
   if (isNativeCapacitor()) return false;
   if (!ADS_ENABLED) return false;
   if (typeof window === 'undefined') return false;
+  if (isAppBackgrounded()) return false;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
   try {
     window.adsbygoogle = window.adsbygoogle || [];
     window.adsbygoogle.push({});

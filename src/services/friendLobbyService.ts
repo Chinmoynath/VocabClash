@@ -503,6 +503,24 @@ export function subscribeToFriendLobby(
 
   let lastUpdatedAt = 0;
   let isUnsubscribed = false;
+  let firestoreHealthy = false;
+  let firestoreErrored = false;
+  let pollInterval: any = null;
+  let watchdogTimer: any = null;
+
+  const stopPolling = () => {
+    if (pollInterval) {
+      clearInterval(pollInterval);
+      pollInterval = null;
+    }
+  };
+
+  const stopWatchdog = () => {
+    if (watchdogTimer) {
+      clearTimeout(watchdogTimer);
+      watchdogTimer = null;
+    }
+  };
 
   const handleUpdateSafe = (data: FriendLobby) => {
     if (isUnsubscribed || !data) return;
@@ -515,31 +533,16 @@ export function subscribeToFriendLobby(
     }
   };
 
-  // 1. Real-time Firestore snapshot (Primary source on all platforms)
-  let unsubscribeFirestore: Unsubscribe = () => {};
-  try {
-    unsubscribeFirestore = onSnapshot(
-      lobbyRef,
-      (snapshot) => {
-        if (snapshot.exists()) {
-          const data = snapshot.data() as FriendLobby;
-          handleUpdateSafe(data);
-        }
-      },
-      (err) => {
-        console.warn('[FriendLobby] Firestore snapshot notification:', err);
-        if (onError) onError(err);
-      }
-    );
-  } catch (err) {
-    console.warn('[FriendLobby] Firestore subscribe error:', err);
-  }
-
-  // 2. Active server polling heartbeat (every 800ms) - Web browser only
-  let pollInterval: any = null;
-  if (!isAndroidCapacitor()) {
+  const startHttpFallbackPolling = () => {
+    if (isAndroidCapacitor() || isUnsubscribed || pollInterval) return;
+    if (firestoreHealthy && !firestoreErrored) return;
     pollInterval = setInterval(async () => {
       if (isUnsubscribed) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      if (firestoreHealthy && !firestoreErrored) {
+        stopPolling();
+        return;
+      }
       try {
         const res = await fetch(`/api/lobby/${cleanCode}`);
         if (res.ok) {
@@ -551,12 +554,49 @@ export function subscribeToFriendLobby(
       } catch {
         // ignore network blips
       }
-    }, 800);
+    }, 1200);
+  };
+
+  // 1. Real-time Firestore snapshot (Primary source on all platforms)
+  let unsubscribeFirestore: Unsubscribe = () => {};
+  try {
+    unsubscribeFirestore = onSnapshot(
+      lobbyRef,
+      (snapshot) => {
+        firestoreHealthy = true;
+        firestoreErrored = false;
+        stopWatchdog();
+        stopPolling();
+        if (snapshot.exists()) {
+          const data = snapshot.data() as FriendLobby;
+          handleUpdateSafe(data);
+        }
+      },
+      (err) => {
+        firestoreErrored = true;
+        console.warn('[FriendLobby] Firestore snapshot notification:', err);
+        if (onError) onError(err);
+        startHttpFallbackPolling();
+      }
+    );
+
+    if (!isAndroidCapacitor()) {
+      watchdogTimer = setTimeout(() => {
+        if (!isUnsubscribed && (!firestoreHealthy || firestoreErrored)) {
+          startHttpFallbackPolling();
+        }
+      }, 2500);
+    }
+  } catch (err) {
+    firestoreErrored = true;
+    console.warn('[FriendLobby] Firestore subscribe error:', err);
+    startHttpFallbackPolling();
   }
 
   return () => {
     isUnsubscribed = true;
-    if (pollInterval) clearInterval(pollInterval);
+    stopWatchdog();
+    stopPolling();
     try {
       unsubscribeFirestore();
     } catch {

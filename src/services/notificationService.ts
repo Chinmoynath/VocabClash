@@ -20,6 +20,7 @@ import { auth, db } from './firebaseService';
 import { isAndroidCapacitor, isNativeCapacitor, isWebBrowser } from '../utils/platform';
 import { resolveVapidConfig } from '../config/notificationConfig';
 import { isOnboardingPendingOnFreshLaunch } from '../utils/onboardingManager';
+import { isAppBackgrounded, subscribeAppLifecycle } from '../utils/appLifecycleManager';
 import { safeGetLocalStorage } from '../utils/safeStorage';
 import type {
   AdminCampaignStudioData,
@@ -300,6 +301,11 @@ class VocabClashNotificationService {
   private nativePermissionStatus: 'prompt' | 'prompt-with-rationale' | 'granted' | 'denied' | 'unsupported' = 'prompt';
   private lastAutoSyncAttemptAt = 0;
   private androidStartupPromptInFlight = false;
+  private lastInboxFetchedAt = 0;
+  private lastInboxFetchedUid: string | null = null;
+  private lastPrefsPulledAt = 0;
+  private lastPrefsPulledUid: string | null = null;
+  private unsubLifecycle: (() => void) | null = null;
 
   private readState: NotificationReadState;
   private preferences: NotificationPreferences;
@@ -343,8 +349,19 @@ class VocabClashNotificationService {
     // 1. Ensure no legacy auto-scheduled 10 AM / 7 PM local notifications remain queued
     await this.cancelLegacyAutoLocalNotifications();
 
-    // 2. Subscribe read-only to legacy notifications collection for Bell compatibility
-    this.subscribeToLegacyNotifications();
+    // 2. Subscribe read-only to legacy notifications collection for Bell compatibility (paused when backgrounded)
+    if (!isAppBackgrounded()) {
+      this.subscribeToLegacyNotifications();
+    }
+    if (!this.unsubLifecycle) {
+      this.unsubLifecycle = subscribeAppLifecycle(({ isForeground }) => {
+        if (!isForeground) {
+          this.unsubscribeLegacyNotifications();
+        } else {
+          this.subscribeToLegacyNotifications();
+        }
+      });
+    }
 
     // 3. Setup platform-specific listeners; defer Android runtime notification prompt if first-time onboarding is pending
     if (isAndroidCapacitor()) {
@@ -358,14 +375,14 @@ class VocabClashNotificationService {
     }
 
     // 4. If user is already signed in AND permission is already granted, silently refresh registration
-    if (uid) {
+    if (uid && !isAppBackgrounded()) {
       this.flushPendingUnregisters().catch(() => {});
       if (this.pendingNativeToken) {
         this.registerTokenWithBackend(this.pendingNativeToken, 'android_native', 'granted', true).catch(() => {});
       }
       this.syncRegistrationIfAlreadyGranted().catch(() => {});
-      this.pullPreferencesFromBackend().catch(() => {});
-      this.loadInbox(true).catch(() => {});
+      this.pullPreferencesFromBackend(false).catch(() => {});
+      this.loadInbox(true, false).catch(() => {});
     }
 
     if (typeof window !== 'undefined') {
@@ -376,7 +393,7 @@ class VocabClashNotificationService {
         }
       });
       const maybeResyncOnActive = () => {
-        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+        if (isAppBackgrounded()) return;
         if (!auth.currentUser || this.registeredTokenFingerprint || this.isDeviceLocallyDisabledByUser()) {
           return;
         }
@@ -406,6 +423,10 @@ class VocabClashNotificationService {
     this.registeredTokenFingerprint = null;
     this.swRetryScheduled = false;
     this.lastAutoSyncAttemptAt = 0;
+    this.lastInboxFetchedAt = 0;
+    this.lastInboxFetchedUid = null;
+    this.lastPrefsPulledAt = 0;
+    this.lastPrefsPulledUid = null;
     try {
       localStorage.removeItem(STORAGE_KEYS.REGISTERED_FINGERPRINT);
       localStorage.removeItem(STORAGE_KEYS.REGISTERED_UID);
@@ -436,14 +457,14 @@ class VocabClashNotificationService {
       this.currentUid = nextUid;
     }
 
-    if (nextUid) {
+    if (nextUid && !isAppBackgrounded()) {
       this.flushPendingUnregisters().catch(() => {});
       if (this.pendingNativeToken) {
         this.registerTokenWithBackend(this.pendingNativeToken, 'android_native', 'granted', true).catch(() => {});
       }
       this.syncRegistrationIfAlreadyGranted().catch(() => {});
-      this.pullPreferencesFromBackend().catch(() => {});
-      this.loadInbox(true).catch(() => {});
+      this.pullPreferencesFromBackend(false).catch(() => {});
+      this.loadInbox(true, false).catch(() => {});
     }
 
     this.emitSnapshot();
@@ -802,11 +823,21 @@ class VocabClashNotificationService {
     }
   }
 
-  public async loadInbox(reset = true): Promise<void> {
+  public async loadInbox(reset = true, force = false): Promise<void> {
     const user = auth.currentUser;
     if (!user) return;
     if (this.inboxLoading) return;
+    if (!force && isAppBackgrounded()) return;
     if (!reset && !this.inboxHasMore) return;
+    if (
+      reset &&
+      !force &&
+      this.inboxLoaded &&
+      this.lastInboxFetchedUid === user.uid &&
+      Date.now() - this.lastInboxFetchedAt < 180_000
+    ) {
+      return;
+    }
 
     this.inboxLoading = true;
     this.emitSnapshot();
@@ -875,6 +906,8 @@ class VocabClashNotificationService {
       this.inboxHasMore = data.hasMore === true;
       this.inboxNextCursor = typeof data.nextCursor === 'number' ? data.nextCursor : null;
       this.inboxLoaded = true;
+      this.lastInboxFetchedAt = Date.now();
+      this.lastInboxFetchedUid = user.uid;
     } catch {
       // non-fatal
     } finally {
@@ -956,8 +989,19 @@ class VocabClashNotificationService {
     }
   }
 
+  private unsubscribeLegacyNotifications(): void {
+    if (this.firestoreUnsub) {
+      try {
+        this.firestoreUnsub();
+      } catch {
+        // ignore
+      }
+      this.firestoreUnsub = null;
+    }
+  }
+
   private subscribeToLegacyNotifications(): void {
-    if (this.firestoreUnsub) return;
+    if (this.firestoreUnsub || isAppBackgrounded()) return;
     try {
       const q = query(
         collection(db, 'notifications'),
@@ -1093,7 +1137,7 @@ class VocabClashNotificationService {
           platform: 'android_native',
           receivedAt: Date.now(),
         };
-        this.loadInbox(true).catch(() => {});
+        this.loadInbox(true, true).catch(() => {});
         this.emitSnapshot();
       }
     );
@@ -1827,9 +1871,17 @@ class VocabClashNotificationService {
     }
   }
 
-  private async pullPreferencesFromBackend(): Promise<void> {
+  private async pullPreferencesFromBackend(force = false): Promise<void> {
     const user = auth.currentUser;
     if (!user) return;
+    if (!force && isAppBackgrounded()) return;
+    if (
+      !force &&
+      this.lastPrefsPulledUid === user.uid &&
+      Date.now() - this.lastPrefsPulledAt < 300_000
+    ) {
+      return;
+    }
     try {
       const idToken = await user.getIdToken();
       const res = await fetch(resolveNotificationApiUrl('/api/notifications/preferences'), {
@@ -1838,6 +1890,8 @@ class VocabClashNotificationService {
       });
       if (!res.ok) return;
       const data = await res.json();
+      this.lastPrefsPulledAt = Date.now();
+      this.lastPrefsPulledUid = user.uid;
       if (data?.success && data?.preferences) {
         this.preferences = {
           ...DEFAULT_PREFERENCES,

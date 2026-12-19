@@ -31,6 +31,7 @@ import { auth, db } from '../services/firebaseService';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { soundManager } from '../utils/audio';
 import { useTheme } from '../contexts/ThemeContext';
+import { isAppBackgrounded, subscribeAppLifecycle } from '../utils/appLifecycleManager';
 
 interface UserStatsModalProps {
   isOpen?: boolean;
@@ -79,7 +80,10 @@ export const UserStatsModal: React.FC<UserStatsModalProps> = ({
     window.addEventListener('storage', handleStatsUpdated);
 
     let unsubscribeFirestore: (() => void) | undefined;
-    if (currentUser?.uid) {
+    let disposed = false;
+
+    const attachStatsListener = () => {
+      if (disposed || unsubscribeFirestore || isAppBackgrounded() || !currentUser?.uid) return;
       try {
         const statsDocRef = doc(db, 'users', currentUser.uid, 'stats_summary', 'main');
         unsubscribeFirestore = onSnapshot(statsDocRef, (snap) => {
@@ -104,12 +108,32 @@ export const UserStatsModal: React.FC<UserStatsModalProps> = ({
           console.warn('Live stats subscription note:', err);
         });
       } catch {}
-    }
+    };
+
+    const detachStatsListener = () => {
+      if (unsubscribeFirestore) {
+        try {
+          unsubscribeFirestore();
+        } catch {}
+        unsubscribeFirestore = undefined;
+      }
+    };
+
+    attachStatsListener();
+    const unsubLifecycle = subscribeAppLifecycle(({ isForeground }) => {
+      if (isForeground) {
+        attachStatsListener();
+      } else {
+        detachStatsListener();
+      }
+    });
 
     return () => {
+      disposed = true;
+      unsubLifecycle();
       window.removeEventListener('user-stats-updated', handleStatsUpdated);
       window.removeEventListener('storage', handleStatsUpdated);
-      if (unsubscribeFirestore) unsubscribeFirestore();
+      detachStatsListener();
     };
   }, [isOpen, currentUser?.uid]);
 

@@ -16,6 +16,7 @@ import firebaseConfig from '../../firebase-applet-config.json';
 import { PlayerProfile, Question, QuestionCategory, ExamType, PlayerAnswerRecord } from '../types';
 import { getFilteredQuestions, getFirstMatchQuestions, getTierFromLP, getTierTitle } from './matchmakingService';
 import { needsEmailVerification } from './emailVerificationService';
+import { isAndroidCapacitor } from '../utils/platform';
 
 async function getMatchmakingAuthHeaders(): Promise<Record<string, string>> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -96,11 +97,14 @@ export class RealtimeMatchmakingManager {
   private fallbackTimer: NodeJS.Timeout | null = null;
   private heartbeatInterval: NodeJS.Timeout | null = null;
   private serverPollInterval: NodeJS.Timeout | null = null;
+  private serverPollWatchdogTimer: NodeJS.Timeout | null = null;
   private delayedCleanups: NodeJS.Timeout[] = [];
   private currentState: MatchmakingState = 'idle';
   private hasMatched = false;
   private searchStartTime = 0;
   private isPairingInProgress = false;
+  private firestoreQueueHealthy = false;
+  private firestoreQueueErrored = false;
   private beforeUnloadHandler: (() => void) | null = null;
 
   public getState(): MatchmakingState {
@@ -128,6 +132,8 @@ export class RealtimeMatchmakingManager {
     this.hasMatched = false;
     this.searchStartTime = Date.now();
     this.isPairingInProgress = false;
+    this.firestoreQueueHealthy = false;
+    this.firestoreQueueErrored = false;
 
     // Authoritative UID
     const uid = auth.currentUser?.uid || player.id || `guest_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
@@ -160,44 +166,29 @@ export class RealtimeMatchmakingManager {
       return;
     }
 
-    // =========================================================================
-    // CHANNEL 1: ULTRA-FAST SERVER MATCHMAKER (Instant cross-device pairing)
-    // =========================================================================
-    try {
-      const authHeaders = await getMatchmakingAuthHeaders();
-      fetch('/api/matchmaking/join', {
-        method: 'POST',
-        headers: authHeaders,
-        body: JSON.stringify({
-          player,
-          category,
-          exam,
-          roundCount,
-          questions: initialCuratedQuestions,
-        }),
-      }).then(async (res) => {
-        if (res.status === 403) {
-          return null;
-        }
-        return res.json();
-      }).then(data => {
-        if (this.hasMatched || this.currentState !== 'searching') return;
-        if (data && data.success && data.matched && data.roomId && data.opponent) {
-          console.log('[MATCHMAKING-SERVER] Instant match confirmed on join:', data.roomId);
-          this.transitionToMatched({
-            roomId: data.roomId,
-            opponent: data.opponent,
-            questions: data.questions || initialCuratedQuestions,
-            isRealPlayer: true,
-          }, onMatchSuccess);
-        }
-      }).catch(err => {
-        console.warn('[MATCHMAKING-SERVER] Server join notice:', err);
-      });
+    const currentUser = auth.currentUser;
+    const hasFirestoreMatchChannel = Boolean(
+      currentUser && currentUser.uid && !needsEmailVerification(currentUser)
+    );
+    const allowHttpMatchmakingChannel = !isAndroidCapacitor();
 
-      // Poll server matchmaking state rapidly (every 350ms)
+    const startConditionalServerPolling = () => {
+      if (!allowHttpMatchmakingChannel) return;
+      if (this.serverPollInterval || this.hasMatched || this.currentState !== 'searching') return;
+      // Only poll aggressively for guests without Firestore channel; for authenticated users,
+      // poll at 900ms only when Firestore listener failed or stalled.
+      const intervalMs = hasFirestoreMatchChannel ? 900 : 800;
       this.serverPollInterval = setInterval(async () => {
         if (this.hasMatched || this.currentState !== 'searching' || !this.currentUserId) return;
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+        if (this.firestoreQueueHealthy && !this.firestoreQueueErrored && hasFirestoreMatchChannel) {
+          // Stop backup polling if Firestore channel recovered cleanly
+          if (this.serverPollInterval) {
+            clearInterval(this.serverPollInterval);
+            this.serverPollInterval = null;
+          }
+          return;
+        }
         try {
           const res = await fetch('/api/matchmaking/poll', {
             method: 'POST',
@@ -208,7 +199,7 @@ export class RealtimeMatchmakingManager {
             const data = await res.json();
             if (this.hasMatched || this.currentState !== 'searching') return;
             if (data && data.success && data.matched && data.roomId && data.opponent) {
-              console.log('[MATCHMAKING-SERVER] Match detected via fast server poll:', data.roomId);
+              console.log('[MATCHMAKING-SERVER] Match detected via backup server poll:', data.roomId);
               this.transitionToMatched({
                 roomId: data.roomId,
                 opponent: data.opponent,
@@ -220,9 +211,58 @@ export class RealtimeMatchmakingManager {
         } catch {
           // Ignore polling errors
         }
-      }, 350);
-    } catch (e) {
-      console.warn('[MATCHMAKING-SERVER] Error starting server poll:', e);
+      }, intervalMs);
+    };
+
+    // =========================================================================
+    // CHANNEL 1: SERVER MATCHMAKER (Single join on web; polling strictly gated on Firestore health)
+    // =========================================================================
+    if (allowHttpMatchmakingChannel) {
+      try {
+        const authHeaders = await getMatchmakingAuthHeaders();
+        fetch('/api/matchmaking/join', {
+          method: 'POST',
+          headers: authHeaders,
+          body: JSON.stringify({
+            player,
+            category,
+            exam,
+            roundCount,
+            questions: initialCuratedQuestions,
+          }),
+        }).then(async (res) => {
+          if (res.status === 403) {
+            return null;
+          }
+          return res.json();
+        }).then(data => {
+          if (this.hasMatched || this.currentState !== 'searching') return;
+          if (data && data.success && data.matched && data.roomId && data.opponent) {
+            console.log('[MATCHMAKING-SERVER] Instant match confirmed on join:', data.roomId);
+            this.transitionToMatched({
+              roomId: data.roomId,
+              opponent: data.opponent,
+              questions: data.questions || initialCuratedQuestions,
+              isRealPlayer: true,
+            }, onMatchSuccess);
+          }
+        }).catch(err => {
+          console.warn('[MATCHMAKING-SERVER] Server join notice:', err);
+        });
+
+        if (!hasFirestoreMatchChannel) {
+          startConditionalServerPolling();
+        } else {
+          // Wait up to 2.5s for Firestore listeners; only start backup HTTP poll if unhealthy/stalled
+          this.serverPollWatchdogTimer = setTimeout(() => {
+            if (!this.hasMatched && this.currentState === 'searching' && (!this.firestoreQueueHealthy || this.firestoreQueueErrored)) {
+              startConditionalServerPolling();
+            }
+          }, 2500);
+        }
+      } catch (e) {
+        console.warn('[MATCHMAKING-SERVER] Error starting server matchmaking channel:', e);
+      }
     }
 
     // =========================================================================
@@ -233,28 +273,30 @@ export class RealtimeMatchmakingManager {
         return;
       }
 
-      // Final fast check before triggering bot fallback
-      try {
-        const pollRes = await fetch('/api/matchmaking/poll', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ uid }),
-        });
-        if (pollRes.ok) {
-          const pData = await pollRes.json();
-          if (pData && pData.success && pData.matched && pData.roomId && pData.opponent) {
-            console.log('[MATCHMAKING] Match caught in final check!');
-            this.transitionToMatched({
-              roomId: pData.roomId,
-              opponent: pData.opponent,
-              questions: pData.questions || initialCuratedQuestions,
-              isRealPlayer: true,
-            }, onMatchSuccess);
-            return;
+      // Final fast check on web before triggering bot fallback (only if HTTP channel allowed & Firestore not matched)
+      if (allowHttpMatchmakingChannel && (!this.firestoreQueueHealthy || this.firestoreQueueErrored || !hasFirestoreMatchChannel)) {
+        try {
+          const pollRes = await fetch('/api/matchmaking/poll', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ uid }),
+          });
+          if (pollRes.ok) {
+            const pData = await pollRes.json();
+            if (pData && pData.success && pData.matched && pData.roomId && pData.opponent) {
+              console.log('[MATCHMAKING] Match caught in final check!');
+              this.transitionToMatched({
+                roomId: pData.roomId,
+                opponent: pData.opponent,
+                questions: pData.questions || initialCuratedQuestions,
+                isRealPlayer: true,
+              }, onMatchSuccess);
+              return;
+            }
           }
+        } catch {
+          // ignore
         }
-      } catch {
-        // ignore
       }
 
       if (this.hasMatched || this.currentState !== 'searching') return;
@@ -268,11 +310,8 @@ export class RealtimeMatchmakingManager {
 
     // =========================================================================
     // CHANNEL 2: FIRESTORE REALTIME SYNC (Authoritative Firestore queue)
-    // Per Firebase integration guidelines: Only attach onSnapshot listeners if auth is ready and user is authenticated.
-    // Unauthenticated guests rely on Channel 1 (Server Matchmaker), eliminating permission errors.
     // =========================================================================
-    const currentUser = auth.currentUser;
-    if (currentUser && currentUser.uid && !needsEmailVerification(currentUser)) {
+    if (hasFirestoreMatchChannel && currentUser) {
       const authUid = currentUser.uid;
       this.currentUserId = authUid;
 
@@ -282,6 +321,8 @@ export class RealtimeMatchmakingManager {
 
         // 1. Subscribe to own document in REAL-TIME before writing
         this.unsubscribeMyTicket = onSnapshot(myDocRef, (docSnap) => {
+          this.firestoreQueueHealthy = true;
+          this.firestoreQueueErrored = false;
           if (!docSnap.exists() || this.hasMatched || this.currentState !== 'searching') return;
 
           const data = docSnap.data() as MatchQueueTicket;
@@ -299,7 +340,9 @@ export class RealtimeMatchmakingManager {
             }, onMatchSuccess);
           }
         }, (err) => {
+          this.firestoreQueueErrored = true;
           console.warn('[MATCHMAKING] Firestore own ticket listener notice:', err?.message || err);
+          startConditionalServerPolling();
         });
 
         // 2. Write player document to `matchmaking_queue/{authUid}`
@@ -325,8 +368,9 @@ export class RealtimeMatchmakingManager {
           console.warn('[MATCHMAKING] Firestore write notice:', err);
         });
 
-        // 3. Heartbeat interval: update heartbeatAt every 2 seconds to prove liveness
+        // 3. Heartbeat interval: update heartbeatAt every 4 seconds (stale window is 15s) when visible
         this.heartbeatInterval = setInterval(async () => {
+          if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
           if (this.currentState === 'searching' && !this.hasMatched && this.currentUserId) {
             try {
               await setDoc(doc(db, 'matchmaking_queue', this.currentUserId), {
@@ -336,7 +380,7 @@ export class RealtimeMatchmakingManager {
               // ignore background heartbeat errors
             }
           }
-        }, 2000);
+        }, 4000);
 
         // 4. Subscribe to other waiting players in `matchmaking_queue`
         const queueCollection = collection(db, 'matchmaking_queue');
@@ -347,6 +391,8 @@ export class RealtimeMatchmakingManager {
         );
 
         this.unsubscribePoolListener = onSnapshot(waitingQuery, async (snapshot) => {
+          this.firestoreQueueHealthy = true;
+          this.firestoreQueueErrored = false;
           if (this.hasMatched || this.currentState !== 'searching' || this.isPairingInProgress) return;
 
           const currentTime = Date.now();
@@ -382,7 +428,7 @@ export class RealtimeMatchmakingManager {
             if (isDesignatedInitiator || hasWaitedAsNonInitiator) {
               this.isPairingInProgress = true;
               console.log('[MATCHMAKING] trying atomic claim');
-              const paired = await this.attemptAtomicPairing(
+              await this.attemptAtomicPairing(
                 player,
                 candidate,
                 category,
@@ -395,11 +441,15 @@ export class RealtimeMatchmakingManager {
             }
           }
         }, (err) => {
+          this.firestoreQueueErrored = true;
           console.warn('[MATCHMAKING] Firestore pool query listener notice:', err?.message || err);
+          startConditionalServerPolling();
         });
 
       } catch (error) {
+        this.firestoreQueueErrored = true;
         console.warn('[MATCHMAKING] Firestore channel notice:', error);
+        startConditionalServerPolling();
       }
     } else {
       console.log('[MATCHMAKING] Guest session active: relying on zero-latency server matchmaking channel');
@@ -593,6 +643,11 @@ export class RealtimeMatchmakingManager {
       this.serverPollInterval = null;
     }
 
+    if (this.serverPollWatchdogTimer) {
+      clearTimeout(this.serverPollWatchdogTimer);
+      this.serverPollWatchdogTimer = null;
+    }
+
     // Stop pool queue listener
     if (this.unsubscribePoolListener) {
       this.unsubscribePoolListener();
@@ -640,6 +695,11 @@ export class RealtimeMatchmakingManager {
       this.serverPollInterval = null;
     }
 
+    if (this.serverPollWatchdogTimer) {
+      clearTimeout(this.serverPollWatchdogTimer);
+      this.serverPollWatchdogTimer = null;
+    }
+
     if (this.unsubscribeMyTicket) {
       this.unsubscribeMyTicket();
       this.unsubscribeMyTicket = null;
@@ -661,11 +721,13 @@ export class RealtimeMatchmakingManager {
       if (auth.currentUser && auth.currentUser.uid === uidToDelete) {
         deleteDoc(doc(db, 'matchmaking_queue', uidToDelete)).catch(() => {});
       }
-      fetch('/api/matchmaking/leave', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ uid: uidToDelete }),
-      }).catch(() => {});
+      if (!isAndroidCapacitor()) {
+        fetch('/api/matchmaking/leave', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ uid: uidToDelete }),
+        }).catch(() => {});
+      }
       this.currentUserId = null;
     }
 
@@ -673,6 +735,8 @@ export class RealtimeMatchmakingManager {
     this.delayedCleanups = [];
 
     this.isPairingInProgress = false;
+    this.firestoreQueueHealthy = false;
+    this.firestoreQueueErrored = false;
   }
 }
 
@@ -685,15 +749,50 @@ export const realtimeMatchmaker = new RealtimeMatchmakingManager();
  * ============================================================================
  */
 
-export function subscribeToLiveRoom(
-  roomId: string,
-  onUpdate: (room: LiveDuelRoom) => void,
-  onError?: (err: any) => void
-): Unsubscribe {
-  const roomRef = doc(db, 'live_rooms', roomId);
+export interface LiveRoomSubscriptionDeps {
+  hasFirestoreAuth: boolean;
+  isNativeCapacitor: boolean;
+  attachFirestoreListener: (
+    onData: (room: LiveDuelRoom) => void,
+    onError: (err: any) => void
+  ) => Unsubscribe;
+  pollHttpRoom: () => Promise<LiveDuelRoom | null>;
+  stallTimeoutMs?: number;
+  pollIntervalMs?: number;
+}
 
+/**
+ * Pure controller used by subscribeToLiveRoom (and testable directly):
+ * HTTP polling activates ONLY when Firestore listener errors, is unavailable,
+ * or stalls past stallTimeoutMs — and stops immediately when Firestore recovers.
+ */
+export function createConditionalLiveRoomSubscription(
+  onUpdate: (room: LiveDuelRoom) => void,
+  onError: ((err: any) => void) | undefined,
+  deps: LiveRoomSubscriptionDeps
+): Unsubscribe {
   let pollInterval: NodeJS.Timeout | null = null;
+  let watchdogTimer: NodeJS.Timeout | null = null;
   let isUnsubscribed = false;
+  let firestoreHealthy = false;
+  let firestoreErrored = false;
+
+  const stallTimeoutMs = deps.stallTimeoutMs ?? 2500;
+  const pollIntervalMs = deps.pollIntervalMs ?? 1500;
+
+  const stopPolling = () => {
+    if (pollInterval) {
+      clearInterval(pollInterval);
+      pollInterval = null;
+    }
+  };
+
+  const stopWatchdog = () => {
+    if (watchdogTimer) {
+      clearTimeout(watchdogTimer);
+      watchdogTimer = null;
+    }
+  };
 
   const handleUpdate = (room: LiveDuelRoom) => {
     if (!isUnsubscribed && room) {
@@ -701,39 +800,102 @@ export function subscribeToLiveRoom(
     }
   };
 
-  let unsubscribeFs: Unsubscribe = () => {};
-  if (auth.currentUser) {
-    unsubscribeFs = onSnapshot(roomRef, (snapshot) => {
-      if (snapshot.exists()) {
-        handleUpdate(snapshot.data() as LiveDuelRoom);
+  const startHttpFallbackPolling = () => {
+    if (deps.isNativeCapacitor || isUnsubscribed || pollInterval) return;
+    if (firestoreHealthy && !firestoreErrored) return;
+    pollInterval = setInterval(async () => {
+      if (isUnsubscribed) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      if (firestoreHealthy && !firestoreErrored) {
+        stopPolling();
+        return;
       }
-    }, (err) => {
-      console.warn('[LiveRoom] Firestore listener notice:', err?.message || err);
-      if (onError) onError(err);
-    });
+      try {
+        const room = await deps.pollHttpRoom();
+        if (room) {
+          handleUpdate(room);
+        }
+      } catch {
+        // Ignore background sync errors
+      }
+    }, pollIntervalMs);
+  };
+
+  let unsubscribeFs: Unsubscribe = () => {};
+  if (deps.hasFirestoreAuth) {
+    unsubscribeFs = deps.attachFirestoreListener(
+      (room) => {
+        firestoreHealthy = true;
+        firestoreErrored = false;
+        stopWatchdog();
+        stopPolling();
+        handleUpdate(room);
+      },
+      (err) => {
+        firestoreErrored = true;
+        if (onError) onError(err);
+        startHttpFallbackPolling();
+      }
+    );
+
+    if (!deps.isNativeCapacitor) {
+      watchdogTimer = setTimeout(() => {
+        if (!isUnsubscribed && (!firestoreHealthy || firestoreErrored)) {
+          startHttpFallbackPolling();
+        }
+      }, stallTimeoutMs);
+    }
+  } else if (!deps.isNativeCapacitor) {
+    // Guest / unauthenticated live room on web has no Firestore auth channel
+    startHttpFallbackPolling();
   }
 
-  // Backup HTTP polling for instant fallback
-  pollInterval = setInterval(async () => {
-    if (isUnsubscribed) return;
+  return () => {
+    isUnsubscribed = true;
+    stopWatchdog();
+    stopPolling();
     try {
+      unsubscribeFs();
+    } catch {
+      // ignore
+    }
+  };
+}
+
+export function subscribeToLiveRoom(
+  roomId: string,
+  onUpdate: (room: LiveDuelRoom) => void,
+  onError?: (err: any) => void
+): Unsubscribe {
+  const roomRef = doc(db, 'live_rooms', roomId);
+
+  return createConditionalLiveRoomSubscription(onUpdate, onError, {
+    hasFirestoreAuth: Boolean(auth.currentUser),
+    isNativeCapacitor: isAndroidCapacitor(),
+    attachFirestoreListener: (onData, onFsError) =>
+      onSnapshot(
+        roomRef,
+        (snapshot) => {
+          if (snapshot.exists()) {
+            onData(snapshot.data() as LiveDuelRoom);
+          }
+        },
+        (err) => {
+          console.warn('[LiveRoom] Firestore listener notice:', err?.message || err);
+          onFsError(err);
+        }
+      ),
+    pollHttpRoom: async () => {
       const res = await fetch(`/api/match/room/${roomId}`);
       if (res.ok) {
         const data = await res.json();
         if (data.success && data.room) {
-          handleUpdate(data.room as LiveDuelRoom);
+          return data.room as LiveDuelRoom;
         }
       }
-    } catch {
-      // Ignore background sync errors
-    }
-  }, 1000);
-
-  return () => {
-    isUnsubscribed = true;
-    unsubscribeFs();
-    if (pollInterval) clearInterval(pollInterval);
-  };
+      return null;
+    },
+  });
 }
 
 export async function submitPlayerAnswerToLiveRoom(

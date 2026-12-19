@@ -28,6 +28,8 @@ import { trackSignup, syncAnalyticsUserTypeFromAuth } from './analyticsService';
 import { 
   getFirestore, 
   initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
   setLogLevel,
   doc, 
   getDoc, 
@@ -187,23 +189,51 @@ export function createGoogleProvider(): GoogleAuthProvider {
 
 export const googleProvider = createGoogleProvider();
 
-// Initialize Firestore with auto-detected long polling fallback (prevents Safari/iframe/proxy WebChannel write hangs)
+// Initialize Firestore with persistent IndexedDB local cache + auto-detected long polling fallback
+// (reduces repeat cold/warm reads across reloads while preventing Safari/iframe/proxy WebChannel hangs)
 let dbInstance: ReturnType<typeof getFirestore>;
 try {
   dbInstance = initializeFirestore(
     app,
-    { experimentalAutoDetectLongPolling: true },
+    {
+      experimentalAutoDetectLongPolling: true,
+      localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+    },
     firebaseConfig.firestoreDatabaseId || undefined
   );
 } catch {
   try {
-    dbInstance = getFirestore(app, firebaseConfig.firestoreDatabaseId || undefined);
+    dbInstance = initializeFirestore(
+      app,
+      { experimentalAutoDetectLongPolling: true },
+      firebaseConfig.firestoreDatabaseId || undefined
+    );
   } catch {
-    dbInstance = getFirestore(app);
+    try {
+      dbInstance = getFirestore(app, firebaseConfig.firestoreDatabaseId || undefined);
+    } catch {
+      dbInstance = getFirestore(app);
+    }
   }
 }
 
 export const db = dbInstance;
+
+/**
+ * Deterministic canonical JSON serializer (key-order independent) for sync deduplication
+ * and read-write feedback loop prevention.
+ */
+export function stableStringify(value: unknown): string {
+  if (value === null || value === undefined) return 'null';
+  if (typeof value !== 'object') return JSON.stringify(value);
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => stableStringify(item)).join(',')}]`;
+  }
+  const entries = Object.entries(value as Record<string, unknown>)
+    .filter(([, v]) => v !== undefined)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${stableStringify(v)}`).join(',')}}`;
+}
 
 export enum OperationType {
   CREATE = 'create',
@@ -1637,13 +1667,13 @@ export async function saveUserDataToFirestore(
         return;
       }
 
-      // Check if substantial payload (ignoring exact updatedAt timestamp) has actually changed
+      // Check if substantial payload (ignoring exact updatedAt timestamp & key insertion order) has actually changed
       const comparablePayload = {
         ...cleanPayload,
         ...(fullCompactedVaultForBackup !== null ? { savedWords: fullCompactedVaultForBackup } : {}),
         updatedAt: 0,
       };
-      const serialized = JSON.stringify(comparablePayload);
+      const serialized = stableStringify(comparablePayload);
       const lastSaved = lastSavedPayloadMap.get(uid);
       if (lastSaved === serialized) {
         return; // Skip duplicate identical write

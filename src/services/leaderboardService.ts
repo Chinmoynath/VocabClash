@@ -2,18 +2,22 @@ import {
   collection, 
   doc, 
   setDoc, 
+  getDocs,
   onSnapshot, 
   Unsubscribe,
+  QuerySnapshot,
+  DocumentData,
   query,
   orderBy,
   limit
 } from 'firebase/firestore';
-import { db, auth, sanitizeForFirestore } from './firebaseService';
+import { db, auth, sanitizeForFirestore, stableStringify } from './firebaseService';
 import { PlayerProfile, LeaderboardUser } from '../types';
 import { INITIAL_LEADERBOARD, OPPONENT_POOL } from '../data/mockQuestions';
 import { safeGetLocalStorage } from '../utils/safeStorage';
 
 export const TOTAL_LEADERBOARD_ASPIRANTS = 5480;
+export const LEADERBOARD_FETCH_LIMIT = 100;
 
 /**
  * Toggle whether synthetic/simulated bots are merged into the ranklist.
@@ -159,14 +163,55 @@ export interface FirestoreLeaderboardDoc {
   updatedAt: number;
 }
 
+function mapLeaderboardSnapshot(snapshot: QuerySnapshot<DocumentData>): LeaderboardUser[] {
+  const realUsers: LeaderboardUser[] = [];
+  snapshot.forEach((docSnap) => {
+    const data = docSnap.data() as Partial<FirestoreLeaderboardDoc>;
+    if (data && (data.uid || docSnap.id)) {
+      const userId = data.uid || docSnap.id;
+      realUsers.push({
+        rank: 1, // Will be computed during merge
+        id: userId,
+        name: data.name || 'Govt Aspirant',
+        avatar: data.avatar || '👨‍💼',
+        photoURL: data.photoURL || undefined,
+        countryCode: data.countryCode || 'IN',
+        targetExam: data.targetExam || 'SSC CGL 2026',
+        rankPoints: typeof data.rankPoints === 'number' ? data.rankPoints : 100,
+        tierTitle: data.tierTitle || 'Aspirant',
+        winRate: typeof data.winRate === 'number' ? data.winRate : 70,
+        winStreak: typeof data.winStreak === 'number' ? data.winStreak : 0,
+        matchesPlayed: data.matchesPlayed || 0,
+        matchesWon: data.matchesWon || 0,
+        createdAt: data.createdAt || data.updatedAt || Date.now(),
+        updatedAt: data.updatedAt || Date.now(),
+        isCurrentUser: false,
+      });
+    }
+  });
+  return realUsers;
+}
+
+/**
+ * Fetches top leaderboard entries once without opening a persistent listener.
+ */
+export async function fetchTopLeaderboardUsersOnce(
+  maxUsers: number = LEADERBOARD_FETCH_LIMIT
+): Promise<LeaderboardUser[]> {
+  const colRef = collection(db, 'leaderboard_users');
+  const q = query(colRef, orderBy('rankPoints', 'desc'), limit(maxUsers));
+  const snapshot = await getDocs(q);
+  return mapLeaderboardSnapshot(snapshot);
+}
+
 /**
  * Subscribes to real users in Firestore collection 'leaderboard_users' in real-time.
- * Uses an ordered query limited to the top aspirants needed for UI display to prevent
+ * Uses an ordered query limited to top 100 aspirants needed for UI display to prevent
  * downloading or listening to thousands of unfiltered documents across the collection.
  */
 export function subscribeToRealLeaderboardUsers(
   onUpdate: (realUsers: LeaderboardUser[]) => void,
-  maxUsers: number = 1000
+  maxUsers: number = LEADERBOARD_FETCH_LIMIT
 ): Unsubscribe {
   const colRef = collection(db, 'leaderboard_users');
   const q = query(colRef, orderBy('rankPoints', 'desc'), limit(maxUsers));
@@ -174,32 +219,7 @@ export function subscribeToRealLeaderboardUsers(
   return onSnapshot(
     q,
     (snapshot) => {
-      const realUsers: LeaderboardUser[] = [];
-      snapshot.forEach((docSnap) => {
-        const data = docSnap.data() as Partial<FirestoreLeaderboardDoc>;
-        if (data && (data.uid || docSnap.id)) {
-          const userId = data.uid || docSnap.id;
-          realUsers.push({
-            rank: 1, // Will be computed during merge
-            id: userId,
-            name: data.name || 'Govt Aspirant',
-            avatar: data.avatar || '👨‍💼',
-            photoURL: data.photoURL || undefined,
-            countryCode: data.countryCode || 'IN',
-            targetExam: data.targetExam || 'SSC CGL 2026',
-            rankPoints: typeof data.rankPoints === 'number' ? data.rankPoints : 100,
-            tierTitle: data.tierTitle || 'Aspirant',
-            winRate: typeof data.winRate === 'number' ? data.winRate : 70,
-            winStreak: typeof data.winStreak === 'number' ? data.winStreak : 0,
-            matchesPlayed: data.matchesPlayed || 0,
-            matchesWon: data.matchesWon || 0,
-            createdAt: data.createdAt || data.updatedAt || Date.now(),
-            updatedAt: data.updatedAt || Date.now(),
-            isCurrentUser: false,
-          });
-        }
-      });
-      onUpdate(realUsers);
+      onUpdate(mapLeaderboardSnapshot(snapshot));
     },
     (error) => {
       console.warn('Realtime leaderboard subscription notice:', error);
@@ -208,12 +228,24 @@ export function subscribeToRealLeaderboardUsers(
   );
 }
 
+const lastSyncedLeaderboardSignatureMap = new Map<string, string>();
+
+export function clearLeaderboardSyncCache(uid?: string | null): void {
+  if (uid) {
+    lastSyncedLeaderboardSignatureMap.delete(uid);
+  } else {
+    lastSyncedLeaderboardSignatureMap.clear();
+  }
+}
+
 /**
  * Syncs the active user's stats to Firestore collection 'leaderboard_users/{uid}'.
+ * Deduplicates identical consecutive writes in the same session to avoid redundant Firestore writes.
  */
 export async function syncUserToLeaderboard(
   player: PlayerProfile,
-  authUid?: string | null
+  authUid?: string | null,
+  options?: { force?: boolean }
 ): Promise<void> {
   const uid = authUid || auth.currentUser?.uid || player.id;
   if (!uid) return;
@@ -238,31 +270,45 @@ export async function syncUserToLeaderboard(
       resolvedPhotoURL = auth.currentUser.photoURL;
     }
 
-    let sanitizedLP = typeof player.rankPoints === 'number' ? Math.max(0, player.rankPoints) : 100;
-    let sanitizedWinRate = typeof player.accuracyRate === 'number' ? player.accuracyRate : 0;
-    let sanitizedMatchesWon = typeof player.matchesWon === 'number' ? player.matchesWon : 0;
-    let sanitizedMatchesPlayed = typeof player.matchesPlayed === 'number' ? player.matchesPlayed : 0;
-    let sanitizedTierTitle = player.tierTitle || 'Aspirant';
+    const sanitizedLP = typeof player.rankPoints === 'number' ? Math.max(0, player.rankPoints) : 100;
+    const sanitizedWinRate = typeof player.accuracyRate === 'number' ? player.accuracyRate : 0;
+    const sanitizedMatchesWon = typeof player.matchesWon === 'number' ? player.matchesWon : 0;
+    const sanitizedMatchesPlayed = typeof player.matchesPlayed === 'number' ? player.matchesPlayed : 0;
+    const sanitizedTierTitle = player.tierTitle || 'Aspirant';
+    const sanitizedTargetExam =
+      player.targetExam ||
+      safeGetLocalStorage('vocabclash_user_chosen_target_exam') ||
+      'SSC CGL - Assistant Section Officer (ASO - CSS / MEA / IB / 4600 GP)';
+    const sanitizedWinStreak = typeof player.winStreak === 'number' ? player.winStreak : 0;
 
-    const payload: FirestoreLeaderboardDoc = {
-      id: uid,
+    const signaturePayload = {
       uid,
       name: player.name || 'Govt Aspirant',
       avatar: player.avatar || '👨‍💼',
       photoURL: resolvedPhotoURL,
       countryCode: player.countryCode || 'IN',
-      targetExam: player.targetExam || safeGetLocalStorage('vocabclash_user_chosen_target_exam') || 'SSC CGL - Assistant Section Officer (ASO - CSS / MEA / IB / 4600 GP)',
+      targetExam: sanitizedTargetExam,
       rankPoints: sanitizedLP,
       tierTitle: sanitizedTierTitle,
       winRate: sanitizedWinRate,
-      winStreak: typeof player.winStreak === 'number' ? player.winStreak : 0,
+      winStreak: sanitizedWinStreak,
       matchesPlayed: sanitizedMatchesPlayed,
       matchesWon: sanitizedMatchesWon,
+    };
+    const nextSignature = stableStringify(signaturePayload);
+    if (!options?.force && lastSyncedLeaderboardSignatureMap.get(uid) === nextSignature) {
+      return;
+    }
+
+    const payload: FirestoreLeaderboardDoc = {
+      id: uid,
+      ...signaturePayload,
       createdAt: player.createdAt || Date.now(),
       updatedAt: Date.now(),
     };
 
     await setDoc(docRef, sanitizeForFirestore(payload), { merge: true });
+    lastSyncedLeaderboardSignatureMap.set(uid, nextSignature);
   } catch (err) {
     console.warn('Failed to sync user to leaderboard:', err);
   }

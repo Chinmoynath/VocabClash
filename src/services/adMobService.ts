@@ -1,4 +1,5 @@
 import { isAndroidCapacitor } from '../utils/platform';
+import { isAppBackgrounded, subscribeAppLifecycle } from '../utils/appLifecycleManager';
 import { ADMOB_ENABLED, ADMOB_BANNER_ENABLED, isAdDue, recordAdShown } from '../utils/adManager';
 import {
   AdMob,
@@ -74,6 +75,7 @@ let interstitialListenersAttached = false;
 let isBannerShowing = false;
 let isBannerLoading = false;
 let bannerListenersAttached = false;
+let lifecycleListenerAttached = false;
 let currentBannerHeight = 0;
 let bannerGeneration = 0;
 const bannerHeightListeners = new Set<(height: number) => void>();
@@ -113,6 +115,9 @@ export function getCurrentBannerHeight(): number {
  */
 export async function initNativeAdMob(isPremium: boolean = false): Promise<boolean> {
   if ((!ADMOB_ENABLED && !ADMOB_BANNER_ENABLED) || !isAndroidCapacitor()) {
+    return false;
+  }
+  if (isAppBackgrounded() || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
     return false;
   }
 
@@ -177,6 +182,15 @@ export async function initNativeAdMob(isPremium: boolean = false): Promise<boole
 function attachGlobalListeners(): void {
   if (!isAndroidCapacitor()) return;
 
+  if (!lifecycleListenerAttached) {
+    lifecycleListenerAttached = true;
+    subscribeAppLifecycle(({ isForeground }) => {
+      if (!isForeground && (isBannerShowing || isBannerLoading)) {
+        removeNativeBanner().catch(() => {});
+      }
+    });
+  }
+
   if (ADMOB_BANNER_ENABLED && !bannerListenersAttached) {
     bannerListenersAttached = true;
 
@@ -224,8 +238,10 @@ function attachGlobalListeners(): void {
     AdMob.addListener(InterstitialAdPluginEvents.Dismissed, () => {
       console.log('[AdMob] Interstitial dismissed');
       isInterstitialLoaded = false;
-      // Pre-warm next interstitial once in background for the next interval
-      prepareInterstitial(false).catch(() => {});
+      // Pre-warm next interstitial only while foregrounded and online
+      if (!isAppBackgrounded() && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
+        prepareInterstitial(false).catch(() => {});
+      }
     });
 
     AdMob.addListener(InterstitialAdPluginEvents.FailedToShow, (err) => {
@@ -262,8 +278,8 @@ export async function showMatchResultBanner(
     return false;
   }
 
-  // Never attempt banner loading while offline
-  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+  // Never attempt banner loading while backgrounded or offline
+  if (isAppBackgrounded() || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
     await removeNativeBanner();
     return false;
   }
@@ -386,8 +402,8 @@ export async function prepareInterstitial(isPremium: boolean): Promise<boolean> 
     return false;
   }
 
-  // Never attempt ad loading when offline
-  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+  // Never attempt ad loading while backgrounded or offline
+  if (isAppBackgrounded() || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
     return false;
   }
 
@@ -495,6 +511,7 @@ export async function showTestNativeInterstitial(): Promise<boolean> {
  */
 export async function prepareRewardedAd(isPremium: boolean): Promise<boolean> {
   if (!ADMOB_ENABLED || !isAndroidCapacitor() || isPremium) return false;
+  if (isAppBackgrounded() || (typeof navigator !== 'undefined' && navigator.onLine === false)) return false;
   try {
     const ready = await initNativeAdMob(isPremium);
     if (!ready && !isInitialized) return false;
@@ -519,10 +536,12 @@ export async function prepareRewardedAd(isPremium: boolean): Promise<boolean> {
  * shown on app backgrounding, resume, or switching applications.
  */
 export async function handleAdMobAppStateChange(
-  _isActive: boolean,
+  isActive: boolean,
   _isPremium: boolean
 ): Promise<void> {
-  // No-op: Interstitial ads are shown only at natural breaks (after 1v1 / PYQ session),
-  // NEVER on backgrounding or app switching.
+  // Remove active native banner when app goes to background so no ad refresh traffic continues while hidden
+  if (!isActive) {
+    await removeNativeBanner();
+  }
 }
 

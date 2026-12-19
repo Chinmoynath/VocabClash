@@ -10,6 +10,8 @@ import {
   buildMergedLeaderboard, 
   subscribeToRealLeaderboardUsers, 
   syncUserToLeaderboard,
+  clearLeaderboardSyncCache,
+  LEADERBOARD_FETCH_LIMIT,
   INCLUDE_BOTS_IN_RANKLIST
 } from './leaderboardService';
 
@@ -58,6 +60,8 @@ export interface RankStoreSnapshot {
 const STALE_TTL_MS = 3 * 60 * 1000;
 // 2-minute threshold for app background/resume revalidation
 const RESUME_STALE_TTL_MS = 2 * 60 * 1000;
+// Avoid re-subscribing to 100 Firestore docs when quickly toggling tabs within 45s
+const REOPEN_FRESH_TTL_MS = 45 * 1000;
 
 // Shared public storage key for fast cold-start hydration (only public data, no private user credentials)
 const STORAGE_KEY_SHARED_LEADERBOARD = 'vocabclash_shared_leaderboard_cache_v1';
@@ -72,6 +76,12 @@ class RankStore {
   private unsubscribeFirestore: Unsubscribe | null = null;
   private activeUid: string | null = null;
   private lastActiveTimestamp = Date.now();
+  private isRanksViewMounted = false;
+  private hasFetchedCloudThisSession = false;
+  private needsForceRefreshOnMount = false;
+  private subscriptionFactoryForTests:
+    | ((onUpdate: (users: LeaderboardUser[]) => void, maxUsers: number) => Unsubscribe)
+    | null = null;
 
   // In-Memory State
   private realUsers: LeaderboardUser[] = [];
@@ -106,16 +116,21 @@ class RankStore {
         if (document.visibilityState === 'visible') {
           this.handleAppResume();
         } else {
-          this.lastActiveTimestamp = Date.now();
+          this.handleAppBackground();
         }
       });
 
       window.addEventListener('focus', () => {
-        this.handleAppResume();
+        if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+          this.handleAppResume();
+        }
       });
 
       window.addEventListener('online', () => {
-        this.silentRevalidate();
+        // Only revalidate leaderboard when Ranks view is actively open
+        if (this.isRanksViewMounted) {
+          this.silentRevalidate(false);
+        }
       });
 
       // Mobile Capacitor Native listeners
@@ -125,15 +140,15 @@ class RankStore {
             if (isActive) {
               this.handleAppResume();
             } else {
-              this.lastActiveTimestamp = Date.now();
+              this.handleAppBackground();
             }
           });
           CapApp.addListener('resume', () => {
             this.handleAppResume();
           });
           Network.addListener('networkStatusChange', (status) => {
-            if (status.connected) {
-              this.silentRevalidate();
+            if (status.connected && this.isRanksViewMounted) {
+              this.silentRevalidate(false);
             }
           });
         } catch (err) {
@@ -306,7 +321,7 @@ class RankStore {
     }
 
     // If Ranks view is actively subscribed during an auth change, refresh the scoped listener
-    if (this.unsubscribeFirestore) {
+    if (this.isRanksViewMounted && this.unsubscribeFirestore) {
       this.stopLeaderboardSubscription();
       this.startLeaderboardSubscription();
     }
@@ -349,6 +364,7 @@ class RankStore {
    */
   public handleBattleCompleted(updatedPlayer: PlayerProfile, authUid?: string | null) {
     this.currentPlayer = { ...updatedPlayer };
+    this.needsForceRefreshOnMount = true;
     this.recomputeMergedLeaderboard();
 
     const effectiveUid = authUid || this.activeUid || updatedPlayer.id;
@@ -372,11 +388,15 @@ class RankStore {
     const uidToClean = loggedOutUid || this.activeUid;
 
     // 1. Unsubscribe from Firestore snapshot listener if active
+    this.isRanksViewMounted = false;
+    this.hasFetchedCloudThisSession = false;
+    this.needsForceRefreshOnMount = false;
     this.stopLeaderboardSubscription();
 
     // 2. Clear user-scoped cache from localStorage
     if (uidToClean) {
       this.cleanupPreviousUser(uidToClean);
+      clearLeaderboardSyncCache(uidToClean);
     }
 
     // 3. Reset internal active user state
@@ -425,23 +445,54 @@ class RankStore {
 
   // --- Realtime Firestore Subscription Management (Active ONLY when Ranks view is open) ---
 
+  public mountRanksView() {
+    this.isRanksViewMounted = true;
+    const age = this.lastFetchedAt ? Date.now() - this.lastFetchedAt : Infinity;
+    const shouldSkipSubscribe =
+      this.hasFetchedCloudThisSession &&
+      !this.needsForceRefreshOnMount &&
+      this.hasLoadedOnce &&
+      this.realUsers.length > 0 &&
+      age < REOPEN_FRESH_TTL_MS;
+
+    if (shouldSkipSubscribe) {
+      return;
+    }
+
+    this.startLeaderboardSubscription();
+  }
+
+  public unmountRanksView() {
+    this.isRanksViewMounted = false;
+    this.stopLeaderboardSubscription();
+  }
+
   /**
    * Starts the scoped top-100 real-time leaderboard listener.
    * Active ONLY while the Ranks/Leaderboard screen is mounted and visible.
    */
-  public startLeaderboardSubscription() {
+  public startLeaderboardSubscription(force = false) {
     if (this.unsubscribeFirestore) {
       // Listener is already active
+      return;
+    }
+    if (!force && typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+      return;
+    }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       return;
     }
 
     this.isRefreshing = true;
     this.notify();
 
-    this.unsubscribeFirestore = subscribeToRealLeaderboardUsers((incomingUsers) => {
+    const subscribeFn = this.subscriptionFactoryForTests || subscribeToRealLeaderboardUsers;
+    this.unsubscribeFirestore = subscribeFn((incomingUsers) => {
       this.realUsers = incomingUsers;
       this.lastFetchedAt = Date.now();
       this.hasLoadedOnce = true;
+      this.hasFetchedCloudThisSession = true;
+      this.needsForceRefreshOnMount = false;
       this.isRefreshing = false;
 
       // Recompute rankings with fresh data
@@ -453,7 +504,7 @@ class RankStore {
           localStorage.setItem(
             STORAGE_KEY_SHARED_LEADERBOARD,
             JSON.stringify({
-              users: incomingUsers.slice(0, 100), // Cache top 100 public entries
+              users: incomingUsers.slice(0, LEADERBOARD_FETCH_LIMIT), // Cache top 100 public entries
               savedAt: Date.now(),
             })
           );
@@ -461,12 +512,12 @@ class RankStore {
       }
 
       this.notify();
-    });
+    }, LEADERBOARD_FETCH_LIMIT);
   }
 
   /**
    * Immediately stops and cleans up the Firestore leaderboard listener.
-   * Called as soon as the user navigates away from the Ranks view.
+   * Called as soon as the user navigates away from the Ranks view or backgrounds the app.
    * Preserves cached data in memory and localStorage so returning to the page feels instant.
    */
   public stopLeaderboardSubscription() {
@@ -489,6 +540,7 @@ class RankStore {
    * Does NOT refetch if fresh. If stale and currently on Ranks screen, revalidates silently in background.
    */
   public checkAndRevalidateIfStale() {
+    if (!this.isRanksViewMounted) return;
     if (!this.lastFetchedAt) {
       this.startLeaderboardSubscription();
       return;
@@ -496,7 +548,15 @@ class RankStore {
     const age = Date.now() - this.lastFetchedAt;
 
     if (age > STALE_TTL_MS && !this.isRefreshing && this.unsubscribeFirestore) {
-      this.silentRevalidate();
+      this.silentRevalidate(false);
+    }
+  }
+
+  public handleAppBackground() {
+    this.lastActiveTimestamp = Date.now();
+    // Release active Firestore leaderboard listener while backgrounded
+    if (this.unsubscribeFirestore) {
+      this.stopLeaderboardSubscription();
     }
   }
 
@@ -505,23 +565,60 @@ class RankStore {
    */
   public handleAppResume() {
     this.lastActiveTimestamp = Date.now();
-    // Only revalidate if user is currently on Ranks view with an active subscription
-    if (this.unsubscribeFirestore) {
-      const dataAge = this.lastFetchedAt ? Date.now() - this.lastFetchedAt : Infinity;
-      if (dataAge > STALE_TTL_MS) {
-        this.silentRevalidate();
+    if (!this.isRanksViewMounted) {
+      return;
+    }
+    const dataAge = this.lastFetchedAt ? Date.now() - this.lastFetchedAt : Infinity;
+    if (!this.unsubscribeFirestore) {
+      if (!this.hasFetchedCloudThisSession || this.needsForceRefreshOnMount || dataAge > RESUME_STALE_TTL_MS) {
+        this.startLeaderboardSubscription();
       }
+      return;
+    }
+    if (dataAge > STALE_TTL_MS) {
+      this.silentRevalidate(false);
     }
   }
 
   /**
-   * Performs silent background revalidation without blocking UI or showing skeletons
+   * Performs silent background revalidation when Ranks view is open or manually refreshed.
+   * Never starts an orphaned background subscription when user is not on the Ranks view.
    */
-  public silentRevalidate() {
+  public silentRevalidate(force = false) {
+    if (!force && !this.isRanksViewMounted && !this.unsubscribeFirestore) {
+      return;
+    }
+    if (!force && this.isRefreshing) {
+      return;
+    }
     if (this.unsubscribeFirestore) {
       this.stopLeaderboardSubscription();
     }
-    this.startLeaderboardSubscription();
+    this.startLeaderboardSubscription(force);
+  }
+
+  public isSubscriptionActive(): boolean {
+    return this.unsubscribeFirestore !== null;
+  }
+
+  public setSubscriptionFactoryForTests(
+    factory: ((onUpdate: (users: LeaderboardUser[]) => void, maxUsers: number) => Unsubscribe) | null
+  ) {
+    this.subscriptionFactoryForTests = factory;
+  }
+
+  public resetForTests() {
+    this.stopLeaderboardSubscription();
+    this.isRanksViewMounted = false;
+    this.hasFetchedCloudThisSession = false;
+    this.needsForceRefreshOnMount = false;
+    this.realUsers = [];
+    this.mergedLeaderboard = [];
+    this.currentPlayer = null;
+    this.lastFetchedAt = null;
+    this.hasLoadedOnce = false;
+    this.isRefreshing = false;
+    this.cachedSnapshot = null;
   }
 }
 

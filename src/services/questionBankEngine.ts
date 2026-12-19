@@ -4,7 +4,19 @@ import { VOCAB_MASTER_EXTENDED, WordEntry } from '../data/vocabMasterData';
 import { VERIFIED_VOCAB_ENTRIES } from '../data/verifiedVocabEntries';
 import { OWS_MASTER_EXTENDED, OWSEntry } from '../data/owsMasterData';
 import { IDIOM_MASTER_EXTENDED, IdiomEntry } from '../data/idiomMasterData';
-import { fetchPublishedQuestionBank } from './pyqFirestoreService';
+import {
+  fetchPublishedQuestionBankWithStatus,
+  fetchPublishedQuestionBankDeltaWithStatus,
+} from './pyqFirestoreService';
+import {
+  QUESTION_BANK_CACHE_SCHEMA_VERSION,
+  QUESTION_BANK_FRESH_TTL_MS,
+  QUESTION_BANK_FULL_RECONCILE_TTL_MS,
+  loadQuestionBankCache,
+  saveQuestionBankCache,
+  touchQuestionBankCacheMeta,
+  clearQuestionBankCache,
+} from './questionBankCache';
 import { formatExamTag } from './jsonPyqParser';
 import {
   computeQuestionFingerprint,
@@ -373,6 +385,13 @@ export class QuestionBankEngine {
   private initialized: boolean = false;
   private isFetchingCloudQuestions: boolean = false;
   private lastCloudFetchTime: number = 0;
+  private lastSyncedUpdatedAt: number = 0;
+  private lastFullReconcileAt: number = 0;
+  private manifestVersion: number = 0;
+  private cacheHydrated: boolean = false;
+  private hydrationPromise: Promise<void> | null = null;
+  private cloudFullFetcher: () => Promise<{ questions: Question[]; ok: boolean }> = fetchPublishedQuestionBankWithStatus;
+  private cloudDeltaFetcher: (sinceUpdatedAt: number) => Promise<{ questions: Question[]; ok: boolean }> = fetchPublishedQuestionBankDeltaWithStatus;
   private lastSelectedCategory: QuestionCategory | null = null;
   private consecutiveCategoryCount: number = 0;
 
@@ -855,10 +874,111 @@ export class QuestionBankEngine {
     // 3. Build unified concept maps
     this.rebuildConceptMap();
 
-    // 4. Asynchronously refresh published cloud question bank
-    this.refreshFromFirestore();
-
     this.initialized = true;
+
+    // 4. Hydrate cached cloud questions from IndexedDB, then run delta/full refresh only when needed
+    this.hydrationPromise = this.hydrateFromCacheAndSync();
+  }
+
+  private async hydrateFromCacheAndSync(): Promise<void> {
+    try {
+      const cached = await loadQuestionBankCache();
+      if (cached && cached.meta.schemaVersion === QUESTION_BANK_CACHE_SCHEMA_VERSION) {
+        if (Array.isArray(cached.meta.deletedQuestionIds)) {
+          for (const delId of cached.meta.deletedQuestionIds) {
+            if (delId) this.deletedQuestionIds.add(delId);
+          }
+        }
+        this.manifestVersion = cached.meta.manifestVersion || 0;
+        this.lastCloudFetchTime = cached.meta.lastFetchedAt || 0;
+        this.lastSyncedUpdatedAt = cached.meta.lastSyncedUpdatedAt || 0;
+        this.lastFullReconcileAt = cached.meta.lastFullReconcileAt || 0;
+
+        const combined = [...(cached.questions || []), ...(cached.canonicalOverrides || [])].filter(
+          (q) => q && !this.deletedQuestionIds.has(q.id)
+        );
+        if (combined.length > 0) {
+          this.registerApprovedQuestions(combined, false);
+        }
+        this.cacheHydrated = combined.length > 0 || this.lastFullReconcileAt > 0;
+        if (combined.length > 0) {
+          this.emitQuestionUpdate({
+            type: 'sync',
+            questionId: '*',
+            timestamp: Date.now(),
+          });
+        }
+      }
+    } catch (err) {
+      console.warn('[QuestionBankEngine] IndexedDB cache hydration failed:', err);
+    }
+
+    await this.performCloudRefresh(false);
+  }
+
+  private persistToCacheSnapshot(): Promise<void> {
+    const meta = {
+      schemaVersion: QUESTION_BANK_CACHE_SCHEMA_VERSION,
+      manifestVersion: this.manifestVersion,
+      lastFetchedAt: this.lastCloudFetchTime,
+      lastSyncedUpdatedAt: this.lastSyncedUpdatedAt,
+      lastFullReconcileAt: this.lastFullReconcileAt,
+      deletedQuestionIds: Array.from(this.deletedQuestionIds),
+      questionCount: this.importedPool.length,
+      overrideCount: this.canonicalOverrides.size,
+    };
+    return saveQuestionBankCache({
+      meta,
+      questions: [...this.importedPool],
+      canonicalOverrides: Array.from(this.canonicalOverrides.values()),
+    });
+  }
+
+  public getCacheSyncDebugState() {
+    return {
+      cacheHydrated: this.cacheHydrated,
+      lastCloudFetchTime: this.lastCloudFetchTime,
+      lastSyncedUpdatedAt: this.lastSyncedUpdatedAt,
+      lastFullReconcileAt: this.lastFullReconcileAt,
+      manifestVersion: this.manifestVersion,
+      importedCount: this.importedPool.length,
+      overrideCount: this.canonicalOverrides.size,
+      deletedCount: this.deletedQuestionIds.size,
+    };
+  }
+
+  public setCloudFetchHandlersForTests(handlers: {
+    full?: () => Promise<{ questions: Question[]; ok: boolean }>;
+    delta?: (sinceUpdatedAt: number) => Promise<{ questions: Question[]; ok: boolean }>;
+  } | null): void {
+    this.cloudFullFetcher = handlers?.full || fetchPublishedQuestionBankWithStatus;
+    this.cloudDeltaFetcher = handlers?.delta || fetchPublishedQuestionBankDeltaWithStatus;
+  }
+
+  public async resetForTests(): Promise<void> {
+    this.synonymsPool = [];
+    this.antonymsPool = [];
+    this.owsPool = [];
+    this.idiomsPool = [];
+    this.importedPool = [];
+    this.canonicalOverrides.clear();
+    this.bundledBaselineById.clear();
+    this.exactCloneSourceBySignature.clear();
+    this.derivedCloneCache.clear();
+    this.cloneOverrideConflicts.clear();
+    this.loggedCloneConflictFingerprints.clear();
+    this.overrideRemapMismatches.clear();
+    this.deletedQuestionIds.clear();
+    this.playableConcepts.clear();
+    this.initialized = false;
+    this.isFetchingCloudQuestions = false;
+    this.lastCloudFetchTime = 0;
+    this.lastSyncedUpdatedAt = 0;
+    this.lastFullReconcileAt = 0;
+    this.manifestVersion = 0;
+    this.cacheHydrated = false;
+    this.hydrationPromise = null;
+    await clearQuestionBankCache();
   }
 
   // Clear obsolete bulky local storage question bank if present to prevent QuotaExceededError
@@ -978,11 +1098,24 @@ export class QuestionBankEngine {
     return [];
   }
 
-  // Asynchronously fetch published questions from Firestore question_bank with cache TTL
+  // Asynchronously fetch published questions from Firestore question_bank using cache TTL & delta sync
   public async refreshFromFirestore(force: boolean = false): Promise<number> {
+    this.init();
+    if (this.hydrationPromise) {
+      await this.hydrationPromise;
+    }
+    return this.performCloudRefresh(force);
+  }
+
+  private async performCloudRefresh(force: boolean = false): Promise<number> {
     const now = Date.now();
-    // Cache for 10 minutes unless forced
-    if (!force && this.lastCloudFetchTime && now - this.lastCloudFetchTime < 600000) {
+    // Skip cloud reads completely when warm cache is still within TTL (10 minutes)
+    if (!force && this.cacheHydrated && this.lastCloudFetchTime && now - this.lastCloudFetchTime < QUESTION_BANK_FRESH_TTL_MS) {
+      return this.importedPool.length;
+    }
+
+    // Preserve offline functionality using persisted IndexedDB cache + bundled pools
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       return this.importedPool.length;
     }
 
@@ -990,28 +1123,100 @@ export class QuestionBankEngine {
     this.isFetchingCloudQuestions = true;
 
     try {
-      const cloudQuestions = await fetchPublishedQuestionBank();
+      const needsFullReconcile =
+        force ||
+        !this.cacheHydrated ||
+        this.lastFullReconcileAt <= 0 ||
+        this.lastSyncedUpdatedAt <= 0 ||
+        (now - this.lastFullReconcileAt) >= QUESTION_BANK_FULL_RECONCILE_TTL_MS;
+
+      if (!needsFullReconcile) {
+        const sinceCursor = Math.max(0, this.lastSyncedUpdatedAt - 5000);
+        const deltaRes = await this.cloudDeltaFetcher(sinceCursor);
+        if (!deltaRes.ok) {
+          return this.importedPool.length;
+        }
+
+        if (deltaRes.questions.length > 0) {
+          this.registerApprovedQuestions(deltaRes.questions, false);
+          let maxDocTs = this.lastSyncedUpdatedAt;
+          for (const q of deltaRes.questions) {
+            const ts = Math.max(q.updatedAt || 0, q.lastEditedAt || 0, q.createdAt || 0);
+            if (ts > maxDocTs) maxDocTs = ts;
+          }
+          this.lastSyncedUpdatedAt = maxDocTs;
+          this.lastCloudFetchTime = now;
+          this.manifestVersion += 1;
+          this.cacheHydrated = true;
+          await this.persistToCacheSnapshot();
+          this.emitQuestionUpdate({
+            type: 'sync',
+            questionId: '*',
+            timestamp: Date.now(),
+          });
+        } else {
+          this.lastCloudFetchTime = now;
+          await touchQuestionBankCacheMeta({ lastFetchedAt: now });
+        }
+        return this.importedPool.length;
+      }
+
+      const fullRes = await this.cloudFullFetcher();
+      if (!fullRes.ok) {
+        return this.importedPool.length;
+      }
+
+      const cloudQuestions = fullRes.questions;
       if (cloudQuestions && cloudQuestions.length > 0) {
-        if (force) {
-          // On forced refresh, remove docs deleted in cloud while preserving any newer
+        if (force || (now - this.lastFullReconcileAt) >= QUESTION_BANK_FULL_RECONCILE_TTL_MS) {
+          // On full reconcile, remove docs deleted in cloud while preserving any newer
           // in-memory manual edits whose IDs still exist in cloudQuestions so a stale response
           // can never downgrade a fresher local manual edit.
           const cloudIdSet = new Set(cloudQuestions.map(q => q.canonicalQuestionId || q.id));
           this.importedPool = this.importedPool.filter(
             existing => (existing.manualOverride || existing.manuallyVerified) && cloudIdSet.has(existing.id)
           );
+          for (const overrideId of Array.from(this.canonicalOverrides.keys())) {
+            const existingOv = this.canonicalOverrides.get(overrideId);
+            if (!cloudIdSet.has(overrideId) || !(existingOv?.manualOverride || existingOv?.manuallyVerified)) {
+              if (!cloudIdSet.has(overrideId)) {
+                this.canonicalOverrides.delete(overrideId);
+              }
+            }
+          }
         }
-        this.registerApprovedQuestions(cloudQuestions, true);
+
+        this.registerApprovedQuestions(cloudQuestions, false);
+
+        let maxDocTs = 0;
+        for (const q of cloudQuestions) {
+          const ts = Math.max(q.updatedAt || 0, q.lastEditedAt || 0, q.createdAt || 0);
+          if (ts > maxDocTs) maxDocTs = ts;
+        }
+
+        this.lastSyncedUpdatedAt = Math.max(this.lastSyncedUpdatedAt, maxDocTs, now - 5000);
+        this.lastFullReconcileAt = now;
         this.lastCloudFetchTime = now;
+        this.manifestVersion += 1;
+        this.cacheHydrated = true;
+        await this.persistToCacheSnapshot();
         this.emitQuestionUpdate({
           type: 'sync',
           questionId: '*',
           timestamp: Date.now(),
         });
-      } else if (cloudQuestions && cloudQuestions.length === 0 && force) {
-        this.importedPool = [];
-        this.rebuildConceptMap();
+      } else if (cloudQuestions && cloudQuestions.length === 0) {
+        if (force || this.importedPool.length > 0) {
+          this.importedPool = [];
+          this.canonicalOverrides.clear();
+          this.rebuildConceptMap();
+        }
+        this.lastSyncedUpdatedAt = Math.max(this.lastSyncedUpdatedAt, now);
+        this.lastFullReconcileAt = now;
         this.lastCloudFetchTime = now;
+        this.manifestVersion += 1;
+        this.cacheHydrated = true;
+        await this.persistToCacheSnapshot();
         this.emitQuestionUpdate({
           type: 'sync',
           questionId: '*',
@@ -1237,6 +1442,10 @@ export class QuestionBankEngine {
     }
 
     this.rebuildConceptMap();
+    if (persistLocal) {
+      this.manifestVersion += 1;
+      void this.persistToCacheSnapshot();
+    }
     return { addedCount: added, mergedCount: merged };
   }
 
@@ -1338,6 +1547,8 @@ export class QuestionBankEngine {
     }
 
     this.rebuildConceptMap();
+    this.manifestVersion += 1;
+    void this.persistToCacheSnapshot();
     this.emitQuestionUpdate({
       type: updated.isHidden ? 'hide' : 'upsert',
       questionId: updated.id,
@@ -1409,6 +1620,8 @@ export class QuestionBankEngine {
       this.idiomsPool.length !== prevIdm;
 
     this.rebuildConceptMap();
+    this.manifestVersion += 1;
+    void this.persistToCacheSnapshot();
     this.emitQuestionUpdate({
       type: 'delete',
       questionId,
@@ -1473,6 +1686,8 @@ export class QuestionBankEngine {
 
     this.importedPool = remainingPool;
     this.rebuildConceptMap();
+    this.manifestVersion += 1;
+    void this.persistToCacheSnapshot();
     return { removedCount, updatedCount };
   }
 

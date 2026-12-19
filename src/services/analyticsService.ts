@@ -156,21 +156,19 @@ export function syncAnalyticsUserTypeFromAuth(
 
 /**
  * Checks if debug mode is active for GA4 DebugView.
- * Active on development preview domains, localhost, or when explicitly requested via URL param or localStorage.
+ * Requires explicit opt-in via URL query params or localStorage so localhost/preview traffic stays clean.
  */
 export function isAnalyticsDebugMode(): boolean {
   if (typeof window === 'undefined') return false;
   try {
-    const search = window.location.search;
-    const hostname = window.location.hostname;
+    const search = window.location.search || '';
     return (
       search.includes('debug_mode=true') ||
       search.includes('analytics_debug=1') ||
       search.includes('ga_debug=true') ||
+      search.includes('ga_debug=1') ||
       localStorage.getItem('vocabclash_analytics_debug') === 'true' ||
-      hostname === 'localhost' ||
-      hostname === '127.0.0.1' ||
-      hostname.includes('run.app')
+      localStorage.getItem('vocabclash_ga_debug') === '1'
     );
   } catch {
     return false;
@@ -241,6 +239,7 @@ function sanitizeParams(params?: Record<string, any>): Record<string, any> {
 export function trackEvent(eventName: string, params?: Record<string, any>): void {
   try {
     if (typeof window === 'undefined') return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
 
     const safeParams = sanitizeParams(params);
     const isDebug = isAnalyticsDebugMode();
@@ -277,6 +276,7 @@ let lastTrackedPath: string | null = null;
 export function trackPageView(pagePath: string, pageTitle: string, pageLocation?: string): void {
   try {
     if (typeof window === 'undefined') return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
 
     const normalizedPath = pagePath.startsWith('/') ? pagePath : `/${pagePath}`;
 

@@ -47,6 +47,10 @@ export const MatchmakingModal: React.FC<MatchmakingModalProps> = ({
   const [isRetryingOffline, setIsRetryingOffline] = useState<boolean>(false);
 
   const isMatchedRef = useRef<boolean>(false);
+  const playerRef = useRef<PlayerProfile>(player);
+  const initialBotOpponentRef = useRef<PlayerProfile>(initialBotOpponent);
+  playerRef.current = player;
+  initialBotOpponentRef.current = initialBotOpponent;
 
   // Active search countdown visual (5-8s window)
   useEffect(() => {
@@ -75,7 +79,7 @@ export const MatchmakingModal: React.FC<MatchmakingModalProps> = ({
 
     // Connect to Firestore + Server dual-channel matchmaking queue
     realtimeMatchmaker.enterMatchQueue(
-      player,
+      playerRef.current,
       category,
       exam,
       roundCount,
@@ -94,12 +98,12 @@ export const MatchmakingModal: React.FC<MatchmakingModalProps> = ({
           setCountdown(3);
         }, 1000);
       },
-      // 2. Fallback Callback: Exactly 5.0 seconds passed with no human -> start bot match
+      // 2. Fallback Callback: Exactly 6.0 seconds passed with no human -> start bot match
       () => {
         if (isMatchedRef.current) return;
         isMatchedRef.current = true;
         setIsRealOpponent(false);
-        setMatchedOpponent(initialBotOpponent);
+        setMatchedOpponent(initialBotOpponentRef.current);
         const botQuestions = mode === 'quick_duel'
           ? getSpeedBlitzSessionQuestions(category, exam, roundCount)
           : getFilteredQuestions(category, exam, roundCount);
@@ -115,7 +119,7 @@ export const MatchmakingModal: React.FC<MatchmakingModalProps> = ({
     return () => {
       realtimeMatchmaker.cancelMatchmaking();
     };
-  }, [player, category, exam, mode, initialBotOpponent, network.isOnline]);
+  }, [category, exam, mode, network.isOnline]);
 
   // Countdown timer once match is found (3... 2... 1... GO!)
   useEffect(() => {

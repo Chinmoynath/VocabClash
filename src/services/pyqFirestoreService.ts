@@ -214,13 +214,13 @@ export async function fetchCanonicalQuestionFromFirestore(questionId: string): P
 }
 
 /**
- * Fetch all published questions from Firestore `question_bank` collection
+ * Fetch all published questions from Firestore `question_bank` collection with status metadata.
  */
-export async function fetchPublishedQuestionBank(): Promise<Question[]> {
+export async function fetchPublishedQuestionBankWithStatus(): Promise<{ questions: Question[]; ok: boolean }> {
   const path = 'question_bank';
   try {
     if (isFirestoreQuotaExhausted()) {
-      return [];
+      return { questions: [], ok: false };
     }
 
     const qCol = collection(db, path);
@@ -234,11 +234,53 @@ export async function fetchPublishedQuestionBank(): Promise<Question[]> {
       }
     });
 
-    return questions;
+    return { questions, ok: true };
   } catch (err) {
     handleFirestoreError(err, OperationType.GET, path);
-    return [];
+    return { questions: [], ok: false };
   }
+}
+
+/**
+ * Incrementally fetch only question_bank documents updated after `sinceUpdatedAt`.
+ */
+export async function fetchPublishedQuestionBankDeltaWithStatus(
+  sinceUpdatedAt: number
+): Promise<{ questions: Question[]; ok: boolean }> {
+  const path = 'question_bank';
+  try {
+    if (isFirestoreQuotaExhausted()) {
+      return { questions: [], ok: false };
+    }
+    if (!sinceUpdatedAt || sinceUpdatedAt <= 0) {
+      return fetchPublishedQuestionBankWithStatus();
+    }
+
+    const qCol = collection(db, path);
+    const deltaQuery = query(qCol, where('updatedAt', '>', sinceUpdatedAt));
+    const snapshot = await getDocs(deltaQuery);
+    const questions: Question[] = [];
+
+    snapshot.forEach(docSnap => {
+      const mapped = mapFirestoreDocToQuestion(docSnap.id, docSnap.data());
+      if (mapped) {
+        questions.push(mapped);
+      }
+    });
+
+    return { questions, ok: true };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, path);
+    return { questions: [], ok: false };
+  }
+}
+
+/**
+ * Fetch all published questions from Firestore `question_bank` collection
+ */
+export async function fetchPublishedQuestionBank(): Promise<Question[]> {
+  const res = await fetchPublishedQuestionBankWithStatus();
+  return res.questions;
 }
 
 /**

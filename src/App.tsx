@@ -89,6 +89,8 @@ import {
   fetchUserDataFromFirestore,
   fetchUserDataWithStatus,
   subscribeToUserCloudData,
+  type UserCloudData,
+  stableStringify,
   testFirestoreConnection,
   checkRedirectAuthResult,
   getPendingRegistrationDisplayName,
@@ -181,18 +183,11 @@ import { OfflineWarningModal } from './components/OfflineWarningModal';
 import { SeoPublicPage } from './components/SeoPublicPage';
 import { SEO_PAGES } from './data/seoContentData';
 import { updatePageSeo } from './utils/seoMetaManager';
+import { isAppBackgrounded, subscribeAppLifecycle } from './utils/appLifecycleManager';
 import { networkManager } from './utils/networkManager';
 import { recordQuestionAttempt, resetUserStats, hydrateStatsFromCloud, setUserStatsAuthUid, getDailyStatsMap, getPersistentTotals, computeDerivedPyqScoreFloor } from './utils/userStatsManager';
 import { resetAuthoritativeAttempts } from './services/attemptTrackingService';
 import { clearSeenHistory } from './utils/questionHistoryManager';
-import {
-  recordPyqAnswered,
-  recordDuelCompleted,
-  recordDailyQuizCompleted,
-  recordMistakeVaultCompleted,
-  isStudyVipPromoEligible,
-  markStudyVipPromoShown,
-} from './services/studyVipPromoService';
 import {
   isVocabClashMobileApp,
   recordMobileAppUsageDay,
@@ -850,6 +845,7 @@ export default function App() {
   const vaultHydratedUidRef = useRef<string | null>(null);
   const vaultExplicitMutationRef = useRef<boolean>(false);
   const vaultDirtyRef = useRef<boolean>(false);
+  const lastVaultTabSyncAtMapRef = useRef<Map<string, number>>(new Map());
   const vaultSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const vaultRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -2849,11 +2845,14 @@ export default function App() {
     };
   }, [currentUser?.uid, sessionLoaded, flushDailyTargetToCloud]);
 
-  // Real-time listener for instant cross-device sync (phone <-> laptop / multi-device)
+  // Real-time listener for instant cross-device sync (paused automatically when backgrounded)
   useEffect(() => {
     if (!currentUser || !sessionLoaded || currentUser.uid === 'default_user') return;
     const listenerUid = currentUser.uid;
-    const unsubscribe = subscribeToUserCloudData(listenerUid, (cloudData) => {
+    let activeUnsubscribe: (() => void) | null = null;
+    let disposed = false;
+
+    const handleCloudSnapshot = (cloudData: UserCloudData) => {
       // ACTIVE-UID GUARD: Ignore snapshot if listenerUid is no longer the active authenticated UID
       if (!listenerUid || activeAuthUidRef.current !== listenerUid || currentUser.uid !== listenerUid) {
         console.warn('[Sync] Ignored stale real-time cloud data for:', listenerUid);
@@ -2868,13 +2867,19 @@ export default function App() {
         }
         const cloudSub = resolveEffectiveSubscription(candidateSub);
         const nextStatus: SubscriptionEntitlementStatus = cloudSub.isPremium ? 'confirmed_vip' : 'confirmed_free';
-        setSubscription(cloudSub);
-        subscriptionStatusRef.current = nextStatus;
-        setSubscriptionStatus(nextStatus);
-        subscriptionHydratedRef.current = true;
-        setSubscriptionHydrated(true);
-        safeSetLocalStorage(STORAGE_KEY_SUBSCRIPTION, JSON.stringify(cloudSub));
-        safeSetLocalStorage(getSubscriptionStorageKey(listenerUid), JSON.stringify(cloudSub));
+        if (stableStringify(subscriptionRef.current) !== stableStringify(cloudSub)) {
+          setSubscription(cloudSub);
+          safeSetLocalStorage(STORAGE_KEY_SUBSCRIPTION, JSON.stringify(cloudSub));
+          safeSetLocalStorage(getSubscriptionStorageKey(listenerUid), JSON.stringify(cloudSub));
+        }
+        if (subscriptionStatusRef.current !== nextStatus) {
+          subscriptionStatusRef.current = nextStatus;
+          setSubscriptionStatus(nextStatus);
+        }
+        if (!subscriptionHydratedRef.current) {
+          subscriptionHydratedRef.current = true;
+          setSubscriptionHydrated(true);
+        }
         if (cloudSub.isPremium) {
           setShowHouseAdModal(false);
         }
@@ -2889,8 +2894,10 @@ export default function App() {
           ? savedWordsRef.current
           : readLocalVaultCache(listenerUid);
         const mergedVault = mergeVaultLists(baseLocal, cloudData.savedWords, tombstones);
-        vaultHydratedUidRef.current = listenerUid;
-        setVaultHydratedUid(listenerUid);
+        if (vaultHydratedUidRef.current !== listenerUid) {
+          vaultHydratedUidRef.current = listenerUid;
+          setVaultHydratedUid(listenerUid);
+        }
         const changed = computeVaultSignature(mergedVault) !== computeVaultSignature(savedWordsRef.current);
         if (changed) {
           savedWordsRef.current = mergedVault;
@@ -2945,9 +2952,14 @@ export default function App() {
               merged.lastActiveDate = recalc.lastActiveDate;
             }
           }
-          if (activeAuthUidRef.current === listenerUid) {
+          if (activeAuthUidRef.current === listenerUid && streakHydratedUidRef.current !== listenerUid) {
             streakHydratedUidRef.current = listenerUid;
             setStreakHydratedUid(listenerUid);
+          }
+          if (stableStringify(merged) === stableStringify(prev)) {
+            return prev;
+          }
+          if (activeAuthUidRef.current === listenerUid) {
             saveStreakState(merged, listenerUid);
           }
           return merged;
@@ -2999,8 +3011,37 @@ export default function App() {
           console.log(`[Sync] Reconciled LP -> ${reconciledLP}`);
         }
       }
+    };
+
+    const attachCloudListener = () => {
+      if (disposed || activeUnsubscribe || isAppBackgrounded()) return;
+      if (!listenerUid || activeAuthUidRef.current !== listenerUid) return;
+      activeUnsubscribe = subscribeToUserCloudData(listenerUid, handleCloudSnapshot);
+    };
+
+    const detachCloudListener = () => {
+      if (activeUnsubscribe) {
+        try {
+          activeUnsubscribe();
+        } catch {}
+        activeUnsubscribe = null;
+      }
+    };
+
+    attachCloudListener();
+    const unsubLifecycle = subscribeAppLifecycle(({ isForeground }) => {
+      if (isForeground) {
+        attachCloudListener();
+      } else {
+        detachCloudListener();
+      }
     });
-    return () => unsubscribe();
+
+    return () => {
+      disposed = true;
+      unsubLifecycle();
+      detachCloudListener();
+    };
   }, [currentUser?.uid, sessionLoaded]);
 
   // Cross-device App Resume & Network Reconnection Reconciliation
@@ -3008,9 +3049,11 @@ export default function App() {
     if (!currentUser || currentUser.uid === 'default_user') return;
 
     let lastReconcileTime = 0;
-    const RECONCILE_THROTTLE_MS = 3000; // Throttle to prevent excessive Firestore reads
+    const RECONCILE_THROTTLE_MS = 90000; // 90s throttle (onSnapshot handles real-time foreground updates)
 
     const performReconcile = async (force: boolean = false) => {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      if (!force && typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       const now = Date.now();
       if (!force && now - lastReconcileTime < RECONCILE_THROTTLE_MS) {
         return;
@@ -3123,16 +3166,24 @@ export default function App() {
                   merged.lastActiveDate = recalc.lastActiveDate;
                 }
               }
-              if (activeAuthUidRef.current === currentUser.uid) {
+              if (activeAuthUidRef.current === currentUser.uid && streakHydratedUidRef.current !== currentUser.uid) {
                 streakHydratedUidRef.current = currentUser.uid;
                 setStreakHydratedUid(currentUser.uid);
+              }
+              if (stableStringify(merged) === stableStringify(prev)) {
+                return prev;
+              }
+              if (activeAuthUidRef.current === currentUser.uid) {
                 saveStreakState(merged, currentUser.uid);
               }
               return merged;
             });
           } else {
             // Re-evaluate integrity on resume so midnight rollovers reflect immediately
-            setStreak(prev => evaluateStreakIntegrity(prev, getTodayDateString(), currentUser.uid));
+            setStreak(prev => {
+              const evaluated = evaluateStreakIntegrity(prev, getTodayDateString(), currentUser.uid);
+              return stableStringify(evaluated) === stableStringify(prev) ? prev : evaluated;
+            });
           }
 
           if (activeAuthUidRef.current === currentUser.uid) {
@@ -3145,13 +3196,19 @@ export default function App() {
               }
               const effectiveSub = resolveEffectiveSubscription(candidateSub);
               const nextStatus: SubscriptionEntitlementStatus = effectiveSub.isPremium ? 'confirmed_vip' : 'confirmed_free';
-              setSubscription(effectiveSub);
-              subscriptionStatusRef.current = nextStatus;
-              setSubscriptionStatus(nextStatus);
-              subscriptionHydratedRef.current = true;
-              setSubscriptionHydrated(true);
-              safeSetLocalStorage(STORAGE_KEY_SUBSCRIPTION, JSON.stringify(effectiveSub));
-              safeSetLocalStorage(getSubscriptionStorageKey(currentUser.uid), JSON.stringify(effectiveSub));
+              if (stableStringify(subscriptionRef.current) !== stableStringify(effectiveSub)) {
+                setSubscription(effectiveSub);
+                safeSetLocalStorage(STORAGE_KEY_SUBSCRIPTION, JSON.stringify(effectiveSub));
+                safeSetLocalStorage(getSubscriptionStorageKey(currentUser.uid), JSON.stringify(effectiveSub));
+              }
+              if (subscriptionStatusRef.current !== nextStatus) {
+                subscriptionStatusRef.current = nextStatus;
+                setSubscriptionStatus(nextStatus);
+              }
+              if (!subscriptionHydratedRef.current) {
+                subscriptionHydratedRef.current = true;
+                setSubscriptionHydrated(true);
+              }
               if (effectiveSub.isPremium) {
                 setShowHouseAdModal(false);
               }
@@ -3170,14 +3227,18 @@ export default function App() {
               tombstones
             );
             const mergedVault = mergeVaultLists(localVault, freshCloud.savedWords, tombstones);
-            vaultHydratedUidRef.current = currentUser.uid;
-            setVaultHydratedUid(currentUser.uid);
-            savedWordsRef.current = mergedVault;
-            setSavedWords(mergedVault);
-            writeLocalVaultCache(currentUser.uid, mergedVault, {
-              explicitEmpty: mergedVault.length === 0,
-              clearLegacy: true,
-            });
+            if (vaultHydratedUidRef.current !== currentUser.uid) {
+              vaultHydratedUidRef.current = currentUser.uid;
+              setVaultHydratedUid(currentUser.uid);
+            }
+            if (computeVaultSignature(mergedVault) !== computeVaultSignature(savedWordsRef.current)) {
+              savedWordsRef.current = mergedVault;
+              setSavedWords(mergedVault);
+              writeLocalVaultCache(currentUser.uid, mergedVault, {
+                explicitEmpty: mergedVault.length === 0,
+                clearLegacy: true,
+              });
+            }
             const needsPush =
               vaultDirtyRef.current ||
               Boolean(freshCloud.vaultNeedsHealing) ||
@@ -3251,8 +3312,8 @@ export default function App() {
     window.addEventListener('pagehide', handlePageHide);
     window.addEventListener('storage', handleStorageSync);
 
-    // 3. Online event
-    const handleOnline = () => performReconcile(true);
+    // 3. Online event (throttle reconnect reconciles > 15s)
+    const handleOnline = () => performReconcile(Date.now() - lastReconcileTime > 15000);
     window.addEventListener('online', handleOnline);
 
     // 4. Capacitor AppState change (for native Android app resume from background)
@@ -3285,7 +3346,7 @@ export default function App() {
     };
   }, [currentUser?.uid]);
 
-  // Immediately flush pending changes & refresh cloud vault whenever user opens Mistake Vault tab
+  // Immediately flush dirty vault changes & fetch cloud vault on Mistake Vault tab ONLY when unhydrated or stale (>2m)
   useEffect(() => {
     if (currentTab !== 'mistakes' || !currentUser?.uid || currentUser.uid === 'default_user') return;
     const uid = currentUser.uid;
@@ -3302,10 +3363,16 @@ export default function App() {
         .catch(() => {});
     }
 
+    const lastTabSyncAt = lastVaultTabSyncAtMapRef.current.get(uid) || 0;
+    const needsTabFetch = vaultHydratedUidRef.current !== uid || (Date.now() - lastTabSyncAt > 120000);
+    if (!needsTabFetch) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+
     fetchUserDataWithStatus(uid, 8000)
       .then((res) => {
         if (activeAuthUidRef.current !== uid) return;
         if (res.status === 'FOUND' && res.data && Array.isArray(res.data.savedWords)) {
+          lastVaultTabSyncAtMapRef.current.set(uid, Date.now());
           const mergedTombstones = mergeTombstones(readVaultTombstones(uid), res.data.vaultTombstones || []);
           writeVaultTombstones(uid, mergedTombstones);
           const localCur = mergeVaultLists(
@@ -3314,8 +3381,10 @@ export default function App() {
             mergedTombstones
           );
           const merged = mergeVaultLists(localCur, res.data.savedWords, mergedTombstones);
-          vaultHydratedUidRef.current = uid;
-          setVaultHydratedUid(uid);
+          if (vaultHydratedUidRef.current !== uid) {
+            vaultHydratedUidRef.current = uid;
+            setVaultHydratedUid(uid);
+          }
           if (computeVaultSignature(merged) !== computeVaultSignature(savedWordsRef.current)) {
             savedWordsRef.current = merged;
             setSavedWords(merged);
@@ -3659,7 +3728,7 @@ export default function App() {
     setIsProfileReady(true);
   };
 
-  // Check 10-minute ad trigger safely at natural breaks (never during active play, modals, or offline)
+  // Check 10-minute ad trigger strictly during main tab switches (never during duels, mistake revision, daily challenge, or open modals)
   const triggerAdIfDue = async (overrideMatchesPlayed?: number) => {
     // Subscription hydration guard: NEVER trigger ads or house fallback before subscription entitlement is resolved
     if (!subscriptionHydratedRef.current || !subscriptionHydrated || subscription.isPremium) {
@@ -3669,8 +3738,8 @@ export default function App() {
     if (!isAdSystemActive()) {
       return;
     }
-    
-    // Strict Natural Break Safety Guards: Never interrupt sensitive states
+
+    // Strict Natural Break Safety Guards: Never interrupt sensitive states, active modals, or custom/mistake drills
     if (!networkManager.isOnline()) {
       return;
     }
@@ -3680,17 +3749,36 @@ export default function App() {
     if (matchState && !isMatchCompleted) {
       return;
     }
-    if (showPremiumModal || showProfileModal || showEditProfileModal || showAiModal || showStatsModal || showHouseAdModal || showAdModal) {
+    if (
+      showPremiumModal ||
+      showProfileModal ||
+      showEditProfileModal ||
+      showAiModal ||
+      showStatsModal ||
+      showHouseAdModal ||
+      showAdModal ||
+      showStreakModal ||
+      showAppGuideModal ||
+      showTourModal ||
+      showPlayModeModal ||
+      showFriendLobbyModal ||
+      showOfflineWarningModal ||
+      showDueRevisionModal ||
+      showMistakeQuizModal ||
+      showPlayStoreReviewModal ||
+      showSscTop100CompletionModal ||
+      isViewingTop100
+    ) {
       return;
     }
-    
+
     if (!isAdDue(subscription.isPremium, overrideMatchesPlayed)) {
       return;
     }
 
     if (isAndroidCapacitor()) {
       if (ADMOB_ENABLED) {
-        console.log('[AdMob:trigger] Natural break reached on Android');
+        console.log('[AdMob:trigger] 10-minute tab-switch break reached on Android');
         const showedNative = await showNativeInterstitialIfDue(subscription.isPremium, overrideMatchesPlayed, subscriptionHydratedRef.current);
         if (!showedNative && USE_HOUSE_INTERSTITIAL) {
           if (subscriptionHydratedRef.current && !subscription.isPremium) {
@@ -3707,93 +3795,6 @@ export default function App() {
         setShowHouseAdModal(true);
       }
     }
-  };
-
-  // Safe check & trigger for mobile-app-only study-triggered VIP promotion
-  const checkAndTriggerStudyVipPromo = (delayMs: number = 0): boolean => {
-    // Subscription hydration guard: NEVER trigger Study Break / VIP promo before subscription entitlement is resolved
-    if (!subscriptionHydratedRef.current || !subscriptionHydrated || subscription.isPremium) {
-      return false;
-    }
-
-    if (!isAndroidCapacitor()) {
-      return false;
-    }
-
-    if (
-      showPremiumModal ||
-      showProfileModal ||
-      showEditProfileModal ||
-      showAiModal ||
-      showStatsModal ||
-      showHouseAdModal ||
-      showAdModal ||
-      showStreakModal ||
-      showAppGuideModal ||
-      showTourModal ||
-      showPlayModeModal ||
-      showFriendLobbyModal ||
-      showOfflineWarningModal ||
-      showDueRevisionModal ||
-      showAdminArticles ||
-      showAdminImporter ||
-      showBattleAnalytics ||
-      showSscTop100CompletionModal ||
-      showPlayStoreReviewModal ||
-      isMatchmaking ||
-      (matchState && !isMatchCompleted)
-    ) {
-      return false;
-    }
-
-    if (!isStudyVipPromoEligible(currentUser?.uid, subscription.isPremium, subscriptionHydratedRef.current)) {
-      return false;
-    }
-
-    const firePromo = () => {
-      // Re-verify modal, hydration & battle guards immediately prior to presentation
-      if (!subscriptionHydratedRef.current || subscription.isPremium) {
-        return;
-      }
-
-      if (
-        showPremiumModal ||
-        showProfileModal ||
-        showEditProfileModal ||
-        showAiModal ||
-        showStatsModal ||
-        showHouseAdModal ||
-        showAdModal ||
-        showStreakModal ||
-        showAppGuideModal ||
-        showTourModal ||
-        showPlayModeModal ||
-        showFriendLobbyModal ||
-        showOfflineWarningModal ||
-        showDueRevisionModal ||
-        showPlayStoreReviewModal ||
-        isMatchmaking ||
-        (matchState && !isMatchCompleted)
-      ) {
-        return;
-      }
-
-      if (!isStudyVipPromoEligible(currentUser?.uid, subscription.isPremium, subscriptionHydratedRef.current)) {
-        return;
-      }
-
-      console.log('[StudyVipPromo] Displaying existing Study Break VIP banner on native Android');
-      markStudyVipPromoShown(currentUser?.uid);
-      setShowHouseAdModal(true);
-    };
-
-    if (delayMs > 0) {
-      setTimeout(firePromo, delayMs);
-    } else {
-      firePromo();
-    }
-
-    return true;
   };
 
   // Safe non-intrusive gate for 5-day mobile Play Store rating prompt
@@ -3891,18 +3892,16 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [currentTab, showTourModal, isMatchmaking, matchState, tryOpenPlayStoreReviewModal]);
 
-  // Switch navigation tabs with natural break interstitial check
-  const handleNavigateTab = (newTab: TabType) => {
+  // Switch main navigation tabs — the ONLY place where the 10-minute ad break can trigger
+  const handleNavigateTab = (newTab: TabType, options?: { skipAdBreak?: boolean }) => {
     if (isViewingTop100) {
       setIsViewingTop100(false);
     }
     if (newTab !== currentTab) {
-      let vipPromoTriggered = false;
-      if (subscriptionHydratedRef.current && !subscription.isPremium) {
+      if (!options?.skipAdBreak && subscriptionHydratedRef.current && !subscription.isPremium) {
         triggerAdIfDue();
-        vipPromoTriggered = checkAndTriggerStudyVipPromo(250);
       }
-      if (newTab === 'arena' && !vipPromoTriggered) {
+      if (newTab === 'arena') {
         window.setTimeout(() => {
           tryOpenPlayStoreReviewModal();
         }, 450);
@@ -4181,7 +4180,6 @@ export default function App() {
 
     setPlayer(updatedPlayer);
     rankStore.handleBattleCompleted(updatedPlayer, currentUser?.uid);
-    syncUserToLeaderboard(updatedPlayer, currentUser?.uid).catch(() => {});
 
     setMatchState(prev => prev ? {
       ...prev,
@@ -4256,49 +4254,7 @@ export default function App() {
       ).catch(err => console.warn('Instant cloud save after match completion failed:', err));
     }
 
-    // Record completed 1v1 duel as 1 study block for mobile VIP promo
-    recordDuelCompleted(currentUser?.uid, subscription.isPremium);
-
-    // Trigger 10-min interval ad safely after match completion (only for free tier at natural break)
-    // NEVER show ad after the user's first duel (to maximize new player retention)
-    const isAdDueForMatch = subscriptionHydratedRef.current && !subscription.isPremium && isAdSystemActive() && networkManager.isOnline() && (player.matchesPlayed > 0 && nextMatchesPlayed > 1) && isAdDue(subscription.isPremium, nextMatchesPlayed);
-    if (subscriptionHydratedRef.current && !subscription.isPremium && isAdSystemActive() && networkManager.isOnline()) {
-      const isFirstDuel = player.matchesPlayed === 0 || nextMatchesPlayed <= 1;
-      if (isFirstDuel) {
-        // Cleanly start their ad timer cooldown so they get a full grace period going forward
-        recordAdShown();
-      } else {
-        if (isAdDueForMatch) {
-          setTimeout(async () => {
-            if (!subscriptionHydratedRef.current || subscription.isPremium) {
-              return;
-            }
-            if (showPremiumModal || showProfileModal || showEditProfileModal || showHouseAdModal) {
-              return;
-            }
-            if (isAndroidCapacitor()) {
-              if (ADMOB_ENABLED) {
-                console.log('[AdMob:trigger] Match completion natural break on Android');
-                const showedNative = await showNativeInterstitialIfDue(subscription.isPremium, nextMatchesPlayed, subscriptionHydratedRef.current);
-                if (!showedNative && USE_HOUSE_INTERSTITIAL && subscriptionHydratedRef.current && !subscription.isPremium) {
-                  console.log('[AdMob:fallback-house] Match completion native ad unavailable; opening Study Break fallback');
-                  setShowHouseAdModal(true);
-                }
-              } else if (USE_HOUSE_INTERSTITIAL && subscriptionHydratedRef.current && !subscription.isPremium) {
-                setShowHouseAdModal(true);
-              }
-            } else if (USE_HOUSE_INTERSTITIAL && subscriptionHydratedRef.current && !subscription.isPremium) {
-              setShowHouseAdModal(true);
-            }
-          }, 700);
-        }
-      }
-    }
-
-    // If no ad is scheduled to display, evaluate study-triggered VIP promotion
-    if (!isAdDueForMatch && subscriptionHydratedRef.current && !subscription.isPremium) {
-      checkAndTriggerStudyVipPromo(800);
-    }
+    // Never trigger the Study Break / ₹19 VIP ad break after a 1v1 Vocab Duel
   };
 
   // Synchronously persist any vault change to state, localStorage, and fast canonical cloud flush with retry
@@ -4568,7 +4524,6 @@ export default function App() {
     setMatchState(null);
     setIsMatchCompleted(false);
     setCurrentTab('arena');
-    triggerAdIfDue();
   };
 
   const handleTriggerTestAd = async () => {
@@ -4845,24 +4800,24 @@ export default function App() {
         break;
       case 'pyq_drill':
       case 'practice':
-        handleNavigateTab('practice');
+        handleNavigateTab('practice', { skipAdBreak: true });
         break;
       case 'battle':
       case 'arena':
-        handleNavigateTab('arena');
+        handleNavigateTab('arena', { skipAdBreak: true });
         break;
       case 'mistake_vault':
       case 'mistakes':
-        handleNavigateTab('mistakes');
+        handleNavigateTab('mistakes', { skipAdBreak: true });
         break;
       case 'due_revision':
-        handleNavigateTab('mistakes');
+        handleNavigateTab('mistakes', { skipAdBreak: true });
         break;
       case 'leaderboard':
-        handleNavigateTab('leaderboard');
+        handleNavigateTab('leaderboard', { skipAdBreak: true });
         break;
       case 'ai_coach':
-        handleNavigateTab('ai_coach');
+        handleNavigateTab('ai_coach', { skipAdBreak: true });
         break;
       case 'articles':
         if (canAccessArticlesSection(currentUser?.email)) {
@@ -5262,7 +5217,6 @@ export default function App() {
                   setMatchState(null);
                   setIsMatchCompleted(false);
                   setCurrentTab('arena');
-                  triggerAdIfDue();
                 }}
                 onBookmarkQuestion={handleBookmarkQuestion}
                 onOpenAiDeepDive={handleOpenAiTutor}
@@ -5339,7 +5293,7 @@ export default function App() {
                 }}
                 onOpenTour={() => setShowTourModal(true)}
                 onOpenAppGuide={() => setShowAppGuideModal(true)}
-                onNavigateTab={handleNavigateTab}
+                onNavigateTab={(tab) => handleNavigateTab(tab, { skipAdBreak: true })}
                 onRewardLP={handleRewardLP}
                 onTriggerTestAd={handleTriggerTestAd}
                 onStartSscTop100Drill={handleStartSscTop100Drill}
@@ -5354,9 +5308,6 @@ export default function App() {
                   if (uid) {
                     flushDailyTargetToCloud(uid, reconciledTarget).catch(() => {});
                   }
-                  recordDailyQuizCompleted(currentUser?.uid, subscription.isPremium);
-                  triggerAdIfDue();
-                  checkAndTriggerStudyVipPromo(600);
                 }}
                 onDailyChallengeLpUpdated={() => {
                   if (currentUser?.uid) {
@@ -5391,18 +5342,7 @@ export default function App() {
                   soundManager.playTap();
                   setShowStatsModal(true);
                 }}
-                onBatchComplete={triggerAdIfDue}
                 onSolveQuestion={handleRecordQuestionSolved}
-                onPyqAnswered={(q) => {
-                  if (!isAndroidCapacitor() || subscription.isPremium) return;
-                  const { completedBlock } = recordPyqAnswered(q.id, currentUser?.uid, subscription.isPremium);
-                  if (completedBlock) {
-                    checkAndTriggerStudyVipPromo(1000);
-                  }
-                }}
-                onPyqAdvance={() => {
-                  checkAndTriggerStudyVipPromo(0);
-                }}
                 onRecordMistake={handleRecordMistake}
                 bookmarkedIds={bookmarkedIds}
                 isPremium={subscription.isPremium}
@@ -5453,9 +5393,6 @@ export default function App() {
                       totalSolved: 100,
                     });
                     setShowSscTop100CompletionModal(true);
-                  } else {
-                    // Natural break after completing custom drill (e.g., Weak Areas Drill)
-                    triggerAdIfDue();
                   }
                 }}
                 onRestartCustomDrill={async () => {
@@ -5523,9 +5460,6 @@ export default function App() {
                   if (uid) {
                     flushDailyTargetToCloud(uid, reconciledTarget).catch(() => {});
                   }
-                  recordDailyQuizCompleted(currentUser?.uid, subscription.isPremium);
-                  triggerAdIfDue();
-                  checkAndTriggerStudyVipPromo(600);
                 }}
                 onLpUpdated={() => {
                   if (currentUser?.uid) {
@@ -5549,8 +5483,8 @@ export default function App() {
                 onRemoveWord={handleRemoveSavedWord}
                 onToggleUserSaved={handleToggleUserSaved}
                 onOpenAiTutor={handleOpenAiTutor}
-                onGoToArena={() => handleNavigateTab('arena')}
-                onGoToPractice={() => handleNavigateTab('practice')}
+                onGoToArena={() => handleNavigateTab('arena', { skipAdBreak: true })}
+                onGoToPractice={() => handleNavigateTab('practice', { skipAdBreak: true })}
               />
             )}
 
@@ -5769,7 +5703,6 @@ export default function App() {
             setActiveSscTop100Category(null);
             setSscTop100InitialIndex(0);
             setCurrentTab('arena');
-            triggerAdIfDue();
           }}
           onRestartCategory={async () => {
             setShowSscTop100CompletionModal(false);
@@ -5795,11 +5728,11 @@ export default function App() {
           }}
           onNavigateToPractice={() => {
             setShowStatsModal(false);
-            handleNavigateTab('practice');
+            handleNavigateTab('practice', { skipAdBreak: true });
           }}
           onNavigateToMistakes={() => {
             setShowStatsModal(false);
-            handleNavigateTab('mistakes');
+            handleNavigateTab('mistakes', { skipAdBreak: true });
           }}
         />
       )}
@@ -5974,7 +5907,7 @@ export default function App() {
         onClose={() => setShowAppGuideModal(false)}
         onNavigate={(tab) => {
           setShowAppGuideModal(false);
-          handleNavigateTab(tab);
+          handleNavigateTab(tab, { skipAdBreak: true });
         }}
         onStart1v1={() => {
           setShowAppGuideModal(false);
@@ -6160,11 +6093,9 @@ export default function App() {
           dueWords={dueRevisionWords}
           onClose={() => setShowDueRevisionModal(false)}
           onSessionFinished={() => {
-            recordMistakeVaultCompleted(currentUser?.uid, subscription.isPremium);
             if (typeof window !== 'undefined') {
               window.dispatchEvent(new CustomEvent('user-stats-updated'));
             }
-            checkAndTriggerStudyVipPromo(500);
           }}
         />
       )}
@@ -6178,14 +6109,12 @@ export default function App() {
           onRewardLP={handleRewardLP}
           onRemoveWord={handleRemoveSavedWord}
           onRecordMistake={handleRecordMistake}
-          onNavigateTab={handleNavigateTab}
+          onNavigateTab={(tab) => handleNavigateTab(tab, { skipAdBreak: true })}
           onStartMatchmaking={handleStartMatchmaking}
           onSessionFinished={() => {
-            recordMistakeVaultCompleted(currentUser?.uid, subscription.isPremium);
             if (typeof window !== 'undefined') {
               window.dispatchEvent(new CustomEvent('user-stats-updated'));
             }
-            checkAndTriggerStudyVipPromo(500);
           }}
         />
       )}
