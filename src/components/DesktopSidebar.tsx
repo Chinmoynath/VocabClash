@@ -115,23 +115,23 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
     <aside 
       id="vocabclash-desktop-sidebar"
       aria-label="Main Navigation Sidebar"
-      className="hidden md:flex flex-col w-64 lg:w-72 bg-white dark:bg-[#0E1118] border-r border-[#E2E8F0] dark:border-[#1F2430] shrink-0 h-full max-h-screen overflow-y-auto overscroll-contain select-none z-20 custom-scrollbar transition-colors duration-200"
+      className="hidden md:flex flex-col w-64 lg:w-72 bg-white dark:bg-[#0E1118] border-r border-[#E5E0D8] dark:border-[#1F2430] shrink-0 h-full max-h-screen overflow-y-auto overscroll-contain select-none z-20 custom-scrollbar transition-colors duration-200"
     >
       <div className="flex flex-col min-h-full justify-between p-3.5 lg:p-4 gap-4 pb-6">
         {/* Top: Brand & Logo & Navigation */}
         <div className="space-y-5">
           <div className="flex items-center justify-between px-1">
             <div className="flex items-center gap-2.5">
-              <VocabClashLogo size="md" className="rounded-xl shadow-xs dark:shadow-md ring-1 ring-[#E2E8F0] dark:ring-amber-400/30" />
+              <VocabClashLogo size="md" className="rounded-xl shadow-xs dark:shadow-md ring-1 ring-[#E5E0D8] dark:ring-amber-400/30" />
               <div>
                 <div className="flex items-center gap-1.5">
-                  <span className="font-black text-base text-[#0F172A] dark:text-white tracking-tight">VocabClash</span>
+                  <span className="font-black text-base text-[#111318] dark:text-white tracking-tight">VocabClash</span>
                   <span className="text-[9px] bg-[#FEF3C7] text-[#B45309] border border-[#FDE68A] dark:bg-amber-500/20 dark:text-amber-300 dark:border-amber-500/30 px-1 py-0.2 rounded font-bold uppercase tracking-wider">
                     Govt PYQs
                   </span>
                 </div>
-                <p className="text-[11px] text-[#64748B] dark:text-slate-400 flex items-center gap-1.5 mt-0.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#006A63] dark:bg-emerald-500 animate-pulse" />
+                <p className="text-[11px] text-[#6B7280] dark:text-slate-400 flex items-center gap-1.5 mt-0.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#0F766E] dark:bg-emerald-500 animate-pulse" />
                   <span>Live Arena Active</span>
                 </p>
               </div>
@@ -153,26 +153,26 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
                   }}
                   className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border text-left transition-all group cursor-pointer ${
                     isActive
-                      ? `bg-[#FFEDE8] border-[#FFD6C9] text-[#9B2F00] font-bold shadow-xs ${item.darkActiveBg}`
-                      : 'bg-transparent border-transparent hover:bg-[#F1F5F9] hover:border-[#E2E8F0] text-[#475569] hover:text-[#0F172A] dark:hover:bg-[#171B24] dark:hover:border-[#262C3A] dark:text-[#94A3B8] dark:hover:text-[#F8FAFC]'
+                      ? `bg-[#FFF7ED] border-[#FDBA74] text-[#C2410C] font-bold shadow-xs ${item.darkActiveBg}`
+                      : 'bg-transparent border-transparent hover:bg-[#F3EFE9] hover:border-[#E5E0D8] text-[#374151] hover:text-[#111318] dark:hover:bg-[#171B24] dark:hover:border-[#262C3A] dark:text-[#94A3B8] dark:hover:text-[#F8FAFC]'
                   }`}
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className={`p-1.5 rounded-lg ${isActive ? 'bg-white/90 dark:bg-[#1C120E]' : 'bg-[#F1F5F9] group-hover:bg-white dark:bg-[#171B24] dark:group-hover:bg-[#1E2430]'}`}>
-                      <Icon className={`w-4 h-4 ${isActive ? `text-[#9B2F00] ${item.darkColor}` : 'text-[#64748B] group-hover:text-[#0F172A] dark:text-[#94A3B8] dark:group-hover:text-[#F8FAFC]'}`} />
+                    <div className={`p-1.5 rounded-lg ${isActive ? 'bg-white/90 dark:bg-[#1C120E]' : 'bg-[#F3EFE9] group-hover:bg-white dark:bg-[#171B24] dark:group-hover:bg-[#1E2430]'}`}>
+                      <Icon className={`w-4 h-4 ${isActive ? `text-[#C2410C] ${item.darkColor}` : 'text-[#6B7280] group-hover:text-[#111318] dark:text-[#94A3B8] dark:group-hover:text-[#F8FAFC]'}`} />
                     </div>
                     <div className="min-w-0 truncate">
-                      <div className={`text-xs font-semibold truncate ${isActive ? 'text-[#9B2F00] dark:text-[#F8FAFC] font-bold' : 'text-[#0F172A] dark:text-[#CBD5E1]'}`}>
+                      <div className={`text-xs font-semibold truncate ${isActive ? 'text-[#C2410C] dark:text-[#F8FAFC] font-bold' : 'text-[#111318] dark:text-[#CBD5E1]'}`}>
                         {item.label}
                       </div>
-                      <div className={`text-[10px] truncate ${isActive ? 'text-[#5D1800]/80 dark:text-[#FDBA74]/80' : 'text-[#64748B] dark:text-[#64748B]'}`}>
+                      <div className={`text-[10px] truncate ${isActive ? 'text-[#5D1800]/80 dark:text-[#FDBA74]/80' : 'text-[#6B7280] dark:text-[#64748B]'}`}>
                         {item.sublabel}
                       </div>
                     </div>
                   </div>
 
                   {item.badge && item.badge > 0 ? (
-                    <span className="bg-[#BA1A1A] dark:bg-[#EF4444] text-white text-[10px] font-extrabold px-1.5 py-0.5 rounded-full border border-white dark:border-[#0E1118] shadow-xs shrink-0">
+                    <span className="bg-[#B91C1C] dark:bg-[#EF4444] text-white text-[10px] font-extrabold px-1.5 py-0.5 rounded-full border border-white dark:border-[#0E1118] shadow-xs shrink-0">
                       {item.badge}
                     </span>
                   ) : null}
@@ -183,7 +183,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
         </div>
 
         {/* Bottom: Theme Switcher, Quick Stats, Admin Tools & User Profile Box */}
-        <div className="space-y-3 pt-3 border-t border-[#E2E8F0] dark:border-[#1F2430] mt-auto">
+        <div className="space-y-3 pt-3 border-t border-[#E5E0D8] dark:border-[#1F2430] mt-auto">
           {/* Day / Night / Auto Segmented Switcher */}
           <ThemeSegmentedControl compact />
 
@@ -197,7 +197,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
               className={`flex items-center gap-1.5 p-2 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
                 dailyStreak.currentStreak > 0
                   ? 'bg-[#FEF3C7] border-[#FDE68A] text-[#B45309] hover:bg-[#FDE68A]/70 dark:bg-[#2A1B0A] dark:border-[#854D0E]/70 dark:text-[#FBBF24] dark:hover:border-[#F59E0B]/80'
-                  : 'bg-[#F8FAFC] border-[#E2E8F0] text-[#64748B] hover:text-[#0F172A] dark:bg-[#171B24] dark:border-[#262C3A] dark:text-[#94A3B8] dark:hover:text-[#F8FAFC]'
+                  : 'bg-[#FAF8F5] border-[#E5E0D8] text-[#6B7280] hover:text-[#111318] dark:bg-[#171B24] dark:border-[#262C3A] dark:text-[#94A3B8] dark:hover:text-[#F8FAFC]'
               }`}
               title="View Daily Streak Challenge"
             >
@@ -213,12 +213,12 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
                   soundManager.playTap();
                   onOpenArticles();
                 }}
-                className="flex items-center gap-1.5 p-2 rounded-xl bg-[#F8FAFC] hover:bg-[#F1F5F9] border border-[#E2E8F0] hover:border-[#CBD5E1] dark:bg-[#171B24] dark:hover:bg-[#1E2430] dark:border-[#262C3A] dark:hover:border-[#7C2D12]/70 text-xs font-bold text-[#0F172A] dark:text-[#E2E8F0] transition-all text-left group cursor-pointer"
+                className="flex items-center gap-1.5 p-2 rounded-xl bg-[#FAF8F5] hover:bg-[#F3EFE9] border border-[#E5E0D8] hover:border-[#D1C7B8] dark:bg-[#171B24] dark:hover:bg-[#1E2430] dark:border-[#262C3A] dark:hover:border-[#7C2D12]/70 text-xs font-bold text-[#111318] dark:text-[#E2E8F0] transition-all text-left group cursor-pointer"
                 title="SSC Vocabulary Articles, PYQ Trends & Exam Strategies (/articles)"
               >
-                <BookOpen className="w-4 h-4 text-[#9B2F00] dark:text-[#FB923C] shrink-0 group-hover:scale-110 transition-transform" />
+                <BookOpen className="w-4 h-4 text-[#C2410C] dark:text-[#FB923C] shrink-0 group-hover:scale-110 transition-transform" />
                 <div className="text-left leading-tight truncate">
-                  <span className="text-[#9B2F00] dark:text-[#FB923C] font-bold">Articles</span>
+                  <span className="text-[#C2410C] dark:text-[#FB923C] font-bold">Articles</span>
                 </div>
               </button>
             ) : onOpenStats ? (
@@ -227,12 +227,12 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
                   soundManager.playTap();
                   onOpenStats();
                 }}
-                className="flex items-center gap-1.5 p-2 rounded-xl bg-[#F8FAFC] hover:bg-[#F1F5F9] border border-[#E2E8F0] hover:border-[#CBD5E1] dark:bg-[#171B24] dark:hover:bg-[#1E2430] dark:border-[#262C3A] dark:hover:border-[#7C2D12]/70 text-xs font-bold text-[#0F172A] dark:text-[#E2E8F0] transition-all text-left cursor-pointer"
+                className="flex items-center gap-1.5 p-2 rounded-xl bg-[#FAF8F5] hover:bg-[#F3EFE9] border border-[#E5E0D8] hover:border-[#D1C7B8] dark:bg-[#171B24] dark:hover:bg-[#1E2430] dark:border-[#262C3A] dark:hover:border-[#7C2D12]/70 text-xs font-bold text-[#111318] dark:text-[#E2E8F0] transition-all text-left cursor-pointer"
                 title="View Daily Solved Questions, Accuracy & Graph"
               >
-                <BarChart3 className="w-4 h-4 text-[#9B2F00] dark:text-[#FB923C] shrink-0" />
+                <BarChart3 className="w-4 h-4 text-[#C2410C] dark:text-[#FB923C] shrink-0" />
                 <div className="text-left leading-tight truncate">
-                  <span className="text-[#9B2F00] dark:text-[#FB923C] font-daybreak-mono font-black">{player.pyqScore || 0}</span> Stats
+                  <span className="text-[#C2410C] dark:text-[#FB923C] font-daybreak-mono font-black">{player.pyqScore || 0}</span> Stats
                 </div>
               </button>
             ) : (onOpenAppGuide || onOpenTour) ? (
@@ -245,7 +245,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
                     onOpenTour();
                   }
                 }}
-                className="flex items-center gap-1.5 p-2 rounded-xl bg-[#F8FAFC] hover:bg-[#F1F5F9] border border-[#E2E8F0] hover:border-[#CBD5E1] dark:bg-[#171B24] dark:hover:bg-[#1E2430] dark:border-[#262C3A] dark:hover:border-[#363E52] text-xs font-bold text-[#475569] dark:text-[#CBD5E1] transition-all text-left cursor-pointer"
+                className="flex items-center gap-1.5 p-2 rounded-xl bg-[#FAF8F5] hover:bg-[#F3EFE9] border border-[#E5E0D8] hover:border-[#D1C7B8] dark:bg-[#171B24] dark:hover:bg-[#1E2430] dark:border-[#262C3A] dark:hover:border-[#363E52] text-xs font-bold text-[#374151] dark:text-[#CBD5E1] transition-all text-left cursor-pointer"
                 title="Official Rules & App Guide"
               >
                 <BookOpen className="w-4 h-4 text-[#0051AF] dark:text-[#2DD4BF] shrink-0" />
@@ -268,7 +268,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
                       soundManager.playTap();
                       onOpenBattleAnalytics();
                     }}
-                    className="px-1.5 py-1.5 rounded-lg bg-white hover:bg-[#E6F7F5] text-[#006A63] border border-[#CBD5E1] dark:bg-emerald-900/50 dark:hover:bg-emerald-800 dark:text-emerald-200 dark:border-emerald-500/40 text-[10px] font-bold transition flex flex-col items-center justify-center gap-0.5 cursor-pointer"
+                    className="px-1.5 py-1.5 rounded-lg bg-white hover:bg-[#F0FDFA] text-[#0F766E] border border-[#D1C7B8] dark:bg-emerald-900/50 dark:hover:bg-emerald-800 dark:text-emerald-200 dark:border-emerald-500/40 text-[10px] font-bold transition flex flex-col items-center justify-center gap-0.5 cursor-pointer"
                     title="Open 1v1 Battle Analytics & Funnels"
                   >
                     <span>📊</span>
@@ -342,21 +342,21 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
           {isLoadingProfile ? (
             <div
               id="desktop-sidebar-profile-skeleton"
-              className="bg-[#F8FAFC] dark:bg-[#12151C] border border-[#E2E8F0] dark:border-[#1F2430] p-2.5 rounded-2xl flex items-center justify-between animate-pulse select-none"
+              className="bg-[#FAF8F5] dark:bg-[#12151C] border border-[#E5E0D8] dark:border-[#1F2430] p-2.5 rounded-2xl flex items-center justify-between animate-pulse select-none"
               aria-busy="true"
               aria-label="Loading profile..."
             >
               <div className="flex items-center gap-2.5 min-w-0 flex-1">
                 <div className="relative shrink-0">
-                  <div className="w-8 h-8 rounded-full bg-[#E2E8F0] dark:bg-[#1A1F2B] border border-[#CBD5E1] dark:border-[#262C3A]" />
-                  <div className="absolute -bottom-1 -right-1 bg-[#CBD5E1] dark:bg-[#262C3A] border border-white dark:border-[#12151C] w-6 h-3 rounded-full" />
+                  <div className="w-8 h-8 rounded-full bg-[#E5E0D8] dark:bg-[#1A1F2B] border border-[#D1C7B8] dark:border-[#262C3A]" />
+                  <div className="absolute -bottom-1 -right-1 bg-[#D1C7B8] dark:bg-[#262C3A] border border-white dark:border-[#12151C] w-6 h-3 rounded-full" />
                 </div>
                 <div className="min-w-0 flex-1 space-y-1.5">
-                  <div className="h-3 w-20 bg-[#E2E8F0] dark:bg-[#1A1F2B] rounded" />
-                  <div className="h-2.5 w-14 bg-[#F1F5F9] dark:bg-[#171B24] rounded" />
+                  <div className="h-3 w-20 bg-[#E5E0D8] dark:bg-[#1A1F2B] rounded" />
+                  <div className="h-2.5 w-14 bg-[#F3EFE9] dark:bg-[#171B24] rounded" />
                 </div>
               </div>
-              <div className="w-3.5 h-3.5 rounded bg-[#E2E8F0] dark:bg-[#1A1F2B] shrink-0" />
+              <div className="w-3.5 h-3.5 rounded bg-[#E5E0D8] dark:bg-[#1A1F2B] shrink-0" />
             </div>
           ) : (
             <div
@@ -364,7 +364,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
                 soundManager.playTap();
                 onOpenProfile();
               }}
-              className="bg-[#F8FAFC] hover:bg-[#F1F5F9] border border-[#E2E8F0] hover:border-[#CBD5E1] dark:bg-[#12151C] dark:hover:bg-[#171B24] dark:border-[#1F2430] dark:hover:border-[#2B3242] p-2.5 rounded-2xl flex items-center justify-between cursor-pointer transition-all group"
+              className="bg-[#FAF8F5] hover:bg-[#F3EFE9] border border-[#E5E0D8] hover:border-[#D1C7B8] dark:bg-[#12151C] dark:hover:bg-[#171B24] dark:border-[#1F2430] dark:hover:border-[#2B3242] p-2.5 rounded-2xl flex items-center justify-between cursor-pointer transition-all group"
             >
               <div className="flex items-center gap-2.5 min-w-0">
                 <div className="relative shrink-0">
@@ -372,34 +372,34 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
                     <img
                       src={player.photoURL}
                       alt={player.name}
-                      className="w-8 h-8 rounded-full object-cover shadow-xs border border-[#9B2F00]/25 dark:border-[#C8430D]/60"
+                      className="w-8 h-8 rounded-full object-cover shadow-xs border border-[#C2410C]/25 dark:border-[#C8430D]/60"
                       referrerPolicy="no-referrer"
                     />
                   ) : (
-                    <div className="w-8 h-8 rounded-full bg-[#9B2F00] text-white dark:bg-[#C8430D] flex items-center justify-center text-sm shadow-xs border border-[#FFEDE8] dark:border-[#2B160C]">
+                    <div className="w-8 h-8 rounded-full bg-[#C2410C] text-white dark:bg-[#C8430D] flex items-center justify-center text-sm shadow-xs border border-[#FFF7ED] dark:border-[#2B160C]">
                       {player.avatar}
                     </div>
                   )}
-                  <div className="absolute -bottom-1 -right-1 bg-[#0F172A] text-white dark:bg-[#F8FAFC] dark:text-[#0A0D13] text-[8px] font-bold px-1 rounded-full border border-white dark:border-[#12151C]">
+                  <div className="absolute -bottom-1 -right-1 bg-[#111318] text-white dark:bg-[#F8FAFC] dark:text-[#0A0D13] text-[8px] font-bold px-1 rounded-full border border-white dark:border-[#12151C]">
                     Lv.{player.level}
                   </div>
                 </div>
 
                 <div className="min-w-0 flex-1">
-                  <div className="text-xs font-bold text-[#0F172A] dark:text-[#F8FAFC] group-hover:text-[#9B2F00] dark:group-hover:text-[#FB923C] transition-colors truncate">
+                  <div className="text-xs font-bold text-[#111318] dark:text-[#F8FAFC] group-hover:text-[#C2410C] dark:group-hover:text-[#FB923C] transition-colors truncate">
                     {extractCleanUserName(player.name, player.email)}
                   </div>
-                  <div className="text-[10px] text-[#475569] dark:text-[#CBD5E1] font-daybreak-mono flex items-center gap-1">
-                    <Shield className="w-3 h-3 text-[#9B2F00] dark:text-[#F59E0B] shrink-0" />
-                    <span className="font-bold text-[#0F172A] dark:text-[#FBBF24]">{player.rankPoints} LP</span>
-                    <span className="text-[#CBD5E1] dark:text-[#475569]">•</span>
-                    <span className="text-[#64748B] dark:text-[#94A3B8] truncate font-sans">{player.tierTitle.replace(/[^\w\s]/gi, '')}</span>
+                  <div className="text-[10px] text-[#374151] dark:text-[#CBD5E1] font-daybreak-mono flex items-center gap-1">
+                    <Shield className="w-3 h-3 text-[#C2410C] dark:text-[#F59E0B] shrink-0" />
+                    <span className="font-bold text-[#111318] dark:text-[#FBBF24]">{player.rankPoints} LP</span>
+                    <span className="text-[#D1C7B8] dark:text-[#475569]">•</span>
+                    <span className="text-[#6B7280] dark:text-[#94A3B8] truncate font-sans">{player.tierTitle.replace(/[^\w\s]/gi, '')}</span>
                   </div>
                 </div>
               </div>
 
-              <div className="text-[10px] text-[#64748B] group-hover:text-[#0F172A] dark:text-[#94A3B8] dark:group-hover:text-[#F8FAFC] transition-colors">
-                {currentUser ? '⚙️' : <LogIn className="w-3.5 h-3.5 text-[#9B2F00] dark:text-[#FB923C]" />}
+              <div className="text-[10px] text-[#6B7280] group-hover:text-[#111318] dark:text-[#94A3B8] dark:group-hover:text-[#F8FAFC] transition-colors">
+                {currentUser ? '⚙️' : <LogIn className="w-3.5 h-3.5 text-[#C2410C] dark:text-[#FB923C]" />}
               </div>
             </div>
           )}

@@ -66,7 +66,7 @@ export const PlayStoreReviewModal: React.FC<PlayStoreReviewModalProps> = ({
         className={`w-full max-w-md rounded-3xl p-5 sm:p-6 shadow-2xl flex flex-col gap-5 relative overflow-hidden transition-colors ${
           isDark
             ? 'bg-[#12151C] border border-[#272B36] text-[#F8FAFC]'
-            : 'bg-white border border-[#E2E8F0] text-[#0F172A]'
+            : 'bg-white border border-[#E5E0D8] text-[#111318]'
         }`}
       >
         {/* Brand + 5-Star Visual Header */}
@@ -76,7 +76,7 @@ export const PlayStoreReviewModal: React.FC<PlayStoreReviewModalProps> = ({
               className={`w-16 h-16 rounded-2xl flex items-center justify-center border ${
                 isDark
                   ? 'bg-[#171B24] border-[#2B3242]'
-                  : 'bg-[#F8FAFC] border-[#E2E8F0]'
+                  : 'bg-[#FAF8F5] border-[#E5E0D8]'
               }`}
             >
               <VocabClashLogo size="md" alt="VocabClash" />
@@ -103,7 +103,7 @@ export const PlayStoreReviewModal: React.FC<PlayStoreReviewModalProps> = ({
           {/* Quiet Unboxed Metadata */}
           <div
             className={`flex items-center justify-center gap-2 text-xs font-medium tabular-nums ${
-              isDark ? 'text-[#94A3B8]' : 'text-[#64748B]'
+              isDark ? 'text-[#94A3B8]' : 'text-[#6B7280]'
             }`}
           >
             <span>{displayDays} days of study</span>
@@ -114,7 +114,7 @@ export const PlayStoreReviewModal: React.FC<PlayStoreReviewModalProps> = ({
           <h2
             id="playstore-review-title"
             className={`text-xl sm:text-2xl font-bold tracking-tight text-balance ${
-              isDark ? 'text-[#F8FAFC]' : 'text-[#0F172A]'
+              isDark ? 'text-[#F8FAFC]' : 'text-[#111318]'
             }`}
           >
             Enjoying VocabClash?
@@ -123,7 +123,7 @@ export const PlayStoreReviewModal: React.FC<PlayStoreReviewModalProps> = ({
           <p
             id="playstore-review-description"
             className={`text-sm leading-relaxed max-w-sm ${
-              isDark ? 'text-[#CBD5E1]' : 'text-[#475569]'
+              isDark ? 'text-[#CBD5E1]' : 'text-[#374151]'
             }`}
           >
             If VocabClash is helping sharpen your SSC &amp; Banking vocabulary, a quick Play Store rating helps more aspirants discover us.
@@ -133,7 +133,7 @@ export const PlayStoreReviewModal: React.FC<PlayStoreReviewModalProps> = ({
         {/* Hairline Divider */}
         <div
           className={`h-px w-full ${
-            isDark ? 'bg-[#1F2430]' : 'bg-[#E2E8F0]'
+            isDark ? 'bg-[#1F2430]' : 'bg-[#E5E0D8]'
           }`}
         />
 
@@ -148,7 +148,7 @@ export const PlayStoreReviewModal: React.FC<PlayStoreReviewModalProps> = ({
             className={`w-full min-h-[48px] px-5 py-3 rounded-xl font-semibold text-sm text-white flex items-center justify-center gap-2 transition-all active:scale-[0.98] cursor-pointer whitespace-nowrap shadow-md ${
               isDark
                 ? 'bg-[#C8430D] hover:bg-[#D94E14] shadow-black/30'
-                : 'bg-[#9B2F00] hover:bg-[#832700] shadow-[#9B2F00]/20'
+                : 'bg-[#C2410C] hover:bg-[#9A3412] shadow-[#9B2F00]/20'
             }`}
           >
             <Star className="w-4 h-4 fill-current shrink-0" />
@@ -166,12 +166,12 @@ export const PlayStoreReviewModal: React.FC<PlayStoreReviewModalProps> = ({
               className={`w-full min-h-[44px] px-4 py-2.5 rounded-xl font-semibold text-sm flex items-center justify-center gap-1.5 border transition-colors active:scale-[0.98] cursor-pointer whitespace-nowrap ${
                 isDark
                   ? 'bg-[#171B24] hover:bg-[#1E2430] border-[#2B3242] text-[#F8FAFC]'
-                  : 'bg-[#F8FAFC] hover:bg-[#F1F5F9] border-[#E2E8F0] text-[#0F172A]'
+                  : 'bg-[#FAF8F5] hover:bg-[#F3EFE9] border-[#E5E0D8] text-[#111318]'
               }`}
             >
               <Clock
                 className={`w-3.5 h-3.5 shrink-0 ${
-                  isDark ? 'text-[#94A3B8]' : 'text-[#64748B]'
+                  isDark ? 'text-[#94A3B8]' : 'text-[#6B7280]'
                 }`}
               />
               <span>Later</span>
@@ -186,7 +186,7 @@ export const PlayStoreReviewModal: React.FC<PlayStoreReviewModalProps> = ({
               className={`w-full min-h-[44px] px-4 py-2.5 rounded-xl font-medium text-sm flex items-center justify-center border transition-colors active:scale-[0.98] cursor-pointer whitespace-nowrap ${
                 isDark
                   ? 'bg-transparent hover:bg-[#171B24] border-[#1F2430] text-[#94A3B8] hover:text-[#CBD5E1]'
-                  : 'bg-transparent hover:bg-[#F8FAFC] border-[#E2E8F0] text-[#64748B] hover:text-[#0F172A]'
+                  : 'bg-transparent hover:bg-[#FAF8F5] border-[#E5E0D8] text-[#6B7280] hover:text-[#111318]'
               }`}
             >
               <span>No, Thanks</span>

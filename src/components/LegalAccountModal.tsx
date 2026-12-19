@@ -68,11 +68,11 @@ export const LegalAccountModal: React.FC<LegalAccountModalProps> = ({
     }
   };
 
-  const headingText = isDark ? 'text-[#F8FAFC]' : 'text-[#0F172A]';
-  const bodyText = isDark ? 'text-[#94A3B8]' : 'text-[#475569]';
+  const headingText = isDark ? 'text-[#F8FAFC]' : 'text-[#111318]';
+  const bodyText = isDark ? 'text-[#94A3B8]' : 'text-[#374151]';
   const subCardClass = isDark
     ? 'bg-[#171B24] border-[#262C3A]'
-    : 'bg-[#F8FAFC] border-[#E2E8F0]';
+    : 'bg-[#FAF8F5] border-[#E5E0D8]';
   const linkClass = isDark ? 'text-[#38BDF8]' : 'text-[#0051AF]';
   const emailAccent = isDark ? 'text-amber-400' : 'text-[#B45309]';
 
@@ -87,7 +87,7 @@ export const LegalAccountModal: React.FC<LegalAccountModalProps> = ({
         className={`rounded-3xl w-full max-w-md overflow-hidden flex flex-col max-h-[90vh] transition-colors ${
           isDark
             ? 'bg-[#12151C] border border-[#1F2430] text-[#F8FAFC] shadow-[0_20px_48px_rgba(0,0,0,0.65)]'
-            : 'bg-white border border-[#E2E8F0] text-[#0F172A] shadow-[0_14px_34px_rgba(15,23,42,0.12)]'
+            : 'bg-white border border-[#E5E0D8] text-[#111318] shadow-[0_14px_34px_rgba(15,23,42,0.12)]'
         }`}
         onClick={(e) => e.stopPropagation()}
       >
@@ -96,7 +96,7 @@ export const LegalAccountModal: React.FC<LegalAccountModalProps> = ({
           className={`px-5 py-4 border-b flex items-center justify-between shrink-0 ${
             isDark
               ? 'border-[#1F2430] bg-[#12151C]'
-              : 'border-[#E2E8F0] bg-white'
+              : 'border-[#E5E0D8] bg-white'
           }`}
         >
           <div className="flex items-center gap-2">
@@ -112,7 +112,7 @@ export const LegalAccountModal: React.FC<LegalAccountModalProps> = ({
                 className={`w-7 h-7 rounded-lg border flex items-center justify-center mr-1 cursor-pointer transition-colors ${
                   isDark
                     ? 'bg-[#171B24] hover:bg-[#1E2430] text-[#CBD5E1] border-[#262C3A]'
-                    : 'bg-[#F8FAFC] hover:bg-[#F1F5F9] text-[#475569] border-[#E2E8F0]'
+                    : 'bg-[#FAF8F5] hover:bg-[#F3EFE9] text-[#374151] border-[#E5E0D8]'
                 }`}
                 title="Back"
               >
@@ -137,7 +137,7 @@ export const LegalAccountModal: React.FC<LegalAccountModalProps> = ({
                 {currentView === 'contact' && 'Contact & Support'}
                 {currentView === 'delete' && 'Delete Account'}
               </h2>
-              <p className={`text-[11px] ${isDark ? 'text-[#94A3B8]' : 'text-[#64748B]'}`}>
+              <p className={`text-[11px] ${isDark ? 'text-[#94A3B8]' : 'text-[#6B7280]'}`}>
                 VocabClash • Independent Educational Platform
               </p>
             </div>
@@ -153,7 +153,7 @@ export const LegalAccountModal: React.FC<LegalAccountModalProps> = ({
             className={`w-8 h-8 rounded-full border flex items-center justify-center transition-colors cursor-pointer ${
               isDark
                 ? 'bg-[#171B24] hover:bg-[#1E2430] text-[#94A3B8] hover:text-white border-[#262C3A]'
-                : 'bg-[#F8FAFC] hover:bg-[#F1F5F9] text-[#475569] hover:text-[#0F172A] border-[#E2E8F0]'
+                : 'bg-[#FAF8F5] hover:bg-[#F3EFE9] text-[#374151] hover:text-[#111318] border-[#E5E0D8]'
             }`}
           >
             <X className="w-4 h-4" />
@@ -175,7 +175,7 @@ export const LegalAccountModal: React.FC<LegalAccountModalProps> = ({
                   className={`w-full border rounded-2xl p-3.5 flex items-center justify-between text-left transition-all active:scale-[0.99] cursor-pointer ${
                     isDark
                       ? 'bg-[#171B24] hover:bg-[#1E2430] border-[#262C3A]'
-                      : 'bg-[#F8FAFC] hover:bg-[#EFF6FF]/60 border-[#E2E8F0]'
+                      : 'bg-[#FAF8F5] hover:bg-[#EFF6FF]/60 border-[#E5E0D8]'
                   }`}
                 >
                   <div className="flex items-center gap-3">
@@ -190,7 +190,7 @@ export const LegalAccountModal: React.FC<LegalAccountModalProps> = ({
                     </div>
                     <div>
                       <div className={`text-xs font-bold ${headingText}`}>Privacy Policy</div>
-                      <div className={`text-[11px] ${isDark ? 'text-[#94A3B8]' : 'text-[#64748B]'}`}>
+                      <div className={`text-[11px] ${isDark ? 'text-[#94A3B8]' : 'text-[#6B7280]'}`}>
                         Data usage, analytics &amp; advertising disclosure
                       </div>
                     </div>
@@ -207,7 +207,7 @@ export const LegalAccountModal: React.FC<LegalAccountModalProps> = ({
                   className={`w-full border rounded-2xl p-3.5 flex items-center justify-between text-left transition-all active:scale-[0.99] cursor-pointer ${
                     isDark
                       ? 'bg-[#171B24] hover:bg-[#1E2430] border-[#262C3A]'
-                      : 'bg-[#F8FAFC] hover:bg-[#EFF6FF]/60 border-[#E2E8F0]'
+                      : 'bg-[#FAF8F5] hover:bg-[#EFF6FF]/60 border-[#E5E0D8]'
                   }`}
                 >
                   <div className="flex items-center gap-3">
@@ -222,7 +222,7 @@ export const LegalAccountModal: React.FC<LegalAccountModalProps> = ({
                     </div>
                     <div>
                       <div className={`text-xs font-bold ${headingText}`}>Terms of Service</div>
-                      <div className={`text-[11px] ${isDark ? 'text-[#94A3B8]' : 'text-[#64748B]'}`}>
+                      <div className={`text-[11px] ${isDark ? 'text-[#94A3B8]' : 'text-[#6B7280]'}`}>
                         Fair play rules &amp; educational guidelines
                       </div>
                     </div>
@@ -239,7 +239,7 @@ export const LegalAccountModal: React.FC<LegalAccountModalProps> = ({
                   className={`w-full border rounded-2xl p-3.5 flex items-center justify-between text-left transition-all active:scale-[0.99] cursor-pointer ${
                     isDark
                       ? 'bg-[#171B24] hover:bg-[#1E2430] border-[#262C3A]'
-                      : 'bg-[#F8FAFC] hover:bg-[#EFF6FF]/60 border-[#E2E8F0]'
+                      : 'bg-[#FAF8F5] hover:bg-[#EFF6FF]/60 border-[#E5E0D8]'
                   }`}
                 >
                   <div className="flex items-center gap-3">
@@ -247,14 +247,14 @@ export const LegalAccountModal: React.FC<LegalAccountModalProps> = ({
                       className={`w-8 h-8 rounded-xl border flex items-center justify-center ${
                         isDark
                           ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
-                          : 'bg-[#E6F7F5] border-[#99E2DB] text-[#006A63]'
+                          : 'bg-[#F0FDFA] border-[#99E2DB] text-[#0F766E]'
                       }`}
                     >
                       <Info className="w-4 h-4" />
                     </div>
                     <div>
                       <div className={`text-xs font-bold ${headingText}`}>About VocabClash</div>
-                      <div className={`text-[11px] ${isDark ? 'text-[#94A3B8]' : 'text-[#64748B]'}`}>
+                      <div className={`text-[11px] ${isDark ? 'text-[#94A3B8]' : 'text-[#6B7280]'}`}>
                         Platform mission &amp; exam coverage
                       </div>
                     </div>
@@ -271,7 +271,7 @@ export const LegalAccountModal: React.FC<LegalAccountModalProps> = ({
                   className={`w-full border rounded-2xl p-3.5 flex items-center justify-between text-left transition-all active:scale-[0.99] cursor-pointer ${
                     isDark
                       ? 'bg-[#171B24] hover:bg-[#1E2430] border-[#262C3A]'
-                      : 'bg-[#F8FAFC] hover:bg-[#EFF6FF]/60 border-[#E2E8F0]'
+                      : 'bg-[#FAF8F5] hover:bg-[#EFF6FF]/60 border-[#E5E0D8]'
                   }`}
                 >
                   <div className="flex items-center gap-3">
@@ -286,7 +286,7 @@ export const LegalAccountModal: React.FC<LegalAccountModalProps> = ({
                     </div>
                     <div>
                       <div className={`text-xs font-bold ${headingText}`}>Contact &amp; Support</div>
-                      <div className={`text-[11px] ${isDark ? 'text-[#94A3B8]' : 'text-[#64748B]'}`}>
+                      <div className={`text-[11px] ${isDark ? 'text-[#94A3B8]' : 'text-[#6B7280]'}`}>
                         support@vocabclash.in
                       </div>
                     </div>
@@ -297,8 +297,8 @@ export const LegalAccountModal: React.FC<LegalAccountModalProps> = ({
 
               {/* Account Section for Authenticated Users */}
               {currentUser && (
-                <div className={`pt-2 border-t space-y-2 ${isDark ? 'border-[#1F2430]' : 'border-[#E2E8F0]'}`}>
-                  <div className="text-[10px] font-bold uppercase tracking-wider px-1 text-[#64748B]">
+                <div className={`pt-2 border-t space-y-2 ${isDark ? 'border-[#1F2430]' : 'border-[#E5E0D8]'}`}>
+                  <div className="text-[10px] font-bold uppercase tracking-wider px-1 text-[#6B7280]">
                     Account Actions ({currentUser.email || 'Logged In'})
                   </div>
 
@@ -312,11 +312,11 @@ export const LegalAccountModal: React.FC<LegalAccountModalProps> = ({
                     className={`w-full border rounded-2xl p-3 flex items-center justify-between text-left text-xs font-bold transition-colors cursor-pointer ${
                       isDark
                         ? 'bg-[#171B24] hover:bg-[#1E2430] border-[#262C3A] text-[#CBD5E1]'
-                        : 'bg-[#F8FAFC] hover:bg-[#F1F5F9] border-[#E2E8F0] text-[#334155]'
+                        : 'bg-[#FAF8F5] hover:bg-[#F3EFE9] border-[#E5E0D8] text-[#374151]'
                     }`}
                   >
                     <div className="flex items-center gap-2.5">
-                      <LogOut className={`w-4 h-4 ${isDark ? 'text-[#94A3B8]' : 'text-[#64748B]'}`} />
+                      <LogOut className={`w-4 h-4 ${isDark ? 'text-[#94A3B8]' : 'text-[#6B7280]'}`} />
                       <span>Sign Out</span>
                     </div>
                     <ChevronRight className={`w-4 h-4 ${isDark ? 'text-[#64748B]' : 'text-[#94A3B8]'}`} />
@@ -332,7 +332,7 @@ export const LegalAccountModal: React.FC<LegalAccountModalProps> = ({
                     className={`w-full border rounded-2xl p-3 flex items-center justify-between text-left text-xs font-bold transition-colors cursor-pointer ${
                       isDark
                         ? 'bg-rose-950/25 hover:bg-rose-950/45 border-rose-900/50 text-rose-400'
-                        : 'bg-[#FEF2F2] hover:bg-[#FEE2E2] border-[#FECACA] text-[#BA1A1A]'
+                        : 'bg-[#FEF2F2] hover:bg-[#FEE2E2] border-[#FCA5A5] text-[#B91C1C]'
                     }`}
                   >
                     <div className="flex items-center gap-2.5">
@@ -348,7 +348,7 @@ export const LegalAccountModal: React.FC<LegalAccountModalProps> = ({
 
           {/* PRIVACY POLICY VIEW */}
           {currentView === 'privacy' && (
-            <div className={`space-y-3.5 text-xs leading-relaxed pr-1 ${isDark ? 'text-[#CBD5E1]' : 'text-[#334155]'}`}>
+            <div className={`space-y-3.5 text-xs leading-relaxed pr-1 ${isDark ? 'text-[#CBD5E1]' : 'text-[#374151]'}`}>
               <div className={`flex items-center justify-between p-2.5 rounded-xl border shrink-0 ${subCardClass}`}>
                 <span className={`text-[11px] ${bodyText}`}>Last updated: August 2026</span>
                 <a
@@ -418,7 +418,7 @@ export const LegalAccountModal: React.FC<LegalAccountModalProps> = ({
                       soundManager.playTap();
                       setCurrentView('delete');
                     }}
-                    className={`${isDark ? 'text-rose-400' : 'text-[#BA1A1A]'} hover:underline font-bold inline-flex items-center cursor-pointer`}
+                    className={`${isDark ? 'text-rose-400' : 'text-[#B91C1C]'} hover:underline font-bold inline-flex items-center cursor-pointer`}
                   >
                     Delete Account
                   </button>{' '}
@@ -443,7 +443,7 @@ export const LegalAccountModal: React.FC<LegalAccountModalProps> = ({
 
           {/* TERMS VIEW */}
           {currentView === 'terms' && (
-            <div className={`space-y-3.5 text-xs leading-relaxed pr-1 ${isDark ? 'text-[#CBD5E1]' : 'text-[#334155]'}`}>
+            <div className={`space-y-3.5 text-xs leading-relaxed pr-1 ${isDark ? 'text-[#CBD5E1]' : 'text-[#374151]'}`}>
               <div className={`flex items-center justify-between p-2.5 rounded-xl border shrink-0 ${subCardClass}`}>
                 <span className={`text-[11px] ${bodyText}`}>Last updated: August 2026</span>
                 <a
@@ -595,7 +595,7 @@ export const LegalAccountModal: React.FC<LegalAccountModalProps> = ({
                       soundManager.playTap();
                       setCurrentView('delete');
                     }}
-                    className={`${isDark ? 'text-rose-400' : 'text-[#BA1A1A]'} hover:underline font-bold inline-flex items-center cursor-pointer`}
+                    className={`${isDark ? 'text-rose-400' : 'text-[#B91C1C]'} hover:underline font-bold inline-flex items-center cursor-pointer`}
                   >
                     Delete Account (→ /delete-account)
                   </button>{' '}
@@ -674,7 +674,7 @@ export const LegalAccountModal: React.FC<LegalAccountModalProps> = ({
 
           {/* ABOUT VIEW */}
           {currentView === 'about' && (
-            <div className={`space-y-3 text-xs leading-relaxed ${isDark ? 'text-[#CBD5E1]' : 'text-[#334155]'}`}>
+            <div className={`space-y-3 text-xs leading-relaxed ${isDark ? 'text-[#CBD5E1]' : 'text-[#374151]'}`}>
               <p className={`font-semibold ${headingText}`}>
                 &quot;Government exam English doesn&apos;t have to feel like memorising an endless word list.&quot;
               </p>
@@ -689,7 +689,7 @@ export const LegalAccountModal: React.FC<LegalAccountModalProps> = ({
 
           {/* CONTACT VIEW */}
           {currentView === 'contact' && (
-            <div className={`space-y-3 text-xs leading-relaxed ${isDark ? 'text-[#CBD5E1]' : 'text-[#334155]'}`}>
+            <div className={`space-y-3 text-xs leading-relaxed ${isDark ? 'text-[#CBD5E1]' : 'text-[#374151]'}`}>
               <div className={`border rounded-2xl p-4 space-y-3 ${subCardClass}`}>
                 <div className="flex items-center gap-3">
                   <div
@@ -709,7 +709,7 @@ export const LegalAccountModal: React.FC<LegalAccountModalProps> = ({
 
                 <div
                   className={`p-2.5 border rounded-xl flex items-center justify-between ${
-                    isDark ? 'bg-[#12151C] border-[#262C3A]' : 'bg-white border-[#E2E8F0]'
+                    isDark ? 'bg-[#12151C] border-[#262C3A]' : 'bg-white border-[#E5E0D8]'
                   }`}
                 >
                   <span className={`font-mono font-bold ${emailAccent}`}>support@vocabclash.in</span>
@@ -725,7 +725,7 @@ export const LegalAccountModal: React.FC<LegalAccountModalProps> = ({
                   </a>
                 </div>
 
-                <div className={`text-[11px] space-y-1 ${isDark ? 'text-[#94A3B8]' : 'text-[#64748B]'}`}>
+                <div className={`text-[11px] space-y-1 ${isDark ? 'text-[#94A3B8]' : 'text-[#6B7280]'}`}>
                   <p>• Account &amp; Login Issues</p>
                   <p>• Question Correction Suggestions</p>
                   <p>• Account Deletion &amp; Privacy Requests</p>
@@ -738,12 +738,12 @@ export const LegalAccountModal: React.FC<LegalAccountModalProps> = ({
           {currentView === 'delete' && (
             <div className="space-y-4">
               {deleteStep === 'warn' && (
-                <div className={`space-y-3 text-xs ${isDark ? 'text-[#CBD5E1]' : 'text-[#334155]'}`}>
+                <div className={`space-y-3 text-xs ${isDark ? 'text-[#CBD5E1]' : 'text-[#374151]'}`}>
                   <div
                     className={`w-12 h-12 rounded-2xl border flex items-center justify-center mx-auto ${
                       isDark
                         ? 'bg-[#2A1215] border-[#7F1D1D] text-rose-400'
-                        : 'bg-[#FEF2F2] border-[#FECACA] text-[#BA1A1A]'
+                        : 'bg-[#FEF2F2] border-[#FCA5A5] text-[#B91C1C]'
                     }`}
                   >
                     <AlertTriangle className="w-6 h-6" />
@@ -763,7 +763,7 @@ export const LegalAccountModal: React.FC<LegalAccountModalProps> = ({
                     </p>
                     <p>
                       • Progress &amp; Vault:{' '}
-                      <strong className={isDark ? 'text-rose-400' : 'text-[#BA1A1A]'}>Permanently Erased</strong>
+                      <strong className={isDark ? 'text-rose-400' : 'text-[#B91C1C]'}>Permanently Erased</strong>
                     </p>
                   </div>
 
@@ -774,7 +774,7 @@ export const LegalAccountModal: React.FC<LegalAccountModalProps> = ({
                       className={`flex-1 font-bold py-2.5 rounded-xl text-xs border cursor-pointer transition-colors ${
                         isDark
                           ? 'bg-[#171B24] hover:bg-[#1E2430] text-[#F8FAFC] border-[#262C3A]'
-                          : 'bg-[#F8FAFC] hover:bg-[#F1F5F9] text-[#0F172A] border-[#CBD5E1]'
+                          : 'bg-[#FAF8F5] hover:bg-[#F3EFE9] text-[#111318] border-[#D1C7B8]'
                       }`}
                     >
                       Cancel
@@ -785,7 +785,7 @@ export const LegalAccountModal: React.FC<LegalAccountModalProps> = ({
                       className={`flex-1 text-white font-black py-2.5 rounded-xl text-xs cursor-pointer transition-colors ${
                         isDark
                           ? 'bg-rose-600 hover:bg-rose-500 shadow-lg shadow-black/40'
-                          : 'bg-[#BA1A1A] hover:bg-[#991B1B] shadow-md shadow-[#BA1A1A]/20'
+                          : 'bg-[#B91C1C] hover:bg-[#991B1B] shadow-md shadow-[#BA1A1A]/20'
                       }`}
                     >
                       Continue
@@ -795,9 +795,9 @@ export const LegalAccountModal: React.FC<LegalAccountModalProps> = ({
               )}
 
               {deleteStep === 'confirm' && (
-                <div className={`space-y-3 text-xs ${isDark ? 'text-[#CBD5E1]' : 'text-[#334155]'}`}>
+                <div className={`space-y-3 text-xs ${isDark ? 'text-[#CBD5E1]' : 'text-[#374151]'}`}>
                   <div className="text-center space-y-1">
-                    <h3 className={`text-sm font-black ${isDark ? 'text-rose-400' : 'text-[#BA1A1A]'}`}>
+                    <h3 className={`text-sm font-black ${isDark ? 'text-rose-400' : 'text-[#B91C1C]'}`}>
                       Final Confirmation
                     </h3>
                     <p className={`${bodyText} text-[11px]`}>
@@ -810,7 +810,7 @@ export const LegalAccountModal: React.FC<LegalAccountModalProps> = ({
                       className={`p-2.5 border rounded-xl text-[11px] ${
                         isDark
                           ? 'bg-rose-950/60 border-rose-800 text-rose-300'
-                          : 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]'
+                          : 'bg-[#FEF2F2] border-[#FCA5A5] text-[#991B1B]'
                       }`}
                     >
                       {deleteError}
@@ -825,7 +825,7 @@ export const LegalAccountModal: React.FC<LegalAccountModalProps> = ({
                       className={`w-full active:scale-[0.98] text-white font-black py-2.5 rounded-xl text-xs flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 transition-colors ${
                         isDark
                           ? 'bg-rose-600 hover:bg-rose-500 shadow-lg shadow-black/40'
-                          : 'bg-[#BA1A1A] hover:bg-[#991B1B] shadow-md shadow-[#BA1A1A]/20'
+                          : 'bg-[#B91C1C] hover:bg-[#991B1B] shadow-md shadow-[#BA1A1A]/20'
                       }`}
                     >
                       {isDeleting ? (
@@ -848,7 +848,7 @@ export const LegalAccountModal: React.FC<LegalAccountModalProps> = ({
                       className={`w-full font-bold py-2.5 rounded-xl text-xs border cursor-pointer transition-colors ${
                         isDark
                           ? 'bg-[#171B24] hover:bg-[#1E2430] text-[#CBD5E1] border-[#262C3A]'
-                          : 'bg-[#F8FAFC] hover:bg-[#F1F5F9] text-[#0F172A] border-[#CBD5E1]'
+                          : 'bg-[#FAF8F5] hover:bg-[#F3EFE9] text-[#111318] border-[#D1C7B8]'
                       }`}
                     >
                       Cancel &amp; Keep Account
@@ -858,7 +858,7 @@ export const LegalAccountModal: React.FC<LegalAccountModalProps> = ({
               )}
 
               {deleteStep === 'password' && (
-                <div className={`space-y-3 text-xs ${isDark ? 'text-[#CBD5E1]' : 'text-[#334155]'}`}>
+                <div className={`space-y-3 text-xs ${isDark ? 'text-[#CBD5E1]' : 'text-[#374151]'}`}>
                   <div className="text-center space-y-1">
                     <h3 className={`text-sm font-black ${headingText}`}>Confirm Password</h3>
                     <p className={`${bodyText} text-[11px]`}>
@@ -871,7 +871,7 @@ export const LegalAccountModal: React.FC<LegalAccountModalProps> = ({
                       className={`p-2.5 border rounded-xl text-[11px] ${
                         isDark
                           ? 'bg-rose-950/60 border-rose-800 text-rose-300'
-                          : 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]'
+                          : 'bg-[#FEF2F2] border-[#FCA5A5] text-[#991B1B]'
                       }`}
                     >
                       {deleteError}
@@ -886,7 +886,7 @@ export const LegalAccountModal: React.FC<LegalAccountModalProps> = ({
                     className={`w-full border rounded-xl px-3 py-2.5 text-xs focus:outline-none transition-colors ${
                       isDark
                         ? 'bg-[#171B24] border-[#262C3A] text-white placeholder-[#64748B] focus:border-rose-500'
-                        : 'bg-[#F8FAFC] border-[#CBD5E1] text-[#0F172A] placeholder-[#94A3B8] focus:border-[#BA1A1A]'
+                        : 'bg-[#FAF8F5] border-[#D1C7B8] text-[#111318] placeholder-[#94A3B8] focus:border-[#B91C1C]'
                     }`}
                   />
 
@@ -897,7 +897,7 @@ export const LegalAccountModal: React.FC<LegalAccountModalProps> = ({
                       className={`flex-1 font-bold py-2 rounded-xl text-xs border cursor-pointer transition-colors ${
                         isDark
                           ? 'bg-[#171B24] hover:bg-[#1E2430] text-white border-[#262C3A]'
-                          : 'bg-[#F8FAFC] hover:bg-[#F1F5F9] text-[#0F172A] border-[#CBD5E1]'
+                          : 'bg-[#FAF8F5] hover:bg-[#F3EFE9] text-[#111318] border-[#D1C7B8]'
                       }`}
                     >
                       Cancel
@@ -909,7 +909,7 @@ export const LegalAccountModal: React.FC<LegalAccountModalProps> = ({
                       className={`flex-1 text-white font-black py-2 rounded-xl text-xs disabled:opacity-50 cursor-pointer transition-colors ${
                         isDark
                           ? 'bg-rose-600 hover:bg-rose-500'
-                          : 'bg-[#BA1A1A] hover:bg-[#991B1B]'
+                          : 'bg-[#B91C1C] hover:bg-[#991B1B]'
                       }`}
                     >
                       {isDeleting ? 'Deleting...' : 'Confirm Deletion'}
@@ -921,7 +921,7 @@ export const LegalAccountModal: React.FC<LegalAccountModalProps> = ({
               {deleteStep === 'success' && (
                 <div className="text-center space-y-2 py-4">
                   <CheckCircle2
-                    className={`w-10 h-10 mx-auto ${isDark ? 'text-[#2DD4BF]' : 'text-[#006A63]'}`}
+                    className={`w-10 h-10 mx-auto ${isDark ? 'text-[#2DD4BF]' : 'text-[#0F766E]'}`}
                   />
                   <h3 className={`text-sm font-black ${headingText}`}>Account Successfully Deleted</h3>
                   <p className={`text-[11px] ${bodyText}`}>Returning you to guest mode...</p>

@@ -155,7 +155,7 @@ Timestamp: ${new Date().toISOString()}
         className={`w-full max-w-md rounded-3xl p-4 sm:p-5 relative max-h-[92vh] overflow-y-auto space-y-4 no-scrollbar transition-colors ${
           isDark
             ? 'bg-[#12151C] border border-[#1F2430] text-[#F8FAFC] shadow-[0_20px_48px_rgba(0,0,0,0.65)]'
-            : 'bg-white border border-[#E2E8F0] text-[#0F172A] shadow-[0_14px_34px_rgba(15,23,42,0.12)]'
+            : 'bg-white border border-[#E5E0D8] text-[#111318] shadow-[0_14px_34px_rgba(15,23,42,0.12)]'
         }`}
         onClick={(e) => e.stopPropagation()}
       >
@@ -166,16 +166,16 @@ Timestamp: ${new Date().toISOString()}
               className={`w-8 h-8 rounded-2xl border flex items-center justify-center ${
                 isDark
                   ? 'bg-[#2A1215] border-[#7F1D1D] text-rose-400'
-                  : 'bg-[#FEF2F2] border-[#FECACA] text-[#BA1A1A]'
+                  : 'bg-[#FEF2F2] border-[#FCA5A5] text-[#B91C1C]'
               }`}
             >
               <Flag className="w-4 h-4" />
             </div>
             <div>
-              <h3 className={`font-extrabold text-sm flex items-center gap-1.5 ${isDark ? 'text-[#F8FAFC]' : 'text-[#0F172A]'}`}>
+              <h3 className={`font-extrabold text-sm flex items-center gap-1.5 ${isDark ? 'text-[#F8FAFC]' : 'text-[#111318]'}`}>
                 Report Question
               </h3>
-              <p className={`text-[11px] ${isDark ? 'text-[#94A3B8]' : 'text-[#64748B]'}`}>
+              <p className={`text-[11px] ${isDark ? 'text-[#94A3B8]' : 'text-[#6B7280]'}`}>
                 Help maintain 100% accurate PYQ answer keys
               </p>
             </div>
@@ -190,7 +190,7 @@ Timestamp: ${new Date().toISOString()}
             className={`w-8 h-8 rounded-full flex items-center justify-center border transition-colors cursor-pointer ${
               isDark
                 ? 'bg-[#171B24] hover:bg-[#1E2430] text-[#94A3B8] hover:text-[#F8FAFC] border-[#262C3A]'
-                : 'bg-[#F8FAFC] hover:bg-[#F1F5F9] text-[#475569] hover:text-[#0F172A] border-[#E2E8F0]'
+                : 'bg-[#FAF8F5] hover:bg-[#F3EFE9] text-[#374151] hover:text-[#111318] border-[#E5E0D8]'
             }`}
           >
             <X className="w-4 h-4" />
@@ -202,7 +202,7 @@ Timestamp: ${new Date().toISOString()}
           className={`border rounded-2xl p-3 space-y-2 ${
             isDark
               ? 'bg-[#171B24] border-[#262C3A]'
-              : 'bg-[#F8FAFC] border-[#E2E8F0]'
+              : 'bg-[#FAF8F5] border-[#E5E0D8]'
           }`}
         >
           <div className="flex items-center justify-between text-[11px]">
@@ -213,12 +213,12 @@ Timestamp: ${new Date().toISOString()}
             >
               {question.category}
             </span>
-            <span className={`text-[10px] ${isDark ? 'text-[#94A3B8]' : 'text-[#64748B]'}`}>
-              ID: <span className={`font-mono ${isDark ? 'text-[#CBD5E1]' : 'text-[#334155]'}`}>{question.id}</span>
+            <span className={`text-[10px] ${isDark ? 'text-[#94A3B8]' : 'text-[#6B7280]'}`}>
+              ID: <span className={`font-mono ${isDark ? 'text-[#CBD5E1]' : 'text-[#374151]'}`}>{question.id}</span>
             </span>
           </div>
 
-          <div className={`text-sm font-black ${isDark ? 'text-[#F8FAFC]' : 'text-[#0F172A]'}`}>
+          <div className={`text-sm font-black ${isDark ? 'text-[#F8FAFC]' : 'text-[#111318]'}`}>
             &quot;{question.wordOrPhrase}&quot;
           </div>
 
@@ -226,19 +226,19 @@ Timestamp: ${new Date().toISOString()}
             className={`p-2 rounded-xl border text-xs space-y-1 ${
               isDark
                 ? 'bg-[#12151C] border-[#262C3A] text-[#CBD5E1]'
-                : 'bg-white border-[#E2E8F0] text-[#334155]'
+                : 'bg-white border-[#E5E0D8] text-[#374151]'
             }`}
           >
-            <div className={`text-[11px] ${isDark ? 'text-[#94A3B8]' : 'text-[#64748B]'}`}>
+            <div className={`text-[11px] ${isDark ? 'text-[#94A3B8]' : 'text-[#6B7280]'}`}>
               Marked Answer:{' '}
-              <b className={`font-bold ${isDark ? 'text-[#2DD4BF]' : 'text-[#006A63]'}`}>
+              <b className={`font-bold ${isDark ? 'text-[#2DD4BF]' : 'text-[#0F766E]'}`}>
                 {correctOptionText}
               </b>
             </div>
             {question.hindiMeaning && (
-              <div className={`text-[11px] ${isDark ? 'text-[#94A3B8]' : 'text-[#64748B]'}`}>
+              <div className={`text-[11px] ${isDark ? 'text-[#94A3B8]' : 'text-[#6B7280]'}`}>
                 Hindi Meaning:{' '}
-                <span className={isDark ? 'text-[#E2E8F0]' : 'text-[#0F172A]'}>
+                <span className={isDark ? 'text-[#E2E8F0]' : 'text-[#111318]'}>
                   {question.hindiMeaning}
                 </span>
               </div>
@@ -248,7 +248,7 @@ Timestamp: ${new Date().toISOString()}
 
         {/* Issue Selection */}
         <div className="space-y-1.5">
-          <label className={`text-[11px] font-bold ${isDark ? 'text-[#CBD5E1]' : 'text-[#334155]'}`}>
+          <label className={`text-[11px] font-bold ${isDark ? 'text-[#CBD5E1]' : 'text-[#374151]'}`}>
             What is the issue with this question?
           </label>
           <div className="space-y-1">
@@ -262,10 +262,10 @@ Timestamp: ${new Date().toISOString()}
                     isSelected
                       ? isDark
                         ? 'bg-[#2A1215]/75 border-rose-500/80 text-rose-200 shadow-sm'
-                        : 'bg-[#FEF2F2] border-[#BA1A1A] text-[#7F1D1D] shadow-sm'
+                        : 'bg-[#FEF2F2] border-[#B91C1C] text-[#7F1D1D] shadow-sm'
                       : isDark
                         ? 'bg-[#171B24] hover:bg-[#1E2430] border-[#262C3A] text-[#CBD5E1]'
-                        : 'bg-[#F8FAFC] hover:bg-[#F1F5F9] border-[#E2E8F0] text-[#334155]'
+                        : 'bg-[#FAF8F5] hover:bg-[#F3EFE9] border-[#E5E0D8] text-[#374151]'
                   }`}
                 >
                   <input
@@ -273,7 +273,7 @@ Timestamp: ${new Date().toISOString()}
                     name="report_reason"
                     checked={isSelected}
                     onChange={() => setSelectedReason(reason.id)}
-                    className={`w-3.5 h-3.5 ${isDark ? 'accent-rose-500' : 'accent-[#BA1A1A]'}`}
+                    className={`w-3.5 h-3.5 ${isDark ? 'accent-rose-500' : 'accent-[#B91C1C]'}`}
                   />
                   <span className="text-xs font-medium">{reason.label}</span>
                 </label>
@@ -284,7 +284,7 @@ Timestamp: ${new Date().toISOString()}
 
         {/* Aspirant Note */}
         <div className="space-y-1.5">
-          <label className={`text-[11px] font-bold ${isDark ? 'text-[#CBD5E1]' : 'text-[#334155]'}`}>
+          <label className={`text-[11px] font-bold ${isDark ? 'text-[#CBD5E1]' : 'text-[#374151]'}`}>
             Additional Notes / Correct Explanation:
           </label>
           <textarea
@@ -295,7 +295,7 @@ Timestamp: ${new Date().toISOString()}
             className={`w-full border rounded-xl p-2.5 text-xs focus:outline-none resize-none transition-colors ${
               isDark
                 ? 'bg-[#171B24] border-[#262C3A] text-[#F8FAFC] placeholder-[#64748B] focus:border-rose-400 shadow-inner'
-                : 'bg-[#F8FAFC] border-[#CBD5E1] text-[#0F172A] placeholder-[#94A3B8] focus:border-[#BA1A1A]'
+                : 'bg-[#FAF8F5] border-[#D1C7B8] text-[#111318] placeholder-[#94A3B8] focus:border-[#B91C1C]'
             }`}
           />
         </div>
@@ -308,11 +308,11 @@ Timestamp: ${new Date().toISOString()}
                 className={`p-3 border rounded-2xl text-center text-xs font-semibold flex items-center justify-center gap-2 ${
                   isDark
                     ? 'bg-emerald-950/80 border-emerald-700/60 text-emerald-200'
-                    : 'bg-[#E6F7F5] border-[#99E2DB] text-[#004D47]'
+                    : 'bg-[#F0FDFA] border-[#99E2DB] text-[#004D47]'
                 }`}
               >
                 <CheckCircle2
-                  className={`w-4 h-4 shrink-0 ${isDark ? 'text-[#2DD4BF]' : 'text-[#006A63]'}`}
+                  className={`w-4 h-4 shrink-0 ${isDark ? 'text-[#2DD4BF]' : 'text-[#0F766E]'}`}
                 />
                 <span>Report logged successfully for Admin Review!</span>
               </div>
@@ -322,7 +322,7 @@ Timestamp: ${new Date().toISOString()}
                 className={`w-full font-bold p-2.5 rounded-xl text-xs border transition-colors cursor-pointer ${
                   isDark
                     ? 'bg-[#171B24] hover:bg-[#1E2430] text-[#E2E8F0] border-[#262C3A]'
-                    : 'bg-[#F8FAFC] hover:bg-[#F1F5F9] text-[#0F172A] border-[#CBD5E1]'
+                    : 'bg-[#FAF8F5] hover:bg-[#F3EFE9] text-[#111318] border-[#D1C7B8]'
                 }`}
               >
                 Close
@@ -337,7 +337,7 @@ Timestamp: ${new Date().toISOString()}
                 className={`w-full active:scale-[0.98] disabled:opacity-50 text-white font-extrabold p-3 rounded-2xl text-xs flex items-center justify-center gap-2 transition-all cursor-pointer ${
                   isDark
                     ? 'bg-rose-600 hover:bg-rose-500 shadow-lg shadow-black/40'
-                    : 'bg-[#BA1A1A] hover:bg-[#991B1B] shadow-md shadow-[#BA1A1A]/20'
+                    : 'bg-[#B91C1C] hover:bg-[#991B1B] shadow-md shadow-[#BA1A1A]/20'
                 }`}
               >
                 {isSubmitting ? (
@@ -360,10 +360,10 @@ Timestamp: ${new Date().toISOString()}
                   className={`flex-1 border font-medium p-2 rounded-xl text-[11px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
                     isDark
                       ? 'bg-[#171B24] hover:bg-[#1E2430] border-[#262C3A] text-[#CBD5E1]'
-                      : 'bg-[#F8FAFC] hover:bg-[#F1F5F9] border-[#E2E8F0] text-[#334155]'
+                      : 'bg-[#FAF8F5] hover:bg-[#F3EFE9] border-[#E5E0D8] text-[#374151]'
                   }`}
                 >
-                  <Mail className={`w-3.5 h-3.5 ${isDark ? 'text-[#94A3B8]' : 'text-[#64748B]'}`} />
+                  <Mail className={`w-3.5 h-3.5 ${isDark ? 'text-[#94A3B8]' : 'text-[#6B7280]'}`} />
                   <span>Email Support</span>
                 </button>
                 <button
@@ -372,17 +372,17 @@ Timestamp: ${new Date().toISOString()}
                   className={`flex-1 border font-medium p-2 rounded-xl text-[11px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
                     isDark
                       ? 'bg-[#171B24] hover:bg-[#1E2430] border-[#262C3A] text-[#CBD5E1]'
-                      : 'bg-[#F8FAFC] hover:bg-[#F1F5F9] border-[#E2E8F0] text-[#334155]'
+                      : 'bg-[#FAF8F5] hover:bg-[#F3EFE9] border-[#E5E0D8] text-[#374151]'
                   }`}
                 >
                   {copied ? (
                     <>
-                      <Check className={`w-3.5 h-3.5 ${isDark ? 'text-[#2DD4BF]' : 'text-[#006A63]'}`} />
-                      <span className={isDark ? 'text-[#2DD4BF]' : 'text-[#006A63]'}>Copied!</span>
+                      <Check className={`w-3.5 h-3.5 ${isDark ? 'text-[#2DD4BF]' : 'text-[#0F766E]'}`} />
+                      <span className={isDark ? 'text-[#2DD4BF]' : 'text-[#0F766E]'}>Copied!</span>
                     </>
                   ) : (
                     <>
-                      <Copy className={`w-3.5 h-3.5 ${isDark ? 'text-[#94A3B8]' : 'text-[#64748B]'}`} />
+                      <Copy className={`w-3.5 h-3.5 ${isDark ? 'text-[#94A3B8]' : 'text-[#6B7280]'}`} />
                       <span>Copy Info</span>
                     </>
                   )}

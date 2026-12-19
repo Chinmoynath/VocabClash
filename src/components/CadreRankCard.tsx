@@ -103,7 +103,7 @@ export const CadreRankCard: React.FC<CadreRankCardProps> = ({
   return (
     <div 
       id="govt-service-cadre-card"
-      className="bg-white dark:bg-[#12151C] border border-[#E2E8F0] dark:border-[#1F2430] rounded-2xl p-4 sm:p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] dark:shadow-none space-y-3.5 transition-all"
+      className="bg-white dark:bg-[#12151C] border border-[#E5E0D8] dark:border-[#1F2430] rounded-2xl p-4 sm:p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] dark:shadow-none space-y-3.5 transition-all"
     >
       {/* Top Header: Cadre & LP */}
       <div className="flex items-start justify-between gap-3">
@@ -113,10 +113,10 @@ export const CadreRankCard: React.FC<CadreRankCardProps> = ({
           </div>
 
           <div className="min-w-0">
-            <div className="text-[10px] font-bold tracking-wider uppercase text-[#475569] dark:text-[#94A3B8]">
+            <div className="text-[10px] font-bold tracking-wider uppercase text-[#374151] dark:text-[#94A3B8]">
               Govt Service Rank
             </div>
-            <h2 className="text-base sm:text-lg font-bold text-[#0F172A] dark:text-[#F8FAFC] tracking-tight truncate mt-0.5">
+            <h2 className="text-base sm:text-lg font-bold text-[#111318] dark:text-[#F8FAFC] tracking-tight truncate mt-0.5">
               {cleanTierTitle}
             </h2>
           </div>
@@ -132,7 +132,7 @@ export const CadreRankCard: React.FC<CadreRankCardProps> = ({
               LP
             </span>
           </div>
-          <div className="text-[11px] text-[#475569] dark:text-[#94A3B8] font-medium tabular-nums mt-0.5">
+          <div className="text-[11px] text-[#374151] dark:text-[#94A3B8] font-medium tabular-nums mt-0.5">
             {lpRemaining > 0 ? `${lpRemaining} LP to next tier` : 'Apex Cadre'}
           </div>
         </div>
@@ -141,37 +141,37 @@ export const CadreRankCard: React.FC<CadreRankCardProps> = ({
       {/* Target Cadre Strip (Simple, clickable) */}
       <div 
         onClick={handleEditClick}
-        className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-[#F8FAFC] hover:bg-[#F1F5F9] border border-[#E2E8F0] dark:bg-[#171B24] dark:hover:bg-[#1E2430] dark:border-[#232936] transition-colors cursor-pointer group"
+        className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-[#FAF8F5] hover:bg-[#F3EFE9] border border-[#E5E0D8] dark:bg-[#171B24] dark:hover:bg-[#1E2430] dark:border-[#232936] transition-colors cursor-pointer group"
         title="Click to change target exam"
       >
         <div className="flex items-center gap-2 min-w-0 flex-1">
-          <span className="text-[11px] font-semibold text-[#475569] dark:text-[#94A3B8] shrink-0 flex items-center gap-1">
+          <span className="text-[11px] font-semibold text-[#374151] dark:text-[#94A3B8] shrink-0 flex items-center gap-1">
             <Target className="w-3 h-3 text-[#0051AF] dark:text-[#FBBF24]" />
             <span>Target:</span>
           </span>
           <span className="px-2 py-0.5 rounded-md bg-[#EFF6FF] border border-[#DBEAFE] text-[#0051AF] dark:bg-[#261D0B] dark:border-[#854D0E]/60 dark:text-[#FBBF24] text-[10px] font-bold shrink-0">
             {parsedGoal.tag}
           </span>
-          <span className="text-xs text-[#0F172A] dark:text-[#E2E8F0] truncate font-medium dark:group-hover:text-white transition-colors">
+          <span className="text-xs text-[#111318] dark:text-[#E2E8F0] truncate font-medium dark:group-hover:text-white transition-colors">
             {parsedGoal.detail}
           </span>
         </div>
 
-        <div className="flex items-center gap-1 text-xs text-[#9B2F00] hover:text-[#832700] dark:text-[#FB923C] dark:group-hover:text-[#FDBA74] shrink-0 font-semibold">
+        <div className="flex items-center gap-1 text-xs text-[#C2410C] hover:text-[#9A3412] dark:text-[#FB923C] dark:group-hover:text-[#FDBA74] shrink-0 font-semibold">
           <Pencil className="w-3 h-3" />
           <span>Change</span>
         </div>
       </div>
 
       {/* Cadre Tier Progress Section */}
-      <div className="space-y-1.5 pt-1 border-t border-[#E2E8F0] dark:border-[#1F2430]">
-        <div className="flex items-center justify-between text-xs text-[#475569] dark:text-[#94A3B8]">
-          <span className="text-xs font-semibold text-[#475569] dark:text-[#94A3B8]">Cadre Progress</span>
-          <span className="font-daybreak-mono text-xs font-bold text-[#0F172A] dark:text-[#F8FAFC]">{progressPercent}%</span>
+      <div className="space-y-1.5 pt-1 border-t border-[#E5E0D8] dark:border-[#1F2430]">
+        <div className="flex items-center justify-between text-xs text-[#374151] dark:text-[#94A3B8]">
+          <span className="text-xs font-semibold text-[#374151] dark:text-[#94A3B8]">Cadre Progress</span>
+          <span className="font-daybreak-mono text-xs font-bold text-[#111318] dark:text-[#F8FAFC]">{progressPercent}%</span>
         </div>
 
         {/* Minimal Progress Bar */}
-        <div className="w-full bg-[#F1F5F9] dark:bg-[#1E2430] rounded-full h-2 overflow-hidden">
+        <div className="w-full bg-[#F3EFE9] dark:bg-[#1E2430] rounded-full h-2 overflow-hidden">
           <div
             className="bg-[#B45309] dark:bg-[#EAB308] h-full rounded-full transition-all duration-500"
             style={{ width: `${progressPercent}%` }}

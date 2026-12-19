@@ -1,35 +1,45 @@
 import { isAndroidCapacitor } from '../utils/platform';
-import { ADMOB_ENABLED, isAdDue, recordAdShown } from '../utils/adManager';
+import { ADMOB_ENABLED, ADMOB_BANNER_ENABLED, isAdDue, recordAdShown } from '../utils/adManager';
 import {
   AdMob,
+  BannerAdPluginEvents,
+  BannerAdPosition,
+  BannerAdSize,
   InterstitialAdPluginEvents,
   AdmobConsentStatus,
 } from '@capacitor-community/admob';
 
-export { ADMOB_ENABLED };
+export { ADMOB_ENABLED, ADMOB_BANNER_ENABLED };
 
 /**
  * =======================================================================
  * CENTRAL NATIVE ADMOB SERVICE (CAPACITOR ANDROID ONLY)
  * =======================================================================
- * Configured for INTERSTITIAL ADS ONLY at natural breaks.
- * Native AdMob bottom banners are completely removed and disabled.
- * 
+ * Independent feature flags:
+ * - ADMOB_BANNER_ENABLED: Controls ONLY the anchored adaptive banner on
+ *   the 1v1 Match Results summary screen (2nd completed match onward).
+ * - ADMOB_ENABLED: Controls interstitial/rewarded ads (kept FALSE so
+ *   full-screen video interstitials remain completely disabled).
+ *
  * Strict Guarantees:
- * - NO native AdMob banner displayed at the bottom or anywhere in the app.
- * - BannerAdPosition.BOTTOM_CENTER is completely eliminated.
- * - Zero empty spacing or layout gaps.
- * - Interstitials shown ONLY at natural breaks (after 1v1 match / PYQ session).
- * - Minimum 10-minute cooldown strictly enforced across all ad triggers.
- * - Suppressed for VIP/Premium subscribers (100% ad-free).
+ * - Android Capacitor only (never initializes or loads in web browsers).
+ * - Uses @capacitor-community/admob >= 8.5.1 so banner insets attach to
+ *   the banner's own container without overwriting Capacitor SystemBars'
+ *   root DecorView OnApplyWindowInsetsListener.
+ * - Single-instance banner lifecycle with generation token to prevent
+ *   duplicate banners or stale async shows after navigating away.
+ * - Suppressed for VIP/Premium subscribers and unhydrated subscriptions.
+ * - First completed match (matchesPlayed <= 1) is always ad-free.
  * - Suppressed when device is offline.
- * - Never triggered during active gameplay, matchmaking, login, modals, or app switches.
+ * - Reserves zero space when failed, hidden, or removed.
+ * - Uses Google's official test banner ad unit during development.
  * =======================================================================
  */
 
 // Production AdMob Identifiers from Project Specification
 export const PROD_ADMOB_APP_ID = 'ca-app-pub-6402582146558440~1650072679';
-export const PROD_ADMOB_BANNER_ID = 'ca-app-pub-6402582146558440/9479443308';
+export const PROD_ADMOB_BANNER_ID =
+  import.meta.env.VITE_GOOGLE_ADMOB_UNIT_BANNER || 'ca-app-pub-6402582146558440/4292053355';
 export const PROD_ADMOB_INTERSTITIAL_ID = 'ca-app-pub-6402582146558440/7224124091';
 
 // Google Official Android Test Ad Units (Prevents accidental invalid traffic during dev/review)
@@ -60,25 +70,49 @@ let isInterstitialLoaded = false;
 let isPreparingInterstitial = false;
 let interstitialListenersAttached = false;
 
+// Banner Lifecycle State
+let isBannerShowing = false;
+let isBannerLoading = false;
+let bannerListenersAttached = false;
+let currentBannerHeight = 0;
+let bannerGeneration = 0;
+const bannerHeightListeners = new Set<(height: number) => void>();
+
+function notifyBannerHeight(height: number): void {
+  const safeHeight = Number.isFinite(height) && height > 0 ? Math.ceil(height) : 0;
+  currentBannerHeight = safeHeight;
+  bannerHeightListeners.forEach((cb) => {
+    try {
+      cb(safeHeight);
+    } catch {
+      // Never let a UI subscriber error disrupt ad lifecycle cleanup
+    }
+  });
+}
+
 /**
- * Native banner display is completely disabled.
- * Stubs are retained to ensure backward-compatibility without runtime errors or gaps.
+ * Subscribes to live native banner height changes (in dp/CSS px).
+ * Emits 0 immediately when no banner is displayed, when failed, or on removal.
  */
 export function subscribeBannerHeight(callback: (height: number) => void): () => void {
-  callback(0);
-  return () => {};
+  bannerHeightListeners.add(callback);
+  callback(currentBannerHeight);
+  return () => {
+    bannerHeightListeners.delete(callback);
+  };
 }
 
 export function getCurrentBannerHeight(): number {
-  return 0;
+  return currentBannerHeight;
 }
 
 /**
  * Initializes AdMob SDK and UMP privacy consent on Android Capacitor.
- * Safely resolves as a no-op on web browsers or non-Android environments.
+ * Safely resolves as a no-op on web browsers or when both banner & interstitial flags are off.
+ * Interstitial preloading ONLY runs when ADMOB_ENABLED is explicitly true.
  */
 export async function initNativeAdMob(isPremium: boolean = false): Promise<boolean> {
-  if (!ADMOB_ENABLED || !isAndroidCapacitor()) {
+  if ((!ADMOB_ENABLED && !ADMOB_BANNER_ENABLED) || !isAndroidCapacitor()) {
     return false;
   }
 
@@ -112,16 +146,20 @@ export async function initNativeAdMob(isPremium: boolean = false): Promise<boole
     });
 
     isInitialized = true;
-    console.log(`[AdMob] Native AdMob initialized (testMode: ${IS_TEST_MODE}, interstitialOnly: true)`);
+    console.log(
+      `[AdMob] Native AdMob initialized (testMode: ${IS_TEST_MODE}, bannerEnabled: ${ADMOB_BANNER_ENABLED}, interstitialEnabled: ${ADMOB_ENABLED})`
+    );
 
-    // Clean up any lingering native banner from earlier sessions
-    removeNativeBanner().catch(() => {});
+    // Ensure no lingering native banner survives initialization without aborting an in-flight show
+    if (!isBannerLoading && !isBannerShowing) {
+      AdMob.removeBanner().catch(() => {});
+    }
 
-    // Setup global listeners once
+    // Setup listeners once
     attachGlobalListeners();
 
-    // Pre-load first interstitial in background ONLY for free users
-    if (!isPremium) {
+    // Pre-load first interstitial ONLY when global interstitial flag is explicitly enabled for free users
+    if (ADMOB_ENABLED && !isPremium) {
       prepareInterstitial(false).catch((e) => {
         console.log('[AdMob] Initial interstitial prep deferred:', e);
       });
@@ -137,9 +175,38 @@ export async function initNativeAdMob(isPremium: boolean = false): Promise<boole
 }
 
 function attachGlobalListeners(): void {
-  if (!ADMOB_ENABLED || !isAndroidCapacitor()) return;
+  if (!isAndroidCapacitor()) return;
 
-  if (!interstitialListenersAttached) {
+  if (ADMOB_BANNER_ENABLED && !bannerListenersAttached) {
+    bannerListenersAttached = true;
+
+    AdMob.addListener(BannerAdPluginEvents.SizeChanged, (info) => {
+      if (!isBannerShowing && !isBannerLoading) {
+        notifyBannerHeight(0);
+        return;
+      }
+      const nextHeight = info && typeof info.height === 'number' ? info.height : 0;
+      notifyBannerHeight(nextHeight);
+    });
+
+    AdMob.addListener(BannerAdPluginEvents.Loaded, () => {
+      if (!isBannerShowing && !isBannerLoading) {
+        return;
+      }
+      isBannerLoading = false;
+      isBannerShowing = true;
+      console.log('[AdMob] Match result banner loaded');
+    });
+
+    AdMob.addListener(BannerAdPluginEvents.FailedToLoad, (err) => {
+      console.warn('[AdMob:no-fill] Match result banner failed to load:', err);
+      isBannerLoading = false;
+      isBannerShowing = false;
+      notifyBannerHeight(0);
+    });
+  }
+
+  if (ADMOB_ENABLED && !interstitialListenersAttached) {
     interstitialListenersAttached = true;
 
     AdMob.addListener(InterstitialAdPluginEvents.Loaded, (info) => {
@@ -170,36 +237,144 @@ function attachGlobalListeners(): void {
 }
 
 /**
- * Native banner display is completely disabled.
- * Returns false immediately; BannerAdPosition.BOTTOM_CENTER is not used anywhere.
+ * Displays the anchored adaptive banner exclusively for the 1v1 Match Results screen.
+ * Strictly enforces:
+ * - Android Capacitor only (no-op in browsers)
+ * - Independent ADMOB_BANNER_ENABLED rollback flag
+ * - Subscription hydrated & non-VIP
+ * - First completed match ad-free (matchesPlayed > 1)
+ * - Online check
+ * - Single-instance & generation-token race protection
+ */
+export async function showMatchResultBanner(
+  isPremium: boolean,
+  matchesPlayed: number,
+  subscriptionHydrated: boolean = false
+): Promise<boolean> {
+  if (
+    !ADMOB_BANNER_ENABLED ||
+    !isAndroidCapacitor() ||
+    !subscriptionHydrated ||
+    isPremium ||
+    matchesPlayed <= 1
+  ) {
+    await removeNativeBanner();
+    return false;
+  }
+
+  // Never attempt banner loading while offline
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    await removeNativeBanner();
+    return false;
+  }
+
+  // Prevent duplicate banner instances
+  if (isBannerShowing || isBannerLoading) {
+    return true;
+  }
+
+  const gen = ++bannerGeneration;
+  isBannerLoading = true;
+
+  try {
+    const ready = await initNativeAdMob(isPremium);
+    if (gen !== bannerGeneration) {
+      return false;
+    }
+    if (!ready && !isInitialized) {
+      isBannerLoading = false;
+      isBannerShowing = false;
+      notifyBannerHeight(0);
+      return false;
+    }
+
+    attachGlobalListeners();
+
+    // Ask plugin for expected adaptive height ahead of load so initial layout doesn't jump unnecessarily
+    try {
+      const size = await AdMob.getAdaptiveBannerSize();
+      if (gen === bannerGeneration && size && size.height > 0) {
+        notifyBannerHeight(size.height);
+      }
+    } catch {
+      // Safe fallback: SizeChanged event will report actual height when loaded
+    }
+
+    if (gen !== bannerGeneration) {
+      return false;
+    }
+
+    await AdMob.showBanner({
+      adId: getBannerAdUnitId(),
+      adSize: BannerAdSize.ADAPTIVE_BANNER,
+      position: BannerAdPosition.BOTTOM_CENTER,
+      margin: 0,
+      isTesting: IS_TEST_MODE,
+    });
+
+    if (gen !== bannerGeneration) {
+      // User left the results screen or became VIP while showBanner was awaiting
+      try {
+        await AdMob.removeBanner();
+      } catch {
+        // Ignore if already removed
+      }
+      isBannerLoading = false;
+      isBannerShowing = false;
+      notifyBannerHeight(0);
+      return false;
+    }
+
+    isBannerShowing = true;
+    isBannerLoading = false;
+    return true;
+  } catch (error) {
+    console.warn('[AdMob:banner-failed] showMatchResultBanner error:', error);
+    if (gen === bannerGeneration) {
+      isBannerLoading = false;
+      isBannerShowing = false;
+      notifyBannerHeight(0);
+    }
+    return false;
+  }
+}
+
+/**
+ * Legacy helper retained as a no-op so no global/bottom banner can be accidentally triggered
+ * outside the 1v1 Match Results screen.
  */
 export async function showNativeBanner(_isPremium: boolean): Promise<boolean> {
   return false;
 }
 
 /**
- * No-op: Native banners are completely disabled.
+ * Destroys and removes any active native banner cleanly.
  */
 export async function hideNativeBanner(): Promise<void> {
-  // No-op
+  await removeNativeBanner();
 }
 
 /**
- * No-op: Native banners are completely disabled.
+ * No-op: Banners are strictly scoped to the Match Results screen lifecycle.
  */
 export async function resumeNativeBanner(_isPremium: boolean): Promise<void> {
   // No-op
 }
 
 /**
- * Destroys and cleans up any native banner that might be lingering.
+ * Destroys and cleans up any active or in-flight native banner immediately.
  */
 export async function removeNativeBanner(): Promise<void> {
-  if (!ADMOB_ENABLED || !isAndroidCapacitor()) return;
+  bannerGeneration += 1;
+  isBannerLoading = false;
+  isBannerShowing = false;
+  notifyBannerHeight(0);
+
+  if (!isAndroidCapacitor()) return;
   try {
     await AdMob.removeBanner();
   } catch {
-    // Ignore if not loaded
+    // Ignore if not loaded or already destroyed
   }
 }
 

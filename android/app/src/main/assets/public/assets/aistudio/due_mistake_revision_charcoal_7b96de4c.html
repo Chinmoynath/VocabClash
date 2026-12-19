@@ -1,0 +1,183 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Due Mistake Revision (Charcoal) — VocabPYQ</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            'mono-bg': '#0A0B0E',
+            'mono-surface': '#111318',
+            'mono-elevated': '#181B22',
+            'mono-hover': '#222630',
+            'mono-border': '#272B36',
+            'mono-border-strong': '#3E4454',
+            'mono-white': '#FFFFFF',
+            'mono-secondary': '#D1D5DB',
+            'mono-muted': '#9CA3AF',
+            'terracotta': '#C2410C',
+            'terracotta-bright': '#FB923C',
+            'terracotta-bg': '#3A190A',
+            'terracotta-border': '#8A4423',
+            'teal-fill': '#0F766E',
+            'teal-bright': '#2DD4BF',
+            'teal-bg': '#0D2C28',
+            'teal-border': '#14B8A6',
+            'amber-bright': '#FBBF24',
+            'amber-bg': '#2E2008',
+            'amber-border': '#92400E',
+            'crimson-fill': '#DC2626',
+            'crimson-bright': '#F87171',
+            'crimson-bg': '#331517',
+            'vip-bright': '#C4B5FD',
+            'vip-bg': '#251A3E',
+          },
+          borderRadius: {
+            'sm': '6px',
+            'DEFAULT': '8px',
+            'md': '10px',
+            'lg': '12px',
+            'xl': '16px',
+            'full': '9999px',
+          },
+          spacing: {
+            'gutter-xs': '4px',
+            'gutter-sm': '8px',
+            'gutter-md': '12px',
+            'gutter-lg': '16px',
+            'gutter-xl': '24px',
+            'page-margin': '16px',
+          },
+          fontFamily: {
+            'display': ['"Domine"', 'sans-serif'],
+            'headline': ['"Domine"', 'sans-serif'],
+            'title': ['"Outfit"', 'sans-serif'],
+            'body': ['"Outfit"', 'sans-serif'],
+            'label': ['"Outfit"', 'sans-serif'],
+            'mono': ['"JetBrains Mono"', 'monospace'],
+          },
+          fontSize: {
+            'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.2px', fontWeight: '700' }],
+            'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+            'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+            'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+            'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+            'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.3px', fontWeight: '600' }],
+            'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.4px', fontWeight: '600' }],
+            'mono-md': ['13px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '600' }],
+          },
+        },
+      },
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Domine:wght@600;700&amp;family=Outfit:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500;600&amp;family=Noto+Sans+Devanagari:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-mono-bg text-mono-white font-body antialiased">
+  <div class="min-h-[884px] max-w-md mx-auto bg-mono-bg flex flex-col justify-center px-page-margin py-gutter-xl" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Revision Modal Container -->
+    <main class="bg-mono-surface border border-mono-border rounded-xl overflow-hidden flex flex-col">
+
+      <!-- Modal Header -->
+      <header class="px-gutter-lg py-gutter-md border-b border-mono-border flex items-center justify-between gap-gutter-sm">
+        <div class="flex items-center gap-gutter-md">
+          <div class="w-10 h-10 rounded-lg bg-terracotta-bg border border-terracotta-border text-terracotta-bright flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true">psychology</span>
+          </div>
+          <div class="flex flex-col">
+            <h1 class="font-title text-label-lg text-mono-white uppercase tracking-wide">Due Mistake Revision</h1>
+            <span class="font-body text-label-md text-mono-muted tabular-nums">Micro-Session (10 of 191 due)</span>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-gutter-sm shrink-0">
+          <span class="font-mono text-mono-md px-gutter-md py-gutter-xs rounded-lg bg-mono-elevated border border-mono-border text-mono-secondary tabular-nums">1 / 10</span>
+          <button type="button" aria-label="Close session" class="w-8 h-8 rounded-lg flex items-center justify-center text-mono-muted hover:text-mono-white hover:bg-mono-hover">
+            <span class="material-symbols-outlined text-title-md">close</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Progress Bar -->
+      <div class="px-gutter-lg pt-gutter-lg">
+        <div class="w-full h-1.5 rounded-full bg-mono-elevated overflow-hidden">
+          <div class="h-1.5 rounded-full bg-terracotta-bright w-1/12"></div>
+        </div>
+      </div>
+
+      <!-- Word Card -->
+      <section class="p-gutter-lg">
+        <div class="bg-mono-elevated border border-mono-border rounded-xl p-gutter-lg flex flex-col gap-gutter-lg">
+
+          <!-- Category & Missed Badge -->
+          <div class="flex items-center justify-between gap-gutter-sm">
+            <span class="font-label text-label-md text-teal-bright uppercase tracking-wider">Synonym</span>
+            <span class="font-label text-label-sm px-gutter-md py-gutter-xs rounded-full bg-crimson-bg border border-crimson-fill text-crimson-bright tabular-nums">2× Missed</span>
+          </div>
+
+          <!-- Target Word -->
+          <div>
+            <h2 class="font-headline text-headline-lg text-mono-white uppercase tracking-wide">LUCID</h2>
+          </div>
+
+          <!-- Definition Prompt Box -->
+          <div class="bg-mono-surface border border-mono-border rounded-lg p-gutter-md flex flex-col gap-gutter-xs">
+            <p class="font-body text-body-md text-mono-secondary">Expressed clearly; easy to understand; bright.</p>
+            <p class="font-body text-body-md text-terracotta-bright">स्पष्ट / बोधगम्य</p>
+          </div>
+
+          <!-- Reveal Action Button -->
+          <button type="button" id="reveal-btn" class="w-full bg-mono-surface border border-mono-border-strong border-dashed rounded-lg py-gutter-md px-gutter-lg flex items-center justify-center gap-gutter-sm text-mono-white hover:bg-mono-hover">
+            <span class="material-symbols-outlined text-title-md text-terracotta-bright" aria-hidden="true">visibility</span>
+            <span class="font-label text-label-lg">Tap to Reveal Meaning &amp; Answer</span>
+          </button>
+
+          <!-- Revealed Answer State (hidden by default) -->
+          <div id="answer-box" hidden class="bg-teal-bg border border-teal-border rounded-lg p-gutter-md flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-sm text-teal-bright uppercase">Correct Synonym</span>
+            <span class="font-title text-title-md text-mono-white">Clear / Pellucid</span>
+          </div>
+
+        </div>
+      </section>
+    </main>
+
+  </div>
+
+  <script>
+    (function () {
+      const btn = document.getElementById('reveal-btn');
+      const box = document.getElementById('answer-box');
+      if (btn && box) {
+        btn.addEventListener('click', function () {
+          const isHidden = box.hasAttribute('hidden');
+          if (isHidden) {
+            box.removeAttribute('hidden');
+          } else {
+            box.setAttribute('hidden', '');
+          }
+        });
+      }
+    })();
+  </script>
+
+
+</body></html>

@@ -43,7 +43,7 @@ export const NotificationPermissionPrompt: React.FC<NotificationPermissionPrompt
       className={`fixed bottom-20 md:bottom-6 right-3 left-3 sm:left-auto sm:right-6 sm:w-[376px] z-40 backdrop-blur-xl rounded-2xl p-4 transition-colors ${
         isDark
           ? 'bg-[#12151C]/95 border border-[#272B36] shadow-[0_20px_40px_rgba(0,0,0,0.65)] text-[#F8FAFC]'
-          : 'bg-white/95 border border-[#E2E8F0] shadow-[0_14px_34px_rgba(15,23,42,0.12)] text-[#0F172A]'
+          : 'bg-white/95 border border-[#E5E0D8] shadow-[0_14px_34px_rgba(15,23,42,0.12)] text-[#111318]'
       }`}
     >
       <div className="flex items-start gap-3">
@@ -60,7 +60,7 @@ export const NotificationPermissionPrompt: React.FC<NotificationPermissionPrompt
           <div className="flex items-start justify-between gap-2">
             <h3
               className={`text-sm font-bold leading-snug ${
-                isDark ? 'text-[#F8FAFC]' : 'text-[#0F172A]'
+                isDark ? 'text-[#F8FAFC]' : 'text-[#111318]'
               }`}
             >
               Stay consistent with study reminders?
@@ -72,7 +72,7 @@ export const NotificationPermissionPrompt: React.FC<NotificationPermissionPrompt
               className={`p-1 rounded-lg transition cursor-pointer shrink-0 ${
                 isDark
                   ? 'text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#1E2430]'
-                  : 'text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9]'
+                  : 'text-[#6B7280] hover:text-[#111318] hover:bg-[#F3EFE9]'
               }`}
             >
               <X className="w-4 h-4" />
@@ -84,7 +84,7 @@ export const NotificationPermissionPrompt: React.FC<NotificationPermissionPrompt
               className={`text-[11px] rounded-lg px-2.5 py-1.5 mt-2 border ${
                 isDark
                   ? 'text-[#FDBA74] bg-[#2B160C] border-[#8A4423]'
-                  : 'text-[#9B2F00] bg-[#FFEDE8] border-[#FFD6C9]'
+                  : 'text-[#C2410C] bg-[#FFF7ED] border-[#FDBA74]'
               }`}
             >
               {feedback}
@@ -99,7 +99,7 @@ export const NotificationPermissionPrompt: React.FC<NotificationPermissionPrompt
               className={`flex-1 py-2 px-3 rounded-xl disabled:opacity-60 text-white font-bold text-xs transition cursor-pointer whitespace-nowrap ${
                 isDark
                   ? 'bg-[#C8430D] hover:bg-[#D94E14]'
-                  : 'bg-[#9B2F00] hover:bg-[#832700]'
+                  : 'bg-[#C2410C] hover:bg-[#9A3412]'
               }`}
             >
               {isRequesting ? 'Enabling...' : 'Enable Reminders'}
@@ -111,7 +111,7 @@ export const NotificationPermissionPrompt: React.FC<NotificationPermissionPrompt
               className={`py-2 px-3 rounded-xl border font-semibold text-xs transition cursor-pointer whitespace-nowrap ${
                 isDark
                   ? 'bg-[#171B24] hover:bg-[#1E2430] border-[#2B3242] text-[#CBD5E1] hover:text-[#F8FAFC]'
-                  : 'bg-[#F8FAFC] hover:bg-[#F1F5F9] border-[#E2E8F0] text-[#475569] hover:text-[#0F172A]'
+                  : 'bg-[#FAF8F5] hover:bg-[#F3EFE9] border-[#E5E0D8] text-[#374151] hover:text-[#111318]'
               }`}
             >
               Maybe Later
@@ -120,12 +120,12 @@ export const NotificationPermissionPrompt: React.FC<NotificationPermissionPrompt
 
           <div
             className={`flex items-center gap-1.5 mt-2 text-[10px] ${
-              isDark ? 'text-[#94A3B8]' : 'text-[#64748B]'
+              isDark ? 'text-[#94A3B8]' : 'text-[#6B7280]'
             }`}
           >
             <ShieldCheck
               className={`w-3.5 h-3.5 shrink-0 ${
-                isDark ? 'text-[#2DD4BF]' : 'text-[#006A63]'
+                isDark ? 'text-[#2DD4BF]' : 'text-[#0F766E]'
               }`}
             />
             <span>You can pause or customize reminders anytime.</span>

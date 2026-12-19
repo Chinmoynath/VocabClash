@@ -69,7 +69,8 @@ import {
   registerWithEmailPassword,
   sendPasswordReset,
   logOut,
-  getFriendlyAuthErrorMessage 
+  getFriendlyAuthErrorMessage,
+  isExpectedAuthError
 } from '../services/firebaseService';
 import {
   needsEmailVerification,
@@ -360,7 +361,9 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
         setEmailAuthMode('signin');
       }
     } catch (err: any) {
-      console.error('Email Auth Error in Friend Lobby:', err);
+      if (!isExpectedAuthError(err)) {
+        console.error('Email Auth Error in Friend Lobby:', { code: err?.code || 'unknown', message: err?.message || String(err) });
+      }
       setAuthError(getFriendlyAuthErrorMessage(err));
     } finally {
       setIsSubmittingEmail(false);
@@ -592,9 +595,9 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
       case 'synonyms':
         return <RefreshCw className="w-4 h-4 text-[#0051AF]" />;
       case 'antonyms':
-        return <ArrowLeftRight className="w-4 h-4 text-[#006A63]" />;
+        return <ArrowLeftRight className="w-4 h-4 text-[#0F766E]" />;
       case 'ows':
-        return <Target className="w-4 h-4 text-[#9B2F00]" />;
+        return <Target className="w-4 h-4 text-[#C2410C]" />;
       case 'idioms':
         return <FileText className="w-4 h-4 text-[#B45309]" />;
       default:
@@ -606,8 +609,8 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
     const isCodeComplete = joinCodeDigits.join('').length === 6;
 
     return (
-      <div className="fixed inset-0 z-50 bg-[#0F172A]/45 backdrop-blur-sm flex items-center justify-center p-3.5 sm:p-4 overflow-y-auto animate-in fade-in duration-200">
-        <div className="w-full max-w-md sm:max-w-lg bg-white border border-[#E2E8F0] rounded-2xl p-5 sm:p-6 shadow-xl relative overflow-hidden text-[#0F172A] my-auto flex flex-col gap-4">
+      <div className="fixed inset-0 z-50 bg-[#111318]/45 backdrop-blur-sm flex items-center justify-center p-3.5 sm:p-4 overflow-y-auto animate-in fade-in duration-200">
+        <div className="w-full max-w-md sm:max-w-lg bg-white border border-[#E5E0D8] rounded-2xl p-5 sm:p-6 shadow-xl relative overflow-hidden text-[#111318] my-auto flex flex-col gap-4">
 
           {/* Header */}
           <header className="flex flex-col items-center text-center gap-2 relative pt-0.5">
@@ -615,34 +618,34 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
               type="button"
               onClick={handleLeaveLobby}
               aria-label="Close friend lobby"
-              className="absolute top-0 right-0 inline-flex items-center justify-center w-9 h-9 rounded-full bg-white text-[#475569] hover:text-[#0F172A] border border-[#E2E8F0] hover:bg-[#F8FAFC] transition-colors cursor-pointer z-10"
+              className="absolute top-0 right-0 inline-flex items-center justify-center w-9 h-9 rounded-full bg-white text-[#374151] hover:text-[#111318] border border-[#E5E0D8] hover:bg-[#FAF8F5] transition-colors cursor-pointer z-10"
             >
               <X className="w-4 h-4" />
             </button>
 
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EFF6FF] text-[#0051AF] border border-[#E2E8F0]">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EFF6FF] text-[#0051AF] border border-[#E5E0D8]">
               <Users className="w-3.5 h-3.5 text-[#0051AF]" />
               <span className="font-mono text-[11px] font-semibold tracking-wider uppercase">PLAY WITH FRIEND</span>
             </span>
 
-            <h2 className="font-['Domine',serif] text-2xl font-bold tracking-tight text-[#0F172A] leading-tight">
+            <h2 className="font-['Domine',serif] text-2xl font-bold tracking-tight text-[#111318] leading-tight">
               Custom 1v1 Friend Lobby
             </h2>
 
-            <p className="text-sm text-[#475569] text-pretty max-w-sm leading-snug">
+            <p className="text-sm text-[#374151] text-pretty max-w-sm leading-snug">
               Duel your friends, study partners, or coaching mates on identical PYQs
             </p>
           </header>
 
           {/* Offline Notice Banner */}
           {!network.isOnline && (
-            <div className="p-3 rounded-xl bg-[#FEF2F2] border border-[#BA1A1A]/30 text-[#93000A] text-xs flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-white border border-[#BA1A1A]/20 flex items-center justify-center text-[#BA1A1A] shrink-0">
+            <div className="p-3 rounded-xl bg-[#FEF2F2] border border-[#B91C1C]/30 text-[#93000A] text-xs flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-lg bg-white border border-[#B91C1C]/20 flex items-center justify-center text-[#B91C1C] shrink-0">
                 <WifiOff className="w-4 h-4" />
               </div>
               <div className="flex-1 min-w-0">
                 <p className="font-semibold text-[#93000A]">Device is Offline</p>
-                <p className="text-[11px] text-[#BA1A1A]">Connect to the internet to create or join a friend lobby.</p>
+                <p className="text-[11px] text-[#B91C1C]">Connect to the internet to create or join a friend lobby.</p>
               </div>
             </div>
           )}
@@ -651,7 +654,7 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
           {activeLobby ? (
             <div className="flex flex-col gap-4">
               {/* Room Code Card */}
-              <section className="bg-[#F8FAFC] border border-[#B45309] rounded-2xl p-4 flex flex-col items-center gap-3">
+              <section className="bg-[#FAF8F5] border border-[#B45309] rounded-2xl p-4 flex flex-col items-center gap-3">
                 <div className="flex items-center gap-2">
                   <span className="font-mono text-[11px] font-semibold text-[#B45309] tracking-wider uppercase">
                     ROOM CODE
@@ -666,7 +669,7 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
                   {activeLobby.code.split('').map((digit, idx) => (
                     <div
                       key={idx}
-                      className="h-12 rounded-lg bg-white border-2 border-[#B45309] flex items-center justify-center font-mono text-lg font-semibold text-[#0F172A] tabular-nums"
+                      className="h-12 rounded-lg bg-white border-2 border-[#B45309] flex items-center justify-center font-mono text-lg font-semibold text-[#111318] tabular-nums"
                     >
                       {digit}
                     </div>
@@ -678,10 +681,10 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
                   <button
                     type="button"
                     onClick={() => handleCopyCode(activeLobby.code)}
-                    className="inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-white hover:bg-[#F1F5F9] active:scale-[0.98] border border-[#E2E8F0] text-xs font-semibold text-[#0F172A] transition-all cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-white hover:bg-[#F3EFE9] active:scale-[0.98] border border-[#E5E0D8] text-xs font-semibold text-[#111318] transition-all cursor-pointer"
                   >
                     {copiedCode ? (
-                      <Check className="w-3.5 h-3.5 text-[#006A63] shrink-0" />
+                      <Check className="w-3.5 h-3.5 text-[#0F766E] shrink-0" />
                     ) : (
                       <Copy className="w-3.5 h-3.5 text-[#B45309] shrink-0" />
                     )}
@@ -691,7 +694,7 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
                   <button
                     type="button"
                     onClick={() => handleShareWhatsApp(activeLobby.code)}
-                    className="inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-[#006A63] hover:bg-[#00544E] active:scale-[0.98] text-xs font-semibold text-white transition-all cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-[#0F766E] hover:bg-[#00544E] active:scale-[0.98] text-xs font-semibold text-white transition-all cursor-pointer"
                   >
                     <Share2 className="w-3.5 h-3.5 shrink-0" />
                     <span className="truncate">WhatsApp Invite</span>
@@ -701,10 +704,10 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
                 <button
                   type="button"
                   onClick={() => handleCopyLink(activeLobby.code)}
-                  className="inline-flex items-center justify-center gap-1.5 py-1.5 px-3.5 rounded-full bg-white hover:bg-[#EFF6FF] active:scale-[0.98] border border-[#E2E8F0] text-[11px] font-semibold text-[#0051AF] transition-all cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 py-1.5 px-3.5 rounded-full bg-white hover:bg-[#EFF6FF] active:scale-[0.98] border border-[#E5E0D8] text-[11px] font-semibold text-[#0051AF] transition-all cursor-pointer"
                 >
                   {copiedLink ? (
-                    <Check className="w-3.5 h-3.5 text-[#006A63]" />
+                    <Check className="w-3.5 h-3.5 text-[#0F766E]" />
                   ) : (
                     <Sparkles className="w-3.5 h-3.5 text-[#0051AF]" />
                   )}
@@ -713,22 +716,22 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
               </section>
 
               {/* Match Config Strip */}
-              <div className="bg-[#F1F5F9] rounded-xl px-3.5 py-2 border border-[#E2E8F0] flex items-center justify-between gap-2 text-[11px]">
-                <span className="text-[#475569] font-medium">
+              <div className="bg-[#F3EFE9] rounded-xl px-3.5 py-2 border border-[#E5E0D8] flex items-center justify-between gap-2 text-[11px]">
+                <span className="text-[#374151] font-medium">
                   Exam: <strong className="font-semibold text-[#0051AF]">{activeLobby.exam}</strong>
                 </span>
-                <span className="text-[#475569] font-medium">
+                <span className="text-[#374151] font-medium">
                   Topic: <strong className="font-semibold text-[#B45309] capitalize">{activeLobby.category}</strong>
                 </span>
-                <span className="text-[#475569] font-medium">
-                  Length: <strong className="font-mono font-semibold text-[#006A63] tabular-nums">{activeLobby.roundCount} Qs</strong>
+                <span className="text-[#374151] font-medium">
+                  Length: <strong className="font-mono font-semibold text-[#0F766E] tabular-nums">{activeLobby.roundCount} Qs</strong>
                 </span>
               </div>
 
               {/* Host vs Guest Head-to-Head Cards */}
               <section className="relative grid grid-cols-2 gap-2.5 items-stretch">
                 {/* Host Card */}
-                <div className="bg-[#F8FAFC] border border-[#B45309] rounded-2xl p-3.5 flex flex-col items-center text-center gap-1.5">
+                <div className="bg-[#FAF8F5] border border-[#B45309] rounded-2xl p-3.5 flex flex-col items-center text-center gap-1.5">
                   <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FEF3C7] text-[#B45309] font-mono text-[11px] font-semibold uppercase">
                     <Award className="w-3 h-3" />
                     <span>HOST</span>
@@ -738,31 +741,31 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
                     photoURL={activeLobby.host.photoURL}
                     avatar={activeLobby.host.avatar || '👨‍💼'}
                     name={activeLobby.host.name}
-                    className="w-12 h-12 rounded-full bg-[#FFEDE8] text-[#9B2F00] border border-[#9B2F00] flex items-center justify-center text-2xl shrink-0 overflow-hidden my-0.5"
+                    className="w-12 h-12 rounded-full bg-[#FFF7ED] text-[#C2410C] border border-[#C2410C] flex items-center justify-center text-2xl shrink-0 overflow-hidden my-0.5"
                   />
 
-                  <span className="font-semibold text-[15px] text-[#0F172A] truncate w-full leading-tight">
+                  <span className="font-semibold text-[15px] text-[#111318] truncate w-full leading-tight">
                     {activeLobby.host.name}
                   </span>
                   <span className="font-mono text-[11px] font-semibold text-[#B45309] tabular-nums">
                     {activeLobby.host.rankPoints} LP
                   </span>
-                  <span className="text-[11px] text-[#475569] truncate max-w-full">
+                  <span className="text-[11px] text-[#374151] truncate max-w-full">
                     {activeLobby.host.targetExam}
                   </span>
-                  <span className="mt-0.5 px-2.5 py-1 rounded-full bg-[#E6F7F5] text-[#006A63] text-[11px] font-semibold">
+                  <span className="mt-0.5 px-2.5 py-1 rounded-full bg-[#F0FDFA] text-[#0F766E] text-[11px] font-semibold">
                     Ready to Battle
                   </span>
                 </div>
 
                 {/* Center VS Badge */}
-                <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-[#9B2F00] text-white border-2 border-white flex items-center justify-center z-20 shadow-sm">
+                <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-[#C2410C] text-white border-2 border-white flex items-center justify-center z-20 shadow-sm">
                   <span className="font-mono text-[11px] font-semibold">VS</span>
                 </div>
 
                 {/* Guest Card */}
                 {activeLobby.guest ? (
-                  <div className="bg-[#F8FAFC] border border-[#006A63] rounded-2xl p-3.5 flex flex-col items-center text-center gap-1.5 animate-in zoom-in-95 duration-200">
+                  <div className="bg-[#FAF8F5] border border-[#0F766E] rounded-2xl p-3.5 flex flex-col items-center text-center gap-1.5 animate-in zoom-in-95 duration-200">
                     <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#EFF6FF] text-[#0051AF] font-mono text-[11px] font-semibold uppercase">
                       <span>CHALLENGER</span>
                     </span>
@@ -774,26 +777,26 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
                       className="w-12 h-12 rounded-full bg-[#EFF6FF] text-[#0051AF] border border-[#0051AF] flex items-center justify-center text-2xl shrink-0 overflow-hidden my-0.5"
                     />
 
-                    <span className="font-semibold text-[15px] text-[#0F172A] truncate w-full leading-tight">
+                    <span className="font-semibold text-[15px] text-[#111318] truncate w-full leading-tight">
                       {activeLobby.guest.name}
                     </span>
                     <span className="font-mono text-[11px] font-semibold text-[#0051AF] tabular-nums">
                       {activeLobby.guest.rankPoints} LP
                     </span>
-                    <span className="text-[11px] text-[#475569] truncate max-w-full">
+                    <span className="text-[11px] text-[#374151] truncate max-w-full">
                       {activeLobby.guest.targetExam}
                     </span>
-                    <span className="mt-0.5 px-2.5 py-1 rounded-full bg-[#E6F7F5] text-[#006A63] text-[11px] font-semibold inline-flex items-center gap-1">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#006A63] animate-pulse" />
+                    <span className="mt-0.5 px-2.5 py-1 rounded-full bg-[#F0FDFA] text-[#0F766E] text-[11px] font-semibold inline-flex items-center gap-1">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#0F766E] animate-pulse" />
                       <span>Connected</span>
                     </span>
                   </div>
                 ) : (
-                  <div className="bg-white border border-dashed border-[#64748B] rounded-2xl p-3.5 flex flex-col items-center justify-center text-center gap-1.5">
-                    <div className="w-12 h-12 rounded-full bg-[#F1F5F9] text-[#475569] flex items-center justify-center my-0.5">
+                  <div className="bg-white border border-dashed border-[#6B7280] rounded-2xl p-3.5 flex flex-col items-center justify-center text-center gap-1.5">
+                    <div className="w-12 h-12 rounded-full bg-[#F3EFE9] text-[#374151] flex items-center justify-center my-0.5">
                       <Users className="w-5 h-5" />
                     </div>
-                    <span className="font-semibold text-xs text-[#0F172A]">
+                    <span className="font-semibold text-xs text-[#111318]">
                       Waiting for Friend...
                     </span>
                     <span className="font-mono text-[11px] font-semibold text-[#B45309] tabular-nums">
@@ -816,8 +819,8 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
                     onClick={handleStartLobbyMatch}
                     className={`w-full inline-flex items-center justify-center gap-2 px-4 py-3.5 rounded-xl transition-all ${
                       activeLobby.guest
-                        ? 'bg-[#9B2F00] hover:bg-[#7A2400] active:scale-[0.98] text-white font-semibold text-sm tracking-wide uppercase cursor-pointer shadow-sm'
-                        : 'bg-white text-[#0F172A] border border-[#E2E8F0] font-mono text-xs font-semibold tracking-wide uppercase cursor-not-allowed'
+                        ? 'bg-[#C2410C] hover:bg-[#9A3412] active:scale-[0.98] text-white font-semibold text-sm tracking-wide uppercase cursor-pointer shadow-sm'
+                        : 'bg-white text-[#111318] border border-[#E5E0D8] font-mono text-xs font-semibold tracking-wide uppercase cursor-not-allowed'
                     }`}
                   >
                     {isStartingDuel ? (
@@ -832,22 +835,22 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
                       </>
                     ) : (
                       <>
-                        <Hourglass className="w-4 h-4 text-[#0F172A]" />
+                        <Hourglass className="w-4 h-4 text-[#111318]" />
                         <span>WAITING FOR FRIEND TO JOIN...</span>
                       </>
                     )}
                   </button>
                 ) : guestBattleError ? (
-                  <div className="bg-[#FEF2F2] border border-[#BA1A1A]/35 rounded-xl p-3.5 text-center space-y-2.5">
+                  <div className="bg-[#FEF2F2] border border-[#B91C1C]/35 rounded-xl p-3.5 text-center space-y-2.5">
                     <div className="flex items-center justify-center gap-2 text-[#93000A] text-xs font-semibold">
-                      <AlertCircle className="w-4 h-4 text-[#BA1A1A] shrink-0" />
+                      <AlertCircle className="w-4 h-4 text-[#B91C1C] shrink-0" />
                       <span>{guestBattleError}</span>
                     </div>
                     {!guestBattlePermissionDenied && (
                       <button
                         type="button"
                         onClick={() => handleGuestFetchAndLaunch(activeLobby)}
-                        className="w-full py-2.5 px-4 rounded-xl bg-[#9B2F00] hover:bg-[#7A2400] active:scale-[0.98] text-white text-xs font-semibold uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                        className="w-full py-2.5 px-4 rounded-xl bg-[#C2410C] hover:bg-[#9A3412] active:scale-[0.98] text-white text-xs font-semibold uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all cursor-pointer"
                       >
                         <RefreshCw className="w-3.5 h-3.5" />
                         <span>Couldn't load the battle. Tap to retry</span>
@@ -860,7 +863,7 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
                       <Loader2 className="w-4 h-4 animate-spin text-[#B45309]" />
                       <span>Joining duel battle...</span>
                     </div>
-                    <p className="text-[11px] text-[#475569]">
+                    <p className="text-[11px] text-[#374151]">
                       Synchronizing battle questions with host...
                     </p>
                   </div>
@@ -870,7 +873,7 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
                       <Loader2 className="w-4 h-4 animate-spin text-[#0051AF]" />
                       <span>Waiting for Host ({activeLobby.host.name}) to start match...</span>
                     </div>
-                    <p className="text-[11px] text-[#475569]">
+                    <p className="text-[11px] text-[#374151]">
                       The duel will begin automatically for both of you in real-time.
                     </p>
                   </div>
@@ -879,7 +882,7 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
                 <button
                   type="button"
                   onClick={handleLeaveLobby}
-                  className="w-full mt-2 py-2 text-center text-xs text-[#64748B] hover:text-[#BA1A1A] transition-colors font-medium cursor-pointer"
+                  className="w-full mt-2 py-2 text-center text-xs text-[#6B7280] hover:text-[#B91C1C] transition-colors font-medium cursor-pointer"
                 >
                   {isHost ? 'Cancel & Close Room' : 'Leave Room'}
                 </button>
@@ -895,15 +898,15 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FEF3C7] text-[#B45309] border border-[#FDE68A] font-mono text-[11px] font-semibold uppercase tracking-wider">
                   Email Verification Required
                 </span>
-                <h3 className="font-['Domine',serif] text-[18px] leading-6 font-semibold text-[#0F172A] pt-1">
+                <h3 className="font-['Domine',serif] text-[18px] leading-6 font-semibold text-[#111318] pt-1">
                   Verify Your Email to Duel Friends
                 </h3>
-                <p className="text-xs text-[#475569] max-w-sm mx-auto leading-relaxed">
-                  Please verify <span className="font-bold text-[#0F172A]">{currentUser.email}</span> before hosting or joining private 6-digit Friend Lobbies.
+                <p className="text-xs text-[#374151] max-w-sm mx-auto leading-relaxed">
+                  Please verify <span className="font-bold text-[#111318]">{currentUser.email}</span> before hosting or joining private 6-digit Friend Lobbies.
                 </p>
               </div>
               {authError && (
-                <div className="text-xs text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-xl p-2.5">
+                <div className="text-xs text-[#B91C1C] bg-[#FEF2F2] border border-[#FCA5A5] rounded-xl p-2.5">
                   {authError}
                 </div>
               )}
@@ -941,20 +944,20 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
                       setIsRefreshingVerification(false);
                     }
                   }}
-                  className="w-full py-2.5 px-4 rounded-xl bg-[#F8FAFC] hover:bg-[#F1F5F9] border border-[#E2E8F0] text-[#0F172A] font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+                  className="w-full py-2.5 px-4 rounded-xl bg-[#FAF8F5] hover:bg-[#F3EFE9] border border-[#E5E0D8] text-[#111318] font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${isRefreshingVerification ? 'animate-spin' : ''}`} />
                   <span>I&apos;ve Verified (Refresh Status)</span>
                 </button>
               </div>
-              <div className="flex items-center justify-between pt-2 border-t border-[#E2E8F0] text-xs">
+              <div className="flex items-center justify-between pt-2 border-t border-[#E5E0D8] text-xs">
                 <button
                   type="button"
                   onClick={() => {
                     soundManager.playTap();
                     onClose();
                   }}
-                  className="text-[#006A63] font-bold hover:underline cursor-pointer"
+                  className="text-[#0F766E] font-bold hover:underline cursor-pointer"
                 >
                   Continue Solo Practice
                 </button>
@@ -979,38 +982,38 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
                   <Users className="w-7 h-7" />
                 </div>
 
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#E6F7F5] text-[#006A63] border border-[#E2E8F0]">
-                  <ShieldCheck className="w-3.5 h-3.5 text-[#006A63]" />
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F0FDFA] text-[#0F766E] border border-[#E5E0D8]">
+                  <ShieldCheck className="w-3.5 h-3.5 text-[#0F766E]" />
                   <span className="font-mono text-[11px] font-semibold tracking-wider uppercase">
                     VERIFIED 1V1 ASPIRANT LOBBY
                   </span>
                 </span>
 
                 <div className="flex flex-col gap-1">
-                  <h3 className="font-['Domine',serif] text-[18px] leading-6 font-semibold text-[#0F172A]">
+                  <h3 className="font-['Domine',serif] text-[18px] leading-6 font-semibold text-[#111318]">
                     {initialCode ? `Sign in to Join Room #${initialCode}` : 'Sign In to Duel Friends'}
                   </h3>
-                  <p className="text-sm text-[#475569] max-w-sm mx-auto leading-relaxed text-pretty">
+                  <p className="text-sm text-[#374151] max-w-sm mx-auto leading-relaxed text-pretty">
                     Sign in with Google or your Email to create private 6-digit rooms and duel study partners with verified stats.
                   </p>
                 </div>
 
                 {/* 3 Feature Highlights */}
                 <div className="w-full grid grid-cols-3 gap-1.5 sm:gap-2 items-stretch">
-                  <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl p-2.5 flex flex-col items-start text-left gap-1">
-                    <Shield className="w-4 h-4 text-[#9B2F00]" />
-                    <span className="text-xs font-semibold text-[#0F172A] leading-tight">Real Profile</span>
-                    <span className="text-[11px] text-[#475569] leading-tight">Unique UID &amp; Stats</span>
+                  <div className="bg-[#FAF8F5] border border-[#E5E0D8] rounded-xl p-2.5 flex flex-col items-start text-left gap-1">
+                    <Shield className="w-4 h-4 text-[#C2410C]" />
+                    <span className="text-xs font-semibold text-[#111318] leading-tight">Real Profile</span>
+                    <span className="text-[11px] text-[#374151] leading-tight">Unique UID &amp; Stats</span>
                   </div>
-                  <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl p-2.5 flex flex-col items-start text-left gap-1">
-                    <BarChart3 className="w-4 h-4 text-[#006A63]" />
-                    <span className="text-xs font-semibold text-[#0F172A] leading-tight">Live Sync</span>
-                    <span className="text-[11px] text-[#475569] leading-tight">Instant score &amp; LP</span>
+                  <div className="bg-[#FAF8F5] border border-[#E5E0D8] rounded-xl p-2.5 flex flex-col items-start text-left gap-1">
+                    <BarChart3 className="w-4 h-4 text-[#0F766E]" />
+                    <span className="text-xs font-semibold text-[#111318] leading-tight">Live Sync</span>
+                    <span className="text-[11px] text-[#374151] leading-tight">Instant score &amp; LP</span>
                   </div>
-                  <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl p-2.5 flex flex-col items-start text-left gap-1">
+                  <div className="bg-[#FAF8F5] border border-[#E5E0D8] rounded-xl p-2.5 flex flex-col items-start text-left gap-1">
                     <Swords className="w-4 h-4 text-[#0051AF]" />
-                    <span className="text-xs font-semibold text-[#0F172A] leading-tight">PYQ Battles</span>
-                    <span className="text-[11px] text-[#475569] leading-tight">Synced 1v1 rounds</span>
+                    <span className="text-xs font-semibold text-[#111318] leading-tight">PYQ Battles</span>
+                    <span className="text-[11px] text-[#374151] leading-tight">Synced 1v1 rounds</span>
                   </div>
                 </div>
               </section>
@@ -1020,11 +1023,11 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
                 type="button"
                 disabled={isSigningIn || isSubmittingEmail}
                 onClick={() => handleGoogleSignInGate(false)}
-                className="w-full inline-flex items-center justify-center gap-2.5 px-4 py-3 rounded-xl bg-white hover:bg-[#F8FAFC] active:scale-[0.98] border border-[#E2E8F0] text-[#0F172A] font-semibold text-sm transition-all cursor-pointer disabled:opacity-60"
+                className="w-full inline-flex items-center justify-center gap-2.5 px-4 py-3 rounded-xl bg-white hover:bg-[#FAF8F5] active:scale-[0.98] border border-[#E5E0D8] text-[#111318] font-semibold text-sm transition-all cursor-pointer disabled:opacity-60"
               >
                 {isSigningIn ? (
                   <>
-                    <Loader2 className="w-4 h-4 animate-spin text-[#0F172A]" />
+                    <Loader2 className="w-4 h-4 animate-spin text-[#111318]" />
                     <span>Signing in with Google...</span>
                   </>
                 ) : (
@@ -1054,17 +1057,17 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
 
               {/* Divider */}
               <div className="flex items-center gap-2.5">
-                <div className="flex-1 h-px bg-[#E2E8F0]" />
-                <span className="font-mono text-[11px] font-semibold text-[#475569] tracking-wider uppercase">
+                <div className="flex-1 h-px bg-[#E5E0D8]" />
+                <span className="font-mono text-[11px] font-semibold text-[#374151] tracking-wider uppercase">
                   OR CONTINUE WITH EMAIL
                 </span>
-                <div className="flex-1 h-px bg-[#E2E8F0]" />
+                <div className="flex-1 h-px bg-[#E5E0D8]" />
               </div>
 
               {/* Email Auth Card */}
-              <section className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl p-3.5 flex flex-col gap-3">
+              <section className="bg-[#FAF8F5] border border-[#E5E0D8] rounded-xl p-3.5 flex flex-col gap-3">
                 {/* Sign In / Create Account Toggle */}
-                <div className="bg-[#F1F5F9] rounded-lg p-1 grid grid-cols-2 gap-1 border border-[#E2E8F0]">
+                <div className="bg-[#F3EFE9] rounded-lg p-1 grid grid-cols-2 gap-1 border border-[#E5E0D8]">
                   <button
                     type="button"
                     onClick={() => {
@@ -1075,8 +1078,8 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
                     }}
                     className={`inline-flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-md text-xs font-semibold transition-all cursor-pointer ${
                       emailAuthMode === 'signin'
-                        ? 'bg-[#9B2F00] text-white'
-                        : 'text-[#475569] hover:text-[#0F172A]'
+                        ? 'bg-[#C2410C] text-white'
+                        : 'text-[#374151] hover:text-[#111318]'
                     }`}
                   >
                     <LogIn className="w-3.5 h-3.5" />
@@ -1092,8 +1095,8 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
                     }}
                     className={`inline-flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-md text-xs font-semibold transition-all cursor-pointer ${
                       emailAuthMode === 'signup'
-                        ? 'bg-[#9B2F00] text-white'
-                        : 'text-[#475569] hover:text-[#0F172A]'
+                        ? 'bg-[#C2410C] text-white'
+                        : 'text-[#374151] hover:text-[#111318]'
                     }`}
                   >
                     <UserPlus className="w-3.5 h-3.5" />
@@ -1104,7 +1107,7 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
                 <form onSubmit={handleEmailAuthSubmit} onKeyDown={e => e.stopPropagation()} className="flex flex-col gap-2.5">
                   {emailAuthMode === 'signup' && (
                     <div className="flex flex-col gap-1">
-                      <label className="text-[11px] font-semibold text-[#475569]">
+                      <label className="text-[11px] font-semibold text-[#374151]">
                         Aspirant Name / Nickname
                       </label>
                       <input
@@ -1112,13 +1115,13 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
                         value={nameInput}
                         onChange={e => setNameInput(e.target.value)}
                         placeholder="e.g., Raj / Inspector Rahul"
-                        className="w-full rounded-lg bg-white border border-[#E2E8F0] px-3 py-2 text-sm text-[#0F172A] placeholder:text-[#64748B] focus:outline-none focus:border-[#9B2F00] focus:ring-1 focus:ring-[#9B2F00]"
+                        className="w-full rounded-lg bg-white border border-[#E5E0D8] px-3 py-2 text-sm text-[#111318] placeholder:text-[#6B7280] focus:outline-none focus:border-[#C2410C] focus:ring-1 focus:ring-[#C2410C]"
                       />
                     </div>
                   )}
 
                   <div className="flex flex-col gap-1">
-                    <label className="text-[11px] font-semibold text-[#475569]">
+                    <label className="text-[11px] font-semibold text-[#374151]">
                       Email Address
                     </label>
                     <input
@@ -1127,15 +1130,15 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
                       value={emailInput}
                       onChange={e => setEmailInput(e.target.value)}
                       placeholder="aspirant@vocabpyq.in"
-                      className="w-full rounded-lg bg-white border border-[#E2E8F0] px-3 py-2 text-sm text-[#0F172A] placeholder:text-[#64748B] focus:outline-none focus:border-[#9B2F00] focus:ring-1 focus:ring-[#9B2F00]"
+                      className="w-full rounded-lg bg-white border border-[#E5E0D8] px-3 py-2 text-sm text-[#111318] placeholder:text-[#6B7280] focus:outline-none focus:border-[#C2410C] focus:ring-1 focus:ring-[#C2410C]"
                     />
                   </div>
 
                   {emailAuthMode !== 'forgot' && (
                     <div className="flex flex-col gap-1">
                       <div className="flex items-center justify-between">
-                        <label className="text-[11px] font-semibold text-[#475569]">
-                          Password {emailAuthMode === 'signup' && <span className="text-[#64748B] font-normal">(min 6 chars)</span>}
+                        <label className="text-[11px] font-semibold text-[#374151]">
+                          Password {emailAuthMode === 'signup' && <span className="text-[#6B7280] font-normal">(min 6 chars)</span>}
                         </label>
                         {emailAuthMode === 'signin' && (
                           <button
@@ -1158,12 +1161,12 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
                           value={passwordInput}
                           onChange={e => setPasswordInput(e.target.value)}
                           placeholder="••••••••"
-                          className="w-full rounded-lg bg-white border border-[#E2E8F0] pl-3 pr-9 py-2 text-sm text-[#0F172A] placeholder:text-[#64748B] focus:outline-none focus:border-[#9B2F00] focus:ring-1 focus:ring-[#9B2F00]"
+                          className="w-full rounded-lg bg-white border border-[#E5E0D8] pl-3 pr-9 py-2 text-sm text-[#111318] placeholder:text-[#6B7280] focus:outline-none focus:border-[#C2410C] focus:ring-1 focus:ring-[#C2410C]"
                         />
                         <button
                           type="button"
                           onClick={() => setShowPassword(!showPassword)}
-                          className="absolute right-3 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#0F172A] cursor-pointer"
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6B7280] hover:text-[#111318] cursor-pointer"
                         >
                           {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                         </button>
@@ -1190,7 +1193,7 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
                   <button
                     type="submit"
                     disabled={isSubmittingEmail || isSigningIn}
-                    className="mt-1 w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-[#9B2F00] hover:bg-[#7A2400] active:scale-[0.98] text-white font-semibold text-sm transition-all cursor-pointer disabled:opacity-60"
+                    className="mt-1 w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-[#C2410C] hover:bg-[#9A3412] active:scale-[0.98] text-white font-semibold text-sm transition-all cursor-pointer disabled:opacity-60"
                   >
                     {isSubmittingEmail ? (
                       <>
@@ -1214,22 +1217,22 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
               </section>
 
               {authSuccessMessage && (
-                <div className="p-2.5 rounded-xl bg-[#E6F7F5] border border-[#006A63]/30 text-[#003733] text-xs flex items-center gap-2 animate-in fade-in">
-                  <CheckCircle2 className="w-4 h-4 text-[#006A63] shrink-0" />
+                <div className="p-2.5 rounded-xl bg-[#F0FDFA] border border-[#0F766E]/30 text-[#003733] text-xs flex items-center gap-2 animate-in fade-in">
+                  <CheckCircle2 className="w-4 h-4 text-[#0F766E] shrink-0" />
                   <span className="flex-1">{authSuccessMessage}</span>
                 </div>
               )}
 
               {authError && (
-                <div className="p-2.5 rounded-xl bg-[#FEF2F2] border border-[#BA1A1A]/30 text-[#93000A] text-xs flex items-center gap-2 animate-in fade-in">
-                  <AlertCircle className="w-4 h-4 text-[#BA1A1A] shrink-0" />
+                <div className="p-2.5 rounded-xl bg-[#FEF2F2] border border-[#B91C1C]/30 text-[#93000A] text-xs flex items-center gap-2 animate-in fade-in">
+                  <AlertCircle className="w-4 h-4 text-[#B91C1C] shrink-0" />
                   <span className="flex-1">{authError}</span>
                 </div>
               )}
 
               {/* Casual Alternative without Login */}
-              <div className="pt-2.5 border-t border-[#E2E8F0] flex items-center justify-between gap-2 text-xs">
-                <span className="text-[#475569]">Prefer playing without sign-in?</span>
+              <div className="pt-2.5 border-t border-[#E5E0D8] flex items-center justify-between gap-2 text-xs">
+                <span className="text-[#374151]">Prefer playing without sign-in?</span>
                 <button
                   type="button"
                   onClick={() => {
@@ -1237,7 +1240,7 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
                     onClose();
                     if (onSelectPlayOnline) onSelectPlayOnline();
                   }}
-                  className="text-[#9B2F00] hover:text-[#7A2400] font-semibold underline cursor-pointer flex items-center gap-1"
+                  className="text-[#C2410C] hover:text-[#9A3412] font-semibold underline cursor-pointer flex items-center gap-1"
                 >
                   <span>Play Online Ranked</span>
                   <ArrowRight className="w-3.5 h-3.5" />
@@ -1250,7 +1253,7 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
               {/* Create Room / Join with Code Switcher */}
               <nav
                 aria-label="Room mode"
-                className="bg-[#F1F5F9] rounded-xl p-1 grid grid-cols-2 gap-1 border border-[#E2E8F0]"
+                className="bg-[#F3EFE9] rounded-xl p-1 grid grid-cols-2 gap-1 border border-[#E5E0D8]"
               >
                 <button
                   type="button"
@@ -1260,8 +1263,8 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
                   }}
                   className={`inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                     activeTab === 'create'
-                      ? 'bg-[#9B2F00] text-white'
-                      : 'text-[#475569] hover:text-[#0F172A]'
+                      ? 'bg-[#C2410C] text-white'
+                      : 'text-[#374151] hover:text-[#111318]'
                   }`}
                 >
                   <Sparkles className="w-3.5 h-3.5" />
@@ -1275,8 +1278,8 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
                   }}
                   className={`inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                     activeTab === 'join'
-                      ? 'bg-[#9B2F00] text-white'
-                      : 'text-[#475569] hover:text-[#0F172A]'
+                      ? 'bg-[#C2410C] text-white'
+                      : 'text-[#374151] hover:text-[#111318]'
                   }`}
                 >
                   <Users className="w-3.5 h-3.5" />
@@ -1288,15 +1291,15 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
                 /* VIEW B: CREATE 1V1 FRIEND ROOM */
                 <div className="flex flex-col gap-4">
                   {createError && (
-                    <div className="p-3 rounded-xl bg-[#FEF2F2] border border-[#BA1A1A]/30 text-[#93000A] text-xs flex items-center justify-between gap-2 animate-in fade-in duration-200">
+                    <div className="p-3 rounded-xl bg-[#FEF2F2] border border-[#B91C1C]/30 text-[#93000A] text-xs flex items-center justify-between gap-2 animate-in fade-in duration-200">
                       <div className="flex items-center gap-2 min-w-0">
-                        <AlertCircle className="w-4 h-4 text-[#BA1A1A] shrink-0" />
+                        <AlertCircle className="w-4 h-4 text-[#B91C1C] shrink-0" />
                         <span className="font-semibold">{createError}</span>
                       </div>
                       <button
                         type="button"
                         onClick={() => setCreateError(null)}
-                        className="text-[#BA1A1A] hover:text-[#93000A] p-1 shrink-0 cursor-pointer"
+                        className="text-[#B91C1C] hover:text-[#93000A] p-1 shrink-0 cursor-pointer"
                       >
                         <X className="w-3.5 h-3.5" />
                       </button>
@@ -1307,10 +1310,10 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
                   <section className="flex flex-col gap-1.5">
                     <div className="flex items-center justify-between gap-2">
                       <div className="inline-flex items-center gap-1.5">
-                        <Filter className="w-3.5 h-3.5 text-[#006A63]" />
-                        <span className="text-xs font-semibold text-[#0F172A]">Target Govt Exam:</span>
+                        <Filter className="w-3.5 h-3.5 text-[#0F766E]" />
+                        <span className="text-xs font-semibold text-[#111318]">Target Govt Exam:</span>
                       </div>
-                      <span className="font-mono text-[11px] font-semibold text-[#475569]">
+                      <span className="font-mono text-[11px] font-semibold text-[#374151]">
                         {normalizeFilterToFamily(exam) === 'all'
                           ? 'All Board PYQs'
                           : normalizeFilterToFamily(exam) === 'ssc'
@@ -1336,8 +1339,8 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
                             }}
                             className={`px-3 py-1.5 rounded-full text-[11px] font-semibold border transition-all cursor-pointer whitespace-nowrap ${
                               isSelected
-                                ? 'bg-[#006A63] text-white border-[#006A63]'
-                                : 'bg-white text-[#475569] border-[#E2E8F0] hover:bg-[#F8FAFC] hover:text-[#0F172A]'
+                                ? 'bg-[#0F766E] text-white border-[#0F766E]'
+                                : 'bg-white text-[#374151] border-[#E5E0D8] hover:bg-[#FAF8F5] hover:text-[#111318]'
                             }`}
                           >
                             {item.label}
@@ -1349,14 +1352,14 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
                     {normalizeFilterToFamily(exam) !== 'all' &&
                       EXAM_FAMILY_SUB_TAGS[normalizeFilterToFamily(exam)]?.length > 0 && (
                         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5 select-none pointer-events-none">
-                          <span className="text-[#64748B] font-semibold shrink-0 text-[10px] uppercase tracking-wider">
+                          <span className="text-[#6B7280] font-semibold shrink-0 text-[10px] uppercase tracking-wider">
                             Includes:
                           </span>
                           <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
                             {EXAM_FAMILY_SUB_TAGS[normalizeFilterToFamily(exam)].map((tag, idx) => (
                               <span
                                 key={idx}
-                                className="px-2 py-0.5 rounded-md bg-[#F8FAFC] border border-[#E2E8F0] text-[#475569] font-medium text-[10px] whitespace-nowrap shrink-0"
+                                className="px-2 py-0.5 rounded-md bg-[#FAF8F5] border border-[#E5E0D8] text-[#374151] font-medium text-[10px] whitespace-nowrap shrink-0"
                               >
                                 {tag}
                               </span>
@@ -1368,7 +1371,7 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
 
                   {/* Topic / Section */}
                   <section className="flex flex-col gap-1.5">
-                    <span className="text-xs font-semibold text-[#0F172A]">Topic / Section:</span>
+                    <span className="text-xs font-semibold text-[#111318]">Topic / Section:</span>
                     <div className="grid grid-cols-2 gap-2 items-stretch">
                       {categoriesList.map(cat => {
                         const isSelected = category === cat.id;
@@ -1383,11 +1386,11 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
                             className={`text-left rounded-xl p-2.5 flex flex-col gap-1 transition-all cursor-pointer ${
                               isSelected
                                 ? 'bg-[#FEF3C7] border-2 border-[#B45309]'
-                                : 'bg-white border border-[#E2E8F0] hover:bg-[#F8FAFC]'
+                                : 'bg-white border border-[#E5E0D8] hover:bg-[#FAF8F5]'
                             }`}
                           >
                             {renderDayCategoryIcon(cat.id)}
-                            <span className="text-xs font-semibold text-[#0F172A] leading-tight">
+                            <span className="text-xs font-semibold text-[#111318] leading-tight">
                               {cat.label}
                             </span>
                           </button>
@@ -1398,7 +1401,7 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
 
                   {/* Match Length */}
                   <section className="flex flex-col gap-1.5">
-                    <span className="text-xs font-semibold text-[#0F172A]">Match Length:</span>
+                    <span className="text-xs font-semibold text-[#111318]">Match Length:</span>
                     <div className="grid grid-cols-2 gap-2.5 items-stretch">
                       <button
                         type="button"
@@ -1409,13 +1412,13 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
                         className={`text-left rounded-xl p-3 flex flex-col gap-1.5 transition-all cursor-pointer ${
                           roundCount === 10
                             ? 'bg-[#FEF3C7] border-2 border-[#B45309]'
-                            : 'bg-white border border-[#E2E8F0] hover:bg-[#F8FAFC]'
+                            : 'bg-white border border-[#E5E0D8] hover:bg-[#FAF8F5]'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-1.5">
                           <div className="inline-flex items-center gap-1.5 min-w-0">
                             <Zap className="w-4 h-4 text-[#B45309] shrink-0" />
-                            <span className="text-sm font-semibold text-[#0F172A] leading-tight">
+                            <span className="text-sm font-semibold text-[#111318] leading-tight">
                               10 Rounds
                             </span>
                           </div>
@@ -1423,7 +1426,7 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
                             Speed Blitz
                           </span>
                         </div>
-                        <span className="text-[11px] font-medium text-[#475569]">~3 mins duel</span>
+                        <span className="text-[11px] font-medium text-[#374151]">~3 mins duel</span>
                       </button>
 
                       <button
@@ -1435,13 +1438,13 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
                         className={`text-left rounded-xl p-3 flex flex-col gap-1.5 transition-all cursor-pointer ${
                           roundCount === 20
                             ? 'bg-[#FEF3C7] border-2 border-[#B45309]'
-                            : 'bg-white border border-[#E2E8F0] hover:bg-[#F8FAFC]'
+                            : 'bg-white border border-[#E5E0D8] hover:bg-[#FAF8F5]'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-1.5">
                           <div className="inline-flex items-center gap-1.5 min-w-0">
-                            <Swords className="w-4 h-4 text-[#0F172A] shrink-0" />
-                            <span className="text-sm font-semibold text-[#0F172A] leading-tight">
+                            <Swords className="w-4 h-4 text-[#111318] shrink-0" />
+                            <span className="text-sm font-semibold text-[#111318] leading-tight">
                               20 Rounds
                             </span>
                           </div>
@@ -1449,7 +1452,7 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
                             Full Battle
                           </span>
                         </div>
-                        <span className="text-[11px] font-medium text-[#475569]">
+                        <span className="text-[11px] font-medium text-[#374151]">
                           Comprehensive PYQs
                         </span>
                       </button>
@@ -1464,7 +1467,7 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
                       console.log(`[FriendLobbyTiming] ANDROID_CREATE_0: button onClick fired (isAndroid: ${isAndroidCapacitor()})`);
                       handleCreateLobby();
                     }}
-                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-3.5 rounded-xl bg-[#9B2F00] hover:bg-[#7A2400] active:scale-[0.98] text-white font-semibold text-sm transition-all cursor-pointer disabled:opacity-70"
+                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-3.5 rounded-xl bg-[#C2410C] hover:bg-[#9A3412] active:scale-[0.98] text-white font-semibold text-sm transition-all cursor-pointer disabled:opacity-70"
                   >
                     {isCreating ? (
                       <>
@@ -1485,10 +1488,10 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
                 /* VIEW C: JOIN 1V1 FRIEND ROOM */
                 <section className="flex flex-col items-center text-center gap-4 py-2">
                   <div className="flex flex-col gap-1">
-                    <h3 className="text-base font-semibold text-[#0F172A]">
+                    <h3 className="text-base font-semibold text-[#111318]">
                       Enter Friend&apos;s 6-Digit Room Code:
                     </h3>
-                    <p className="text-sm text-[#475569]">
+                    <p className="text-sm text-[#374151]">
                       Ask your friend for their 6-digit code or check WhatsApp
                     </p>
                   </div>
@@ -1508,8 +1511,8 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
                         value={digit}
                         onChange={e => handleDigitChange(idx, e.target.value)}
                         onKeyDown={e => handleDigitKeyDown(idx, e)}
-                        className={`h-14 w-full text-center rounded-xl bg-white font-mono text-xl font-semibold text-[#0F172A] tabular-nums transition-all outline-none focus:border-[#9B2F00] focus:ring-1 focus:ring-[#9B2F00] ${
-                          digit ? 'border-2 border-[#9B2F00]' : 'border border-[#E2E8F0]'
+                        className={`h-14 w-full text-center rounded-xl bg-white font-mono text-xl font-semibold text-[#111318] tabular-nums transition-all outline-none focus:border-[#C2410C] focus:ring-1 focus:ring-[#C2410C] ${
+                          digit ? 'border-2 border-[#C2410C]' : 'border border-[#E5E0D8]'
                         }`}
                       />
                     ))}
@@ -1517,8 +1520,8 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
 
                   {/* Error Message */}
                   {joinError && (
-                    <div className="w-full bg-[#FEF2F2] border border-[#BA1A1A]/30 rounded-xl p-2.5 text-xs text-[#93000A] flex items-center gap-2 text-left animate-in fade-in">
-                      <AlertCircle className="w-4 h-4 text-[#BA1A1A] shrink-0" />
+                    <div className="w-full bg-[#FEF2F2] border border-[#B91C1C]/30 rounded-xl p-2.5 text-xs text-[#93000A] flex items-center gap-2 text-left animate-in fade-in">
+                      <AlertCircle className="w-4 h-4 text-[#B91C1C] shrink-0" />
                       <span>{joinError}</span>
                     </div>
                   )}
@@ -1530,8 +1533,8 @@ export const FriendLobbyModal: React.FC<FriendLobbyModalProps> = ({
                     onClick={handleJoinLobby}
                     className={`w-full inline-flex items-center justify-center gap-2 px-4 py-3.5 rounded-xl text-sm font-semibold tracking-wide uppercase transition-all ${
                       isCodeComplete && !isJoining
-                        ? 'bg-[#9B2F00] hover:bg-[#7A2400] active:scale-[0.98] text-white cursor-pointer'
-                        : 'bg-[#F1F5F9] text-[#475569] border border-[#E2E8F0] cursor-not-allowed'
+                        ? 'bg-[#C2410C] hover:bg-[#9A3412] active:scale-[0.98] text-white cursor-pointer'
+                        : 'bg-[#F3EFE9] text-[#374151] border border-[#E5E0D8] cursor-not-allowed'
                     }`}
                   >
                     {isJoining ? (

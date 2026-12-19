@@ -161,7 +161,7 @@ function formatCardTitleAndPrompt(item: RepeatedMistakeItem): { title: string; p
 function getCategoryBadge(cat: string): { label: string; bg: string; text: string; border: string } {
   const c = (cat || '').toLowerCase();
   if (c === 'synonyms' || c === 'synonym') {
-    return { label: 'SYNONYM', bg: 'bg-[#E6F7F5] dark:bg-[#0D2C28]', text: 'text-[#006A63] dark:text-[#2DD4BF]', border: 'border-[#CCF0EC] dark:border-[#14B8A6]/60' };
+    return { label: 'SYNONYM', bg: 'bg-[#F0FDFA] dark:bg-[#0D2C28]', text: 'text-[#0F766E] dark:text-[#2DD4BF]', border: 'border-[#99F6E4] dark:border-[#14B8A6]/60' };
   }
   if (c === 'antonyms' || c === 'antonym') {
     return { label: 'ANTONYM', bg: 'bg-[#EFF6FF] dark:bg-[#3A190A]', text: 'text-[#0051AF] dark:text-[#FB923C]', border: 'border-[#BFDBFE] dark:border-[#8A4423]' };
@@ -172,7 +172,7 @@ function getCategoryBadge(cat: string): { label: string; bg: string; text: strin
   if (c === 'idioms' || c === 'idiom') {
     return { label: 'IDIOM', bg: 'bg-[#F3E8FF] dark:bg-[#181B22]', text: 'text-[#6D28D9] dark:text-[#D1D5DB]', border: 'border-[#E9D5FF] dark:border-[#3E4454]' };
   }
-  return { label: (cat || 'VOCAB').toUpperCase(), bg: 'bg-[#F1F5F9] dark:bg-[#181B22]', text: 'text-[#475569] dark:text-[#9CA3AF]', border: 'border-[#E2E8F0] dark:border-[#272B36]' };
+  return { label: (cat || 'VOCAB').toUpperCase(), bg: 'bg-[#F3EFE9] dark:bg-[#181B22]', text: 'text-[#374151] dark:text-[#9CA3AF]', border: 'border-[#E5E0D8] dark:border-[#272B36]' };
 }
 
 export const RepeatedMistakesRow: React.FC<RepeatedMistakesRowProps> = ({
@@ -310,12 +310,12 @@ ${selectedWordDetail.rootEtymology ? `🧬 Root: ${selectedWordDetail.rootEtymol
 
   if (allMissingWords.length === 0) {
     return (
-      <div className="bg-white border border-[#E2E8F0] shadow-[0_1px_3px_rgba(15,23,42,0.04)] dark:bg-[#111318] dark:border-[#272B36] dark:shadow-none rounded-2xl p-4 sm:p-5 space-y-2 text-center">
-        <div className="flex items-center justify-center gap-2 text-[#006A63] dark:text-[#2DD4BF]">
+      <div className="bg-white border border-[#E5E0D8] shadow-[0_1px_3px_rgba(15,23,42,0.04)] dark:bg-[#111318] dark:border-[#272B36] dark:shadow-none rounded-2xl p-4 sm:p-5 space-y-2 text-center">
+        <div className="flex items-center justify-center gap-2 text-[#0F766E] dark:text-[#2DD4BF]">
           <CheckCircle2 className="w-5 h-5" />
-          <span className="text-sm font-semibold text-[#0F172A] dark:text-white">{title}</span>
+          <span className="text-sm font-semibold text-[#111318] dark:text-white">{title}</span>
         </div>
-        <p className="text-xs text-[#475569] dark:text-[#9CA3AF] max-w-md mx-auto leading-relaxed">
+        <p className="text-xs text-[#374151] dark:text-[#9CA3AF] max-w-md mx-auto leading-relaxed">
           No repeated mistakes recorded! Words you miss 3 or more times during battles, drills, or practice will automatically appear here with their complete stored mnemonics, Hindi meanings, and exam revision tricks.
         </p>
       </div>
@@ -324,23 +324,23 @@ ${selectedWordDetail.rootEtymology ? `🧬 Root: ${selectedWordDetail.rootEtymol
 
   return (
     <>
-      <div className="bg-white border border-[#E2E8F0] shadow-[0_1px_3px_rgba(15,23,42,0.04)] dark:bg-[#111318] dark:border-[#272B36] rounded-2xl p-4 sm:p-5 space-y-3 dark:shadow-none">
+      <div className="bg-white border border-[#E5E0D8] shadow-[0_1px_3px_rgba(15,23,42,0.04)] dark:bg-[#111318] dark:border-[#272B36] rounded-2xl p-4 sm:p-5 space-y-3 dark:shadow-none">
         {/* Header with Title and "View More" option */}
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <div className="p-1.5 rounded-lg bg-[#FEF2F2] text-[#BA1A1A] border border-[#FECACA] dark:bg-[#331517] dark:text-[#F87171] dark:border-[#DC2626]/60 shrink-0">
+            <div className="p-1.5 rounded-lg bg-[#FEF2F2] text-[#B91C1C] border border-[#FCA5A5] dark:bg-[#331517] dark:text-[#F87171] dark:border-[#DC2626]/60 shrink-0">
               <ShieldAlert className="w-4 h-4" />
             </div>
             <div>
               <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="text-[15px] sm:text-base font-semibold text-[#0F172A] dark:text-white">
+                <h3 className="text-[15px] sm:text-base font-semibold text-[#111318] dark:text-white">
                   {title}
                 </h3>
-                <span className="px-2 py-0.5 rounded-full bg-[#FEF2F2] border border-[#FECACA] text-[#93000A] dark:bg-[#331517] dark:border-[#DC2626] dark:text-[#F87171] font-mono font-bold text-[10px] tabular-nums">
+                <span className="px-2 py-0.5 rounded-full bg-[#FEF2F2] border border-[#FCA5A5] text-[#93000A] dark:bg-[#331517] dark:border-[#DC2626] dark:text-[#F87171] font-mono font-bold text-[10px] tabular-nums">
                   {allMissingWords.length} Words (Missed ≥3×)
                 </span>
               </div>
-              <p className="text-[11px] dark:text-xs text-[#475569] dark:text-[#9CA3AF] hidden sm:block">
+              <p className="text-[11px] dark:text-xs text-[#374151] dark:text-[#9CA3AF] hidden sm:block">
                 {subtitle}
               </p>
             </div>
@@ -353,7 +353,7 @@ ${selectedWordDetail.rootEtymology ? `🧬 Root: ${selectedWordDetail.rootEtymol
                 soundManager.playTap();
                 setIsListModalOpen(true);
               }}
-              className="flex items-center gap-1 text-xs font-semibold text-[#93000A] hover:text-[#BA1A1A] px-2.5 py-1 rounded-lg bg-[#FEF2F2] hover:bg-[#FEE2E2] border border-[#FECACA] dark:text-[#F87171] dark:hover:text-white dark:bg-[#331517] dark:hover:bg-[#331517]/80 dark:border-[#DC2626]/60 transition-all cursor-pointer shrink-0"
+              className="flex items-center gap-1 text-xs font-semibold text-[#93000A] hover:text-[#B91C1C] px-2.5 py-1 rounded-lg bg-[#FEF2F2] hover:bg-[#FEE2E2] border border-[#FCA5A5] dark:text-[#F87171] dark:hover:text-white dark:bg-[#331517] dark:hover:bg-[#331517]/80 dark:border-[#DC2626]/60 transition-all cursor-pointer shrink-0"
               title="View all missing words"
             >
               <span>More ({allMissingWords.length})</span>
@@ -374,14 +374,14 @@ ${selectedWordDetail.rootEtymology ? `🧬 Root: ${selectedWordDetail.rootEtymol
               <div
                 key={idx}
                 onClick={() => handleInspectWord(cardTitle || item.wordOrPhrase, item.category)}
-                className="p-3 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] hover:border-[#6D28D9]/50 hover:bg-[#F3E8FF]/40 dark:bg-[#181B22] dark:border-[#272B36] dark:hover:border-[#8A4423] dark:hover:bg-[#222630] transition-all flex flex-col justify-between gap-2 cursor-pointer group shadow-xs dark:shadow-none hover:shadow-md dark:hover:shadow-none"
+                className="p-3 rounded-xl bg-[#FAF8F5] border border-[#E5E0D8] hover:border-[#6D28D9]/50 hover:bg-[#F3E8FF]/40 dark:bg-[#181B22] dark:border-[#272B36] dark:hover:border-[#8A4423] dark:hover:bg-[#222630] transition-all flex flex-col justify-between gap-2 cursor-pointer group shadow-xs dark:shadow-none hover:shadow-md dark:hover:shadow-none"
               >
                 <div className="space-y-1.5">
                   <div className="flex items-start justify-between gap-1.5">
-                    <span className="font-daybreak-serif font-bold text-xs sm:text-sm text-[#0F172A] dark:text-white tracking-tight group-hover:text-[#6D28D9] dark:group-hover:text-[#FB923C] transition-colors truncate">
+                    <span className="font-daybreak-serif font-bold text-xs sm:text-sm text-[#111318] dark:text-white tracking-tight group-hover:text-[#6D28D9] dark:group-hover:text-[#FB923C] transition-colors truncate">
                       {cardTitle}
                     </span>
-                    <span className="px-1.5 py-0.5 rounded-full bg-[#FEF2F2] border border-[#FECACA] text-[#93000A] dark:bg-[#331517] dark:border-[#DC2626] dark:text-[#F87171] font-mono font-bold text-[9px] tabular-nums shrink-0">
+                    <span className="px-1.5 py-0.5 rounded-full bg-[#FEF2F2] border border-[#FCA5A5] text-[#93000A] dark:bg-[#331517] dark:border-[#DC2626] dark:text-[#F87171] font-mono font-bold text-[9px] tabular-nums shrink-0">
                       {item.wrongCount}×
                     </span>
                   </div>
@@ -393,19 +393,19 @@ ${selectedWordDetail.rootEtymology ? `🧬 Root: ${selectedWordDetail.rootEtymol
                   )}
 
                   {cleanHindi && (
-                    <div className="text-[11px] text-[#9B2F00] dark:text-[#FBBF24] font-semibold truncate">
+                    <div className="text-[11px] text-[#C2410C] dark:text-[#FBBF24] font-semibold truncate">
                       {cleanHindi}
                     </div>
                   )}
 
                   {cleanMeaning && (
-                    <div className="text-[11px] text-[#475569] dark:text-[#D1D5DB] line-clamp-1 leading-tight">
+                    <div className="text-[11px] text-[#374151] dark:text-[#D1D5DB] line-clamp-1 leading-tight">
                       {cleanMeaning}
                     </div>
                   )}
                 </div>
 
-                <div className="flex items-center justify-between text-[10px] pt-1.5 border-t border-[#E2E8F0] dark:border-[#272B36]">
+                <div className="flex items-center justify-between text-[10px] pt-1.5 border-t border-[#E5E0D8] dark:border-[#272B36]">
                   <span className={`px-1.5 py-0.5 rounded text-[8px] font-bold tracking-wider uppercase border ${categoryMeta.bg} ${categoryMeta.text} ${categoryMeta.border}`}>
                     {categoryMeta.label}
                   </span>
@@ -424,17 +424,17 @@ ${selectedWordDetail.rootEtymology ? `🧬 Root: ${selectedWordDetail.rootEtymol
                 soundManager.playTap();
                 setIsListModalOpen(true);
               }}
-              className="p-3 rounded-xl bg-[#F8FAFC] border border-dashed border-[#CBD5E1] hover:border-[#6D28D9] hover:bg-[#F3E8FF]/40 dark:bg-[#181B22] dark:border-[#3E4454] dark:hover:border-[#8A4423] dark:hover:bg-[#222630] transition-all flex flex-col items-center justify-center text-center gap-1.5 cursor-pointer group min-h-[90px]"
+              className="p-3 rounded-xl bg-[#FAF8F5] border border-dashed border-[#D1C7B8] hover:border-[#6D28D9] hover:bg-[#F3E8FF]/40 dark:bg-[#181B22] dark:border-[#3E4454] dark:hover:border-[#8A4423] dark:hover:bg-[#222630] transition-all flex flex-col items-center justify-center text-center gap-1.5 cursor-pointer group min-h-[90px]"
               title="Open full list of missing words"
             >
-              <div className="w-7 h-7 rounded-full bg-[#FEF2F2] text-[#BA1A1A] group-hover:bg-[#F3E8FF] group-hover:text-[#6D28D9] dark:bg-[#3A190A] dark:text-[#FB923C] dark:border dark:border-[#8A4423] flex items-center justify-center transition-colors">
+              <div className="w-7 h-7 rounded-full bg-[#FEF2F2] text-[#B91C1C] group-hover:bg-[#F3E8FF] group-hover:text-[#6D28D9] dark:bg-[#3A190A] dark:text-[#FB923C] dark:border dark:border-[#8A4423] flex items-center justify-center transition-colors">
                 <Plus className="w-4 h-4" />
               </div>
               <div className="leading-tight">
-                <span className="text-xs font-bold text-[#0F172A] dark:text-white group-hover:text-[#6D28D9] dark:group-hover:text-[#FB923C] block tabular-nums">
+                <span className="text-xs font-bold text-[#111318] dark:text-white group-hover:text-[#6D28D9] dark:group-hover:text-[#FB923C] block tabular-nums">
                   +{remainingCount} More
                 </span>
-                <span className="text-[10px] text-[#475569] dark:text-[#9CA3AF] group-hover:text-[#0F172A] dark:group-hover:text-[#D1D5DB]">
+                <span className="text-[10px] text-[#374151] dark:text-[#9CA3AF] group-hover:text-[#111318] dark:group-hover:text-[#D1D5DB]">
                   View All Words
                 </span>
               </div>
@@ -454,25 +454,25 @@ ${selectedWordDetail.rootEtymology ? `🧬 Root: ${selectedWordDetail.rootEtymol
           }}
         >
           <div 
-            className="bg-white dark:bg-[#111318] border border-[#E2E8F0] dark:border-[#272B36] rounded-2xl w-full max-w-2xl max-h-[85vh] flex flex-col shadow-2xl overflow-hidden"
+            className="bg-white dark:bg-[#111318] border border-[#E5E0D8] dark:border-[#272B36] rounded-2xl w-full max-w-2xl max-h-[85vh] flex flex-col shadow-2xl overflow-hidden"
             onClick={e => e.stopPropagation()}
           >
             {/* Modal Header */}
-            <div className="p-4 sm:p-5 border-b border-[#E2E8F0] dark:border-[#272B36] flex items-center justify-between gap-3 bg-white dark:bg-[#111318] shrink-0">
+            <div className="p-4 sm:p-5 border-b border-[#E5E0D8] dark:border-[#272B36] flex items-center justify-between gap-3 bg-white dark:bg-[#111318] shrink-0">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="p-2 rounded-xl bg-[#FEF2F2] text-[#BA1A1A] border border-[#FECACA] dark:bg-[#331517] dark:text-[#F87171] dark:border-[#DC2626]/60 shrink-0">
+                <div className="p-2 rounded-xl bg-[#FEF2F2] text-[#B91C1C] border border-[#FCA5A5] dark:bg-[#331517] dark:text-[#F87171] dark:border-[#DC2626]/60 shrink-0">
                   <ShieldAlert className="w-5 h-5" />
                 </div>
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="font-daybreak-serif dark:font-sans text-base font-bold dark:font-semibold text-[#0F172A] dark:text-white truncate">
+                    <h3 className="font-daybreak-serif dark:font-sans text-base font-bold dark:font-semibold text-[#111318] dark:text-white truncate">
                       {title}
                     </h3>
-                    <span className="px-2 py-0.5 rounded-full bg-[#FEF2F2] text-[#93000A] border border-[#FECACA] dark:bg-[#331517] dark:text-[#F87171] dark:border-[#DC2626] font-mono font-bold text-xs tabular-nums">
+                    <span className="px-2 py-0.5 rounded-full bg-[#FEF2F2] text-[#93000A] border border-[#FCA5A5] dark:bg-[#331517] dark:text-[#F87171] dark:border-[#DC2626] font-mono font-bold text-xs tabular-nums">
                       {allMissingWords.length} Words
                     </span>
                   </div>
-                  <p className="text-xs text-[#475569] dark:text-[#9CA3AF] mt-0.5 truncate">
+                  <p className="text-xs text-[#374151] dark:text-[#9CA3AF] mt-0.5 truncate">
                     Words missed 3+ times. Tap any card to inspect mnemonics and exam tricks.
                   </p>
                 </div>
@@ -485,7 +485,7 @@ ${selectedWordDetail.rootEtymology ? `🧬 Root: ${selectedWordDetail.rootEtymol
                   setIsListModalOpen(false);
                   setSearchFilter('');
                 }}
-                className="p-2 rounded-xl bg-[#F1F5F9] hover:bg-[#E2E8F0] text-[#475569] hover:text-[#0F172A] dark:bg-[#181B22] dark:hover:bg-[#222630] dark:border dark:border-[#272B36] dark:text-[#9CA3AF] dark:hover:text-white transition-all cursor-pointer shrink-0"
+                className="p-2 rounded-xl bg-[#F3EFE9] hover:bg-[#EAE3D8] text-[#374151] hover:text-[#111318] dark:bg-[#181B22] dark:hover:bg-[#222630] dark:border dark:border-[#272B36] dark:text-[#9CA3AF] dark:hover:text-white transition-all cursor-pointer shrink-0"
                 title="Close"
               >
                 <X className="w-5 h-5" />
@@ -494,20 +494,20 @@ ${selectedWordDetail.rootEtymology ? `🧬 Root: ${selectedWordDetail.rootEtymol
 
             {/* Filter Input if multiple words */}
             {allMissingWords.length > 4 && (
-              <div className="px-4 py-2.5 border-b border-[#E2E8F0] dark:border-[#272B36] bg-[#F8FAFC] dark:bg-[#0A0B0E] shrink-0">
+              <div className="px-4 py-2.5 border-b border-[#E5E0D8] dark:border-[#272B36] bg-[#FAF8F5] dark:bg-[#0A0B0E] shrink-0">
                 <div className="relative">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#64748B] dark:text-[#9CA3AF]" />
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#6B7280] dark:text-[#9CA3AF]" />
                   <input
                     type="text"
                     value={searchFilter}
                     onChange={e => setSearchFilter(e.target.value)}
                     placeholder="Search your missing words..."
-                    className="w-full pl-9 pr-8 py-2 rounded-lg bg-white dark:bg-[#111318] border border-[#E2E8F0] dark:border-[#272B36] text-xs text-[#0F172A] dark:text-white placeholder:text-[#64748B] dark:placeholder:text-[#9CA3AF] outline-none focus:border-[#9B2F00] dark:focus:border-[#8A4423]"
+                    className="w-full pl-9 pr-8 py-2 rounded-lg bg-white dark:bg-[#111318] border border-[#E5E0D8] dark:border-[#272B36] text-xs text-[#111318] dark:text-white placeholder:text-[#6B7280] dark:placeholder:text-[#9CA3AF] outline-none focus:border-[#C2410C] dark:focus:border-[#8A4423]"
                   />
                   {searchFilter && (
                     <button
                       onClick={() => setSearchFilter('')}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#0F172A] dark:text-[#9CA3AF] dark:hover:text-white text-xs cursor-pointer p-0.5"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#6B7280] hover:text-[#111318] dark:text-[#9CA3AF] dark:hover:text-white text-xs cursor-pointer p-0.5"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -517,7 +517,7 @@ ${selectedWordDetail.rootEtymology ? `🧬 Root: ${selectedWordDetail.rootEtymol
             )}
 
             {/* Modal Body: Scrollable Grid of All Missing Words */}
-            <div className="p-4 sm:p-5 overflow-y-auto space-y-2.5 flex-1 max-h-[60vh] bg-[#F8FAFC] dark:bg-[#0A0B0E]">
+            <div className="p-4 sm:p-5 overflow-y-auto space-y-2.5 flex-1 max-h-[60vh] bg-[#FAF8F5] dark:bg-[#0A0B0E]">
               {modalFilteredWords.length > 0 ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {modalFilteredWords.map((item, idx) => {
@@ -532,12 +532,12 @@ ${selectedWordDetail.rootEtymology ? `🧬 Root: ${selectedWordDetail.rootEtymol
                         onClick={() => {
                           handleInspectWord(cardTitle || item.wordOrPhrase, item.category);
                         }}
-                        className="p-3.5 rounded-xl bg-white border border-[#E2E8F0] hover:border-[#6D28D9]/50 hover:bg-[#F3E8FF]/25 dark:bg-[#111318] dark:border-[#272B36] dark:hover:border-[#8A4423] dark:hover:bg-[#181B22] transition-all flex flex-col justify-between gap-2.5 cursor-pointer group shadow-xs dark:shadow-none"
+                        className="p-3.5 rounded-xl bg-white border border-[#E5E0D8] hover:border-[#6D28D9]/50 hover:bg-[#F3E8FF]/25 dark:bg-[#111318] dark:border-[#272B36] dark:hover:border-[#8A4423] dark:hover:bg-[#181B22] transition-all flex flex-col justify-between gap-2.5 cursor-pointer group shadow-xs dark:shadow-none"
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="space-y-1 min-w-0 flex-1">
                             <div className="flex items-center gap-2 flex-wrap">
-                              <span className="font-daybreak-serif font-bold text-sm text-[#0F172A] dark:text-white tracking-tight group-hover:text-[#6D28D9] dark:group-hover:text-[#FB923C] transition-colors">
+                              <span className="font-daybreak-serif font-bold text-sm text-[#111318] dark:text-white tracking-tight group-hover:text-[#6D28D9] dark:group-hover:text-[#FB923C] transition-colors">
                                 {cardTitle}
                               </span>
                               <span className={`px-1.5 py-0.5 rounded text-[8px] font-bold tracking-wider uppercase border ${categoryMeta.bg} ${categoryMeta.text} ${categoryMeta.border}`}>
@@ -553,24 +553,24 @@ ${selectedWordDetail.rootEtymology ? `🧬 Root: ${selectedWordDetail.rootEtymol
                             )}
 
                             {cleanHindi && (
-                              <div className="text-xs text-[#9B2F00] dark:text-[#FBBF24] font-semibold">
+                              <div className="text-xs text-[#C2410C] dark:text-[#FBBF24] font-semibold">
                                 {cleanHindi}
                               </div>
                             )}
 
                             {cleanMeaning && (
-                              <div className="text-[11px] text-[#475569] dark:text-[#D1D5DB] line-clamp-2 leading-relaxed">
+                              <div className="text-[11px] text-[#374151] dark:text-[#D1D5DB] line-clamp-2 leading-relaxed">
                                 {cleanMeaning}
                               </div>
                             )}
                           </div>
 
-                          <span className="px-2 py-0.5 rounded-full bg-[#FEF2F2] border border-[#FECACA] text-[#93000A] dark:bg-[#331517] dark:border-[#DC2626] dark:text-[#F87171] font-mono font-bold text-[10px] tabular-nums shrink-0">
+                          <span className="px-2 py-0.5 rounded-full bg-[#FEF2F2] border border-[#FCA5A5] text-[#93000A] dark:bg-[#331517] dark:border-[#DC2626] dark:text-[#F87171] font-mono font-bold text-[10px] tabular-nums shrink-0">
                             {item.wrongCount}× Wrong
                           </span>
                         </div>
 
-                        <div className="flex items-center justify-end text-[10px] pt-2 border-t border-[#F1F5F9] dark:border-[#272B36]">
+                        <div className="flex items-center justify-end text-[10px] pt-2 border-t border-[#F3EFE9] dark:border-[#272B36]">
                           <span className="text-[#6D28D9] dark:text-[#FB923C] font-bold group-hover:underline flex items-center gap-1">
                             <span>View Stored Tricks</span>
                             <ChevronRight className="w-3 h-3" />
@@ -581,17 +581,17 @@ ${selectedWordDetail.rootEtymology ? `🧬 Root: ${selectedWordDetail.rootEtymol
                   })}
                 </div>
               ) : (
-                <div className="p-8 text-center text-[#475569] dark:text-[#9CA3AF] space-y-2">
-                  <Search className="w-6 h-6 mx-auto text-[#64748B] dark:text-[#9CA3AF]" />
+                <div className="p-8 text-center text-[#374151] dark:text-[#9CA3AF] space-y-2">
+                  <Search className="w-6 h-6 mx-auto text-[#6B7280] dark:text-[#9CA3AF]" />
                   <p className="text-xs">No missing words matching "{searchFilter}"</p>
                 </div>
               )}
             </div>
 
             {/* Modal Footer with Close Button */}
-            <div className="p-3 sm:p-4 border-t border-[#E2E8F0] dark:border-[#272B36] bg-white dark:bg-[#111318] flex items-center justify-between gap-2 shrink-0">
+            <div className="p-3 sm:p-4 border-t border-[#E5E0D8] dark:border-[#272B36] bg-white dark:bg-[#111318] flex items-center justify-between gap-2 shrink-0">
               {searchFilter ? (
-                <span className="text-xs text-[#475569] dark:text-[#9CA3AF] font-medium">
+                <span className="text-xs text-[#374151] dark:text-[#9CA3AF] font-medium">
                   {modalFilteredWords.length} {modalFilteredWords.length === 1 ? 'word' : 'words'} found
                 </span>
               ) : (
@@ -602,7 +602,7 @@ ${selectedWordDetail.rootEtymology ? `🧬 Root: ${selectedWordDetail.rootEtymol
                   soundManager.playTap();
                   setIsListModalOpen(false);
                 }}
-                className="px-5 py-2 rounded-xl bg-[#F1F5F9] hover:bg-[#E2E8F0] text-[#0F172A] border border-[#E2E8F0] dark:bg-[#181B22] dark:hover:bg-[#222630] dark:text-[#D1D5DB] dark:border-[#272B36] font-bold text-xs sm:text-sm transition-all cursor-pointer flex items-center gap-1.5"
+                className="px-5 py-2 rounded-xl bg-[#F3EFE9] hover:bg-[#EAE3D8] text-[#111318] border border-[#E5E0D8] dark:bg-[#181B22] dark:hover:bg-[#222630] dark:text-[#D1D5DB] dark:border-[#272B36] font-bold text-xs sm:text-sm transition-all cursor-pointer flex items-center gap-1.5"
               >
                 <X className="w-4 h-4" />
                 <span>Close</span>
@@ -619,14 +619,14 @@ ${selectedWordDetail.rootEtymology ? `🧬 Root: ${selectedWordDetail.rootEtymol
           onClick={handleCloseDetailModal}
         >
           <div 
-            className="bg-white dark:bg-[#111318] border border-[#E2E8F0] dark:border-[#272B36] rounded-2xl w-full max-w-xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden my-auto"
+            className="bg-white dark:bg-[#111318] border border-[#E5E0D8] dark:border-[#272B36] rounded-2xl w-full max-w-xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden my-auto"
             onClick={e => e.stopPropagation()}
           >
             {/* Modal Header */}
-            <div className="p-4 sm:p-5 border-b border-[#E2E8F0] dark:border-[#272B36] bg-white dark:bg-[#111318] flex items-start justify-between gap-3 shrink-0">
+            <div className="p-4 sm:p-5 border-b border-[#E5E0D8] dark:border-[#272B36] bg-white dark:bg-[#111318] flex items-start justify-between gap-3 shrink-0">
               <div className="space-y-1 min-w-0">
                 <div className="flex items-center gap-2.5 flex-wrap">
-                  <h2 className="font-daybreak-serif text-xl sm:text-2xl font-bold text-[#0F172A] dark:text-[#FBBF24] tracking-tight">
+                  <h2 className="font-daybreak-serif text-xl sm:text-2xl font-bold text-[#111318] dark:text-[#FBBF24] tracking-tight">
                     {selectedWordDetail.wordOrPhrase}
                   </h2>
                   <button
@@ -642,19 +642,19 @@ ${selectedWordDetail.rootEtymology ? `🧬 Root: ${selectedWordDetail.rootEtymol
                     {selectedWordDetail.category}
                   </span>
                   {selectedWordDetail.wrongCount && (
-                    <span className="px-2 py-0.5 rounded-full bg-[#FEF2F2] border border-[#FECACA] text-[#93000A] dark:bg-[#331517] dark:border-[#DC2626] dark:text-[#F87171] font-mono font-bold text-xs tabular-nums">
+                    <span className="px-2 py-0.5 rounded-full bg-[#FEF2F2] border border-[#FCA5A5] text-[#93000A] dark:bg-[#331517] dark:border-[#DC2626] dark:text-[#F87171] font-mono font-bold text-xs tabular-nums">
                       Missed {selectedWordDetail.wrongCount}×
                     </span>
                   )}
                 </div>
-                <p className="text-[11px] text-[#475569] dark:text-[#9CA3AF]">
+                <p className="text-[11px] text-[#374151] dark:text-[#9CA3AF]">
                   Stored PYQ Question Bank & Master Vocabulary Data
                 </p>
               </div>
 
               <button
                 onClick={handleCloseDetailModal}
-                className="p-2 rounded-xl bg-[#F1F5F9] hover:bg-[#E2E8F0] text-[#475569] hover:text-[#0F172A] dark:bg-[#181B22] dark:hover:bg-[#222630] dark:border dark:border-[#272B36] dark:text-[#9CA3AF] dark:hover:text-white transition-colors cursor-pointer shrink-0"
+                className="p-2 rounded-xl bg-[#F3EFE9] hover:bg-[#EAE3D8] text-[#374151] hover:text-[#111318] dark:bg-[#181B22] dark:hover:bg-[#222630] dark:border dark:border-[#272B36] dark:text-[#9CA3AF] dark:hover:text-white transition-colors cursor-pointer shrink-0"
                 title="Close"
               >
                 <X className="w-5 h-5" />
@@ -662,25 +662,25 @@ ${selectedWordDetail.rootEtymology ? `🧬 Root: ${selectedWordDetail.rootEtymol
             </div>
 
             {/* Modal Scrollable Body */}
-            <div className="p-4 sm:p-5 overflow-y-auto space-y-3.5 flex-1 max-h-[70vh] bg-[#F8FAFC] dark:bg-[#0A0B0E]">
+            <div className="p-4 sm:p-5 overflow-y-auto space-y-3.5 flex-1 max-h-[70vh] bg-[#FAF8F5] dark:bg-[#0A0B0E]">
               {/* Meaning Card */}
-              <div className="bg-white border border-[#E2E8F0] dark:bg-[#181B22] dark:border-[#272B36] rounded-xl p-3.5 space-y-2">
-                <div className="flex items-center gap-2 text-xs font-bold text-[#0F172A] dark:text-white">
+              <div className="bg-white border border-[#E5E0D8] dark:bg-[#181B22] dark:border-[#272B36] rounded-xl p-3.5 space-y-2">
+                <div className="flex items-center gap-2 text-xs font-bold text-[#111318] dark:text-white">
                   <BookOpen className="w-4 h-4 text-[#6D28D9] dark:text-[#FB923C]" />
                   <span>English Definition</span>
                 </div>
-                <p className="text-xs sm:text-sm text-[#0F172A] dark:text-[#D1D5DB] leading-relaxed font-medium">
+                <p className="text-xs sm:text-sm text-[#111318] dark:text-[#D1D5DB] leading-relaxed font-medium">
                   {selectedWordDetail.meaning}
                 </p>
 
                 {selectedWordDetail.hindiMeaning && (
-                  <div className="pt-2 border-t border-[#F1F5F9] dark:border-[#272B36] flex items-start gap-2">
-                    <Languages className="w-4 h-4 text-[#9B2F00] dark:text-[#FBBF24] shrink-0 mt-0.5" />
+                  <div className="pt-2 border-t border-[#F3EFE9] dark:border-[#272B36] flex items-start gap-2">
+                    <Languages className="w-4 h-4 text-[#C2410C] dark:text-[#FBBF24] shrink-0 mt-0.5" />
                     <div>
-                      <span className="text-[10px] font-bold text-[#64748B] dark:text-[#9CA3AF] uppercase tracking-wider block">
+                      <span className="text-[10px] font-bold text-[#6B7280] dark:text-[#9CA3AF] uppercase tracking-wider block">
                         हिन्दी अर्थ:
                       </span>
-                      <span className="text-sm font-bold text-[#9B2F00] dark:text-[#FBBF24]">
+                      <span className="text-sm font-bold text-[#C2410C] dark:text-[#FBBF24]">
                         {selectedWordDetail.hindiMeaning}
                       </span>
                     </div>
@@ -701,8 +701,8 @@ ${selectedWordDetail.rootEtymology ? `🧬 Root: ${selectedWordDetail.rootEtymol
                   >
                     {copiedTrick ? (
                       <>
-                        <Check className="w-3 h-3 text-[#006A63] dark:text-[#2DD4BF]" />
-                        <span className="text-[#006A63] dark:text-[#2DD4BF]">Copied!</span>
+                        <Check className="w-3 h-3 text-[#0F766E] dark:text-[#2DD4BF]" />
+                        <span className="text-[#0F766E] dark:text-[#2DD4BF]">Copied!</span>
                       </>
                     ) : (
                       <>
@@ -712,7 +712,7 @@ ${selectedWordDetail.rootEtymology ? `🧬 Root: ${selectedWordDetail.rootEtymol
                     )}
                   </button>
                 </div>
-                <p className="text-xs sm:text-sm text-[#0F172A] dark:text-[#D1D5DB] font-medium leading-relaxed">
+                <p className="text-xs sm:text-sm text-[#111318] dark:text-[#D1D5DB] font-medium leading-relaxed">
                   {selectedWordDetail.mnemonic}
                 </p>
                 <p className="text-[11px] text-[#92400E] dark:text-[#9CA3AF] italic">
@@ -727,7 +727,7 @@ ${selectedWordDetail.rootEtymology ? `🧬 Root: ${selectedWordDetail.rootEtymol
                     <Compass className="w-4 h-4 text-[#0051AF] dark:text-[#2DD4BF]" />
                     <span>Root Word & Etymology Tree</span>
                   </div>
-                  <p className="text-xs sm:text-sm text-[#0F172A] dark:text-[#D1D5DB] leading-relaxed">
+                  <p className="text-xs sm:text-sm text-[#111318] dark:text-[#D1D5DB] leading-relaxed">
                     {selectedWordDetail.rootEtymology}
                   </p>
                 </div>
@@ -735,12 +735,12 @@ ${selectedWordDetail.rootEtymology ? `🧬 Root: ${selectedWordDetail.rootEtymol
 
               {/* Exam Trap Tip */}
               {selectedWordDetail.examTrapTip && (
-                <div className="bg-[#FEF2F2]/70 border border-[#FECACA] dark:bg-[#331517]/50 dark:border-[#DC2626]/50 rounded-xl p-3.5 space-y-1.5">
+                <div className="bg-[#FEF2F2]/70 border border-[#FCA5A5] dark:bg-[#331517]/50 dark:border-[#DC2626]/50 rounded-xl p-3.5 space-y-1.5">
                   <div className="flex items-center gap-2 text-xs font-bold text-[#93000A] dark:text-[#F87171]">
-                    <AlertTriangle className="w-4 h-4 text-[#BA1A1A] dark:text-[#F87171]" />
+                    <AlertTriangle className="w-4 h-4 text-[#B91C1C] dark:text-[#F87171]" />
                     <span>Exam Trap & Misleading Options</span>
                   </div>
-                  <p className="text-xs sm:text-sm text-[#0F172A] dark:text-[#D1D5DB] leading-relaxed">
+                  <p className="text-xs sm:text-sm text-[#111318] dark:text-[#D1D5DB] leading-relaxed">
                     {selectedWordDetail.examTrapTip}
                   </p>
                 </div>
@@ -748,9 +748,9 @@ ${selectedWordDetail.rootEtymology ? `🧬 Root: ${selectedWordDetail.rootEtymol
 
               {/* Sentence Usage */}
               {selectedWordDetail.sampleUsage && (
-                <div className="bg-[#E6F7F5]/80 border border-[#CCF0EC] dark:bg-[#0D2C28] dark:border-[#14B8A6]/60 rounded-xl p-3.5 space-y-1.5">
-                  <div className="flex items-center gap-2 text-xs font-bold text-[#006A63] dark:text-[#2DD4BF]">
-                    <CheckCircle2 className="w-4 h-4 text-[#006A63] dark:text-[#2DD4BF]" />
+                <div className="bg-[#F0FDFA]/80 border border-[#99F6E4] dark:bg-[#0D2C28] dark:border-[#14B8A6]/60 rounded-xl p-3.5 space-y-1.5">
+                  <div className="flex items-center gap-2 text-xs font-bold text-[#0F766E] dark:text-[#2DD4BF]">
+                    <CheckCircle2 className="w-4 h-4 text-[#0F766E] dark:text-[#2DD4BF]" />
                     <span>Exam Sentence Example</span>
                   </div>
                   <p className="text-xs sm:text-sm text-[#003733] dark:text-white italic font-medium">
@@ -762,17 +762,17 @@ ${selectedWordDetail.rootEtymology ? `🧬 Root: ${selectedWordDetail.rootEtymol
               {/* Synonyms & Antonyms Chips */}
               {((selectedWordDetail.synonyms && selectedWordDetail.synonyms.length > 0) ||
                 (selectedWordDetail.antonyms && selectedWordDetail.antonyms.length > 0)) && (
-                <div className="bg-white border border-[#E2E8F0] dark:bg-[#181B22] dark:border-[#272B36] rounded-xl p-3.5 space-y-2.5">
+                <div className="bg-white border border-[#E5E0D8] dark:bg-[#181B22] dark:border-[#272B36] rounded-xl p-3.5 space-y-2.5">
                   {selectedWordDetail.synonyms && selectedWordDetail.synonyms.length > 0 && (
                     <div className="space-y-1.5">
-                      <span className="text-[11px] font-bold text-[#006A63] dark:text-[#2DD4BF] uppercase tracking-wider">
+                      <span className="text-[11px] font-bold text-[#0F766E] dark:text-[#2DD4BF] uppercase tracking-wider">
                         Synonyms:
                       </span>
                       <div className="flex flex-wrap gap-1.5">
                         {selectedWordDetail.synonyms.map((syn, sIdx) => (
                           <span
                             key={sIdx}
-                            className="px-2.5 py-0.5 rounded-full dark:rounded-md bg-[#E6F7F5] border border-[#CCF0EC] text-[#003733] dark:bg-[#0D2C28] dark:border-[#14B8A6]/60 dark:text-[#2DD4BF] text-xs font-medium"
+                            className="px-2.5 py-0.5 rounded-full dark:rounded-md bg-[#F0FDFA] border border-[#99F6E4] text-[#003733] dark:bg-[#0D2C28] dark:border-[#14B8A6]/60 dark:text-[#2DD4BF] text-xs font-medium"
                           >
                             {syn}
                           </span>
@@ -783,14 +783,14 @@ ${selectedWordDetail.rootEtymology ? `🧬 Root: ${selectedWordDetail.rootEtymol
 
                   {selectedWordDetail.antonyms && selectedWordDetail.antonyms.length > 0 && (
                     <div className="space-y-1.5 pt-1">
-                      <span className="text-[11px] font-bold text-[#BA1A1A] dark:text-[#F87171] uppercase tracking-wider">
+                      <span className="text-[11px] font-bold text-[#B91C1C] dark:text-[#F87171] uppercase tracking-wider">
                         Antonyms:
                       </span>
                       <div className="flex flex-wrap gap-1.5">
                         {selectedWordDetail.antonyms.map((ant, aIdx) => (
                           <span
                             key={aIdx}
-                            className="px-2.5 py-0.5 rounded-full dark:rounded-md bg-[#FEF2F2] border border-[#FECACA] text-[#93000A] dark:bg-[#331517] dark:border-[#DC2626]/60 dark:text-[#F87171] text-xs font-medium"
+                            className="px-2.5 py-0.5 rounded-full dark:rounded-md bg-[#FEF2F2] border border-[#FCA5A5] text-[#93000A] dark:bg-[#331517] dark:border-[#DC2626]/60 dark:text-[#F87171] text-xs font-medium"
                           >
                             {ant}
                           </span>
@@ -803,10 +803,10 @@ ${selectedWordDetail.rootEtymology ? `🧬 Root: ${selectedWordDetail.rootEtymol
             </div>
 
             {/* Modal Footer */}
-            <div className="p-3 sm:p-4 border-t border-[#E2E8F0] dark:border-[#272B36] bg-white dark:bg-[#111318] flex items-center justify-end shrink-0">
+            <div className="p-3 sm:p-4 border-t border-[#E5E0D8] dark:border-[#272B36] bg-white dark:bg-[#111318] flex items-center justify-end shrink-0">
               <button
                 onClick={handleCloseDetailModal}
-                className="px-5 py-2 rounded-xl bg-[#9B2F00] hover:bg-[#832700] dark:bg-[#C2410C] dark:hover:bg-[#D94E14] text-white font-bold text-xs sm:text-sm transition-all cursor-pointer"
+                className="px-5 py-2 rounded-xl bg-[#C2410C] hover:bg-[#9A3412] dark:bg-[#C2410C] dark:hover:bg-[#D94E14] text-white font-bold text-xs sm:text-sm transition-all cursor-pointer"
               >
                 Got It
               </button>

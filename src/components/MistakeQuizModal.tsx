@@ -453,35 +453,35 @@ export const MistakeQuizModal: React.FC<MistakeQuizModalProps> = ({
   if (!isDark) {
     return (
       <div
-        className="fixed inset-0 z-50 flex items-stretch sm:items-center justify-center sm:p-4 bg-[#F8FAFC] sm:bg-slate-900/50 sm:backdrop-blur-md animate-fadeIn"
+        className="fixed inset-0 z-50 flex items-stretch sm:items-center justify-center sm:p-4 bg-[#FAF8F5] sm:bg-slate-900/50 sm:backdrop-blur-md animate-fadeIn"
         onClick={onClose}
         role="dialog"
         aria-modal="true"
         aria-labelledby="mistake-quiz-modal-title"
       >
         <div
-          className="bg-[#F8FAFC] sm:border sm:border-[#E2E8F0] rounded-none sm:rounded-3xl shadow-2xl max-w-2xl w-full h-[100dvh] sm:h-[min(88dvh,780px)] sm:max-h-[92dvh] flex flex-col overflow-hidden text-[#0F172A]"
+          className="bg-[#FAF8F5] sm:border sm:border-[#E5E0D8] rounded-none sm:rounded-3xl shadow-2xl max-w-2xl w-full h-[100dvh] sm:h-[min(88dvh,780px)] sm:max-h-[92dvh] flex flex-col overflow-hidden text-[#111318]"
           onClick={(e) => e.stopPropagation()}
         >
           {/* Sticky Quiz Header */}
-          <header className="px-4 sm:px-6 pt-[calc(0.875rem+env(safe-area-inset-top,0px))] pb-3.5 sm:py-4 border-b border-[#E2E8F0] flex items-center justify-between gap-3 bg-white shrink-0">
+          <header className="px-4 sm:px-6 pt-[calc(0.875rem+env(safe-area-inset-top,0px))] pb-3.5 sm:py-4 border-b border-[#E5E0D8] flex items-center justify-between gap-3 bg-white shrink-0">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-[#E6F7F5] border border-[#E2E8F0] flex items-center justify-center text-[#006A63] shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-[#F0FDFA] border border-[#E5E0D8] flex items-center justify-center text-[#0F766E] shrink-0">
                 <RotateCcw className="w-4.5 h-4.5" />
               </div>
               <div className="min-w-0">
                 <h2
                   id="mistake-quiz-modal-title"
-                  className="font-['Domine',serif] text-[17px] sm:text-[19px] font-bold text-[#0F172A] tracking-tight truncate"
+                  className="font-['Domine',serif] text-[17px] sm:text-[19px] font-bold text-[#111318] tracking-tight truncate"
                 >
                   {isRetryRound ? 'Retry Still Tricky Mistakes' : 'Mistake Redemption Quiz'}
                 </h2>
-                <div className="flex items-center gap-1.5 font-mono text-[11px] font-semibold text-[#475569] tabular-nums truncate">
+                <div className="flex items-center gap-1.5 font-mono text-[11px] font-semibold text-[#374151] tabular-nums truncate">
                   <span>{allMistakes.length} in vault</span>
                   {!isRoundComplete && totalInRound > 0 && (
                     <>
                       <span aria-hidden="true">·</span>
-                      <span className="text-[#0F172A]">
+                      <span className="text-[#111318]">
                         Q{currentIndex + 1} of {totalInRound}
                       </span>
                     </>
@@ -509,8 +509,8 @@ export const MistakeQuizModal: React.FC<MistakeQuizModalProps> = ({
                   }}
                   className={`w-9 h-9 sm:w-auto sm:px-3 rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap border ${
                     showFilters
-                      ? 'bg-[#E6F7F5] text-[#006A63] border-[#006A63]/40'
-                      : 'bg-white text-[#475569] hover:text-[#0F172A] border-[#E2E8F0] hover:bg-[#F8FAFC]'
+                      ? 'bg-[#F0FDFA] text-[#0F766E] border-[#0F766E]/40'
+                      : 'bg-white text-[#374151] hover:text-[#111318] border-[#E5E0D8] hover:bg-[#FAF8F5]'
                   }`}
                   aria-expanded={showFilters}
                   aria-label="Filter mistakes by category or round size"
@@ -527,7 +527,7 @@ export const MistakeQuizModal: React.FC<MistakeQuizModalProps> = ({
                   soundManager.playTap();
                   onClose();
                 }}
-                className="w-9 h-9 rounded-full bg-white border border-[#E2E8F0] flex items-center justify-center text-[#475569] hover:text-[#0F172A] hover:bg-[#F8FAFC] transition-colors cursor-pointer"
+                className="w-9 h-9 rounded-full bg-white border border-[#E5E0D8] flex items-center justify-center text-[#374151] hover:text-[#111318] hover:bg-[#FAF8F5] transition-colors cursor-pointer"
                 aria-label="Close Mistake Redemption Quiz"
               >
                 <X className="w-4.5 h-4.5" />
@@ -537,7 +537,7 @@ export const MistakeQuizModal: React.FC<MistakeQuizModalProps> = ({
 
           {/* Collapsible Filter & Round Size Bar */}
           {showFilters && allMistakes.length > 0 && !isRoundComplete && (
-            <div className="px-4 sm:px-6 py-3 border-b border-[#E2E8F0] bg-white space-y-2.5 shrink-0">
+            <div className="px-4 sm:px-6 py-3 border-b border-[#E5E0D8] bg-white space-y-2.5 shrink-0">
               {availableCategories.length > 1 && (
                 <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
                   <button
@@ -545,8 +545,8 @@ export const MistakeQuizModal: React.FC<MistakeQuizModalProps> = ({
                     onClick={() => handleApplyCategoryFilter('all')}
                     className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer border ${
                       categoryFilter === 'all'
-                        ? 'bg-[#9B2F00] text-white border-[#9B2F00]'
-                        : 'bg-[#F8FAFC] text-[#475569] border-[#E2E8F0] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
+                        ? 'bg-[#C2410C] text-white border-[#C2410C]'
+                        : 'bg-[#FAF8F5] text-[#374151] border-[#E5E0D8] hover:bg-[#F3EFE9] hover:text-[#111318]'
                     }`}
                   >
                     All ({allMistakes.length})
@@ -558,8 +558,8 @@ export const MistakeQuizModal: React.FC<MistakeQuizModalProps> = ({
                       onClick={() => handleApplyCategoryFilter(cat)}
                       className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums border ${
                         categoryFilter === cat
-                          ? 'bg-[#9B2F00] text-white border-[#9B2F00]'
-                          : 'bg-[#F8FAFC] text-[#475569] border-[#E2E8F0] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
+                          ? 'bg-[#C2410C] text-white border-[#C2410C]'
+                          : 'bg-[#FAF8F5] text-[#374151] border-[#E5E0D8] hover:bg-[#F3EFE9] hover:text-[#111318]'
                       }`}
                     >
                       {CATEGORY_LABELS[cat]} ({categoryCounts[cat]})
@@ -569,8 +569,8 @@ export const MistakeQuizModal: React.FC<MistakeQuizModalProps> = ({
               )}
 
               <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="text-[#475569] font-semibold">Round length</span>
-                <div className="flex items-center gap-1 p-0.5 bg-[#F1F5F9] rounded-lg border border-[#E2E8F0]">
+                <span className="text-[#374151] font-semibold">Round length</span>
+                <div className="flex items-center gap-1 p-0.5 bg-[#F3EFE9] rounded-lg border border-[#E5E0D8]">
                   {([10, 20, 'all'] as BatchSizeOption[]).map((opt) => (
                     <button
                       type="button"
@@ -578,8 +578,8 @@ export const MistakeQuizModal: React.FC<MistakeQuizModalProps> = ({
                       onClick={() => handleApplyBatchSize(opt)}
                       className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
                         batchSize === opt
-                          ? 'bg-white text-[#9B2F00] shadow-xs'
-                          : 'text-[#475569] hover:text-[#0F172A]'
+                          ? 'bg-white text-[#C2410C] shadow-xs'
+                          : 'text-[#374151] hover:text-[#111318]'
                       }`}
                     >
                       {opt === 'all' ? `All (${filteredMistakes.length})` : `${opt} Qs`}
@@ -592,9 +592,9 @@ export const MistakeQuizModal: React.FC<MistakeQuizModalProps> = ({
 
           {/* Editorial Teal Progress Strip */}
           {totalInRound > 0 && (
-            <div className="w-full h-1 bg-[#F1F5F9] shrink-0">
+            <div className="w-full h-1 bg-[#F3EFE9] shrink-0">
               <div
-                className="h-full bg-[#006A63] transition-all duration-300"
+                className="h-full bg-[#0F766E] transition-all duration-300"
                 style={{ width: `${isRoundComplete ? 100 : Math.max(progressPct, 4)}%` }}
               />
             </div>
@@ -608,14 +608,14 @@ export const MistakeQuizModal: React.FC<MistakeQuizModalProps> = ({
             {allMistakes.length === 0 ? (
               /* Empty Vault State */
               <div className="py-10 px-4 text-center space-y-5 max-w-md mx-auto">
-                <div className="w-16 h-16 rounded-2xl bg-[#E6F7F5] border border-[#E2E8F0] text-[#006A63] mx-auto flex items-center justify-center">
+                <div className="w-16 h-16 rounded-2xl bg-[#F0FDFA] border border-[#E5E0D8] text-[#0F766E] mx-auto flex items-center justify-center">
                   <CheckCircle2 className="w-8 h-8" />
                 </div>
                 <div className="space-y-1.5">
-                  <h3 className="font-['Domine',serif] text-xl font-bold text-[#0F172A]">
+                  <h3 className="font-['Domine',serif] text-xl font-bold text-[#111318]">
                     Your Mistake Vault is Clear
                   </h3>
-                  <p className="text-sm text-[#475569] leading-relaxed">
+                  <p className="text-sm text-[#374151] leading-relaxed">
                     Every wrong answer from 1v1 Duels, Daily Challenge, and PYQ Practice lands here automatically so you can turn weak words into strengths.
                   </p>
                 </div>
@@ -628,7 +628,7 @@ export const MistakeQuizModal: React.FC<MistakeQuizModalProps> = ({
                         onClose();
                         onNavigateTab('practice');
                       }}
-                      className="flex-1 min-h-[46px] px-4 py-2.5 rounded-xl bg-[#9B2F00] hover:bg-[#7A2400] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                      className="flex-1 min-h-[46px] px-4 py-2.5 rounded-xl bg-[#C2410C] hover:bg-[#9A3412] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
                     >
                       <Target className="w-4 h-4 shrink-0" />
                       <span>Start PYQ Practice</span>
@@ -642,9 +642,9 @@ export const MistakeQuizModal: React.FC<MistakeQuizModalProps> = ({
                         onClose();
                         onStartMatchmaking('1v1_ranked');
                       }}
-                      className="flex-1 min-h-[46px] px-4 py-2.5 rounded-xl bg-white hover:bg-[#F1F5F9] text-[#0F172A] font-semibold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap border border-[#E2E8F0]"
+                      className="flex-1 min-h-[46px] px-4 py-2.5 rounded-xl bg-white hover:bg-[#F3EFE9] text-[#111318] font-semibold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap border border-[#E5E0D8]"
                     >
-                      <Swords className="w-4 h-4 shrink-0 text-[#006A63]" />
+                      <Swords className="w-4 h-4 shrink-0 text-[#0F766E]" />
                       <span>Play 1v1 Duel</span>
                     </button>
                   )}
@@ -683,10 +683,10 @@ export const MistakeQuizModal: React.FC<MistakeQuizModalProps> = ({
                     />
                   </svg>
                   <div className="absolute inset-0 flex flex-col items-center justify-center">
-                    <span className="font-mono text-2xl font-bold text-[#0F172A] tabular-nums leading-none">
+                    <span className="font-mono text-2xl font-bold text-[#111318] tabular-nums leading-none">
                       {redemptionRate}%
                     </span>
-                    <span className="text-[11px] font-semibold text-[#475569] mt-1">
+                    <span className="text-[11px] font-semibold text-[#374151] mt-1">
                       Redeemed
                     </span>
                   </div>
@@ -694,14 +694,14 @@ export const MistakeQuizModal: React.FC<MistakeQuizModalProps> = ({
 
                 {/* Headline & Description */}
                 <div className="space-y-1.5">
-                  <h3 className="font-['Domine',serif] text-[22px] sm:text-2xl font-bold text-[#0F172A] text-balance">
+                  <h3 className="font-['Domine',serif] text-[22px] sm:text-2xl font-bold text-[#111318] text-balance">
                     {redemptionRate === 100
                       ? 'Flawless Redemption!'
                       : redemptionRate >= 70
                       ? 'Strong Mistake Recovery'
                       : 'Keep Drilling Weak Words'}
                   </h3>
-                  <p className="text-sm text-[#475569] leading-relaxed max-w-xs mx-auto">
+                  <p className="text-sm text-[#374151] leading-relaxed max-w-xs mx-auto">
                     {stillTrickyItems.length > 0
                       ? `You redeemed ${redeemedIds.length} of ${totalInRound} mistakes. Retry the ${stillTrickyItems.length} tricky one${stillTrickyItems.length > 1 ? 's' : ''} right now to lock them in.`
                       : `You nailed all ${totalInRound} mistakes in this round. Spaced repetition schedule updated.`}
@@ -710,31 +710,31 @@ export const MistakeQuizModal: React.FC<MistakeQuizModalProps> = ({
 
                 {/* 3-Column Metrics Grid */}
                 <div className="w-full grid grid-cols-3 gap-2.5 items-stretch">
-                  <div className="bg-white border border-[#E2E8F0] rounded-2xl p-3.5 flex flex-col items-center justify-center gap-1">
-                    <div className="font-mono text-2xl font-bold text-[#006A63] tabular-nums leading-tight">
+                  <div className="bg-white border border-[#E5E0D8] rounded-2xl p-3.5 flex flex-col items-center justify-center gap-1">
+                    <div className="font-mono text-2xl font-bold text-[#0F766E] tabular-nums leading-tight">
                       {redeemedIds.length}
                     </div>
-                    <div className="text-[11px] text-[#475569] font-semibold">
+                    <div className="text-[11px] text-[#374151] font-semibold">
                       Redeemed
                     </div>
                   </div>
-                  <div className="bg-white border border-[#E2E8F0] rounded-2xl p-3.5 flex flex-col items-center justify-center gap-1">
+                  <div className="bg-white border border-[#E5E0D8] rounded-2xl p-3.5 flex flex-col items-center justify-center gap-1">
                     <div
                       className={`font-mono text-2xl font-bold tabular-nums leading-tight ${
-                        stillTrickyItems.length > 0 ? 'text-[#BA1A1A]' : 'text-[#0F172A]'
+                        stillTrickyItems.length > 0 ? 'text-[#B91C1C]' : 'text-[#111318]'
                       }`}
                     >
                       {stillTrickyItems.length}
                     </div>
-                    <div className="text-[11px] text-[#475569] font-semibold">
+                    <div className="text-[11px] text-[#374151] font-semibold">
                       Still Tricky
                     </div>
                   </div>
-                  <div className="bg-white border border-[#E2E8F0] rounded-2xl p-3.5 flex flex-col items-center justify-center gap-1">
+                  <div className="bg-white border border-[#E5E0D8] rounded-2xl p-3.5 flex flex-col items-center justify-center gap-1">
                     <div className="font-mono text-2xl font-bold text-[#B45309] tabular-nums leading-tight">
                       {bestStreak}
                     </div>
-                    <div className="text-[11px] text-[#475569] font-semibold">
+                    <div className="text-[11px] text-[#374151] font-semibold">
                       Best Streak
                     </div>
                   </div>
@@ -742,7 +742,7 @@ export const MistakeQuizModal: React.FC<MistakeQuizModalProps> = ({
 
                 {/* Mastery LP Reward Pill */}
                 {roundLpAwarded > 0 && (
-                  <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#E6F7F5] border border-[#E2E8F0] text-[#006A63] text-xs font-semibold tabular-nums">
+                  <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#F0FDFA] border border-[#E5E0D8] text-[#0F766E] text-xs font-semibold tabular-nums">
                     <Trophy className="w-4 h-4 shrink-0" />
                     <span>+{roundLpAwarded} Mastery LP added to your rank</span>
                   </div>
@@ -757,7 +757,7 @@ export const MistakeQuizModal: React.FC<MistakeQuizModalProps> = ({
                         soundManager.playTap();
                         startRoundFromPool(stillTrickyItems, 0, 'all', true);
                       }}
-                      className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-[#9B2F00] hover:bg-[#7A2400] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-all active:scale-[0.99] cursor-pointer"
+                      className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-[#C2410C] hover:bg-[#9A3412] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-all active:scale-[0.99] cursor-pointer"
                     >
                       <RotateCcw className="w-4 h-4 shrink-0" />
                       <span>
@@ -777,8 +777,8 @@ export const MistakeQuizModal: React.FC<MistakeQuizModalProps> = ({
                       }}
                       className={`w-full min-h-[46px] px-5 py-3 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition-all active:scale-[0.99] cursor-pointer ${
                         stillTrickyItems.length > 0
-                          ? 'bg-white hover:bg-[#F1F5F9] text-[#0F172A] border border-[#E2E8F0]'
-                          : 'bg-[#9B2F00] hover:bg-[#7A2400] text-white'
+                          ? 'bg-white hover:bg-[#F3EFE9] text-[#111318] border border-[#E5E0D8]'
+                          : 'bg-[#C2410C] hover:bg-[#9A3412] text-white'
                       }`}
                     >
                       <span>
@@ -797,9 +797,9 @@ export const MistakeQuizModal: React.FC<MistakeQuizModalProps> = ({
                           onClose();
                           onNavigateTab('mistakes');
                         }}
-                        className="min-h-[44px] px-4 py-2.5 rounded-xl bg-white hover:bg-[#F1F5F9] border border-[#E2E8F0] text-[#0F172A] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                        className="min-h-[44px] px-4 py-2.5 rounded-xl bg-white hover:bg-[#F3EFE9] border border-[#E5E0D8] text-[#111318] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                       >
-                        <BookOpen className="w-4 h-4 shrink-0 text-[#475569]" />
+                        <BookOpen className="w-4 h-4 shrink-0 text-[#374151]" />
                         <span>Open Vault</span>
                       </button>
                     )}
@@ -809,7 +809,7 @@ export const MistakeQuizModal: React.FC<MistakeQuizModalProps> = ({
                         soundManager.playTap();
                         onClose();
                       }}
-                      className="min-h-[44px] px-4 py-2.5 rounded-xl bg-white hover:bg-[#F1F5F9] border border-[#E2E8F0] text-[#0F172A] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                      className="min-h-[44px] px-4 py-2.5 rounded-xl bg-white hover:bg-[#F3EFE9] border border-[#E5E0D8] text-[#111318] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                     >
                       <span>Back to Arena</span>
                     </button>
@@ -830,33 +830,33 @@ export const MistakeQuizModal: React.FC<MistakeQuizModalProps> = ({
                   {/* Metadata Row */}
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5 min-w-0 truncate">
-                      <span className="font-semibold text-xs text-[#006A63] shrink-0">
+                      <span className="font-semibold text-xs text-[#0F766E] shrink-0">
                         {currentQuestion.card.categoryDisplay}
                       </span>
                       {currentQuestion.card.source && (
                         <>
-                          <span className="text-[#64748B]" aria-hidden="true">·</span>
-                          <span className="text-[11px] font-semibold text-[#475569] truncate">
+                          <span className="text-[#6B7280]" aria-hidden="true">·</span>
+                          <span className="text-[11px] font-semibold text-[#374151] truncate">
                             {currentQuestion.card.source}
                           </span>
                         </>
                       )}
                     </div>
-                    <span className="shrink-0 px-2.5 py-1 rounded-full bg-[#FEF2F2] text-[#BA1A1A] border border-[#E2E8F0] font-mono text-[11px] font-semibold tabular-nums">
+                    <span className="shrink-0 px-2.5 py-1 rounded-full bg-[#FEF2F2] text-[#B91C1C] border border-[#E5E0D8] font-mono text-[11px] font-semibold tabular-nums">
                       Missed {currentQuestion.card.mistakeCount}×
                     </span>
                   </div>
 
                   {/* Prompt Card */}
-                  <div className="bg-white border border-[#E2E8F0] rounded-2xl p-3.5 sm:p-5 space-y-1.5 sm:space-y-2.5">
-                    <p className={`${getAdaptiveQuestionTextClass(currentQuestion.card.originalQuestion || currentQuestion.savedWord.question.question, 'compact')} font-medium text-[#0F172A]`}>
+                  <div className="bg-white border border-[#E5E0D8] rounded-2xl p-3.5 sm:p-5 space-y-1.5 sm:space-y-2.5">
+                    <p className={`${getAdaptiveQuestionTextClass(currentQuestion.card.originalQuestion || currentQuestion.savedWord.question.question, 'compact')} font-medium text-[#111318]`}>
                       {currentQuestion.card.originalQuestion || currentQuestion.savedWord.question.question}
                     </p>
                     {currentQuestion.card.target &&
                       !(currentQuestion.card.originalQuestion || '')
                         .toLowerCase()
                         .includes(currentQuestion.card.target.toLowerCase()) && (
-                        <div className={`pt-0.5 font-['Domine',serif] ${getAdaptiveQuestionTextClass(currentQuestion.card.target, 'compact')} font-bold text-[#006A63] tracking-wide break-words`}>
+                        <div className={`pt-0.5 font-['Domine',serif] ${getAdaptiveQuestionTextClass(currentQuestion.card.target, 'compact')} font-bold text-[#0F766E] tracking-wide break-words`}>
                           {currentQuestion.card.target}
                         </div>
                       )}
@@ -869,23 +869,23 @@ export const MistakeQuizModal: React.FC<MistakeQuizModalProps> = ({
                       const isRight = idx === currentQuestion.correctLetterIndex;
 
                       let cardStyle =
-                        'bg-white hover:bg-[#F8FAFC] border-[#E2E8F0] hover:border-[#006A63]/50 text-[#0F172A] cursor-pointer active:scale-[0.99]';
-                      let badgeStyle = 'bg-[#F1F5F9] text-[#475569] border-[#E2E8F0]';
-                      let meaningStyle = 'text-[#475569]';
+                        'bg-white hover:bg-[#FAF8F5] border-[#E5E0D8] hover:border-[#0F766E]/50 text-[#111318] cursor-pointer active:scale-[0.99]';
+                      let badgeStyle = 'bg-[#F3EFE9] text-[#374151] border-[#E5E0D8]';
+                      let meaningStyle = 'text-[#374151]';
 
                       if (isAnswered) {
                         if (isRight) {
-                          cardStyle = 'bg-[#E6F7F5] border-[#006A63] text-[#003733]';
-                          badgeStyle = 'bg-[#006A63] text-white border-[#006A63]';
+                          cardStyle = 'bg-[#F0FDFA] border-[#0F766E] text-[#003733]';
+                          badgeStyle = 'bg-[#0F766E] text-white border-[#0F766E]';
                           meaningStyle = 'text-[#003733]';
                         } else if (isPicked) {
-                          cardStyle = 'bg-[#FEF2F2] border-[#BA1A1A] text-[#93000A]';
-                          badgeStyle = 'bg-[#BA1A1A] text-white border-[#BA1A1A]';
+                          cardStyle = 'bg-[#FEF2F2] border-[#B91C1C] text-[#93000A]';
+                          badgeStyle = 'bg-[#B91C1C] text-white border-[#B91C1C]';
                           meaningStyle = 'text-[#93000A]';
                         } else {
-                          cardStyle = 'bg-[#F8FAFC] border-[#E2E8F0] text-[#475569]';
-                          badgeStyle = 'bg-[#F1F5F9] text-[#475569] border-[#E2E8F0]';
-                          meaningStyle = 'text-[#475569]';
+                          cardStyle = 'bg-[#FAF8F5] border-[#E5E0D8] text-[#374151]';
+                          badgeStyle = 'bg-[#F3EFE9] text-[#374151] border-[#E5E0D8]';
+                          meaningStyle = 'text-[#374151]';
                         }
                       }
 
@@ -915,12 +915,12 @@ export const MistakeQuizModal: React.FC<MistakeQuizModalProps> = ({
                                 {opt.text}
                               </span>
                               {isAnswered && isRight && (
-                                <span className="text-[11px] font-semibold text-[#006A63] shrink-0 whitespace-nowrap pt-0.5">
+                                <span className="text-[11px] font-semibold text-[#0F766E] shrink-0 whitespace-nowrap pt-0.5">
                                   Correct
                                 </span>
                               )}
                               {isAnswered && isPicked && !isRight && (
-                                <span className="text-[11px] font-semibold text-[#BA1A1A] shrink-0 whitespace-nowrap pt-0.5">
+                                <span className="text-[11px] font-semibold text-[#B91C1C] shrink-0 whitespace-nowrap pt-0.5">
                                   Your pick
                                 </span>
                               )}
@@ -942,21 +942,21 @@ export const MistakeQuizModal: React.FC<MistakeQuizModalProps> = ({
                     <motion.div
                       initial={{ opacity: 0, y: 6 }}
                       animate={{ opacity: 1, y: 0 }}
-                      className="rounded-2xl border border-[#E2E8F0] bg-white p-4 sm:p-5 space-y-3"
+                      className="rounded-2xl border border-[#E5E0D8] bg-white p-4 sm:p-5 space-y-3"
                     >
                       <div className="flex items-center justify-between gap-2 flex-wrap">
                         <div className="flex items-center gap-2">
                           {isSelectedCorrect ? (
                             <>
-                              <CheckCircle2 className="w-4.5 h-4.5 text-[#006A63] shrink-0" />
+                              <CheckCircle2 className="w-4.5 h-4.5 text-[#0F766E] shrink-0" />
                               <span className="text-[14px] sm:text-[15px] font-semibold text-[#003733]">
                                 Mistake Redeemed!
                               </span>
                             </>
                           ) : (
                             <>
-                              <XCircle className="w-4.5 h-4.5 text-[#BA1A1A] shrink-0" />
-                              <span className="text-[14px] sm:text-[15px] font-semibold text-[#0F172A]">
+                              <XCircle className="w-4.5 h-4.5 text-[#B91C1C] shrink-0" />
+                              <span className="text-[14px] sm:text-[15px] font-semibold text-[#111318]">
                                 Still tricky — queued for retry at end of round
                               </span>
                             </>
@@ -970,8 +970,8 @@ export const MistakeQuizModal: React.FC<MistakeQuizModalProps> = ({
                             onClick={() => handleMarkCleared(currentQuestion.savedWord.question.id)}
                             className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1 transition-colors whitespace-nowrap border ${
                               clearedIds.has(currentQuestion.savedWord.question.id)
-                                ? 'bg-[#E6F7F5] border-[#006A63]/30 text-[#006A63] cursor-default'
-                                : 'bg-[#F8FAFC] hover:bg-[#F1F5F9] border-[#E2E8F0] text-[#475569] hover:text-[#0F172A] cursor-pointer'
+                                ? 'bg-[#F0FDFA] border-[#0F766E]/30 text-[#0F766E] cursor-default'
+                                : 'bg-[#FAF8F5] hover:bg-[#F3EFE9] border-[#E5E0D8] text-[#374151] hover:text-[#111318] cursor-pointer'
                             }`}
                           >
                             {clearedIds.has(currentQuestion.savedWord.question.id) ? (
@@ -991,18 +991,18 @@ export const MistakeQuizModal: React.FC<MistakeQuizModalProps> = ({
 
                       {/* Bite-sized Meaning & Hindi */}
                       <div className="space-y-1 text-[13px] sm:text-sm">
-                        <p className="leading-relaxed text-[#0F172A]">
-                          <span className="font-semibold text-[#006A63]">{currentQuestion.card.answer}</span>
+                        <p className="leading-relaxed text-[#111318]">
+                          <span className="font-semibold text-[#0F766E]">{currentQuestion.card.answer}</span>
                           {currentQuestion.card.answerMeaning ? ` — ${currentQuestion.card.answerMeaning}` : ''}
                         </p>
                         {currentQuestion.card.targetMeaning && (
-                          <p className="text-[13px] text-[#475569] leading-relaxed">
-                            <span className="font-semibold text-[#0F172A]">{currentQuestion.card.target}:</span>{' '}
+                          <p className="text-[13px] text-[#374151] leading-relaxed">
+                            <span className="font-semibold text-[#111318]">{currentQuestion.card.target}:</span>{' '}
                             {currentQuestion.card.targetMeaning}
                           </p>
                         )}
                         {(currentQuestion.card.answerHindiMeaning || currentQuestion.card.targetHindiMeaning) && (
-                          <p className="text-[13px] text-[#475569] font-medium">
+                          <p className="text-[13px] text-[#374151] font-medium">
                             {currentQuestion.card.answerHindiMeaning || currentQuestion.card.targetHindiMeaning}
                           </p>
                         )}
@@ -1010,7 +1010,7 @@ export const MistakeQuizModal: React.FC<MistakeQuizModalProps> = ({
 
                       {/* Memory Hook */}
                       {currentQuestion.card.mnemonic && (
-                        <div className="pt-2.5 border-t border-[#E2E8F0] flex items-start gap-2 text-[13px] text-[#475569]">
+                        <div className="pt-2.5 border-t border-[#E5E0D8] flex items-start gap-2 text-[13px] text-[#374151]">
                           <Lightbulb className="w-4 h-4 text-[#B45309] shrink-0 mt-0.5" />
                           <p className="leading-relaxed">{currentQuestion.card.mnemonic}</p>
                         </div>
@@ -1024,17 +1024,17 @@ export const MistakeQuizModal: React.FC<MistakeQuizModalProps> = ({
 
           {/* Sticky Bottom Action Bar during active MCQ */}
           {!isRoundComplete && totalInRound > 0 && currentQuestion && (
-            <div className="px-4 sm:px-6 pt-3 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] sm:py-3.5 border-t border-[#E2E8F0] bg-white flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 shrink-0">
-              <div className="text-xs text-[#475569] tabular-nums flex items-center justify-between sm:justify-start gap-2">
+            <div className="px-4 sm:px-6 pt-3 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] sm:py-3.5 border-t border-[#E5E0D8] bg-white flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 shrink-0">
+              <div className="text-xs text-[#374151] tabular-nums flex items-center justify-between sm:justify-start gap-2">
                 <div className="flex items-center gap-2 font-mono font-semibold">
-                  <span className="text-[#006A63]">{redeemedIds.length} redeemed</span>
-                  <span className="text-[#CBD5E1]" aria-hidden="true">·</span>
-                  <span className={stillTrickyItems.length > 0 ? 'text-[#BA1A1A]' : 'text-[#475569]'}>
+                  <span className="text-[#0F766E]">{redeemedIds.length} redeemed</span>
+                  <span className="text-[#D1C7B8]" aria-hidden="true">·</span>
+                  <span className={stillTrickyItems.length > 0 ? 'text-[#B91C1C]' : 'text-[#374151]'}>
                     {stillTrickyItems.length} tricky
                   </span>
                 </div>
                 {!isAnswered && (
-                  <span className="text-[11px] text-[#64748B] sm:hidden">
+                  <span className="text-[11px] text-[#6B7280] sm:hidden">
                     Tap an option to answer
                   </span>
                 )}
@@ -1044,13 +1044,13 @@ export const MistakeQuizModal: React.FC<MistakeQuizModalProps> = ({
                 <button
                   type="button"
                   onClick={handleAdvance}
-                  className="w-full sm:w-auto min-h-[46px] px-6 py-2.5 rounded-xl bg-[#9B2F00] hover:bg-[#7A2400] active:scale-[0.99] text-white font-semibold text-sm inline-flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap"
+                  className="w-full sm:w-auto min-h-[46px] px-6 py-2.5 rounded-xl bg-[#C2410C] hover:bg-[#9A3412] active:scale-[0.99] text-white font-semibold text-sm inline-flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap"
                 >
                   <span>{currentIndex + 1 < totalInRound ? 'Next Question' : 'View Round Summary'}</span>
                   <ArrowRight className="w-4 h-4 shrink-0" />
                 </button>
               ) : (
-                <span className="text-xs text-[#64748B] hidden sm:inline">
+                <span className="text-xs text-[#6B7280] hidden sm:inline">
                   Pick an option (or press A–D)
                 </span>
               )}

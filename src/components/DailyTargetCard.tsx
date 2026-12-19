@@ -195,7 +195,7 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
       className={`relative overflow-hidden rounded-2xl p-4 sm:p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] dark:shadow-none space-y-3 transition-colors border ${
         isCompleted
           ? 'bg-white border-[#FDE68A] dark:bg-[#12151C] dark:border-[#854D0E]/70'
-          : 'bg-white border-[#E2E8F0] hover:border-[#CBD5E1] dark:bg-[#12151C] dark:border-[#1F2430] dark:hover:border-[#2B3242]'
+          : 'bg-white border-[#E5E0D8] hover:border-[#D1C7B8] dark:bg-[#12151C] dark:border-[#1F2430] dark:hover:border-[#2B3242]'
       }`}
     >
       {/* Subtle ambient depth (Dark Mode only) */}
@@ -215,7 +215,7 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
         <div
           role="status"
           aria-live="polite"
-          className="fixed top-14 left-1/2 -translate-x-1/2 z-50 bg-[#006A63] text-white border-[#005751] dark:bg-[#0E7C71] dark:text-white font-bold px-4 py-2 rounded-full shadow-xl text-xs flex items-center gap-2 border dark:border-[#2DD4BF]/50 animate-fadeIn"
+          className="fixed top-14 left-1/2 -translate-x-1/2 z-50 bg-[#0F766E] text-white border-[#005751] dark:bg-[#0E7C71] dark:text-white font-bold px-4 py-2 rounded-full shadow-xl text-xs flex items-center gap-2 border dark:border-[#2DD4BF]/50 animate-fadeIn"
         >
           <Sparkles className="w-3.5 h-3.5 fill-white shrink-0" />
           <span>{claimToast.message}</span>
@@ -229,16 +229,16 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
             className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 border transition-colors ${
               isCompleted
                 ? 'bg-[#FEF3C7] border-[#FDE68A] text-[#B45309] dark:bg-[#261D0B] dark:border-[#854D0E]/60 dark:text-[#FBBF24]'
-                : 'bg-[#E6F7F5] border-[#CCF0EC] text-[#006A63] dark:bg-[#0B2524] dark:border-[#0F766E]/60 dark:text-[#2DD4BF]'
+                : 'bg-[#F0FDFA] border-[#99F6E4] text-[#0F766E] dark:bg-[#0B2524] dark:border-[#0F766E]/60 dark:text-[#2DD4BF]'
             }`}
           >
             <Target className="w-4 h-4" />
           </div>
           <div className="min-w-0">
-            <h3 className="text-xs sm:text-[13px] font-bold uppercase tracking-wider text-[#0F172A] dark:text-[#F8FAFC] leading-tight truncate">
+            <h3 className="text-xs sm:text-[13px] font-bold uppercase tracking-wider text-[#111318] dark:text-[#F8FAFC] leading-tight truncate">
               Daily Target
             </h3>
-            <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8] font-medium tabular-nums leading-tight mt-0.5 truncate">
+            <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8] font-medium tabular-nums leading-tight mt-0.5 truncate">
               Resets in {timeLeft}
             </p>
           </div>
@@ -252,8 +252,8 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
           }}
           className={`px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 transition-all shrink-0 active:scale-95 cursor-pointer whitespace-nowrap border ${
             showSettings
-              ? 'bg-[#9B2F00] text-white border-[#9B2F00] dark:bg-[#C8430D] dark:text-white dark:border-[#C8430D]'
-              : 'bg-[#F1F5F9] hover:bg-[#E2E8F0] text-[#0F172A] border-[#E2E8F0] dark:bg-[#171B24] dark:hover:bg-[#1E2430] dark:text-[#E2E8F0] dark:border-[#262C3A]'
+              ? 'bg-[#C2410C] text-white border-[#C2410C] dark:bg-[#C8430D] dark:text-white dark:border-[#C8430D]'
+              : 'bg-[#F3EFE9] hover:bg-[#EAE3D8] text-[#111318] border-[#E5E0D8] dark:bg-[#171B24] dark:hover:bg-[#1E2430] dark:text-[#E2E8F0] dark:border-[#262C3A]'
           }`}
           title="Customize Daily Target (20 to 500 questions)"
           aria-expanded={showSettings}
@@ -265,16 +265,16 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
 
       {/* Collapsible Target Customization Drawer (preserves exact existing controls & limits) */}
       {showSettings && (
-        <div className="bg-[#F8FAFC] dark:bg-[#171B24] border border-[#E2E8F0] dark:border-[#262C3A] rounded-xl p-3 space-y-2.5 animate-fadeIn relative z-20 shadow-md dark:shadow-lg">
+        <div className="bg-[#FAF8F5] dark:bg-[#171B24] border border-[#E5E0D8] dark:border-[#262C3A] rounded-xl p-3 space-y-2.5 animate-fadeIn relative z-20 shadow-md dark:shadow-lg">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-bold text-[#0F172A] dark:text-[#F8FAFC] flex items-center gap-1.5">
-              <Settings2 className="w-3.5 h-3.5 text-[#9B2F00] dark:text-[#FB923C]" />
+            <span className="text-xs font-bold text-[#111318] dark:text-[#F8FAFC] flex items-center gap-1.5">
+              <Settings2 className="w-3.5 h-3.5 text-[#C2410C] dark:text-[#FB923C]" />
               Customize Daily Target
             </span>
             <button
               type="button"
               onClick={() => setShowSettings(false)}
-              className="text-[#64748B] hover:text-[#0F172A] dark:text-[#94A3B8] dark:hover:text-[#F8FAFC] p-1 rounded-lg cursor-pointer"
+              className="text-[#6B7280] hover:text-[#111318] dark:text-[#94A3B8] dark:hover:text-[#F8FAFC] p-1 rounded-lg cursor-pointer"
               aria-label="Close target settings"
             >
               <X className="w-3.5 h-3.5" />
@@ -293,8 +293,8 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
                 }}
                 className={`px-2.5 py-1 rounded-lg border text-xs font-bold transition-all shrink-0 active:scale-95 cursor-pointer whitespace-nowrap tabular-nums ${
                   target === val
-                    ? 'bg-[#9B2F00] text-white border-[#9B2F00] dark:bg-[#C8430D] dark:text-white dark:border-[#C8430D]'
-                    : 'bg-white hover:bg-[#F1F5F9] text-[#475569] border-[#E2E8F0] dark:bg-[#12151C] dark:hover:bg-[#1E2430] dark:text-[#CBD5E1] dark:border-[#262C3A]'
+                    ? 'bg-[#C2410C] text-white border-[#C2410C] dark:bg-[#C8430D] dark:text-white dark:border-[#C8430D]'
+                    : 'bg-white hover:bg-[#F3EFE9] text-[#374151] border-[#E5E0D8] dark:bg-[#12151C] dark:hover:bg-[#1E2430] dark:text-[#CBD5E1] dark:border-[#262C3A]'
                 }`}
               >
                 {val === 30 ? '30 (Default)' : val}
@@ -311,7 +311,7 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
               step={5}
               value={customTargetInput}
               onChange={(e) => setCustomTargetInput(Number(e.target.value))}
-              className="flex-1 accent-[#9B2F00] dark:accent-[#C8430D] h-2 bg-[#E2E8F0] dark:bg-[#1E2430] rounded-lg cursor-pointer"
+              className="flex-1 accent-[#C2410C] dark:accent-[#C8430D] h-2 bg-[#E5E0D8] dark:bg-[#1E2430] rounded-lg cursor-pointer"
               aria-label="Daily question target slider"
             />
             <div className="flex items-center gap-1.5 shrink-0">
@@ -321,13 +321,13 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
                 max={MAX_DAILY_TARGET}
                 value={customTargetInput}
                 onChange={(e) => setCustomTargetInput(Number(e.target.value))}
-                className="w-16 bg-white dark:bg-[#12151C] border border-[#CBD5E1] dark:border-[#262C3A] text-[#0F172A] dark:text-[#F8FAFC] font-bold text-xs p-1.5 rounded-lg text-center font-daybreak-mono tabular-nums"
+                className="w-16 bg-white dark:bg-[#12151C] border border-[#D1C7B8] dark:border-[#262C3A] text-[#111318] dark:text-[#F8FAFC] font-bold text-xs p-1.5 rounded-lg text-center font-daybreak-mono tabular-nums"
                 aria-label="Custom daily question target"
               />
               <button
                 type="button"
                 onClick={() => handleSaveSettings()}
-                className="bg-[#9B2F00] hover:bg-[#832700] text-white dark:bg-[#C8430D] dark:hover:bg-[#D94E14] dark:text-white active:scale-95 font-bold text-xs px-3 py-1.5 rounded-lg transition-all cursor-pointer"
+                className="bg-[#C2410C] hover:bg-[#9A3412] text-white dark:bg-[#C8430D] dark:hover:bg-[#D94E14] dark:text-white active:scale-95 font-bold text-xs px-3 py-1.5 rounded-lg transition-all cursor-pointer"
               >
                 Save
               </button>
@@ -341,19 +341,19 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
         <div className="flex items-baseline gap-1.5 min-w-0">
           <span
             className={`text-2xl sm:text-[26px] font-bold font-daybreak-mono tabular-nums tracking-tight leading-none ${
-              isCompleted ? 'text-[#B45309] dark:text-[#FBBF24]' : 'text-[#0F172A] dark:text-[#F8FAFC]'
+              isCompleted ? 'text-[#B45309] dark:text-[#FBBF24]' : 'text-[#111318] dark:text-[#F8FAFC]'
             }`}
           >
             {solved}
           </span>
-          <span className="text-xs sm:text-[13px] font-medium text-[#475569] dark:text-[#94A3B8] tabular-nums truncate">
+          <span className="text-xs sm:text-[13px] font-medium text-[#374151] dark:text-[#94A3B8] tabular-nums truncate">
             / {target} questions
           </span>
         </div>
 
         <span
           className={`text-xs sm:text-sm font-bold font-daybreak-mono tabular-nums shrink-0 ${
-            isCompleted ? 'text-[#006A63] dark:text-[#2DD4BF]' : 'text-[#B45309] dark:text-[#FBBF24]'
+            isCompleted ? 'text-[#0F766E] dark:text-[#2DD4BF]' : 'text-[#B45309] dark:text-[#FBBF24]'
           }`}
         >
           {percentage}%
@@ -745,24 +745,24 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
         {isCompleted ? (
           <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 text-xs">
             <span className="font-bold text-[#B45309] dark:text-[#FBBF24] inline-flex items-center gap-1">
-              <CheckCircle2 className="w-3.5 h-3.5 text-[#006A63] dark:text-[#2DD4BF] shrink-0" />
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#0F766E] dark:text-[#2DD4BF] shrink-0" />
               <span>Daily Target Completed!</span>
             </span>
-            <span aria-hidden="true" className="text-[#CBD5E1] dark:text-[#334155]">·</span>
-            <span className={`font-semibold tabular-nums ${isClaimed ? 'text-[#006A63] dark:text-[#2DD4BF]' : 'text-[#B45309] dark:text-[#FBBF24]'}`}>
+            <span aria-hidden="true" className="text-[#D1C7B8] dark:text-[#334155]">·</span>
+            <span className={`font-semibold tabular-nums ${isClaimed ? 'text-[#0F766E] dark:text-[#2DD4BF]' : 'text-[#B45309] dark:text-[#FBBF24]'}`}>
               {isClaimed ? `+${potentialRewardLP} LP earned` : `+${potentialRewardLP} LP ready`}
             </span>
             {snapshot.exceededBy > 0 && (
               <>
-                <span aria-hidden="true" className="text-[#CBD5E1] dark:text-[#334155]">·</span>
-                <span className="text-[#006A63] dark:text-[#2DD4BF] font-medium tabular-nums">
+                <span aria-hidden="true" className="text-[#D1C7B8] dark:text-[#334155]">·</span>
+                <span className="text-[#0F766E] dark:text-[#2DD4BF] font-medium tabular-nums">
                   +{snapshot.exceededBy} extra Qs
                 </span>
               </>
             )}
           </div>
         ) : (
-          <p className="text-xs font-semibold text-[#006A63] dark:text-[#2DD4BF] leading-snug">
+          <p className="text-xs font-semibold text-[#0F766E] dark:text-[#2DD4BF] leading-snug">
             {snapshot.motivationalText}
           </p>
         )}
@@ -784,18 +784,18 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
             <button
               type="button"
               onClick={handleQuickAction}
-              className="flex-1 min-h-[42px] bg-[#E6F7F5] hover:bg-[#D2F2EE] text-[#003733] border border-[#B2E6DF] dark:bg-[#0B2524] dark:hover:bg-[#0F3331] dark:text-[#2DD4BF] dark:border-[#0F766E]/60 active:scale-[0.99] font-bold text-xs sm:text-sm py-2.5 px-4 rounded-xl flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap"
+              className="flex-1 min-h-[42px] bg-[#F0FDFA] hover:bg-[#D2F2EE] text-[#003733] border border-[#B2E6DF] dark:bg-[#0B2524] dark:hover:bg-[#0F3331] dark:text-[#2DD4BF] dark:border-[#0F766E]/60 active:scale-[0.99] font-bold text-xs sm:text-sm py-2.5 px-4 rounded-xl flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap"
             >
-              <Zap className="w-3.5 h-3.5 text-[#006A63] dark:text-[#2DD4BF] shrink-0" />
+              <Zap className="w-3.5 h-3.5 text-[#0F766E] dark:text-[#2DD4BF] shrink-0" />
               <span>Keep Practising</span>
-              <ArrowRight className="w-3.5 h-3.5 text-[#006A63] dark:text-[#2DD4BF] shrink-0" />
+              <ArrowRight className="w-3.5 h-3.5 text-[#0F766E] dark:text-[#2DD4BF] shrink-0" />
             </button>
           </div>
         ) : isCompleted ? (
           <button
             type="button"
             onClick={handleQuickAction}
-            className="w-full min-h-[42px] bg-[#006A63] hover:bg-[#005751] text-white border border-[#006A63] dark:bg-[#0E7C71] dark:hover:bg-[#118C80] dark:border-[#0F766E]/70 active:scale-[0.99] font-bold text-xs sm:text-sm py-2.5 px-4 rounded-xl shadow-sm dark:shadow-none flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap"
+            className="w-full min-h-[42px] bg-[#0F766E] hover:bg-[#005751] text-white border border-[#0F766E] dark:bg-[#0E7C71] dark:hover:bg-[#118C80] dark:border-[#0F766E]/70 active:scale-[0.99] font-bold text-xs sm:text-sm py-2.5 px-4 rounded-xl shadow-sm dark:shadow-none flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap"
           >
             <Zap className="w-4 h-4 text-white shrink-0" />
             <span>Keep Practising</span>
@@ -805,7 +805,7 @@ export const DailyTargetCard: React.FC<DailyTargetCardProps> = ({
           <button
             type="button"
             onClick={handleQuickAction}
-            className="w-full min-h-[42px] bg-[#006A63] hover:bg-[#005751] text-white dark:bg-[#0E7C71] dark:hover:bg-[#118C80] dark:text-white active:scale-[0.99] font-bold text-xs sm:text-sm py-2.5 px-4 rounded-xl shadow-sm dark:shadow-none flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap"
+            className="w-full min-h-[42px] bg-[#0F766E] hover:bg-[#005751] text-white dark:bg-[#0E7C71] dark:hover:bg-[#118C80] dark:text-white active:scale-[0.99] font-bold text-xs sm:text-sm py-2.5 px-4 rounded-xl shadow-sm dark:shadow-none flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap"
           >
             <Zap className="w-4 h-4 shrink-0" />
             <span>Continue Practice</span>

@@ -1,0 +1,393 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Aspirant Profile &amp; Cadre (Charcoal, White &amp; Brown) — VocabClash</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            'mono-bg': '#0A0B0E',
+            'mono-surface': '#111318',
+            'mono-elevated': '#181B22',
+            'mono-hover': '#222630',
+            'mono-border': '#272B36',
+            'mono-border-strong': '#3E4454',
+            'mono-white': '#FFFFFF',
+            'mono-secondary': '#D1D5DB',
+            'mono-muted': '#9CA3AF',
+            'terracotta': '#C2410C',
+            'terracotta-bright': '#FB923C',
+            'terracotta-bg': '#3A190A',
+            'terracotta-border': '#8A4423',
+          },
+          borderRadius: {
+            'sm': '6px',
+            'DEFAULT': '8px',
+            'md': '10px',
+            'lg': '12px',
+            'xl': '16px',
+            'full': '9999px',
+          },
+          spacing: {
+            'gutter-xs': '4px',
+            'gutter-sm': '8px',
+            'gutter-md': '12px',
+            'gutter-lg': '16px',
+            'gutter-xl': '24px',
+            'page-margin': '16px',
+          },
+          fontFamily: {
+            'display': ['"Domine"', 'sans-serif'],
+            'headline': ['"Domine"', 'sans-serif'],
+            'title': ['"Outfit"', 'sans-serif'],
+            'body': ['"Outfit"', 'sans-serif'],
+            'label': ['"Outfit"', 'sans-serif'],
+            'mono': ['"JetBrains Mono"', 'monospace'],
+          },
+          fontSize: {
+            'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.2px', fontWeight: '700' }],
+            'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+            'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+            'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+            'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+            'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.3px', fontWeight: '600' }],
+            'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.4px', fontWeight: '600' }],
+            'mono-md': ['13px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '600' }],
+          },
+        },
+      },
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Domine:wght@600;700&amp;family=Outfit:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-mono-bg text-mono-white font-body antialiased">
+  <div class="min-h-[884px] max-w-md mx-auto bg-mono-bg px-page-margin py-gutter-lg flex flex-col" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Sheet / Modal Container -->
+    <div class="bg-mono-surface border border-mono-border rounded-xl p-gutter-lg flex flex-col gap-gutter-lg">
+
+      <!-- Sheet Header -->
+      <header class="flex items-center justify-between gap-gutter-sm">
+        <div class="flex items-center gap-gutter-sm">
+          <span class="material-symbols-outlined text-headline-md text-terracotta-bright" aria-hidden="true">person</span>
+          <h1 class="font-title text-headline-md text-mono-white">Aspirant Profile &amp; Cadre</h1>
+        </div>
+        <button type="button" aria-label="Close profile" class="w-9 h-9 rounded-full bg-mono-elevated border border-mono-border text-mono-secondary hover:text-mono-white flex items-center justify-center shrink-0">
+          <span class="material-symbols-outlined text-title-md">close</span>
+        </button>
+      </header>
+
+      <!-- Aspirant Cloud Sync Card -->
+      <section class="bg-mono-elevated border border-mono-border rounded-xl p-gutter-md flex flex-col gap-gutter-md">
+        <div class="flex items-start gap-gutter-md">
+          <div class="w-10 h-10 rounded-lg bg-terracotta-bg border border-terracotta-border text-terracotta-bright flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">cloud_done</span>
+          </div>
+          <div class="flex flex-col gap-gutter-xs">
+            <div class="flex flex-wrap items-center gap-gutter-sm">
+              <span class="font-title text-title-md text-mono-white">Aspirant Cloud Sync</span>
+              <span class="inline-flex items-center gap-gutter-xs font-label text-label-sm px-gutter-sm py-gutter-xs rounded-full bg-mono-surface border border-mono-border-strong text-mono-white">
+                <span class="material-symbols-outlined text-label-sm text-terracotta-bright" aria-hidden="true">verified_user</span>
+                Synced
+              </span>
+            </div>
+            <span class="font-body text-label-md text-mono-muted">Logged in as Chinmoy Nath</span>
+          </div>
+        </div>
+
+        <div class="bg-mono-surface border border-mono-border rounded-xl p-gutter-md flex items-center justify-between gap-gutter-sm">
+          <div class="flex items-center gap-gutter-md min-w-0">
+            <div class="w-10 h-10 rounded-full bg-terracotta text-mono-white flex items-center justify-center shrink-0 border border-terracotta-border">
+              <span class="font-title text-title-md">C</span>
+            </div>
+            <div class="flex flex-col min-w-0">
+              <div class="flex items-center gap-gutter-xs">
+                <span class="font-title text-label-lg text-mono-white">Chinmoy Nath</span>
+                <span class="material-symbols-outlined text-label-lg text-terracotta-bright" aria-hidden="true">verified_user</span>
+              </div>
+              <span class="font-body text-label-md text-mono-muted truncate">nathchinmoy777@gmail.com</span>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-gutter-xs shrink-0">
+            <button type="button" aria-label="Refresh sync" class="w-9 h-9 rounded-lg bg-mono-elevated border border-mono-border text-mono-secondary hover:text-mono-white flex items-center justify-center">
+              <span class="material-symbols-outlined text-label-lg">sync</span>
+            </button>
+            <button type="button" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded-lg bg-terracotta-bg border border-terracotta-border text-mono-white hover:opacity-90">
+              <span class="material-symbols-outlined text-label-lg text-terracotta-bright" aria-hidden="true">logout</span>
+              <span class="font-label text-label-md">Sign Out</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- PYQ PDF Importer Banner -->
+      <section class="bg-terracotta-bg border border-terracotta-border rounded-xl p-gutter-md flex items-center justify-between gap-gutter-sm">
+        <div class="flex items-center gap-gutter-md min-w-0">
+          <div class="w-10 h-10 rounded-lg bg-mono-surface border border-terracotta-border text-terracotta-bright flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">folder</span>
+          </div>
+          <div class="flex flex-col gap-gutter-xs min-w-0">
+            <div class="flex flex-wrap items-center gap-gutter-sm">
+              <span class="font-title text-label-lg text-mono-white">PYQ PDF Importer</span>
+              <span class="font-label text-label-sm px-gutter-sm py-gutter-xs rounded-sm bg-mono-white text-mono-bg uppercase">Admin</span>
+            </div>
+            <span class="font-body text-label-md text-mono-secondary">Extract &amp; Review Govt Exam Questions</span>
+          </div>
+        </div>
+
+        <button type="button" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded-lg bg-mono-surface border border-terracotta-border text-mono-white shrink-0 hover:bg-mono-elevated">
+          <span class="font-label text-label-md">Open</span>
+          <span class="material-symbols-outlined text-label-lg text-terracotta-bright" aria-hidden="true">arrow_forward</span>
+        </button>
+      </section>
+
+      <!-- VocabClash VIP Banner -->
+      <section class="bg-mono-elevated border border-terracotta-border rounded-xl p-gutter-md flex items-center justify-between gap-gutter-sm">
+        <div class="flex items-center gap-gutter-md min-w-0">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrAKDLfNae3Ha3pR4Q2JqtNRnXFVeMHN8uobEaSN3fNbZL0LH_QgDvjgJmHIZma9fMJi_CU31UNkMSx03X0TLlahogljQRGQQamKBvq-427_82XAHo1cbJh_hxlNkWAcDyd3N62mYqP2VzowIwnv3XMFUtZaRtDMacWG-LcDTwQUl_-qzOnnaiPUVpMdnF8uVnuPAaLMw_4F5IcgeTpTgrd3v6dLs-fo3fBFzoeDUaTthE4zktznUYU-q672E4vDP9QF_BcTp8LDCw" alt="VocabClash VIP" class="w-10 h-10 rounded-lg object-cover border border-terracotta-border shrink-0">
+          <div class="flex flex-col gap-gutter-xs min-w-0">
+            <div class="flex flex-wrap items-center gap-gutter-sm">
+              <span class="font-title text-label-lg text-mono-white">VocabClash VIP</span>
+              <span class="font-label text-label-sm px-gutter-sm py-gutter-xs rounded-sm bg-terracotta text-mono-white uppercase">Ad-Free</span>
+            </div>
+            <span class="font-body text-label-md text-terracotta-bright">Always Ad-Free · 1v1 Arena Pass</span>
+          </div>
+        </div>
+
+        <button type="button" class="inline-flex items-center gap-gutter-xs text-mono-white shrink-0">
+          <span class="font-label text-label-md">View</span>
+          <span class="material-symbols-outlined text-label-lg text-terracotta-bright" aria-hidden="true">chevron_right</span>
+        </button>
+      </section>
+
+      <!-- Main Profile & Target Track Card -->
+      <section class="bg-mono-elevated border border-mono-border rounded-xl p-gutter-lg flex flex-col items-center gap-gutter-md text-center">
+        <div class="w-16 h-16 rounded-full bg-terracotta border-2 border-mono-white text-mono-white flex items-center justify-center">
+          <span class="font-headline text-headline-lg">C</span>
+        </div>
+
+        <div class="flex flex-col gap-gutter-xs">
+          <h2 class="font-title text-headline-md text-mono-white">Chinmoy Nath</h2>
+          <span class="font-body text-label-md text-mono-muted">nathchinmoy777@gmail.com</span>
+          <div class="inline-flex items-center justify-center gap-gutter-xs text-terracotta-bright pt-gutter-xs">
+            <span class="material-symbols-outlined text-label-lg" aria-hidden="true">shield</span>
+            <span class="material-symbols-outlined text-label-lg" aria-hidden="true">military_tech</span>
+            <span class="font-label text-label-md">Gazetted Officer / Ministry Section Officer</span>
+          </div>
+        </div>
+
+        <!-- Target Track Box -->
+        <div class="w-full bg-mono-surface border border-terracotta-border rounded-xl p-gutter-md flex flex-col gap-gutter-sm text-left">
+          <div class="flex items-start justify-between gap-gutter-sm">
+            <div class="flex flex-col gap-gutter-sm">
+              <div class="flex items-center gap-gutter-xs text-terracotta-bright">
+                <span class="material-symbols-outlined text-label-lg" aria-hidden="true">adjust</span>
+                <span class="font-label text-label-sm uppercase tracking-wider">Target Track:</span>
+              </div>
+              <span class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-terracotta-bg border border-terracotta-border text-mono-white font-label text-label-md w-fit">
+                <span class="material-symbols-outlined text-label-md text-terracotta-bright" aria-hidden="true">account_balance</span>
+                SSC CGL
+              </span>
+            </div>
+
+            <button type="button" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-lg bg-mono-elevated border border-mono-border-strong text-mono-white hover:bg-mono-hover shrink-0">
+              <span class="material-symbols-outlined text-label-md text-terracotta-bright" aria-hidden="true">edit</span>
+              <span class="font-label text-label-md">Change</span>
+            </button>
+          </div>
+
+          <p class="font-title text-label-lg text-mono-white">
+            Assistant Section Officer (ASO - CSS / MEA / IB / 4600 GP)
+          </p>
+
+          <div class="pt-gutter-sm border-t border-mono-border flex flex-col gap-gutter-xs">
+            <div class="flex items-center gap-gutter-xs text-terracotta-bright">
+              <span class="material-symbols-outlined text-label-lg" aria-hidden="true">auto_awesome</span>
+              <span class="material-symbols-outlined text-label-lg" aria-hidden="true">military_tech</span>
+              <span class="font-label text-label-md text-mono-white">Gazetted Officer / Ministry Section Officer</span>
+            </div>
+            <span class="font-body text-label-md text-mono-muted">Perks: Group-A Gazetted Authority &amp; Official Cadre</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4-Column Stats Grid -->
+      <section aria-label="Aspirant statistics" class="grid grid-cols-4 gap-gutter-sm">
+        <div class="bg-mono-elevated border border-mono-border rounded-xl p-gutter-sm text-center flex flex-col gap-gutter-xs">
+          <span class="font-label text-label-sm text-mono-muted">Total LP</span>
+          <span class="font-mono text-title-md text-mono-white tabular-nums">3088</span>
+        </div>
+        <div class="bg-mono-elevated border border-mono-border rounded-xl p-gutter-sm text-center flex flex-col gap-gutter-xs">
+          <span class="font-label text-label-sm text-mono-muted">PYQ Score</span>
+          <span class="font-mono text-title-md text-terracotta-bright tabular-nums">5772</span>
+        </div>
+        <div class="bg-mono-elevated border border-mono-border rounded-xl p-gutter-sm text-center flex flex-col gap-gutter-xs">
+          <span class="font-label text-label-sm text-mono-muted">Matches</span>
+          <span class="font-mono text-title-md text-mono-white tabular-nums">117</span>
+        </div>
+        <div class="bg-terracotta-bg border border-terracotta-border rounded-xl p-gutter-sm text-center flex flex-col gap-gutter-xs">
+          <span class="font-label text-label-sm text-mono-secondary">Streak</span>
+          <span class="font-mono text-title-md text-mono-white tabular-nums">2d</span>
+        </div>
+      </section>
+
+      <!-- Performance & Daily Accuracy Graph Row -->
+      <button type="button" class="w-full bg-mono-elevated border border-terracotta-border rounded-xl p-gutter-md flex items-center justify-between gap-gutter-sm text-left hover:bg-mono-hover">
+        <div class="flex items-center gap-gutter-md">
+          <div class="w-10 h-10 rounded-full bg-terracotta-bg border border-terracotta-border text-terracotta-bright flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">bar_chart</span>
+          </div>
+          <div class="flex flex-col">
+            <span class="font-title text-label-lg text-mono-white">Performance &amp; Daily Accuracy Graph</span>
+            <span class="font-body text-label-md text-mono-muted">Total Solved, Right/Wrong counts &amp; monthly trend</span>
+          </div>
+        </div>
+        <span class="material-symbols-outlined text-title-md text-mono-secondary shrink-0" aria-hidden="true">chevron_right</span>
+      </button>
+
+      <!-- Honors & Badges -->
+      <section class="flex flex-col gap-gutter-sm">
+        <h2 class="font-label text-label-md text-mono-secondary">Honors &amp; Badges:</h2>
+        <div class="flex flex-wrap items-center gap-gutter-sm">
+          <span class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-mono-elevated border border-mono-border text-mono-white font-label text-label-md">
+            <span class="material-symbols-outlined text-label-lg text-terracotta-bright" aria-hidden="true">account_balance</span>
+            SSC CGL Aspirant
+          </span>
+          <span class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-terracotta-bg border border-terracotta-border text-mono-white font-label text-label-md">
+            <span class="material-symbols-outlined text-label-lg text-terracotta-bright" aria-hidden="true">swords</span>
+            10+ Duels Veteran
+          </span>
+        </div>
+      </section>
+
+      <!-- Settings & Support Links -->
+      <section class="flex flex-col gap-gutter-sm">
+        <button type="button" class="w-full bg-mono-elevated border border-mono-border rounded-xl p-gutter-md flex items-center justify-between gap-gutter-sm text-left hover:bg-mono-hover">
+          <div class="flex items-center gap-gutter-md">
+            <div class="w-10 h-10 rounded-lg bg-terracotta-bg border border-terracotta-border text-terracotta-bright flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">menu_book</span>
+            </div>
+            <div class="flex flex-col">
+              <span class="font-title text-label-lg text-mono-white">App Guide &amp; Rules</span>
+              <span class="font-body text-label-md text-mono-muted">How 1v1 duels, LP &amp; Mistake Vault work</span>
+            </div>
+          </div>
+          <span class="material-symbols-outlined text-title-md text-mono-muted shrink-0" aria-hidden="true">chevron_right</span>
+        </button>
+
+        <button type="button" class="w-full bg-mono-elevated border border-mono-border rounded-xl p-gutter-md flex items-center justify-between gap-gutter-sm text-left hover:bg-mono-hover">
+          <div class="flex items-center gap-gutter-md">
+            <div class="w-10 h-10 rounded-lg bg-terracotta-bg border border-terracotta-border text-terracotta-bright flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">notifications</span>
+            </div>
+            <div class="flex flex-col">
+              <span class="font-title text-label-lg text-mono-white">Notification Settings</span>
+              <span class="font-body text-label-md text-mono-muted">Alert preferences &amp; devices</span>
+            </div>
+          </div>
+          <span class="material-symbols-outlined text-title-md text-mono-muted shrink-0" aria-hidden="true">chevron_right</span>
+        </button>
+
+        <button type="button" class="w-full bg-mono-elevated border border-mono-border rounded-xl p-gutter-md flex items-center justify-between gap-gutter-sm text-left hover:bg-mono-hover">
+          <div class="flex items-center gap-gutter-md">
+            <div class="w-10 h-10 rounded-lg bg-terracotta-bg border border-terracotta-border text-terracotta-bright flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">support</span>
+            </div>
+            <div class="flex flex-col">
+              <div class="flex items-center gap-gutter-sm">
+                <span class="font-title text-label-lg text-mono-white">Help &amp; Aspirant Support</span>
+                <span class="font-mono text-label-sm px-gutter-sm py-gutter-xs rounded-sm bg-mono-surface border border-mono-border-strong text-mono-white tabular-nums">24/7</span>
+              </div>
+              <span class="font-body text-label-md text-terracotta-bright">support@vocabclash.in</span>
+            </div>
+          </div>
+          <span class="material-symbols-outlined text-title-md text-mono-muted shrink-0" aria-hidden="true">chevron_right</span>
+        </button>
+
+        <button type="button" class="w-full bg-mono-elevated border border-mono-border rounded-xl p-gutter-md flex items-center justify-between gap-gutter-sm text-left hover:bg-mono-hover">
+          <div class="flex items-center gap-gutter-md">
+            <div class="w-10 h-10 rounded-lg bg-terracotta-bg border border-terracotta-border text-terracotta-bright flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">balance</span>
+            </div>
+            <div class="flex flex-col">
+              <span class="font-title text-label-lg text-mono-white">Legal &amp; Account</span>
+              <span class="font-body text-label-md text-mono-muted">Privacy, Terms &amp; Account Settings</span>
+            </div>
+          </div>
+          <span class="material-symbols-outlined text-title-md text-mono-muted shrink-0" aria-hidden="true">chevron_right</span>
+        </button>
+      </section>
+
+      <!-- Edit Profile & Target Exam Button -->
+      <button type="button" class="w-full py-gutter-md px-gutter-lg rounded-xl bg-mono-white text-mono-bg flex items-center justify-center gap-gutter-sm hover:opacity-90">
+        <span class="material-symbols-outlined text-title-md" aria-hidden="true">edit</span>
+        <span class="font-label text-label-lg uppercase tracking-wide">Edit Profile &amp; Target Exam</span>
+      </button>
+
+      <!-- Admin & Analytics Portals -->
+      <section class="flex flex-col gap-gutter-sm">
+        <div class="bg-mono-elevated border border-mono-border-strong rounded-xl p-gutter-md flex items-center justify-between gap-gutter-sm">
+          <div class="flex items-center gap-gutter-md">
+            <span class="material-symbols-outlined text-title-md text-terracotta-bright" aria-hidden="true">monitoring</span>
+            <span class="font-title text-label-lg text-mono-white">1v1 Battle Analytics &amp; Funnel</span>
+          </div>
+          <button type="button" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded-lg bg-mono-surface border border-mono-border-strong text-mono-white shrink-0 hover:bg-mono-hover">
+            <span class="font-label text-label-md">Open Metrics</span>
+            <span class="material-symbols-outlined text-label-lg text-terracotta-bright" aria-hidden="true">arrow_forward</span>
+          </button>
+        </div>
+
+        <div class="bg-terracotta-bg border border-terracotta-border rounded-xl p-gutter-md flex items-center justify-between gap-gutter-sm">
+          <div class="flex items-center gap-gutter-md">
+            <span class="material-symbols-outlined text-title-md text-terracotta-bright" aria-hidden="true">folder</span>
+            <span class="font-title text-label-lg text-mono-white">Admin PYQ PDF Importer</span>
+          </div>
+          <button type="button" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded-lg bg-mono-surface border border-terracotta-border text-mono-white shrink-0 hover:bg-mono-elevated">
+            <span class="font-label text-label-md">Open Portal</span>
+            <span class="material-symbols-outlined text-label-lg text-terracotta-bright" aria-hidden="true">arrow_forward</span>
+          </button>
+        </div>
+
+        <div class="bg-terracotta border border-terracotta-bright rounded-xl p-gutter-md flex items-center justify-between gap-gutter-sm">
+          <div class="flex items-center gap-gutter-md">
+            <span class="material-symbols-outlined text-title-md text-mono-white" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">workspace_premium</span>
+            <span class="font-title text-label-lg text-mono-white">Admin VIP &amp; Premium Grant Portal</span>
+          </div>
+          <button type="button" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded-lg bg-mono-white text-mono-bg shrink-0 hover:opacity-90">
+            <span class="font-label text-label-md">Manage Grants</span>
+            <span class="material-symbols-outlined text-label-lg" aria-hidden="true">arrow_forward</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Reset Stats Action -->
+      <div class="text-center pt-gutter-xs">
+        <button type="button" class="font-body text-label-md text-mono-muted hover:text-mono-white">
+          Calibrate / Reset Stats to 0 LP (Fresh Start)
+        </button>
+      </div>
+    </div>
+
+  </div>
+
+
+</body></html>

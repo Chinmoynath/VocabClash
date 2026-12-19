@@ -1,0 +1,230 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Onboarding Target Exam (Day) — VocabClash</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            'day-bg': '#FAF8F5',
+            'day-surface': '#FFFFFF',
+            'day-elevated': '#F3EFE9',
+            'day-border': '#E5E0D8',
+            'day-border-strong': '#D1C7B8',
+            'day-ink': '#111318',
+            'day-secondary': '#374151',
+            'day-muted': '#6B7280',
+            'terracotta': '#C2410C',
+            'terracotta-deep': '#9A3412',
+            'terracotta-tint': '#FFF7ED',
+            'terracotta-border': '#FDBA74',
+            'mono-white': '#FFFFFF',
+          },
+          borderRadius: {
+            'sm': '6px',
+            'DEFAULT': '8px',
+            'md': '10px',
+            'lg': '12px',
+            'xl': '16px',
+            'full': '9999px',
+          },
+          spacing: {
+            'gutter-xs': '4px',
+            'gutter-sm': '8px',
+            'gutter-md': '12px',
+            'gutter-lg': '16px',
+            'gutter-xl': '24px',
+            'page-margin': '16px',
+          },
+          fontFamily: {
+            'display': ['"Domine"', 'sans-serif'],
+            'headline': ['"Domine"', 'sans-serif'],
+            'title': ['"Outfit"', 'sans-serif'],
+            'body': ['"Outfit"', 'sans-serif'],
+            'label': ['"Outfit"', 'sans-serif'],
+            'mono': ['"JetBrains Mono"', 'monospace'],
+          },
+          fontSize: {
+            'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.2px', fontWeight: '700' }],
+            'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+            'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+            'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+            'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+            'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.3px', fontWeight: '600' }],
+            'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.4px', fontWeight: '600' }],
+          },
+        },
+      },
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Domine:wght@600;700&amp;family=Outfit:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-day-bg text-day-ink font-body antialiased">
+  <div class="min-h-[884px] max-w-md mx-auto bg-day-bg px-page-margin py-gutter-lg flex flex-col justify-between gap-gutter-lg" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Top Navigation & Stepper -->
+    <header class="grid grid-cols-3 items-center gap-gutter-sm">
+      <div class="flex justify-start">
+        <button type="button" class="inline-flex items-center gap-gutter-xs text-day-secondary hover:text-day-ink transition-colors">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_back</span>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Back</span>
+        </button>
+      </div>
+      <div class="flex items-center justify-center gap-gutter-xs" aria-label="Step 2 of 4">
+        <span class="w-7 h-1.5 rounded-full bg-terracotta"></span>
+        <span class="w-7 h-1.5 rounded-full bg-terracotta"></span>
+        <span class="w-7 h-1.5 rounded-full bg-day-border-strong"></span>
+        <span class="w-7 h-1.5 rounded-full bg-day-border-strong"></span>
+      </div>
+      <div class="flex justify-end">
+        <button type="button" class="px-gutter-sm py-gutter-xs rounded-lg text-day-secondary hover:text-day-ink transition-colors">
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Skip</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Exam Selection -->
+    <main class="flex flex-col gap-gutter-lg flex-1">
+      <section class="flex flex-col gap-gutter-xs">
+        <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-day-ink">What&#39;s your target exam?</h1>
+        <p data-design-text-token="body-md" class="font-body text-body-md text-day-secondary text-pretty">
+          Select one or more exams to personalize PYQ drills, Top 100 sets, and your dashboard.
+        </p>
+      </section>
+
+      <!-- SSC Group -->
+      <section aria-label="SSC exams" class="flex flex-col gap-gutter-sm">
+        <h2 data-design-text-token="label-md" class="font-mono text-label-md text-day-muted tracking-wider">SSC</h2>
+        <div class="grid grid-cols-2 gap-gutter-sm items-stretch">
+          <button type="button" aria-pressed="true" class="h-full text-left bg-terracotta-tint border-2 border-terracotta rounded-xl p-gutter-md flex items-center justify-between gap-gutter-xs">
+            <div class="flex flex-col gap-gutter-xs min-w-0">
+              <span data-design-text-token="label-lg" class="font-title text-label-lg text-day-ink">SSC CGL</span>
+              <span data-design-text-token="label-sm" class="font-body text-label-sm text-day-secondary">Combined Graduate Level</span>
+            </div>
+            <span class="material-symbols-outlined text-title-md text-terracotta shrink-0" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">check_circle</span>
+          </button>
+
+          <button type="button" aria-pressed="false" class="h-full text-left bg-day-surface border border-day-border rounded-xl p-gutter-md flex items-center justify-between gap-gutter-xs hover:bg-day-elevated transition-colors">
+            <div class="flex flex-col gap-gutter-xs min-w-0">
+              <span data-design-text-token="label-lg" class="font-title text-label-lg text-day-ink">SSC CHSL</span>
+              <span data-design-text-token="label-sm" class="font-body text-label-sm text-day-secondary">10+2 LDC / DEO / PA</span>
+            </div>
+            <span class="w-5 h-5 rounded-full border border-day-border-strong shrink-0" aria-hidden="true"></span>
+          </button>
+
+          <button type="button" aria-pressed="false" class="h-full text-left bg-day-surface border border-day-border rounded-xl p-gutter-md flex items-center justify-between gap-gutter-xs hover:bg-day-elevated transition-colors">
+            <div class="flex flex-col gap-gutter-xs min-w-0">
+              <span data-design-text-token="label-lg" class="font-title text-label-lg text-day-ink">SSC CPO</span>
+              <span data-design-text-token="label-sm" class="font-body text-label-sm text-day-secondary">SI Delhi Police &amp; CAPF</span>
+            </div>
+            <span class="w-5 h-5 rounded-full border border-day-border-strong shrink-0" aria-hidden="true"></span>
+          </button>
+
+          <button type="button" aria-pressed="false" class="h-full text-left bg-day-surface border border-day-border rounded-xl p-gutter-md flex items-center justify-between gap-gutter-xs hover:bg-day-elevated transition-colors">
+            <div class="flex flex-col gap-gutter-xs min-w-0">
+              <span data-design-text-token="label-lg" class="font-title text-label-lg text-day-ink">SSC MTS</span>
+              <span data-design-text-token="label-sm" class="font-body text-label-sm text-day-secondary">Multi-Tasking &amp; Havaldar</span>
+            </div>
+            <span class="w-5 h-5 rounded-full border border-day-border-strong shrink-0" aria-hidden="true"></span>
+          </button>
+
+          <button type="button" aria-pressed="false" class="h-full text-left bg-day-surface border border-day-border rounded-xl p-gutter-md flex items-center justify-between gap-gutter-xs hover:bg-day-elevated transition-colors">
+            <div class="flex flex-col gap-gutter-xs min-w-0">
+              <span data-design-text-token="label-lg" class="font-title text-label-lg text-day-ink">SSC Stenographer</span>
+              <span data-design-text-token="label-sm" class="font-body text-label-sm text-day-secondary">Grade C &amp; D</span>
+            </div>
+            <span class="w-5 h-5 rounded-full border border-day-border-strong shrink-0" aria-hidden="true"></span>
+          </button>
+        </div>
+      </section>
+
+      <!-- DEFENCE Group -->
+      <section aria-label="Defence exams" class="flex flex-col gap-gutter-sm">
+        <h2 data-design-text-token="label-md" class="font-mono text-label-md text-day-muted tracking-wider">DEFENCE</h2>
+        <div class="grid grid-cols-2 gap-gutter-sm items-stretch">
+          <button type="button" aria-pressed="false" class="h-full text-left bg-day-surface border border-day-border rounded-xl p-gutter-md flex items-center justify-between gap-gutter-xs hover:bg-day-elevated transition-colors">
+            <div class="flex flex-col gap-gutter-xs min-w-0">
+              <span data-design-text-token="label-lg" class="font-title text-label-lg text-day-ink">CDS</span>
+              <span data-design-text-token="label-sm" class="font-body text-label-sm text-day-secondary">Combined Defence Services</span>
+            </div>
+            <span class="w-5 h-5 rounded-full border border-day-border-strong shrink-0" aria-hidden="true"></span>
+          </button>
+
+          <button type="button" aria-pressed="false" class="h-full text-left bg-day-surface border border-day-border rounded-xl p-gutter-md flex items-center justify-between gap-gutter-xs hover:bg-day-elevated transition-colors">
+            <div class="flex flex-col gap-gutter-xs min-w-0">
+              <span data-design-text-token="label-lg" class="font-title text-label-lg text-day-ink">NDA</span>
+              <span data-design-text-token="label-sm" class="font-body text-label-sm text-day-secondary">National Defence Academy</span>
+            </div>
+            <span class="w-5 h-5 rounded-full border border-day-border-strong shrink-0" aria-hidden="true"></span>
+          </button>
+
+          <button type="button" aria-pressed="false" class="h-full text-left bg-day-surface border border-day-border rounded-xl p-gutter-md flex items-center justify-between gap-gutter-xs hover:bg-day-elevated transition-colors">
+            <div class="flex flex-col gap-gutter-xs min-w-0">
+              <span data-design-text-token="label-lg" class="font-title text-label-lg text-day-ink">AFCAT</span>
+              <span data-design-text-token="label-sm" class="font-body text-label-sm text-day-secondary">Air Force Common Admission</span>
+            </div>
+            <span class="w-5 h-5 rounded-full border border-day-border-strong shrink-0" aria-hidden="true"></span>
+          </button>
+
+          <button type="button" aria-pressed="false" class="h-full text-left bg-day-surface border border-day-border rounded-xl p-gutter-md flex items-center justify-between gap-gutter-xs hover:bg-day-elevated transition-colors">
+            <div class="flex flex-col gap-gutter-xs min-w-0">
+              <span data-design-text-token="label-lg" class="font-title text-label-lg text-day-ink">CAPF</span>
+              <span data-design-text-token="label-sm" class="font-body text-label-sm text-day-secondary">UPSC Assistant Commandant</span>
+            </div>
+            <span class="w-5 h-5 rounded-full border border-day-border-strong shrink-0" aria-hidden="true"></span>
+          </button>
+        </div>
+      </section>
+
+      <!-- BANKING Group -->
+      <section aria-label="Banking exams" class="flex flex-col gap-gutter-sm">
+        <h2 data-design-text-token="label-md" class="font-mono text-label-md text-day-muted tracking-wider">BANKING</h2>
+        <div class="grid grid-cols-2 gap-gutter-sm items-stretch">
+          <button type="button" aria-pressed="false" class="h-full text-left bg-day-surface border border-day-border rounded-xl p-gutter-md flex items-center justify-between gap-gutter-xs hover:bg-day-elevated transition-colors">
+            <div class="flex flex-col gap-gutter-xs min-w-0">
+              <span data-design-text-token="label-lg" class="font-title text-label-lg text-day-ink">IBPS PO</span>
+              <span data-design-text-token="label-sm" class="font-body text-label-sm text-day-secondary">Probationary Officer</span>
+            </div>
+            <span class="w-5 h-5 rounded-full border border-day-border-strong shrink-0" aria-hidden="true"></span>
+          </button>
+
+          <button type="button" aria-pressed="false" class="h-full text-left bg-day-surface border border-day-border rounded-xl p-gutter-md flex items-center justify-between gap-gutter-xs hover:bg-day-elevated transition-colors">
+            <div class="flex flex-col gap-gutter-xs min-w-0">
+              <span data-design-text-token="label-lg" class="font-title text-label-lg text-day-ink">SBI Clerk</span>
+              <span data-design-text-token="label-sm" class="font-body text-label-sm text-day-secondary">Junior Associate</span>
+            </div>
+            <span class="w-5 h-5 rounded-full border border-day-border-strong shrink-0" aria-hidden="true"></span>
+          </button>
+        </div>
+      </section>
+    </main>
+
+    <!-- Primary Continue CTA -->
+    <footer class="pt-gutter-sm">
+      <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-md rounded-full bg-terracotta text-mono-white transition-colors hover:bg-terracotta-deep">
+        <span data-design-text-token="label-lg" class="font-label text-label-lg">Continue</span>
+        <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_forward</span>
+      </button>
+    </footer>
+
+  </div>
+
+
+</body></html>

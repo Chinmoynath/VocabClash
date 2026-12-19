@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
-    "build": "vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs && mkdir -p build && cp -r dist/* build/",
+    "build": "NODE_ENV=production vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs && rm -rf build && mkdir -p build && cp -r dist/* build/",
     "start": "node dist/server.cjs",
     "preview": "vite preview",
     "clean": "rm -rf dist build server.js",
@@ -17,7 +17,7 @@
     "ship": "npm run build && npx cap sync android"
   },
   "dependencies": {
-    "@capacitor-community/admob": "8.1.0",
+    "@capacitor-community/admob": "8.5.1",
     "@capacitor-firebase/authentication": "^8.5.2",
     "@capacitor/android": "^8.5.2",
     "@capacitor/app": "^8.1.1",

@@ -1,0 +1,282 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Daily Challenge Review (Charcoal, White &amp; Brown) — VocabClash</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            'mono-bg': '#0A0B0E',
+            'mono-surface': '#111318',
+            'mono-elevated': '#181B22',
+            'mono-hover': '#222630',
+            'mono-border': '#272B36',
+            'mono-border-strong': '#3E4454',
+            'mono-white': '#FFFFFF',
+            'mono-secondary': '#D1D5DB',
+            'mono-muted': '#9CA3AF',
+            'terracotta': '#C2410C',
+            'terracotta-bright': '#FB923C',
+            'terracotta-bg': '#3A190A',
+            'terracotta-border': '#8A4423',
+            'teal-fill': '#0F766E',
+            'teal-bright': '#2DD4BF',
+            'teal-bg': '#0D2C28',
+            'teal-border': '#14B8A6',
+            'crimson-fill': '#DC2626',
+            'crimson-bright': '#F87171',
+            'crimson-bg': '#331517',
+          },
+          borderRadius: {
+            'sm': '6px',
+            'DEFAULT': '8px',
+            'md': '10px',
+            'lg': '12px',
+            'xl': '16px',
+            'full': '9999px',
+          },
+          spacing: {
+            'gutter-xs': '4px',
+            'gutter-sm': '8px',
+            'gutter-md': '12px',
+            'gutter-lg': '16px',
+            'gutter-xl': '24px',
+            'page-margin': '16px',
+          },
+          fontFamily: {
+            'display': ['"Domine"', 'sans-serif'],
+            'headline': ['"Domine"', 'sans-serif'],
+            'title': ['"Outfit"', 'sans-serif'],
+            'body': ['"Outfit"', 'sans-serif'],
+            'label': ['"Outfit"', 'sans-serif'],
+            'mono': ['"JetBrains Mono"', 'monospace'],
+          },
+          fontSize: {
+            'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.2px', fontWeight: '700' }],
+            'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+            'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+            'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+            'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+            'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.3px', fontWeight: '600' }],
+            'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.4px', fontWeight: '600' }],
+            'mono-md': ['13px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '600' }],
+          },
+        },
+      },
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Domine:wght@600;700&amp;family=Outfit:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-mono-bg text-mono-white font-body antialiased">
+  <main class="min-h-[884px] max-w-md mx-auto bg-mono-bg px-page-margin py-gutter-lg flex flex-col gap-gutter-lg" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Header -->
+    <header class="flex items-start gap-gutter-md border-b border-mono-border pb-gutter-md">
+      <button type="button" aria-label="Back to history" class="w-9 h-9 rounded-full bg-mono-surface border border-mono-border text-mono-secondary hover:text-mono-white flex items-center justify-center shrink-0">
+        <span class="material-symbols-outlined text-title-md">arrow_back</span>
+      </button>
+      <div class="flex flex-col gap-gutter-xs min-w-0">
+        <h1 class="font-headline text-headline-md text-mono-white">Daily Challenge Review</h1>
+        <div class="flex flex-wrap items-center gap-gutter-xs font-body text-label-md text-mono-secondary tabular-nums">
+          <span>December 15, 2026</span>
+          <span class="text-terracotta-bright font-label">Today</span>
+          <span class="text-mono-muted">·</span>
+          <span>20 questions</span>
+          <span class="text-mono-muted">·</span>
+          <span class="inline-flex items-center gap-gutter-xs">
+            <span class="material-symbols-outlined text-label-md text-mono-muted" aria-hidden="true">schedule</span>
+            15s
+          </span>
+          <span class="text-mono-muted">·</span>
+          <span class="inline-flex items-center gap-gutter-xs text-terracotta-bright font-mono">
+            <span class="material-symbols-outlined text-label-md" aria-hidden="true">bolt</span>
+            +31 LP
+          </span>
+        </div>
+      </div>
+    </header>
+
+    <!-- 3-Column Summary Stats + Revise Button -->
+    <section class="flex flex-col gap-gutter-md">
+      <div class="grid grid-cols-3 gap-gutter-sm">
+        <div class="bg-mono-surface border border-mono-border rounded-xl p-gutter-md flex flex-col items-center gap-gutter-xs min-w-0">
+          <span class="font-headline text-headline-lg text-teal-bright tabular-nums">3</span>
+          <span class="font-label text-label-md text-mono-muted">Correct</span>
+        </div>
+        <div class="bg-mono-surface border border-mono-border rounded-xl p-gutter-md flex flex-col items-center gap-gutter-xs min-w-0">
+          <span class="font-headline text-headline-lg text-crimson-bright tabular-nums">17</span>
+          <span class="font-label text-label-md text-mono-muted">Incorrect</span>
+        </div>
+        <div class="bg-mono-surface border border-mono-border rounded-xl p-gutter-md flex flex-col items-center gap-gutter-xs min-w-0">
+          <span class="font-headline text-headline-lg text-terracotta-bright tabular-nums">15%</span>
+          <span class="font-label text-label-md text-mono-muted">Accuracy</span>
+        </div>
+      </div>
+
+      <button type="button" class="w-full py-gutter-md px-gutter-lg rounded-xl bg-terracotta-bg border border-terracotta-border text-terracotta-bright hover:bg-terracotta hover:text-mono-white flex items-center justify-center gap-gutter-sm">
+        <span class="material-symbols-outlined text-title-md" aria-hidden="true">refresh</span>
+        <span class="font-label text-label-lg tabular-nums">Revise My Mistakes (17)</span>
+      </button>
+    </section>
+
+    <!-- Filter Tabs -->
+    <section class="grid grid-cols-3 gap-gutter-sm">
+      <button type="button" class="py-gutter-sm px-gutter-md rounded-xl bg-terracotta text-mono-white font-label text-label-md tabular-nums">
+        All (20)
+      </button>
+      <button type="button" class="py-gutter-sm px-gutter-md rounded-xl bg-mono-surface border border-mono-border text-mono-secondary hover:text-mono-white font-label text-label-md tabular-nums">
+        Incorrect (17)
+      </button>
+      <button type="button" class="py-gutter-sm px-gutter-md rounded-xl bg-mono-surface border border-mono-border text-mono-secondary hover:text-mono-white font-label text-label-md tabular-nums">
+        Correct (3)
+      </button>
+    </section>
+
+    <!-- Question 1 Card -->
+    <article class="bg-mono-surface border border-mono-border rounded-xl p-gutter-lg flex flex-col gap-gutter-md">
+      <div class="flex items-center justify-between gap-gutter-sm">
+        <div class="flex items-center gap-gutter-sm min-w-0">
+          <span class="font-label text-label-sm text-mono-secondary uppercase tracking-wider">Question 1 · Idiom</span>
+          <span class="font-label text-label-sm text-mono-muted">SSC MTS 2023</span>
+        </div>
+        <span class="inline-flex items-center gap-gutter-xs text-crimson-bright font-label text-label-md shrink-0">
+          <span class="material-symbols-outlined text-label-lg" aria-hidden="true">cancel</span>
+          Incorrect
+        </span>
+      </div>
+
+      <div class="flex flex-col gap-gutter-xs">
+        <p class="font-body text-body-md text-mono-secondary">Select the most appropriate meaning of the given IDIOM:</p>
+        <h2 class="font-headline text-headline-md text-mono-white">on cloud nine</h2>
+      </div>
+
+      <!-- Options List -->
+      <div class="flex flex-col gap-gutter-sm">
+        <div class="bg-crimson-bg border border-crimson-fill rounded-xl p-gutter-md flex items-center justify-between gap-gutter-sm">
+          <span class="font-body text-body-md text-mono-white"><span class="font-mono mr-gutter-xs">A.</span> involved in useless journey</span>
+          <span class="inline-flex items-center gap-gutter-xs text-crimson-bright font-label text-label-sm shrink-0">
+            Your answer
+            <span class="material-symbols-outlined text-label-lg" aria-hidden="true">cancel</span>
+          </span>
+        </div>
+
+        <div class="bg-teal-bg border border-teal-border rounded-xl p-gutter-md flex items-center justify-between gap-gutter-sm">
+          <span class="font-body text-body-md text-mono-white"><span class="font-mono mr-gutter-xs">B.</span> very happy</span>
+          <span class="inline-flex items-center gap-gutter-xs text-teal-bright font-label text-label-sm shrink-0">
+            Correct answer
+            <span class="material-symbols-outlined text-label-lg" aria-hidden="true">check_circle</span>
+          </span>
+        </div>
+
+        <div class="bg-mono-elevated border border-mono-border rounded-xl p-gutter-md flex items-center gap-gutter-sm">
+          <span class="font-body text-body-md text-mono-secondary"><span class="font-mono mr-gutter-xs text-mono-muted">C.</span> unsettled</span>
+        </div>
+
+        <div class="bg-mono-elevated border border-mono-border rounded-xl p-gutter-md flex items-center gap-gutter-sm">
+          <span class="font-body text-body-md text-mono-secondary"><span class="font-mono mr-gutter-xs text-mono-muted">D.</span> available to be called to go to work</span>
+        </div>
+      </div>
+
+      <div class="border-t border-mono-border pt-gutter-md flex flex-col gap-gutter-md">
+        <!-- Idiom / Phrase Breakdown (Dark Mode) -->
+        <div class="bg-mono-elevated border border-mono-border rounded-xl p-gutter-md flex flex-col gap-gutter-sm">
+          <div class="flex items-center gap-gutter-sm">
+            <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-md bg-mono-surface border border-mono-border text-mono-secondary font-label text-label-sm uppercase">
+              <span class="material-symbols-outlined text-label-sm" aria-hidden="true">help</span>
+              Idiom / Phrase
+            </span>
+            <h3 class="font-headline text-title-md text-mono-white">On Cloud Nine</h3>
+          </div>
+          <p class="font-body text-body-md text-mono-secondary">
+            <span class="font-label text-mono-white">Meaning:</span> to be in a state of extreme happiness or elation.
+          </p>
+          <p class="font-body text-body-md text-terracotta-bright border-t border-mono-border pt-gutter-sm">
+            हिन्दी भावार्थ: बहुत खुश होना, सातवें आसमान पर होना
+          </p>
+        </div>
+
+        <!-- Meaning Card (Dark Mode) -->
+        <div class="bg-teal-bg border border-teal-border rounded-xl p-gutter-md flex flex-col gap-gutter-sm">
+          <div class="flex items-center gap-gutter-sm">
+            <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-md bg-teal-fill text-mono-white font-label text-label-sm uppercase">
+              <span class="material-symbols-outlined text-label-sm" aria-hidden="true">check_circle</span>
+              Meaning
+            </span>
+            <h3 class="font-headline text-title-md text-mono-white">Very Happy</h3>
+          </div>
+          <p class="font-body text-body-md text-mono-secondary">
+            <span class="font-label text-teal-bright">Meaning:</span> Experiencing great pleasure or joy.
+          </p>
+          <p class="font-body text-body-md text-teal-bright border-t border-teal-border/40 pt-gutter-sm">
+            हिन्दी भावार्थ: बहुत प्रसन्न
+          </p>
+        </div>
+
+        <!-- Root Origin Card (Dark Mode) -->
+        <div class="bg-mono-elevated border border-mono-border rounded-xl p-gutter-md">
+          <p class="font-body text-body-md text-mono-secondary">
+            <span class="font-label text-teal-bright">Root Origin:</span> Based on the 1950s classification of clouds by the US Weather Bureau, where &#39;Cloud Nine&#39; was the cumulonimbus cloud, which reaches the highest altitude.
+          </p>
+        </div>
+
+        <!-- Explanation -->
+        <div class="bg-mono-elevated border border-mono-border rounded-xl p-gutter-md">
+          <p class="font-body text-body-md text-mono-secondary">
+            <span class="font-label text-terracotta-bright">Explanation:</span> The phrase denotes a state of being high up, signifying intense joy or elation.
+          </p>
+        </div>
+
+        <!-- Example Quote -->
+        <div class="bg-mono-elevated border border-mono-border rounded-xl p-gutter-md flex items-start gap-gutter-sm">
+          <span class="material-symbols-outlined text-title-md text-mono-muted shrink-0" aria-hidden="true">format_quote</span>
+          <p class="font-body text-body-md text-mono-secondary italic">
+            &#34;After winning the gold medal, she was on cloud nine for the entire week.&#34;
+          </p>
+        </div>
+
+        <!-- Memory Hook -->
+        <div class="bg-terracotta-bg border border-terracotta-border rounded-xl p-gutter-md flex items-start gap-gutter-sm">
+          <span class="material-symbols-outlined text-title-md text-terracotta-bright shrink-0" aria-hidden="true">lightbulb</span>
+          <p class="font-body text-body-md text-mono-white">
+            <span class="font-label text-terracotta-bright">Memory hook:</span> Cloud 9 matlab sabse oonchi cloud; wahan pahunch kar banda bahut khush aur udta hua feel karta hai.
+          </p>
+        </div>
+      </div>
+
+      <!-- Footer Actions -->
+      <div class="border-t border-mono-border pt-gutter-md flex items-center justify-between gap-gutter-sm">
+        <button type="button" class="inline-flex items-center gap-gutter-xs text-mono-secondary hover:text-mono-white font-label text-label-md">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">menu_book</span>
+          <span>View option meanings</span>
+          <span class="material-symbols-outlined text-label-lg" aria-hidden="true">expand_more</span>
+        </button>
+
+        <button type="button" class="px-gutter-md py-gutter-sm rounded-xl bg-mono-elevated border border-mono-border text-mono-white hover:border-terracotta-border flex items-center gap-gutter-xs">
+          <span class="material-symbols-outlined text-label-lg text-crimson-bright" aria-hidden="true">bookmark</span>
+          <span class="font-label text-label-md">Save to Mistake Vault</span>
+        </button>
+      </div>
+    </article>
+
+  </main>
+
+
+</body></html>

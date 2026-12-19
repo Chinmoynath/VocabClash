@@ -89,23 +89,23 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
         aria-labelledby="edit-profile-modal-title"
       >
         <div
-          className="w-full max-w-md bg-[#F8FAFC] border border-[#E2E8F0] rounded-3xl shadow-2xl relative max-h-[92vh] flex flex-col overflow-hidden text-[#0F172A]"
+          className="w-full max-w-md bg-[#FAF8F5] border border-[#E5E0D8] rounded-3xl shadow-2xl relative max-h-[92vh] flex flex-col overflow-hidden text-[#111318]"
           onClick={(e) => e.stopPropagation()}
         >
           {/* Sticky Sheet Header */}
-          <header className="sticky top-0 z-10 bg-white border-b border-[#E2E8F0] px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 shrink-0">
+          <header className="sticky top-0 z-10 bg-white border-b border-[#E5E0D8] px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 shrink-0">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-[#E6F7F5] text-[#006A63] border border-[#E2E8F0] flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-[#F0FDFA] text-[#0F766E] border border-[#E5E0D8] flex items-center justify-center shrink-0">
                 <Target className="w-5 h-5" />
               </div>
               <div className="min-w-0">
                 <h3
                   id="edit-profile-modal-title"
-                  className="font-['Domine',serif] font-bold text-[17px] sm:text-[18px] text-[#0F172A] leading-snug truncate"
+                  className="font-['Domine',serif] font-bold text-[17px] sm:text-[18px] text-[#111318] leading-snug truncate"
                 >
                   Edit Profile &amp; Target Exam
                 </h3>
-                <p className="text-[11px] font-medium text-[#475569] truncate">
+                <p className="text-[11px] font-medium text-[#374151] truncate">
                   Set your target cadre post &amp; aspirant details
                 </p>
               </div>
@@ -116,7 +116,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
                 soundManager.playTap();
                 onClose();
               }}
-              className="w-9 h-9 rounded-full bg-white hover:bg-[#F8FAFC] text-[#475569] hover:text-[#0F172A] flex items-center justify-center border border-[#E2E8F0] cursor-pointer transition-colors shrink-0"
+              className="w-9 h-9 rounded-full bg-white hover:bg-[#FAF8F5] text-[#374151] hover:text-[#111318] flex items-center justify-center border border-[#E5E0D8] cursor-pointer transition-colors shrink-0"
               aria-label="Close"
             >
               <X className="w-4 h-4" />
@@ -126,26 +126,26 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
           {/* Scrollable Form Body */}
           <div className="flex-1 overflow-y-auto overscroll-contain px-4 sm:px-5 py-4 space-y-5 no-scrollbar">
             {/* Active Target Cadre Card */}
-            <section className="bg-white border border-[#E2E8F0] rounded-2xl p-4 space-y-3">
+            <section className="bg-white border border-[#E5E0D8] rounded-2xl p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 text-[#006A63]">
+                <div className="flex items-center gap-1.5 text-[#0F766E]">
                   <Target className="w-3.5 h-3.5 shrink-0" />
-                  <span className="text-[11px] font-semibold uppercase tracking-wide text-[#475569]">
+                  <span className="text-[11px] font-semibold uppercase tracking-wide text-[#374151]">
                     ACTIVE TARGET CADRE:
                   </span>
                 </div>
-                <span className="px-2 py-0.5 rounded-md bg-[#E6F7F5] text-[#006A63] border border-[#E2E8F0] font-mono text-[11px] font-semibold tabular-nums shrink-0">
+                <span className="px-2 py-0.5 rounded-md bg-[#F0FDFA] text-[#0F766E] border border-[#E5E0D8] font-mono text-[11px] font-semibold tabular-nums shrink-0">
                   2026 TARGET
                 </span>
               </div>
 
               <div className="flex items-start">
-                <span className="inline-flex items-center px-3 py-1 rounded-lg bg-[#006A63] text-white text-xs font-semibold tracking-wide">
+                <span className="inline-flex items-center px-3 py-1 rounded-lg bg-[#0F766E] text-white text-xs font-semibold tracking-wide">
                   {parsedCadre.tag}
                 </span>
               </div>
 
-              <p className="text-[15px] font-semibold text-[#0F172A] leading-snug">
+              <p className="text-[15px] font-semibold text-[#111318] leading-snug">
                 {parsedCadre.detail}
               </p>
             </section>
@@ -155,11 +155,11 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
               <div className="flex items-center justify-between gap-2">
                 <label
                   htmlFor="day-target-post-select"
-                  className="text-xs font-semibold text-[#0F172A]"
+                  className="text-xs font-semibold text-[#111318]"
                 >
                   Select Target Post / Exam:
                 </label>
-                <span className="text-[11px] font-semibold text-[#006A63]">
+                <span className="text-[11px] font-semibold text-[#0F766E]">
                   All Govt Boards
                 </span>
               </div>
@@ -167,19 +167,19 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
                 id="day-target-post-select"
                 value={targetExam}
                 onChange={(e) => setTargetExam(e.target.value)}
-                className="w-full rounded-xl bg-white border border-[#E2E8F0] hover:border-[#CBD5E1] focus:border-[#9B2F00] focus:ring-1 focus:ring-[#9B2F00] px-3 py-2.5 text-sm text-[#0F172A] font-medium focus:outline-none cursor-pointer transition-colors"
+                className="w-full rounded-xl bg-white border border-[#E5E0D8] hover:border-[#D1C7B8] focus:border-[#C2410C] focus:ring-1 focus:ring-[#C2410C] px-3 py-2.5 text-sm text-[#111318] font-medium focus:outline-none cursor-pointer transition-colors"
               >
                 {TARGET_EXAM_GROUPS.map((groupObj, gIdx) => (
                   <optgroup
                     key={gIdx}
                     label={groupObj.group}
-                    className="bg-white font-semibold text-[#0F172A]"
+                    className="bg-white font-semibold text-[#111318]"
                   >
                     {groupObj.exams.map((ex) => (
                       <option
                         key={ex}
                         value={ex}
-                        className="bg-white text-[#0F172A] font-normal"
+                        className="bg-white text-[#111318] font-normal"
                       >
                         {ex}
                       </option>
@@ -191,7 +191,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
 
             {/* Popular Target Posts Chips */}
             <section className="space-y-2">
-              <span className="text-[11px] font-semibold uppercase tracking-wide text-[#475569] block">
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-[#374151] block">
                 POPULAR TARGET POSTS:
               </span>
               <div className="flex flex-wrap gap-2">
@@ -207,8 +207,8 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
                       }}
                       className={`px-3 py-1.5 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer ${
                         isSelected
-                          ? 'bg-[#E6F7F5] text-[#006A63] border-[#006A63]'
-                          : 'bg-white text-[#475569] border-[#E2E8F0] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
+                          ? 'bg-[#F0FDFA] text-[#0F766E] border-[#0F766E]'
+                          : 'bg-white text-[#374151] border-[#E5E0D8] hover:bg-[#F3EFE9] hover:text-[#111318]'
                       }`}
                     >
                       {item.label}
@@ -219,10 +219,10 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
             </section>
 
             {/* Aspirant Name Input */}
-            <section className="pt-4 border-t border-[#E2E8F0] space-y-2">
+            <section className="pt-4 border-t border-[#E5E0D8] space-y-2">
               <label
                 htmlFor="day-aspirant-name"
-                className="text-xs font-semibold text-[#0F172A] block"
+                className="text-xs font-semibold text-[#111318] block"
               >
                 Aspirant Name:
               </label>
@@ -233,7 +233,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Enter Aspirant Name"
                 maxLength={30}
-                className="w-full rounded-xl bg-white border border-[#E2E8F0] hover:border-[#CBD5E1] focus:border-[#9B2F00] focus:ring-1 focus:ring-[#9B2F00] px-3.5 py-2.5 text-[15px] font-medium text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none transition-colors"
+                className="w-full rounded-xl bg-white border border-[#E5E0D8] hover:border-[#D1C7B8] focus:border-[#C2410C] focus:ring-1 focus:ring-[#C2410C] px-3.5 py-2.5 text-[15px] font-medium text-[#111318] placeholder:text-[#94A3B8] focus:outline-none transition-colors"
               />
               {currentUser?.displayName && currentUser.displayName !== name && (
                 <button
@@ -250,8 +250,8 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
             </section>
 
             {/* Aspirant Avatar / Photo Selection */}
-            <section className="pt-4 border-t border-[#E2E8F0] space-y-2.5">
-              <span className="text-xs font-semibold text-[#0F172A] block">
+            <section className="pt-4 border-t border-[#E5E0D8] space-y-2.5">
+              <span className="text-xs font-semibold text-[#111318] block">
                 Aspirant Avatar / Photo:
               </span>
               <div className="flex flex-wrap items-center gap-2">
@@ -264,8 +264,8 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
                     }}
                     className={`h-11 px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-2 border cursor-pointer transition-colors ${
                       selectedPhotoURL === currentUser.photoURL
-                        ? 'bg-[#FFEDE8] text-[#9B2F00] border-[#9B2F00]'
-                        : 'bg-white text-[#475569] border-[#E2E8F0] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
+                        ? 'bg-[#FFF7ED] text-[#C2410C] border-[#C2410C]'
+                        : 'bg-white text-[#374151] border-[#E5E0D8] hover:bg-[#F3EFE9] hover:text-[#111318]'
                     }`}
                   >
                     <img
@@ -290,8 +290,8 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
                       }}
                       className={`w-11 h-11 rounded-xl text-lg flex items-center justify-center border transition-colors cursor-pointer ${
                         isSelected
-                          ? 'bg-[#FFEDE8] border-[#9B2F00] shadow-xs'
-                          : 'bg-white border-[#E2E8F0] hover:bg-[#F1F5F9]'
+                          ? 'bg-[#FFF7ED] border-[#C2410C] shadow-xs'
+                          : 'bg-white border-[#E5E0D8] hover:bg-[#F3EFE9]'
                       }`}
                     >
                       {av}
@@ -302,15 +302,15 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
             </section>
 
             {/* Save & Cancel Actions */}
-            <section className="pt-4 border-t border-[#E2E8F0] flex flex-col gap-2.5 pb-1">
+            <section className="pt-4 border-t border-[#E5E0D8] flex flex-col gap-2.5 pb-1">
               <button
                 type="button"
                 disabled={isSaving || savedSuccess}
                 onClick={handleSave}
                 className={`w-full min-h-[46px] px-4 py-3 rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors disabled:opacity-75 ${
                   savedSuccess
-                    ? 'bg-[#006A63] text-white'
-                    : 'bg-[#9B2F00] hover:bg-[#7A2400] active:scale-[0.99] text-white'
+                    ? 'bg-[#0F766E] text-white'
+                    : 'bg-[#C2410C] hover:bg-[#9A3412] active:scale-[0.99] text-white'
                 }`}
               >
                 <Check className="w-4 h-4 shrink-0" />
@@ -329,7 +329,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
                   soundManager.playTap();
                   onClose();
                 }}
-                className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-white hover:bg-[#F1F5F9] text-[#0F172A] font-semibold text-sm border border-[#E2E8F0] cursor-pointer transition-colors text-center"
+                className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-white hover:bg-[#F3EFE9] text-[#111318] font-semibold text-sm border border-[#E5E0D8] cursor-pointer transition-colors text-center"
               >
                 Cancel
               </button>

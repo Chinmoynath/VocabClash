@@ -23,7 +23,7 @@ import {
 import { questionReviewScheduler } from './services/questionReviewScheduler';
 import { LiveRoomFinalResult, forfeitLiveRoom } from './services/realtimeMatchmaking';
 import { soundManager } from './utils/audio';
-import { isAdDue, resetAdTimerForTest, recordAdShown, ADMOB_ENABLED, ADS_ENABLED, USE_HOUSE_INTERSTITIAL, isAdSystemActive } from './utils/adManager';
+import { isAdDue, resetAdTimerForTest, recordAdShown, ADMOB_ENABLED, ADMOB_BANNER_ENABLED, ADS_ENABLED, USE_HOUSE_INTERSTITIAL, isAdSystemActive } from './utils/adManager';
 import { matchesExamFamilyFilter } from './utils/examFamilyUtils';
 import { extractCleanUserName, formatNameFromEmail, resolvePlayerName } from './utils/nameHelper';
 import { 
@@ -236,6 +236,7 @@ import { initOtaUpdateService, checkForOtaUpdate } from './services/otaUpdateSer
 
 import { 
   initNativeAdMob, 
+  removeNativeBanner,
   showNativeInterstitialIfDue,
   showTestNativeInterstitial
 } from './services/adMobService';
@@ -1440,9 +1441,13 @@ export default function App() {
     });
   }, []);
 
-  // Initialize Native AdMob on Android Capacitor (only when ADMOB_ENABLED is true, waited until subscription hydrated)
+  // Initialize Native AdMob on Android Capacitor (interstitial flag OR independent banner flag for non-VIP users)
   useEffect(() => {
-    if (ADMOB_ENABLED && isAndroidCapacitor() && subscriptionHydrated) {
+    if (
+      isAndroidCapacitor() &&
+      subscriptionHydrated &&
+      (ADMOB_ENABLED || (ADMOB_BANNER_ENABLED && !subscription.isPremium))
+    ) {
       initNativeAdMob(subscription.isPremium);
     }
   }, [subscriptionHydrated, subscription.isPremium]);
@@ -1454,11 +1459,12 @@ export default function App() {
     }
   }, []);
 
-  // Instantly dismiss house ad / interstitial modals if user is or becomes VIP
+  // Instantly dismiss house ad / interstitial modals and native banner if user is or becomes VIP
   useEffect(() => {
     if (subscription.isPremium) {
       setShowHouseAdModal(false);
       setShowAdModal(false);
+      removeNativeBanner().catch(() => {});
     }
   }, [subscription.isPremium]);
 
@@ -3902,6 +3908,8 @@ export default function App() {
     const opp = finalOpponent || matchedOpponent;
     if (!opp) return;
 
+    removeNativeBanner().catch(() => {});
+
     const isFirstTimeMatch = player.matchesPlayed === 0 && matchMode !== 'quick_duel';
     const roundCount = matchMode === 'quick_duel' ? 10 : (isFirstTimeMatch ? 10 : 20);
     
@@ -5197,6 +5205,7 @@ export default function App() {
             <ErrorBoundary 
               componentName="1v1 Battle Result Summary"
               onReset={() => {
+                removeNativeBanner().catch(() => {});
                 setMatchState(null);
                 setIsMatchCompleted(false);
                 setCurrentTab('arena');
@@ -5206,11 +5215,13 @@ export default function App() {
                 player={player}
                 matchState={matchState}
                 onPlayAgain={() => {
+                  removeNativeBanner().catch(() => {});
                   setMatchState(null);
                   setIsMatchCompleted(false);
                   handleStartMatchmaking(matchMode);
                 }}
                 onBackToLobby={() => {
+                  removeNativeBanner().catch(() => {});
                   setMatchState(null);
                   setIsMatchCompleted(false);
                   setCurrentTab('arena');
@@ -5219,12 +5230,14 @@ export default function App() {
                 onBookmarkQuestion={handleBookmarkQuestion}
                 onOpenAiDeepDive={handleOpenAiTutor}
                 onNavigateToMistakes={() => {
+                  removeNativeBanner().catch(() => {});
                   setMatchState(null);
                   setIsMatchCompleted(false);
                   setCurrentTab('mistakes');
                 }}
                 bookmarkedIds={bookmarkedIds}
                 isPremium={subscription.isPremium}
+                subscriptionHydrated={subscriptionHydrated}
                 currentUser={currentUser}
                 onUserChange={handleUserAuthChange}
                 onOpenPremium={() => setShowPremiumModal(true)}

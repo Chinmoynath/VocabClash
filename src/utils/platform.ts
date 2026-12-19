@@ -173,10 +173,10 @@ export function getNativeStatusBarConfig(resolvedTheme: 'dark' | 'light' = 'dark
   backgroundColor: string;
 } {
   if (resolvedTheme === 'light') {
-    // Style.Light displays dark status-bar icons legible against the crisp white Daybreak header
+    // Style.Light displays dark status-bar icons legible against the warm paper header
     return {
       style: Style.Light,
-      backgroundColor: '#FFFFFF',
+      backgroundColor: '#FAF8F5',
     };
   }
   return {

@@ -140,8 +140,8 @@ export const MatchmakingModal: React.FC<MatchmakingModalProps> = ({
 
   if (!isDark) {
     return (
-      <div className="fixed inset-0 z-50 bg-[#0F172A]/45 backdrop-blur-sm flex items-center justify-center p-4">
-        <div className="w-full max-w-sm bg-white border border-[#E2E8F0] rounded-2xl p-6 shadow-xl relative overflow-hidden flex flex-col items-center text-center">
+      <div className="fixed inset-0 z-50 bg-[#111318]/45 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="w-full max-w-sm bg-white border border-[#E5E0D8] rounded-2xl p-6 shadow-xl relative overflow-hidden flex flex-col items-center text-center">
           {/* Cancel button if still searching */}
           {searchStep < 2 && (
             <button
@@ -152,7 +152,7 @@ export const MatchmakingModal: React.FC<MatchmakingModalProps> = ({
                 realtimeMatchmaker.cancelMatchmaking();
                 onCancel();
               }}
-              className="absolute top-4 right-4 w-9 h-9 rounded-full bg-white hover:bg-[#F8FAFC] text-[#475569] flex items-center justify-center border border-[#E2E8F0] transition-colors cursor-pointer"
+              className="absolute top-4 right-4 w-9 h-9 rounded-full bg-white hover:bg-[#FAF8F5] text-[#374151] flex items-center justify-center border border-[#E5E0D8] transition-colors cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -161,18 +161,18 @@ export const MatchmakingModal: React.FC<MatchmakingModalProps> = ({
           {!network.isOnline && searchStep < 2 ? (
             /* Offline Search Interrupted View */
             <div className="py-5 space-y-4 flex flex-col items-center w-full">
-              <div className="w-16 h-16 rounded-2xl bg-[#FEF2F2] border border-[#BA1A1A]/30 flex items-center justify-center text-[#BA1A1A] mx-auto animate-pulse">
+              <div className="w-16 h-16 rounded-2xl bg-[#FEF2F2] border border-[#B91C1C]/30 flex items-center justify-center text-[#B91C1C] mx-auto animate-pulse">
                 <WifiOff className="w-8 h-8" />
               </div>
 
               <div className="space-y-1.5">
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FEF2F2] border border-[#BA1A1A]/25 text-[#BA1A1A] text-[11px] font-semibold uppercase tracking-wider">
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FEF2F2] border border-[#B91C1C]/25 text-[#B91C1C] text-[11px] font-semibold uppercase tracking-wider">
                   <span>Search Paused • Offline</span>
                 </div>
-                <h3 className="font-['Domine',serif] text-xl font-bold text-[#0F172A]">
+                <h3 className="font-['Domine',serif] text-xl font-bold text-[#111318]">
                   No Internet Connection
                 </h3>
-                <p className="text-xs text-[#475569] leading-relaxed px-2">
+                <p className="text-xs text-[#374151] leading-relaxed px-2">
                   1v1 matchmaking requires an active internet connection to match aspirants.
                 </p>
               </div>
@@ -186,7 +186,7 @@ export const MatchmakingModal: React.FC<MatchmakingModalProps> = ({
                       onCancel();
                       onPlayOffline();
                     }}
-                    className="w-full py-3 px-4 rounded-xl bg-[#9B2F00] hover:bg-[#7A2400] text-white font-semibold text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer"
+                    className="w-full py-3 px-4 rounded-xl bg-[#C2410C] hover:bg-[#9A3412] text-white font-semibold text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer"
                   >
                     <BookOpen className="w-4 h-4" />
                     <span>Play Solo Practice Offline</span>
@@ -202,7 +202,7 @@ export const MatchmakingModal: React.FC<MatchmakingModalProps> = ({
                     setIsRetryingOffline(false);
                   }}
                   disabled={isRetryingOffline}
-                  className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-[#F8FAFC] border border-[#E2E8F0] text-[#0F172A] font-semibold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
+                  className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-[#FAF8F5] border border-[#E5E0D8] text-[#111318] font-semibold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 text-[#B45309] ${isRetryingOffline ? 'animate-spin' : ''}`} />
                   <span>{isRetryingOffline ? 'Checking connection...' : 'Retry Connection'}</span>
@@ -221,21 +221,21 @@ export const MatchmakingModal: React.FC<MatchmakingModalProps> = ({
                   photoURL={player.photoURL}
                   avatar={player.avatar}
                   name={player.name}
-                  className="w-16 h-16 rounded-full bg-[#FFEDE8] text-[#9B2F00] border border-[#9B2F00] flex items-center justify-center text-2xl z-10 shrink-0 overflow-hidden"
+                  className="w-16 h-16 rounded-full bg-[#FFF7ED] text-[#C2410C] border border-[#C2410C] flex items-center justify-center text-2xl z-10 shrink-0 overflow-hidden"
                 />
                 <div className="absolute inset-0 rounded-full border-t-2 border-[#B45309] animate-spin" />
               </div>
 
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FEF3C7] text-[#B45309] border border-[#E2E8F0] text-xs font-semibold">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FEF3C7] text-[#B45309] border border-[#E5E0D8] text-xs font-semibold">
                 <Radio className="w-3.5 h-3.5 text-[#B45309] animate-pulse" />
                 <span>All-India Online Lobby</span>
               </span>
 
               <div className="flex flex-col gap-1 w-full">
-                <h3 className="font-['Domine',serif] text-[22px] leading-7 font-bold text-[#0F172A] tracking-tight">
+                <h3 className="font-['Domine',serif] text-[22px] leading-7 font-bold text-[#111318] tracking-tight">
                   Finding Live Opponent ({searchSecondsLeft}s)
                 </h3>
-                <p className="text-sm text-[#475569]">
+                <p className="text-sm text-[#374151]">
                   Category:{' '}
                   <span className="font-semibold text-[#B45309] capitalize">
                     {category === 'mixed' ? 'Mixed PYQs' : category}
@@ -243,7 +243,7 @@ export const MatchmakingModal: React.FC<MatchmakingModalProps> = ({
                 </p>
               </div>
 
-              <div className="w-full h-2 bg-[#F1F5F9] rounded-full overflow-hidden">
+              <div className="w-full h-2 bg-[#F3EFE9] rounded-full overflow-hidden">
                 <div
                   className="h-full bg-[#B45309] rounded-full transition-all duration-1000 ease-linear"
                   style={{ width: `${Math.max(0, (searchSecondsLeft / SEARCH_DURATION_SECONDS) * 100)}%` }}
@@ -253,26 +253,26 @@ export const MatchmakingModal: React.FC<MatchmakingModalProps> = ({
           ) : (
             /* Match Found VS View */
             <div className="w-full py-1 flex flex-col items-center gap-5">
-              <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#E6F7F5] text-[#006A63] border border-[#006A63] text-xs font-mono font-semibold tracking-wide">
-                <Swords className="w-4 h-4 text-[#006A63]" />
+              <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#F0FDFA] text-[#0F766E] border border-[#0F766E] text-xs font-mono font-semibold tracking-wide">
+                <Swords className="w-4 h-4 text-[#0F766E]" />
                 <span>OPPONENT FOUND!</span>
               </span>
 
               {/* Side-by-Side VS Matchup */}
               <div className="w-full grid grid-cols-2 gap-2.5 items-stretch">
                 {/* Player Side */}
-                <div className="h-full bg-[#F8FAFC] border border-[#E2E8F0] rounded-2xl p-3.5 flex flex-col items-center justify-center gap-2 text-center">
+                <div className="h-full bg-[#FAF8F5] border border-[#E5E0D8] rounded-2xl p-3.5 flex flex-col items-center justify-center gap-2 text-center">
                   <UserAvatar
                     photoURL={player.photoURL}
                     avatar={player.avatar}
                     name={player.name}
-                    className="w-14 h-14 rounded-full bg-[#FFEDE8] text-[#9B2F00] border border-[#9B2F00] flex items-center justify-center text-2xl shrink-0 overflow-hidden"
+                    className="w-14 h-14 rounded-full bg-[#FFF7ED] text-[#C2410C] border border-[#C2410C] flex items-center justify-center text-2xl shrink-0 overflow-hidden"
                   />
                   <div className="flex flex-col gap-0.5 min-w-0 w-full">
-                    <div className="font-semibold text-[15px] leading-snug text-[#0F172A] truncate">
+                    <div className="font-semibold text-[15px] leading-snug text-[#111318] truncate">
                       {player.name}
                     </div>
-                    <div className="text-[11px] font-semibold text-[#475569] line-clamp-1">
+                    <div className="text-[11px] font-semibold text-[#374151] line-clamp-1">
                       {player.targetExam}
                     </div>
                   </div>
@@ -280,7 +280,7 @@ export const MatchmakingModal: React.FC<MatchmakingModalProps> = ({
 
                 {/* Opponent Side */}
                 {matchedOpponent && (
-                  <div className="h-full bg-[#F8FAFC] border border-[#B45309] rounded-2xl p-3.5 flex flex-col items-center justify-center gap-2 text-center">
+                  <div className="h-full bg-[#FAF8F5] border border-[#B45309] rounded-2xl p-3.5 flex flex-col items-center justify-center gap-2 text-center">
                     <UserAvatar
                       photoURL={matchedOpponent.photoURL}
                       avatar={matchedOpponent.avatar}
@@ -288,10 +288,10 @@ export const MatchmakingModal: React.FC<MatchmakingModalProps> = ({
                       className="w-14 h-14 rounded-full bg-[#FEF3C7] text-[#B45309] border border-[#B45309] flex items-center justify-center text-2xl shrink-0 overflow-hidden"
                     />
                     <div className="flex flex-col gap-0.5 min-w-0 w-full">
-                      <div className="font-semibold text-[15px] leading-snug text-[#0F172A] truncate">
+                      <div className="font-semibold text-[15px] leading-snug text-[#111318] truncate">
                         {matchedOpponent.name}
                       </div>
-                      <div className="text-[11px] font-semibold text-[#475569] line-clamp-1">
+                      <div className="text-[11px] font-semibold text-[#374151] line-clamp-1">
                         {matchedOpponent.targetExam}
                       </div>
                     </div>
@@ -301,13 +301,13 @@ export const MatchmakingModal: React.FC<MatchmakingModalProps> = ({
 
               {/* VS Badge & Countdown */}
               <div className="flex flex-col items-center gap-1.5">
-                <span className="px-3.5 py-1 rounded-full bg-[#9B2F00] text-white font-mono text-xs font-semibold">
+                <span className="px-3.5 py-1 rounded-full bg-[#C2410C] text-white font-mono text-xs font-semibold">
                   VS
                 </span>
                 <div className="font-mono text-3xl font-bold text-[#B45309] tabular-nums leading-tight">
                   {countdown !== null && countdown > 0 ? countdown : 'GO!'}
                 </div>
-                <div className="text-sm text-[#475569]">
+                <div className="text-sm text-[#374151]">
                   Starting Vocab Duel...
                 </div>
               </div>

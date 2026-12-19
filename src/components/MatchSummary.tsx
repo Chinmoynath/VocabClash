@@ -34,6 +34,13 @@ import { useTheme } from '../contexts/ThemeContext';
 import { soundManager } from '../utils/audio';
 import { AdSenseUnit } from './AdSenseUnit';
 import { ADSENSE_BANNER_SLOT, ADS_ENABLED } from '../services/adSenseService';
+import { isAndroidCapacitor } from '../utils/platform';
+import { ADMOB_BANNER_ENABLED } from '../utils/adManager';
+import {
+  showMatchResultBanner,
+  removeNativeBanner,
+  subscribeBannerHeight,
+} from '../services/adMobService';
 import { ReportQuestionModal } from './ReportQuestionModal';
 import { ShareBattleResultModal } from './ShareBattleResultModal';
 import { BattleShareData } from '../utils/shareCardGenerator';
@@ -71,6 +78,7 @@ interface MatchSummaryProps {
   onNavigateToMistakes?: () => void;
   bookmarkedIds: string[];
   isPremium?: boolean;
+  subscriptionHydrated?: boolean;
   currentUser?: FirebaseUser | null;
   onUserChange?: (user: FirebaseUser | null) => void;
   onOpenPremium?: () => void;
@@ -133,8 +141,8 @@ const MatchQuestionReviewCard: React.FC<MatchQuestionReviewCardProps> = ({
             ? 'bg-[#111318] border-[#14B8A6]'
             : 'bg-[#111318] border-[#DC2626]'
           : isCorrect
-            ? 'bg-white border-[#006A63]'
-            : 'bg-white border-[#BA1A1A]'
+            ? 'bg-white border-[#0F766E]'
+            : 'bg-white border-[#B91C1C]'
       }`}
     >
       {/* Header row */}
@@ -151,19 +159,19 @@ const MatchQuestionReviewCard: React.FC<MatchQuestionReviewCardProps> = ({
                   }`
                 : `rounded-xl font-mono font-semibold ${
                     isCorrect
-                      ? 'bg-[#E6F7F5] text-[#006A63]'
-                      : 'bg-[#FEF2F2] text-[#BA1A1A]'
+                      ? 'bg-[#F0FDFA] text-[#0F766E]'
+                      : 'bg-[#FEF2F2] text-[#B91C1C]'
                   }`
             }`}
           >
             {isCorrect ? (
               <>
-                <Check className={`w-3.5 h-3.5 ${isDark ? 'text-[#2DD4BF]' : 'text-[#006A63]'}`} />
+                <Check className={`w-3.5 h-3.5 ${isDark ? 'text-[#2DD4BF]' : 'text-[#0F766E]'}`} />
                 <span>Q{idx + 1} · Correct</span>
               </>
             ) : (
               <>
-                <X className={`w-3.5 h-3.5 ${isDark ? 'text-[#F87171]' : 'text-[#BA1A1A]'}`} />
+                <X className={`w-3.5 h-3.5 ${isDark ? 'text-[#F87171]' : 'text-[#B91C1C]'}`} />
                 <span>Q{idx + 1} · Missed</span>
               </>
             )}
@@ -174,7 +182,7 @@ const MatchQuestionReviewCard: React.FC<MatchQuestionReviewCardProps> = ({
             className={
               isDark
                 ? 'text-[11px] font-mono uppercase bg-[#181B22] text-[#FB923C] px-2.5 py-0.5 rounded-md border border-[#272B36] font-semibold'
-                : 'text-[11px] font-mono uppercase bg-[#F1F5F9] text-[#0F172A] px-2.5 py-1 rounded-lg font-semibold'
+                : 'text-[11px] font-mono uppercase bg-[#F3EFE9] text-[#111318] px-2.5 py-1 rounded-lg font-semibold'
             }
           >
             {q.category}
@@ -216,7 +224,7 @@ const MatchQuestionReviewCard: React.FC<MatchQuestionReviewCardProps> = ({
                 : `w-9 h-9 sm:w-auto sm:h-9 sm:px-3 rounded-full border text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
                     isBookmarked
                       ? 'bg-[#FEF3C7] border-[#B45309]/40 text-[#B45309]'
-                      : 'bg-[#F1F5F9] hover:bg-[#E2E8F0] border-transparent text-[#475569]'
+                      : 'bg-[#F3EFE9] hover:bg-[#EAE3D8] border-transparent text-[#374151]'
                   }`
             }
             title={isBookmarked ? 'Saved in Vault' : 'Save to Mistake Vault'}
@@ -224,7 +232,7 @@ const MatchQuestionReviewCard: React.FC<MatchQuestionReviewCardProps> = ({
             {isBookmarked ? (
               <BookmarkCheck className={`w-4 h-4 sm:w-3.5 sm:h-3.5 ${isDark ? 'text-[#FB923C]' : 'text-[#B45309]'}`} />
             ) : (
-              <Bookmark className={`w-4 h-4 sm:w-3.5 sm:h-3.5 ${isDark ? 'text-[#9CA3AF]' : 'text-[#475569]'}`} />
+              <Bookmark className={`w-4 h-4 sm:w-3.5 sm:h-3.5 ${isDark ? 'text-[#9CA3AF]' : 'text-[#374151]'}`} />
             )}
             <span className="hidden sm:inline text-[11px]">
               {isBookmarked ? 'Saved' : 'Save'}
@@ -240,7 +248,7 @@ const MatchQuestionReviewCard: React.FC<MatchQuestionReviewCardProps> = ({
             className={
               isDark
                 ? 'w-8 h-8 rounded-full border border-[#272B36] bg-[#181B22] hover:bg-[#331517] hover:border-[#DC2626] text-[#9CA3AF] hover:text-[#F87171] flex items-center justify-center transition-colors cursor-pointer'
-                : 'w-9 h-9 rounded-full bg-[#F1F5F9] hover:bg-[#FEF2F2] text-[#475569] hover:text-[#BA1A1A] flex items-center justify-center transition-colors cursor-pointer'
+                : 'w-9 h-9 rounded-full bg-[#F3EFE9] hover:bg-[#FEF2F2] text-[#374151] hover:text-[#B91C1C] flex items-center justify-center transition-colors cursor-pointer'
             }
             title="Report discrepancy in question"
           >
@@ -254,14 +262,14 @@ const MatchQuestionReviewCard: React.FC<MatchQuestionReviewCardProps> = ({
         className={
           isDark
             ? 'bg-[#181B22] border border-[#272B36] rounded-xl p-3.5 sm:p-4 space-y-1.5'
-            : 'bg-[#F8FAFC] border border-[#E2E8F0] rounded-2xl p-4 space-y-2'
+            : 'bg-[#FAF8F5] border border-[#E5E0D8] rounded-2xl p-4 space-y-2'
         }
       >
         <div
           className={
             isDark
               ? 'text-[11px] font-semibold text-[#D1D5DB] uppercase tracking-wide leading-snug'
-              : 'text-[11px] font-semibold text-[#475569] uppercase tracking-wide leading-snug'
+              : 'text-[11px] font-semibold text-[#374151] uppercase tracking-wide leading-snug'
           }
         >
           {q.instruction || 'Select the most appropriate option:'}
@@ -270,7 +278,7 @@ const MatchQuestionReviewCard: React.FC<MatchQuestionReviewCardProps> = ({
           className={
             isDark
               ? "font-['Domine',serif] text-lg sm:text-xl font-bold text-[#FB923C] leading-snug"
-              : "font-['Domine',serif] text-lg sm:text-xl font-bold text-[#9B2F00] leading-snug"
+              : "font-['Domine',serif] text-lg sm:text-xl font-bold text-[#C2410C] leading-snug"
           }
         >
           "{q.wordOrPhrase}"
@@ -298,13 +306,13 @@ const MatchQuestionReviewCard: React.FC<MatchQuestionReviewCardProps> = ({
 
           let optClass = isDark
             ? 'bg-[#181B22] border-[#272B36] text-white'
-            : 'bg-white border-[#E2E8F0] text-[#475569]';
+            : 'bg-white border-[#E5E0D8] text-[#374151]';
           let badgeIcon = (
             <span
               className={
                 isDark
                   ? 'w-7 h-7 rounded-lg bg-[#111318] border border-[#272B36] text-xs font-mono font-semibold text-[#9CA3AF] flex items-center justify-center shrink-0'
-                  : 'w-8 h-8 rounded-xl bg-[#F1F5F9] text-xs font-mono font-semibold text-[#475569] flex items-center justify-center shrink-0'
+                  : 'w-8 h-8 rounded-xl bg-[#F3EFE9] text-xs font-mono font-semibold text-[#374151] flex items-center justify-center shrink-0'
               }
             >
               {String.fromCharCode(65 + optIdx)}
@@ -314,13 +322,13 @@ const MatchQuestionReviewCard: React.FC<MatchQuestionReviewCardProps> = ({
           if (isCorrectOpt) {
             optClass = isDark
               ? 'bg-[#0D2C28] border-[#14B8A6] text-white font-semibold'
-              : 'bg-[#E6F7F5] border-[#006A63] text-[#003733] font-semibold';
+              : 'bg-[#F0FDFA] border-[#0F766E] text-[#003733] font-semibold';
             badgeIcon = (
               <span
                 className={
                   isDark
                     ? 'w-7 h-7 rounded-lg bg-[#0F766E] text-white flex items-center justify-center shrink-0'
-                    : 'w-8 h-8 rounded-xl bg-[#006A63] text-white flex items-center justify-center shrink-0'
+                    : 'w-8 h-8 rounded-xl bg-[#0F766E] text-white flex items-center justify-center shrink-0'
                 }
               >
                 <Check className="w-3.5 h-3.5 stroke-[2.75]" />
@@ -329,13 +337,13 @@ const MatchQuestionReviewCard: React.FC<MatchQuestionReviewCardProps> = ({
           } else if (isUserChoice && !isCorrectOpt) {
             optClass = isDark
               ? 'bg-[#331517] border-[#DC2626] text-[#FECACA] font-semibold'
-              : 'bg-[#FEF2F2] border-[#BA1A1A] text-[#93000A] font-semibold';
+              : 'bg-[#FEF2F2] border-[#B91C1C] text-[#93000A] font-semibold';
             badgeIcon = (
               <span
                 className={
                   isDark
                     ? 'w-7 h-7 rounded-lg bg-[#DC2626] text-white flex items-center justify-center shrink-0'
-                    : 'w-8 h-8 rounded-xl bg-[#BA1A1A] text-white flex items-center justify-center shrink-0'
+                    : 'w-8 h-8 rounded-xl bg-[#B91C1C] text-white flex items-center justify-center shrink-0'
                 }
               >
                 <X className="w-3.5 h-3.5 stroke-[2.75]" />
@@ -357,7 +365,7 @@ const MatchQuestionReviewCard: React.FC<MatchQuestionReviewCardProps> = ({
                   className={
                     isDark
                       ? 'text-[11px] font-semibold text-[#2DD4BF] uppercase tracking-wider shrink-0'
-                      : 'text-[11px] font-mono font-semibold text-[#006A63] uppercase tracking-wide shrink-0'
+                      : 'text-[11px] font-mono font-semibold text-[#0F766E] uppercase tracking-wide shrink-0'
                   }
                 >
                   Correct
@@ -368,7 +376,7 @@ const MatchQuestionReviewCard: React.FC<MatchQuestionReviewCardProps> = ({
                   className={
                     isDark
                       ? 'text-[11px] font-semibold text-[#F87171] uppercase tracking-wider shrink-0'
-                      : 'text-[11px] font-mono font-semibold text-[#BA1A1A] uppercase tracking-wide shrink-0'
+                      : 'text-[11px] font-mono font-semibold text-[#B91C1C] uppercase tracking-wide shrink-0'
                   }
                 >
                   {isDark ? 'Your Choice' : 'Your Pick'}
@@ -384,7 +392,7 @@ const MatchQuestionReviewCard: React.FC<MatchQuestionReviewCardProps> = ({
         className={
           isDark
             ? 'bg-[#181B22] rounded-xl p-3.5 border border-[#272B36] text-xs space-y-2.5'
-            : 'bg-[#F8FAFC] rounded-2xl p-3.5 border border-[#E2E8F0] text-xs space-y-2.5'
+            : 'bg-[#FAF8F5] rounded-2xl p-3.5 border border-[#E5E0D8] text-xs space-y-2.5'
         }
       >
         <QuestionSolutionBreakdown
@@ -397,10 +405,10 @@ const MatchQuestionReviewCard: React.FC<MatchQuestionReviewCardProps> = ({
         {eduDetails.exampleSentence && (
           <div
             className={`text-[11px] italic pt-1.5 border-t ${
-              isDark ? 'text-[#D1D5DB] border-[#272B36]' : 'text-[#475569] border-[#E2E8F0]'
+              isDark ? 'text-[#D1D5DB] border-[#272B36]' : 'text-[#374151] border-[#E5E0D8]'
             }`}
           >
-            <span className={`font-semibold not-italic ${isDark ? 'text-white' : 'text-[#0F172A]'}`}>Example: </span>
+            <span className={`font-semibold not-italic ${isDark ? 'text-white' : 'text-[#111318]'}`}>Example: </span>
             "{eduDetails.exampleSentence}"
           </div>
         )}
@@ -411,10 +419,10 @@ const MatchQuestionReviewCard: React.FC<MatchQuestionReviewCardProps> = ({
             className={`text-[11px] p-2.5 rounded-xl flex items-start gap-2 border ${
               isDark
                 ? 'text-[#D1D5DB] bg-[#0D2C28] border-[#14B8A6]/60'
-                : 'text-[#003733] bg-[#E6F7F5] border-[#B2E3DD]'
+                : 'text-[#003733] bg-[#F0FDFA] border-[#5EEAD4]'
             }`}
           >
-            <span className={`font-semibold shrink-0 ${isDark ? 'text-[#2DD4BF]' : 'text-[#006A63]'}`}>Morphological Insight:</span>
+            <span className={`font-semibold shrink-0 ${isDark ? 'text-[#2DD4BF]' : 'text-[#0F766E]'}`}>Morphological Insight:</span>
             <span className="leading-relaxed">{eduDetails.rootWordInfo}</span>
           </div>
         )}
@@ -434,8 +442,8 @@ const MatchQuestionReviewCard: React.FC<MatchQuestionReviewCardProps> = ({
         )}
 
         {/* Exam Occurrences */}
-        <div className={`flex items-center gap-1.5 flex-wrap pt-0.5 text-[10px] ${isDark ? 'text-[#9CA3AF]' : 'text-[#475569]'}`}>
-          <span className={`font-semibold ${isDark ? 'text-[#9CA3AF]' : 'text-[#475569]'}`}>Past SSC Papers:</span>
+        <div className={`flex items-center gap-1.5 flex-wrap pt-0.5 text-[10px] ${isDark ? 'text-[#9CA3AF]' : 'text-[#374151]'}`}>
+          <span className={`font-semibold ${isDark ? 'text-[#9CA3AF]' : 'text-[#374151]'}`}>Past SSC Papers:</span>
           {q.examHistory && q.examHistory.length > 0 ? (
             q.examHistory.map((ex, i) => (
               <span
@@ -443,7 +451,7 @@ const MatchQuestionReviewCard: React.FC<MatchQuestionReviewCardProps> = ({
                 className={
                   isDark
                     ? 'bg-[#111318] border border-[#272B36] px-2 py-0.5 rounded-md text-[#D1D5DB] font-medium'
-                    : 'bg-white border border-[#E2E8F0] px-2 py-0.5 rounded-md text-[#0051AF] font-semibold'
+                    : 'bg-white border border-[#E5E0D8] px-2 py-0.5 rounded-md text-[#0051AF] font-semibold'
                 }
               >
                 🏛️ {ex}
@@ -454,7 +462,7 @@ const MatchQuestionReviewCard: React.FC<MatchQuestionReviewCardProps> = ({
               className={
                 isDark
                   ? 'bg-[#111318] border border-[#272B36] px-2 py-0.5 rounded-md text-[#D1D5DB] font-medium'
-                  : 'bg-white border border-[#E2E8F0] px-2 py-0.5 rounded-md text-[#0051AF] font-semibold'
+                  : 'bg-white border border-[#E5E0D8] px-2 py-0.5 rounded-md text-[#0051AF] font-semibold'
               }
             >
               🏛️ {examTagText}
@@ -471,7 +479,7 @@ const MatchQuestionReviewCard: React.FC<MatchQuestionReviewCardProps> = ({
           className={`w-full mt-2 pt-2 border-t flex items-center justify-between text-xs transition-colors group cursor-pointer ${
             isDark
               ? `border-[#272B36] ${showMoreDetails ? 'text-[#FB923C]' : 'text-[#9CA3AF] hover:text-white'}`
-              : `border-[#E2E8F0] ${showMoreDetails ? 'text-[#0051AF]' : 'text-[#475569] hover:text-[#0F172A]'}`
+              : `border-[#E5E0D8] ${showMoreDetails ? 'text-[#0051AF]' : 'text-[#374151] hover:text-[#111318]'}`
           }`}
           aria-expanded={showMoreDetails}
         >
@@ -510,12 +518,12 @@ const MatchQuestionReviewCard: React.FC<MatchQuestionReviewCardProps> = ({
             className={
               isDark
                 ? 'bg-[#111318] border border-[#272B36] rounded-xl p-3 space-y-2'
-                : 'bg-[#F8FAFC] border border-[#E2E8F0] rounded-2xl p-3 space-y-2'
+                : 'bg-[#FAF8F5] border border-[#E5E0D8] rounded-2xl p-3 space-y-2'
             }
           >
-            <div className={`flex items-center gap-1.5 border-b pb-1.5 min-w-0 ${isDark ? 'border-[#272B36]' : 'border-[#E2E8F0]'}`}>
+            <div className={`flex items-center gap-1.5 border-b pb-1.5 min-w-0 ${isDark ? 'border-[#272B36]' : 'border-[#E5E0D8]'}`}>
               <Layers className={`w-4 h-4 shrink-0 ${isDark ? 'text-[#FB923C]' : 'text-[#B45309]'}`} aria-hidden="true" />
-              <h4 className={`text-[13px] sm:text-sm font-semibold tracking-tight truncate ${isDark ? 'text-white' : 'text-[#0F172A]'}`}>
+              <h4 className={`text-[13px] sm:text-sm font-semibold tracking-tight truncate ${isDark ? 'text-white' : 'text-[#111318]'}`}>
                 Option explanations
               </h4>
             </div>
@@ -538,10 +546,10 @@ const MatchQuestionReviewCard: React.FC<MatchQuestionReviewCardProps> = ({
                           ? 'bg-[#331517] border-[#DC2626] text-[#FECACA]'
                           : 'bg-[#181B22] border-[#272B36] text-[#D1D5DB]'
                         : isCorrectOptDetail
-                          ? 'bg-[#E6F7F5] border-[#006A63] text-[#003733]'
+                          ? 'bg-[#F0FDFA] border-[#0F766E] text-[#003733]'
                           : isSelectedIncorrect
-                          ? 'bg-[#FEF2F2] border-[#BA1A1A] text-[#93000A]'
-                          : 'bg-white border-[#E2E8F0] text-[#475569]'
+                          ? 'bg-[#FEF2F2] border-[#B91C1C] text-[#93000A]'
+                          : 'bg-white border-[#E5E0D8] text-[#374151]'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
@@ -555,22 +563,22 @@ const MatchQuestionReviewCard: React.FC<MatchQuestionReviewCardProps> = ({
                                 ? 'bg-[#DC2626] border-[#DC2626] text-white'
                                 : 'bg-[#111318] border-[#272B36] text-[#9CA3AF]'
                               : isCorrectOptDetail
-                                ? 'bg-[#006A63] border-[#006A63] text-white'
+                                ? 'bg-[#0F766E] border-[#0F766E] text-white'
                                 : isSelectedIncorrect
-                                ? 'bg-[#BA1A1A] border-[#BA1A1A] text-white'
-                                : 'bg-[#F1F5F9] border-[#E2E8F0] text-[#475569]'
+                                ? 'bg-[#B91C1C] border-[#B91C1C] text-white'
+                                : 'bg-[#F3EFE9] border-[#E5E0D8] text-[#374151]'
                           }`}
                         >
                           {letter}
                         </span>
-                        <span className={`font-semibold text-[13px] sm:text-sm leading-snug break-words min-w-0 ${isDark ? 'text-white' : 'text-[#0F172A]'}`}>
+                        <span className={`font-semibold text-[13px] sm:text-sm leading-snug break-words min-w-0 ${isDark ? 'text-white' : 'text-[#111318]'}`}>
                           {detail.option}
                         </span>
                       </div>
 
                       {isCorrectOptDetail ? (
                         <span
-                          className={`shrink-0 mt-0.5 ${isDark ? 'text-[#2DD4BF]' : 'text-[#006A63]'}`}
+                          className={`shrink-0 mt-0.5 ${isDark ? 'text-[#2DD4BF]' : 'text-[#0F766E]'}`}
                           role="img"
                           aria-label="Correct option"
                           title="Correct option"
@@ -579,7 +587,7 @@ const MatchQuestionReviewCard: React.FC<MatchQuestionReviewCardProps> = ({
                         </span>
                       ) : isSelectedIncorrect ? (
                         <span
-                          className={`shrink-0 mt-0.5 ${isDark ? 'text-[#F87171]' : 'text-[#BA1A1A]'}`}
+                          className={`shrink-0 mt-0.5 ${isDark ? 'text-[#F87171]' : 'text-[#B91C1C]'}`}
                           role="img"
                           aria-label="Selected incorrect option"
                           title="Selected incorrect option"
@@ -592,12 +600,12 @@ const MatchQuestionReviewCard: React.FC<MatchQuestionReviewCardProps> = ({
                     {(detail.hindiMeaning || detail.englishMeaning || detail.mnemonicHook) && (
                       <div className="pl-7 mt-1 space-y-0.5">
                         {detail.hindiMeaning && (
-                          <div className={`font-semibold text-xs leading-snug break-words ${isDark ? 'text-[#FB923C]' : 'text-[#9B2F00]'}`}>
+                          <div className={`font-semibold text-xs leading-snug break-words ${isDark ? 'text-[#FB923C]' : 'text-[#C2410C]'}`}>
                             {detail.hindiMeaning}
                           </div>
                         )}
                         {detail.englishMeaning && (
-                          <div className={`text-xs leading-snug break-words ${isDark ? 'text-[#D1D5DB]' : 'text-[#475569]'}`}>
+                          <div className={`text-xs leading-snug break-words ${isDark ? 'text-[#D1D5DB]' : 'text-[#374151]'}`}>
                             {detail.englishMeaning}
                           </div>
                         )}
@@ -630,6 +638,7 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
   onNavigateToMistakes,
   bookmarkedIds = [],
   isPremium = false,
+  subscriptionHydrated = false,
   currentUser = null,
   onUserChange,
   onOpenPremium,
@@ -640,18 +649,49 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
   const [showShareModal, setShowShareModal] = useState<boolean>(false);
   const [activeTab, setActiveTab] = useState<'summary' | 'solutions'>('summary');
   const [filterType, setFilterType] = useState<'all' | 'mistakes' | 'correct'>('all');
+  const [nativeBannerHeight, setNativeBannerHeight] = useState<number>(0);
   const containerRef = useRef<HTMLDivElement>(null);
-  
+
+  useEffect(() => {
+    return subscribeBannerHeight(setNativeBannerHeight);
+  }, []);
+
+  const hasActiveMatchState = Boolean(matchState);
+  const matchesCompletedCount = player?.matchesPlayed || 0;
+  const shouldShowNativeBanner =
+    ADMOB_BANNER_ENABLED &&
+    isAndroidCapacitor() &&
+    subscriptionHydrated &&
+    !isPremium &&
+    matchesCompletedCount > 1 &&
+    hasActiveMatchState &&
+    activeTab === 'summary' &&
+    !reportingQuestion &&
+    !showShareModal &&
+    !showGuestReviewModal;
+
+  useEffect(() => {
+    if (shouldShowNativeBanner) {
+      showMatchResultBanner(isPremium, matchesCompletedCount, subscriptionHydrated).catch(() => {});
+    } else {
+      removeNativeBanner().catch(() => {});
+    }
+
+    return () => {
+      removeNativeBanner().catch(() => {});
+    };
+  }, [shouldShowNativeBanner, isPremium, matchesCompletedCount, subscriptionHydrated]);
+
   if (!matchState) {
     return (
-      <div className={`flex-1 min-h-0 w-full flex items-center justify-center p-4 ${isDark ? 'bg-[#0A0B0E] text-white' : 'bg-[#F8FAFC] text-[#0F172A]'}`}>
-        <div className={`rounded-xl p-6 text-center max-w-sm w-full space-y-4 border ${isDark ? 'bg-[#111318] border-[#272B36] shadow-xl' : 'bg-white border-[#E2E8F0] shadow-sm rounded-3xl'}`}>
-          <div className={`w-12 h-12 rounded-xl flex items-center justify-center mx-auto ${isDark ? 'bg-[#0D2C28] border border-[#14B8A6] text-[#2DD4BF]' : 'bg-[#E6F7F5] border border-[#E2E8F0] text-[#006A63]'}`}>
+      <div className={`flex-1 min-h-0 w-full flex items-center justify-center p-4 ${isDark ? 'bg-[#0A0B0E] text-white' : 'bg-[#FAF8F5] text-[#111318]'}`}>
+        <div className={`rounded-xl p-6 text-center max-w-sm w-full space-y-4 border ${isDark ? 'bg-[#111318] border-[#272B36] shadow-xl' : 'bg-white border-[#E5E0D8] shadow-sm rounded-3xl'}`}>
+          <div className={`w-12 h-12 rounded-xl flex items-center justify-center mx-auto ${isDark ? 'bg-[#0D2C28] border border-[#14B8A6] text-[#2DD4BF]' : 'bg-[#F0FDFA] border border-[#E5E0D8] text-[#0F766E]'}`}>
             <Trophy className="w-6 h-6" />
           </div>
           <div className="space-y-1">
-            <h2 className={`font-['Domine',serif] text-lg font-bold ${isDark ? 'text-white' : 'text-[#0F172A]'}`}>Match Completed</h2>
-            <p className={`text-xs ${isDark ? 'text-[#9CA3AF]' : 'text-[#475569]'}`}>Your score and leaderboard LP have been safely saved.</p>
+            <h2 className={`font-['Domine',serif] text-lg font-bold ${isDark ? 'text-white' : 'text-[#111318]'}`}>Match Completed</h2>
+            <p className={`text-xs ${isDark ? 'text-[#9CA3AF]' : 'text-[#374151]'}`}>Your score and leaderboard LP have been safely saved.</p>
           </div>
           <button
             type="button"
@@ -659,7 +699,7 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
             className={`w-full py-3 px-4 rounded-xl font-semibold text-xs active:scale-95 transition-colors cursor-pointer ${
               isDark
                 ? 'bg-[#C2410C] hover:bg-[#9A3412] text-white'
-                : 'bg-[#9B2F00] hover:bg-[#7A2400] text-white'
+                : 'bg-[#C2410C] hover:bg-[#9A3412] text-white'
             }`}
           >
             Return to Arena Lobby
@@ -722,6 +762,7 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
     try {
       soundManager.playTap();
     } catch {}
+    removeNativeBanner().catch(() => {});
     if (currentUser) {
       setActiveTab('solutions');
       return;
@@ -825,7 +866,7 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
     <div
       ref={containerRef}
       className={`flex-1 min-h-0 w-full overflow-y-auto ${
-        isDark ? 'bg-[#0A0B0E]' : 'bg-[#F8FAFC]'
+        isDark ? 'bg-[#0A0B0E]' : 'bg-[#FAF8F5]'
       } ${activeTab === 'solutions' ? 'p-0' : 'px-3 sm:px-6 py-2.5 sm:py-4'}`}
     >
       {activeTab === 'summary' ? (
@@ -841,7 +882,7 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
                       ? 'border-[#3E4454]'
                       : 'border-[#DC2626]'
                   }`
-                : 'bg-white border border-[#E2E8F0] rounded-2xl p-3 sm:p-5 relative overflow-hidden text-center flex flex-col items-center gap-2.5 sm:gap-3.5'
+                : 'bg-white border border-[#E5E0D8] rounded-2xl p-3 sm:p-5 relative overflow-hidden text-center flex flex-col items-center gap-2.5 sm:gap-3.5'
             }
           >
             {/* Outcome Emblem & Title */}
@@ -883,12 +924,12 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
                 </div>
               ) : (
                 <div
-                  className={`w-9 h-9 sm:w-11 sm:h-11 rounded-xl border border-[#E2E8F0] flex items-center justify-center ${
+                  className={`w-9 h-9 sm:w-11 sm:h-11 rounded-xl border border-[#E5E0D8] flex items-center justify-center ${
                     isWinner
-                      ? 'bg-[#E6F7F5] text-[#006A63]'
+                      ? 'bg-[#F0FDFA] text-[#0F766E]'
                       : isDraw
                       ? 'bg-[#FEF3C7] text-[#B45309]'
-                      : 'bg-[#FEF2F2] text-[#BA1A1A]'
+                      : 'bg-[#FEF2F2] text-[#B91C1C]'
                   }`}
                 >
                   {isWinner ? (
@@ -930,10 +971,10 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
                       }`
                     : `font-['Domine',serif] text-xl sm:text-2xl font-bold uppercase tracking-tight leading-none ${
                         isWinner
-                          ? 'text-[#006A63]'
+                          ? 'text-[#0F766E]'
                           : isDraw
                           ? 'text-[#B45309]'
-                          : 'text-[#BA1A1A]'
+                          : 'text-[#B91C1C]'
                       }`
                 }
               >
@@ -944,7 +985,7 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
                 className={
                   isDark
                     ? 'text-xs sm:text-sm text-[#D1D5DB] max-w-md mx-auto leading-snug'
-                    : 'text-xs sm:text-sm text-[#475569] max-w-md mx-auto leading-snug'
+                    : 'text-xs sm:text-sm text-[#374151] max-w-md mx-auto leading-snug'
                 }
               >
                 {isWinner
@@ -962,7 +1003,7 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
                 className={
                   isDark
                     ? 'bg-[#181B22] border border-[#8A4423] rounded-xl p-2.5 pt-4 sm:p-3.5 sm:pt-4.5 flex flex-col items-center justify-between gap-1.5 sm:gap-2 text-center relative'
-                    : 'bg-[#F8FAFC] border border-[#B45309] rounded-2xl p-2.5 pt-4 sm:p-3.5 sm:pt-4.5 flex flex-col items-center justify-between gap-1.5 sm:gap-2 text-center relative'
+                    : 'bg-[#FAF8F5] border border-[#B45309] rounded-2xl p-2.5 pt-4 sm:p-3.5 sm:pt-4.5 flex flex-col items-center justify-between gap-1.5 sm:gap-2 text-center relative'
                 }
               >
                 <div
@@ -981,11 +1022,11 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
                   className={
                     isDark
                       ? 'w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-[#111318] border border-[#8A4423] text-white font-semibold flex items-center justify-center text-base sm:text-lg shrink-0 overflow-hidden'
-                      : 'w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-[#FFEDE8] text-[#9B2F00] border border-[#9B2F00] flex items-center justify-center text-lg sm:text-xl shrink-0 overflow-hidden'
+                      : 'w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-[#FFF7ED] text-[#C2410C] border border-[#C2410C] flex items-center justify-center text-lg sm:text-xl shrink-0 overflow-hidden'
                   }
                 />
                 <div className="min-w-0 w-full">
-                  <div className={isDark ? 'font-semibold text-xs sm:text-sm text-white truncate' : 'font-semibold text-xs sm:text-sm text-[#0F172A] truncate'}>
+                  <div className={isDark ? 'font-semibold text-xs sm:text-sm text-white truncate' : 'font-semibold text-xs sm:text-sm text-[#111318] truncate'}>
                     {player?.name || 'You'}
                   </div>
                 </div>
@@ -993,7 +1034,7 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
                   className={
                     isDark
                       ? 'w-full bg-[#111318] border border-[#272B36] rounded-xl py-1.5 px-2 sm:py-2 sm:px-3 flex items-center justify-between gap-1 relative group/score'
-                      : 'w-full bg-white border border-[#E2E8F0] rounded-xl py-1.5 px-2 sm:py-2 sm:px-3 flex items-center justify-between gap-1 relative group/score'
+                      : 'w-full bg-white border border-[#E5E0D8] rounded-xl py-1.5 px-2 sm:py-2 sm:px-3 flex items-center justify-between gap-1 relative group/score'
                   }
                 >
                   <div className="w-7 sm:w-8 shrink-0" />
@@ -1011,7 +1052,7 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
                       className={`text-[11px] font-mono tabular-nums font-semibold ${
                         isDark
                           ? playerLpChange >= 0 ? 'text-[#2DD4BF]' : 'text-[#F87171]'
-                          : playerLpChange >= 0 ? 'text-[#006A63]' : 'text-[#BA1A1A]'
+                          : playerLpChange >= 0 ? 'text-[#0F766E]' : 'text-[#B91C1C]'
                       }`}
                     >
                       {playerLpChange >= 0 ? `+${playerLpChange} LP` : `${playerLpChange} LP`}
@@ -1033,7 +1074,7 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
                     className={
                       isDark
                         ? 'w-7 h-7 sm:w-8 sm:h-8 shrink-0 flex items-center justify-center rounded-lg bg-[#181B22] hover:bg-[#222630] border border-[#272B36] text-[#9CA3AF] hover:text-white transition-colors active:scale-90 cursor-pointer group/btn'
-                        : 'w-7 h-7 sm:w-8 sm:h-8 shrink-0 flex items-center justify-center rounded-lg bg-[#F1F5F9] hover:bg-[#E2E8F0] text-[#475569] hover:text-[#0F172A] transition-colors active:scale-90 cursor-pointer group/btn'
+                        : 'w-7 h-7 sm:w-8 sm:h-8 shrink-0 flex items-center justify-center rounded-lg bg-[#F3EFE9] hover:bg-[#EAE3D8] text-[#374151] hover:text-[#111318] transition-colors active:scale-90 cursor-pointer group/btn'
                     }
                   >
                     <Share2 className="w-3.5 h-3.5 group-hover/btn:scale-110 transition-transform" />
@@ -1046,14 +1087,14 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
                 className={
                   isDark
                     ? 'bg-[#181B22] border border-[#272B36] rounded-xl p-2.5 pt-4 sm:p-3.5 sm:pt-4.5 flex flex-col items-center justify-between gap-1.5 sm:gap-2 text-center relative'
-                    : 'bg-[#F8FAFC] border border-[#E2E8F0] rounded-2xl p-2.5 pt-4 sm:p-3.5 sm:pt-4.5 flex flex-col items-center justify-between gap-1.5 sm:gap-2 text-center relative'
+                    : 'bg-[#FAF8F5] border border-[#E5E0D8] rounded-2xl p-2.5 pt-4 sm:p-3.5 sm:pt-4.5 flex flex-col items-center justify-between gap-1.5 sm:gap-2 text-center relative'
                 }
               >
                 <div
                   className={
                     isDark
                       ? 'absolute -top-2.5 left-1/2 -translate-x-1/2 bg-[#111318] border border-[#3E4454] text-[#D1D5DB] text-[10px] font-semibold uppercase tracking-wider px-2.5 py-0.5 rounded-full whitespace-nowrap'
-                      : 'absolute -top-2.5 left-1/2 -translate-x-1/2 bg-[#F1F5F9] border border-[#E2E8F0] text-[#475569] font-mono text-[10px] font-semibold uppercase px-2.5 py-0.5 rounded-full whitespace-nowrap'
+                      : 'absolute -top-2.5 left-1/2 -translate-x-1/2 bg-[#F3EFE9] border border-[#E5E0D8] text-[#374151] font-mono text-[10px] font-semibold uppercase px-2.5 py-0.5 rounded-full whitespace-nowrap'
                   }
                 >
                   OPPONENT
@@ -1069,7 +1110,7 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
                   }
                 />
                 <div className="min-w-0 w-full">
-                  <div className={isDark ? 'font-semibold text-xs sm:text-sm text-white truncate' : 'font-semibold text-xs sm:text-sm text-[#0F172A] truncate'}>
+                  <div className={isDark ? 'font-semibold text-xs sm:text-sm text-white truncate' : 'font-semibold text-xs sm:text-sm text-[#111318] truncate'}>
                     {opponent.name || 'Opponent'}
                   </div>
                 </div>
@@ -1077,7 +1118,7 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
                   className={
                     isDark
                       ? 'w-full bg-[#111318] border border-[#272B36] rounded-xl py-1.5 px-2 sm:py-2 sm:px-3 flex flex-col items-center'
-                      : 'w-full bg-white border border-[#E2E8F0] rounded-xl py-1.5 px-2 sm:py-2 sm:px-3 flex flex-col items-center'
+                      : 'w-full bg-white border border-[#E5E0D8] rounded-xl py-1.5 px-2 sm:py-2 sm:px-3 flex flex-col items-center'
                   }
                 >
                   <div
@@ -1093,7 +1134,7 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
                     className={`text-[11px] font-mono tabular-nums font-semibold ${
                       isDark
                         ? opponentLpChange >= 0 ? 'text-[#2DD4BF]' : 'text-[#F87171]'
-                        : opponentLpChange >= 0 ? 'text-[#006A63]' : 'text-[#BA1A1A]'
+                        : opponentLpChange >= 0 ? 'text-[#0F766E]' : 'text-[#B91C1C]'
                     }`}
                   >
                     {opponentLpChange >= 0 ? `+${opponentLpChange} LP` : `${opponentLpChange} LP`}
@@ -1108,14 +1149,14 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
                 className={
                   isDark
                     ? 'h-full bg-[#181B22] border border-[#272B36] rounded-xl p-2 sm:p-2.5 flex flex-col items-center justify-center gap-0.5 text-center min-w-0'
-                    : 'bg-[#F8FAFC] border border-[#E2E8F0] rounded-2xl p-2 sm:p-2.5 flex flex-col items-center justify-center gap-0.5 text-center min-w-0'
+                    : 'bg-[#FAF8F5] border border-[#E5E0D8] rounded-2xl p-2 sm:p-2.5 flex flex-col items-center justify-center gap-0.5 text-center min-w-0'
                 }
               >
                 <div
                   className={
                     isDark
                       ? 'text-[10px] sm:text-[11px] font-semibold text-[#9CA3AF] uppercase tracking-wider flex items-center justify-center gap-1'
-                      : 'text-[10px] sm:text-[11px] font-semibold text-[#475569] uppercase tracking-wider'
+                      : 'text-[10px] sm:text-[11px] font-semibold text-[#374151] uppercase tracking-wider'
                   }
                 >
                   {isDark && <Target className="w-3 h-3 text-[#FB923C] shrink-0 hidden sm:inline" />}
@@ -1130,7 +1171,7 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
                 >
                   {accuracyPct}%
                 </div>
-                <div className={isDark ? 'text-[10px] sm:text-[11px] text-[#9CA3AF] tabular-nums' : 'text-[10px] sm:text-[11px] font-medium text-[#475569] tabular-nums'}>
+                <div className={isDark ? 'text-[10px] sm:text-[11px] text-[#9CA3AF] tabular-nums' : 'text-[10px] sm:text-[11px] font-medium text-[#374151] tabular-nums'}>
                   {correctCount}/{totalQuestions} Correct
                 </div>
               </div>
@@ -1139,14 +1180,14 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
                 className={
                   isDark
                     ? 'h-full bg-[#181B22] border border-[#272B36] rounded-xl p-2 sm:p-2.5 flex flex-col items-center justify-center gap-0.5 text-center min-w-0'
-                    : 'bg-[#F8FAFC] border border-[#E2E8F0] rounded-2xl p-2 sm:p-2.5 flex flex-col items-center justify-center gap-0.5 text-center min-w-0'
+                    : 'bg-[#FAF8F5] border border-[#E5E0D8] rounded-2xl p-2 sm:p-2.5 flex flex-col items-center justify-center gap-0.5 text-center min-w-0'
                 }
               >
                 <div
                   className={
                     isDark
                       ? 'text-[10px] sm:text-[11px] font-semibold text-[#9CA3AF] uppercase tracking-wider flex items-center justify-center gap-1'
-                      : 'text-[10px] sm:text-[11px] font-semibold text-[#475569] uppercase tracking-wider'
+                      : 'text-[10px] sm:text-[11px] font-semibold text-[#374151] uppercase tracking-wider'
                   }
                 >
                   {isDark && <Zap className="w-3 h-3 text-[#FB923C] shrink-0 hidden sm:inline" />}
@@ -1161,7 +1202,7 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
                 >
                   {maxCombo}x
                 </div>
-                <div className={isDark ? 'text-[10px] sm:text-[11px] text-[#9CA3AF]' : 'text-[10px] sm:text-[11px] font-medium text-[#475569]'}>
+                <div className={isDark ? 'text-[10px] sm:text-[11px] text-[#9CA3AF]' : 'text-[10px] sm:text-[11px] font-medium text-[#374151]'}>
                   Combo
                 </div>
               </div>
@@ -1177,7 +1218,7 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
                     : 'h-full bg-[#0B0D12] hover:bg-[#171B24] border border-[#0B0D12] rounded-2xl p-2 sm:p-2.5 flex flex-col items-center justify-center gap-0.5 text-center transition-colors active:scale-95 group cursor-pointer min-w-0'
                 }
               >
-                <div className="text-[10px] sm:text-[11px] font-semibold text-[#CBD5E1] uppercase tracking-wider flex items-center justify-center gap-1">
+                <div className="text-[10px] sm:text-[11px] font-semibold text-[#D1C7B8] uppercase tracking-wider flex items-center justify-center gap-1">
                   <span>Solutions</span>
                   <ArrowRight className="w-3 h-3 text-[#FB923C] group-hover:translate-x-0.5 transition-transform shrink-0" />
                 </div>
@@ -1201,12 +1242,13 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
               type="button"
               onClick={() => {
                 soundManager.playTap();
+                removeNativeBanner().catch(() => {});
                 onPlayAgain();
               }}
               className={
                 isDark
                   ? 'bg-white hover:bg-[#E5E7EB] text-[#0A0B0E] font-semibold py-2.5 sm:py-3.5 px-3 sm:px-4 rounded-xl flex items-center justify-center gap-1.5 sm:gap-2 text-xs sm:text-sm transition-colors active:scale-[0.98] cursor-pointer whitespace-nowrap'
-                  : 'bg-[#9B2F00] hover:bg-[#7A2400] text-white font-semibold py-2.5 sm:py-3.5 px-3 sm:px-4 rounded-xl flex items-center justify-center gap-1.5 sm:gap-2 text-xs sm:text-sm transition-colors active:scale-[0.98] cursor-pointer whitespace-nowrap'
+                  : 'bg-[#C2410C] hover:bg-[#9A3412] text-white font-semibold py-2.5 sm:py-3.5 px-3 sm:px-4 rounded-xl flex items-center justify-center gap-1.5 sm:gap-2 text-xs sm:text-sm transition-colors active:scale-[0.98] cursor-pointer whitespace-nowrap'
               }
             >
               <RotateCcw className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
@@ -1217,12 +1259,13 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
               type="button"
               onClick={() => {
                 soundManager.playTap();
+                removeNativeBanner().catch(() => {});
                 onBackToLobby();
               }}
               className={
                 isDark
                   ? 'bg-[#111318] hover:bg-[#181B22] text-white font-semibold py-2.5 sm:py-3.5 px-3 sm:px-4 rounded-xl border border-[#272B36] flex items-center justify-center gap-1.5 sm:gap-2 text-xs sm:text-sm transition-colors active:scale-[0.98] cursor-pointer whitespace-nowrap'
-                  : 'bg-white hover:bg-[#F1F5F9] text-[#0F172A] font-semibold py-2.5 sm:py-3.5 px-3 sm:px-4 rounded-xl border border-[#E2E8F0] flex items-center justify-center gap-1.5 sm:gap-2 text-xs sm:text-sm transition-colors active:scale-[0.98] cursor-pointer whitespace-nowrap'
+                  : 'bg-white hover:bg-[#F3EFE9] text-[#111318] font-semibold py-2.5 sm:py-3.5 px-3 sm:px-4 rounded-xl border border-[#E5E0D8] flex items-center justify-center gap-1.5 sm:gap-2 text-xs sm:text-sm transition-colors active:scale-[0.98] cursor-pointer whitespace-nowrap'
               }
             >
               <span>RETURN TO LOBBY</span>
@@ -1236,6 +1279,16 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
               <AdSenseUnit slotId={ADSENSE_BANNER_SLOT} format="horizontal" isPremium={isPremium} />
             </div>
           )}
+
+          {/* Reserved layout space for native Android AdMob adaptive banner (collapses to 0 when unavailable/hidden) */}
+          {shouldShowNativeBanner && nativeBannerHeight > 0 && (
+            <div
+              id="admob-match-result-spacer"
+              aria-hidden="true"
+              className="w-full shrink-0"
+              style={{ height: `${nativeBannerHeight + 16}px` }}
+            />
+          )}
         </div>
       ) : (
         /* ========================================================
@@ -1247,7 +1300,7 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
             className={
               isDark
                 ? 'sticky top-0 z-30 w-full bg-[#111318] border-b border-[#272B36]'
-                : 'sticky top-0 z-30 w-full bg-[#F8FAFC]/95 border-b border-[#E2E8F0] backdrop-blur-md'
+                : 'sticky top-0 z-30 w-full bg-[#FAF8F5]/95 border-b border-[#E5E0D8] backdrop-blur-md'
             }
           >
             <div className="max-w-3xl lg:max-w-4xl mx-auto px-3 sm:px-6 py-2 sm:py-2.5 space-y-2">
@@ -1261,7 +1314,7 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
                   className={
                     isDark
                       ? 'px-2.5 py-1.5 rounded-full bg-[#181B22] hover:bg-[#222630] text-[#D1D5DB] hover:text-white border border-[#272B36] text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer active:scale-95 shrink-0'
-                      : 'px-3 py-1.5 rounded-full bg-white hover:bg-[#F1F5F9] text-[#0F172A] border border-[#E2E8F0] text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer active:scale-95 shrink-0'
+                      : 'px-3 py-1.5 rounded-full bg-white hover:bg-[#F3EFE9] text-[#111318] border border-[#E5E0D8] text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer active:scale-95 shrink-0'
                   }
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
@@ -1278,7 +1331,7 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
                     className={
                       isDark
                         ? 'bg-white hover:bg-[#E5E7EB] text-[#0A0B0E] font-semibold px-3 sm:px-3.5 py-1.5 rounded-xl text-xs flex items-center justify-center gap-1 active:scale-95 cursor-pointer transition-colors'
-                        : 'bg-[#9B2F00] hover:bg-[#7A2400] text-white font-semibold px-3 sm:px-3.5 py-1.5 rounded-full text-xs flex items-center justify-center gap-1 active:scale-95 cursor-pointer transition-colors'
+                        : 'bg-[#C2410C] hover:bg-[#9A3412] text-white font-semibold px-3 sm:px-3.5 py-1.5 rounded-full text-xs flex items-center justify-center gap-1 active:scale-95 cursor-pointer transition-colors'
                     }
                   >
                     <RotateCcw className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
@@ -1294,7 +1347,7 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
                     className={
                       isDark
                         ? 'bg-[#181B22] hover:bg-[#222630] text-white border border-[#272B36] font-semibold px-3 sm:px-3.5 py-1.5 rounded-xl text-xs flex items-center justify-center gap-1 active:scale-95 cursor-pointer transition-colors'
-                        : 'bg-white hover:bg-[#F1F5F9] text-[#0F172A] border border-[#E2E8F0] font-semibold px-3 sm:px-3.5 py-1.5 rounded-full text-xs flex items-center justify-center gap-1 active:scale-95 cursor-pointer transition-colors'
+                        : 'bg-white hover:bg-[#F3EFE9] text-[#111318] border border-[#E5E0D8] font-semibold px-3 sm:px-3.5 py-1.5 rounded-full text-xs flex items-center justify-center gap-1 active:scale-95 cursor-pointer transition-colors'
                     }
                   >
                     <span>Lobby</span>
@@ -1309,7 +1362,7 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
                   className={
                     isDark
                       ? "font-['Domine',serif] text-base sm:text-lg font-bold text-white leading-tight"
-                      : "font-['Domine',serif] text-base sm:text-lg font-bold text-[#0F172A] leading-tight"
+                      : "font-['Domine',serif] text-base sm:text-lg font-bold text-[#111318] leading-tight"
                   }
                 >
                   Match Solutions
@@ -1319,14 +1372,14 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
                   className={
                     isDark
                       ? 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#181B22] border border-[#272B36] font-mono text-xs tabular-nums shrink-0'
-                      : 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-[#E2E8F0] font-mono text-xs tabular-nums shrink-0'
+                      : 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-[#E5E0D8] font-mono text-xs tabular-nums shrink-0'
                   }
                 >
-                  <span className={isDark ? 'text-white font-semibold' : 'text-[#0F172A] font-semibold'}>
+                  <span className={isDark ? 'text-white font-semibold' : 'text-[#111318] font-semibold'}>
                     {matchState.playerScore}
                   </span>
-                  <span className={isDark ? 'text-[#9CA3AF]' : 'text-[#64748B]'}>vs</span>
-                  <span className={isDark ? 'text-[#FB923C] font-semibold' : 'text-[#9B2F00] font-semibold'}>
+                  <span className={isDark ? 'text-[#9CA3AF]' : 'text-[#6B7280]'}>vs</span>
+                  <span className={isDark ? 'text-[#FB923C] font-semibold' : 'text-[#C2410C] font-semibold'}>
                     {matchState.opponentScore}
                   </span>
                 </div>
@@ -1337,7 +1390,7 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
                 className={
                   isDark
                     ? 'grid grid-cols-3 gap-1 bg-[#181B22] p-1 rounded-xl border border-[#272B36]'
-                    : 'grid grid-cols-3 gap-1 bg-[#F1F5F9] p-1 rounded-2xl border border-[#E2E8F0]'
+                    : 'grid grid-cols-3 gap-1 bg-[#F3EFE9] p-1 rounded-2xl border border-[#E5E0D8]'
                 }
               >
                 <button
@@ -1355,8 +1408,8 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
                         }`
                       : `px-2 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                           filterType === 'all'
-                            ? 'bg-white text-[#0F172A] border border-[#E2E8F0] shadow-xs'
-                            : 'text-[#475569] hover:text-[#0F172A] border border-transparent'
+                            ? 'bg-white text-[#111318] border border-[#E5E0D8] shadow-xs'
+                            : 'text-[#374151] hover:text-[#111318] border border-transparent'
                         }`
                   }
                 >
@@ -1378,12 +1431,12 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
                         }`
                       : `px-2 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                           filterType === 'mistakes'
-                            ? 'bg-white text-[#0F172A] border border-[#E2E8F0] shadow-xs'
-                            : 'text-[#475569] hover:text-[#0F172A] border border-transparent'
+                            ? 'bg-white text-[#111318] border border-[#E5E0D8] shadow-xs'
+                            : 'text-[#374151] hover:text-[#111318] border border-transparent'
                         }`
                   }
                 >
-                  <XCircle className={`w-3.5 h-3.5 shrink-0 ${isDark ? 'text-[#F87171]' : 'text-[#BA1A1A]'}`} />
+                  <XCircle className={`w-3.5 h-3.5 shrink-0 ${isDark ? 'text-[#F87171]' : 'text-[#B91C1C]'}`} />
                   <span>Mistakes ({mistakeCount})</span>
                 </button>
 
@@ -1402,12 +1455,12 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
                         }`
                       : `px-2 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                           filterType === 'correct'
-                            ? 'bg-white text-[#0F172A] border border-[#E2E8F0] shadow-xs'
-                            : 'text-[#475569] hover:text-[#0F172A] border border-transparent'
+                            ? 'bg-white text-[#111318] border border-[#E5E0D8] shadow-xs'
+                            : 'text-[#374151] hover:text-[#111318] border border-transparent'
                         }`
                   }
                 >
-                  <CheckCircle2 className={`w-3.5 h-3.5 shrink-0 ${isDark ? 'text-[#2DD4BF]' : 'text-[#006A63]'}`} />
+                  <CheckCircle2 className={`w-3.5 h-3.5 shrink-0 ${isDark ? 'text-[#2DD4BF]' : 'text-[#0F766E]'}`} />
                   <span>Correct ({correctCount})</span>
                 </button>
               </div>
@@ -1421,22 +1474,22 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
                 className={
                   isDark
                     ? 'bg-[#111318] border border-[#272B36] rounded-xl p-10 text-center space-y-3'
-                    : 'bg-white border border-[#E2E8F0] rounded-2xl p-10 text-center space-y-3'
+                    : 'bg-white border border-[#E5E0D8] rounded-2xl p-10 text-center space-y-3'
                 }
               >
                 <div
                   className={
                     isDark
                       ? 'w-14 h-14 rounded-xl bg-[#0D2C28] border border-[#14B8A6] flex items-center justify-center mx-auto text-2xl'
-                      : 'w-14 h-14 rounded-2xl bg-[#E6F7F5] border border-[#006A63]/30 flex items-center justify-center mx-auto text-2xl'
+                      : 'w-14 h-14 rounded-2xl bg-[#F0FDFA] border border-[#0F766E]/30 flex items-center justify-center mx-auto text-2xl'
                   }
                 >
                   🎉
                 </div>
-                <div className={isDark ? "font-['Domine',serif] font-bold text-lg text-white" : "font-['Domine',serif] font-bold text-lg text-[#0F172A]"}>
+                <div className={isDark ? "font-['Domine',serif] font-bold text-lg text-white" : "font-['Domine',serif] font-bold text-lg text-[#111318]"}>
                   No questions match this filter
                 </div>
-                <p className={`text-xs max-w-sm mx-auto ${isDark ? 'text-[#9CA3AF]' : 'text-[#475569]'}`}>
+                <p className={`text-xs max-w-sm mx-auto ${isDark ? 'text-[#9CA3AF]' : 'text-[#374151]'}`}>
                   {filterType === 'mistakes'
                     ? 'Great job! You had zero mistakes in this category.'
                     : 'Switch filters to inspect the other questions from this match.'}
@@ -1446,7 +1499,7 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
                   className={
                     isDark
                       ? 'bg-[#C2410C] hover:bg-[#9A3412] text-white px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer transition-colors'
-                      : 'bg-[#9B2F00] hover:bg-[#7A2400] text-white px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer transition-colors'
+                      : 'bg-[#C2410C] hover:bg-[#9A3412] text-white px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer transition-colors'
                   }
                 >
                   View All Questions
@@ -1478,7 +1531,7 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
                 className={
                   isDark
                     ? 'w-full sm:w-auto bg-white hover:bg-[#E5E7EB] text-[#0A0B0E] font-semibold px-6 py-3.5 rounded-xl flex items-center justify-center gap-2 text-sm transition-colors active:scale-95 cursor-pointer'
-                    : 'w-full sm:w-auto bg-[#9B2F00] hover:bg-[#7A2400] text-white font-semibold px-6 py-3.5 rounded-xl flex items-center justify-center gap-2 text-sm transition-colors active:scale-95 cursor-pointer'
+                    : 'w-full sm:w-auto bg-[#C2410C] hover:bg-[#9A3412] text-white font-semibold px-6 py-3.5 rounded-xl flex items-center justify-center gap-2 text-sm transition-colors active:scale-95 cursor-pointer'
                 }
               >
                 <RotateCcw className="w-4 h-4" />
@@ -1494,10 +1547,10 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
                   className={
                     isDark
                       ? 'w-full sm:w-auto bg-[#331517] hover:bg-[#451A1D] text-[#F87171] font-semibold px-6 py-3.5 rounded-xl border border-[#DC2626] flex items-center justify-center gap-2 text-sm transition-colors active:scale-95 cursor-pointer'
-                      : 'w-full sm:w-auto bg-[#FEF2F2] hover:bg-[#FEE2E2] text-[#BA1A1A] font-semibold px-6 py-3.5 rounded-xl border border-[#BA1A1A]/40 flex items-center justify-center gap-2 text-sm transition-colors active:scale-95 cursor-pointer'
+                      : 'w-full sm:w-auto bg-[#FEF2F2] hover:bg-[#FEE2E2] text-[#B91C1C] font-semibold px-6 py-3.5 rounded-xl border border-[#B91C1C]/40 flex items-center justify-center gap-2 text-sm transition-colors active:scale-95 cursor-pointer'
                   }
                 >
-                  <BookOpen className={`w-4 h-4 ${isDark ? 'text-[#F87171]' : 'text-[#BA1A1A]'}`} />
+                  <BookOpen className={`w-4 h-4 ${isDark ? 'text-[#F87171]' : 'text-[#B91C1C]'}`} />
                   <span>MISTAKE VAULT ({mistakeCount})</span>
                 </button>
               )}
@@ -1510,7 +1563,7 @@ export const MatchSummary: React.FC<MatchSummaryProps> = ({
                 className={
                   isDark
                     ? 'w-full sm:w-auto bg-[#111318] hover:bg-[#181B22] text-white font-semibold px-6 py-3.5 rounded-xl border border-[#272B36] flex items-center justify-center gap-2 text-sm transition-colors active:scale-95 cursor-pointer'
-                    : 'w-full sm:w-auto bg-white hover:bg-[#F1F5F9] text-[#0F172A] font-semibold px-6 py-3.5 rounded-xl border border-[#E2E8F0] flex items-center justify-center gap-2 text-sm transition-colors active:scale-95 cursor-pointer'
+                    : 'w-full sm:w-auto bg-white hover:bg-[#F3EFE9] text-[#111318] font-semibold px-6 py-3.5 rounded-xl border border-[#E5E0D8] flex items-center justify-center gap-2 text-sm transition-colors active:scale-95 cursor-pointer'
                 }
               >
                 <span>RETURN TO LOBBY</span>

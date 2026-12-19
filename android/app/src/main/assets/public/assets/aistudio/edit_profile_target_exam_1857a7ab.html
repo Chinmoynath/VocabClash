@@ -1,0 +1,355 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Edit Profile &amp; Target Exam — VocabPYQ Daybreak</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'streak-amber': '#B45309',
+        'streak-bg': '#FEF3C7',
+        'vip-violet': '#6D28D9',
+        'vip-bg': '#F3E8FF',
+        'light-primary': '#9B2F00',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#FFEDE8',
+        'light-on-primary-container': '#5D1800',
+        'light-secondary': '#006A63',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#E6F7F5',
+        'light-on-secondary-container': '#003733',
+        'light-tertiary': '#0051AF',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#EFF6FF',
+        'light-on-tertiary-container': '#002E69',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FEF2F2',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F8FAFC',
+        'light-on-background': '#0F172A',
+        'light-surface': '#FFFFFF',
+        'light-surface-dim': '#F1F5F9',
+        'light-surface-bright': '#FFFFFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F8FAFC',
+        'light-surface-container': '#F1F5F9',
+        'light-surface-container-high': '#E2E8F0',
+        'light-surface-container-highest': '#CBD5E1',
+        'light-on-surface': '#0F172A',
+        'light-surface-variant': '#F1F5F9',
+        'light-on-surface-variant': '#475569',
+        'light-outline': '#64748B',
+        'light-outline-variant': '#E2E8F0',
+        'light-inverse-surface': '#0F172A',
+        'light-inverse-on-surface': '#F8FAFC',
+        'light-inverse-primary': '#FFB59D',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '12px',
+        'xl': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '24px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Domine"', 'sans-serif'],
+        'headline': ['"Domine"', 'sans-serif'],
+        'title': ['"Outfit"', 'sans-serif'],
+        'body': ['"Outfit"', 'sans-serif'],
+        'label': ['"Outfit"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.4px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Domine:wght@600;700&amp;family=Outfit:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-background text-light-on-background font-body antialiased">
+  <div class="min-h-[884px] max-w-md mx-auto bg-light-background flex flex-col relative" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Sticky Sheet Header -->
+    <header class="sticky top-0 z-20 bg-light-surface border-b border-light-outline-variant px-page-margin py-gutter-md flex items-center justify-between gap-gutter-sm">
+      <div class="flex items-center gap-gutter-sm">
+        <div class="w-10 h-10 rounded-xl bg-light-secondary-container text-light-secondary border border-light-outline-variant flex items-center justify-center shrink-0">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">target</span>
+        </div>
+        <div class="flex flex-col">
+          <h1 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">Edit Profile &amp; Target Exam</h1>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Set your target cadre post &amp; aspirant details</span>
+        </div>
+      </div>
+
+      <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Close edit profile" class="shrink-0 inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-surface text-light-on-surface-variant border border-light-outline-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low">
+        <span class="material-symbols-outlined text-title-md">close</span>
+      </button>
+    </header>
+
+    <!-- Main Form Content -->
+    <main class="flex-1 px-page-margin py-gutter-lg flex flex-col gap-gutter-lg">
+
+      <!-- Active Target Cadre Card -->
+      <section data-component-id="card-outlined" data-component-type="card" data-component-variant="outlined" class="bg-light-surface border border-light-outline-variant rounded-xl p-gutter-lg flex flex-col gap-gutter-md">
+        <div class="flex items-center justify-between gap-gutter-sm">
+          <div class="flex items-center gap-gutter-xs text-light-secondary">
+            <span class="material-symbols-outlined text-label-lg" aria-hidden="true">target</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">ACTIVE TARGET CADRE:</span>
+          </div>
+          <span class="px-gutter-sm py-gutter-xs rounded-md bg-light-secondary-container text-light-secondary border border-light-outline-variant">
+            <span data-design-text-token="label-sm" class="font-mono text-label-sm tabular-nums">2026 TARGET</span>
+          </span>
+        </div>
+
+        <div class="flex items-start">
+          <span id="cadre-badge" class="inline-flex items-center px-gutter-md py-gutter-xs rounded-lg bg-light-secondary text-light-on-secondary">
+            <span data-design-text-token="label-md" class="font-label text-label-md">SSC CGL</span>
+          </span>
+        </div>
+
+        <p id="cadre-title" data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface text-pretty">
+          Assistant Section Officer (ASO - CSS / MEA / IB / 4600 GP)
+        </p>
+      </section>
+
+      <!-- Select Target Post / Exam -->
+      <section class="flex flex-col gap-gutter-sm">
+        <div class="flex items-center justify-between gap-gutter-sm">
+          <label for="target-post-select" data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">
+            Select Target Post / Exam:
+          </label>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-secondary">All Govt Boards</span>
+        </div>
+
+        <select id="target-post-select" class="w-full rounded-xl bg-light-surface border border-light-outline-variant px-gutter-md py-gutter-md font-body text-body-md text-light-on-surface focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+          <optgroup label="SSC CGL 2026 - Specific Posts (Group B &amp; C)">
+            <option value="SSC CGL|GST Inspector (Central Excise / 4600 GP)">SSC CGL - GST Inspector (Central Excise / 4600 GP)</option>
+            <option value="SSC CGL|Income Tax Inspector (CBDT / 4600 GP)">SSC CGL - Income Tax Inspector (CBDT / 4600 GP)</option>
+            <option value="SSC CGL|Assistant Section Officer (ASO - CSS / MEA / IB / 4600 GP)" selected>SSC CGL - Assistant Section Officer (ASO - CSS / MEA / IB / 4600 GP)</option>
+            <option value="SSC CGL|Assistant Audit Officer (AAO - Gazetted 4800 GP)">SSC CGL - Assistant Audit Officer (AAO - Gazetted 4800 GP)</option>
+            <option value="SSC CGL|Assistant Accounts Officer (AAO - Gazetted 4800 GP)">SSC CGL - Assistant Accounts Officer (AAO - Gazetted 4800 GP)</option>
+            <option value="SSC CGL|Preventive Officer (Customs / 4600 GP)">SSC CGL - Preventive Officer (Customs / 4600 GP)</option>
+            <option value="SSC CGL|Examiner (Customs / 4600 GP)">SSC CGL - Examiner (Customs / 4600 GP)</option>
+            <option value="SSC CGL|Sub-Inspector (CBI / 4600 GP)">SSC CGL - Sub-Inspector (CBI / 4600 GP)</option>
+            <option value="SSC CGL|Enforcement Officer (ED / 4600 GP)">SSC CGL - Enforcement Officer (ED / 4600 GP)</option>
+            <option value="SSC CGL|Sub-Inspector (NIA / 4200 GP)">SSC CGL - Sub-Inspector (NIA / 4200 GP)</option>
+            <option value="SSC CGL|Divisional Accountant (CAG / 4200 GP)">SSC CGL - Divisional Accountant (CAG / 4200 GP)</option>
+            <option value="SSC CGL|Statistical Investigator Gr-II (4200 GP)">SSC CGL - Statistical Investigator Gr-II (4200 GP)</option>
+            <option value="SSC CGL|Auditor / Accountant (CAG &amp; CGDA / 2800 GP)">SSC CGL - Auditor / Accountant (CAG &amp; CGDA / 2800 GP)</option>
+            <option value="SSC CGL|Tax Assistant (CBDT &amp; CBIC / 2400 GP)">SSC CGL - Tax Assistant (CBDT &amp; CBIC / 2400 GP)</option>
+            <option value="SSC CGL|Upper Division Clerk / UDC (2400 GP)">SSC CGL - Upper Division Clerk / UDC (2400 GP)</option>
+          </optgroup>
+          <optgroup label="SSC Other Examinations">
+            <option value="SSC CPO|Sub-Inspector (Delhi Police / CAPF)">SSC CPO - Sub-Inspector (Delhi Police / CAPF)</option>
+            <option value="SSC CHSL|Postal Assistant / DEO / LDC (10+2)">SSC CHSL - Postal Assistant / DEO / LDC (10+2)</option>
+            <option value="SSC MTS|MTS &amp; Havaldar (CBIC/CBN)">SSC MTS &amp; Havaldar (CBIC/CBN)</option>
+            <option value="SSC STENO|Stenographer (Grade C &amp; D)">SSC Stenographer (Grade C &amp; D)</option>
+          </optgroup>
+          <optgroup label="Railways &amp; Banking">
+            <option value="RRB NTPC|Station Master (Level 6)">RRB NTPC Station Master</option>
+            <option value="BANK PO|Probationary Officer (SBI / IBPS)">Bank PO (SBI / IBPS)</option>
+          </optgroup>
+        </select>
+      </section>
+
+      <!-- Popular Target Posts Chips -->
+      <section aria-label="Popular target posts" class="flex flex-col gap-gutter-sm">
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">POPULAR TARGET POSTS:</span>
+        <div class="flex flex-wrap gap-gutter-sm">
+          <button type="button" data-post="SSC CPO|Sub-Inspector (Delhi Police / CAPF)" class="post-chip px-gutter-md py-gutter-xs rounded-full bg-light-surface text-light-on-surface-variant border border-light-outline-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">SSC CPO - Sub-Inspector</span>
+          </button>
+          <button type="button" data-post="SSC CGL|GST Inspector (Central Excise / 4600 GP)" class="post-chip px-gutter-md py-gutter-xs rounded-full bg-light-surface text-light-on-surface-variant border border-light-outline-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">CGL GST Inspector</span>
+          </button>
+          <button type="button" data-post="SSC CGL|Income Tax Inspector (CBDT / 4600 GP)" class="post-chip px-gutter-md py-gutter-xs rounded-full bg-light-surface text-light-on-surface-variant border border-light-outline-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">CGL Income Tax</span>
+          </button>
+          <button type="button" data-post="SSC CGL|Assistant Section Officer (ASO - CSS / MEA / IB / 4600 GP)" class="post-chip px-gutter-md py-gutter-xs rounded-full bg-light-secondary-container text-light-secondary border border-light-secondary transition-colors duration-state-change ease-state-change">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">CGL ASO (CSS/MEA)</span>
+          </button>
+          <button type="button" data-post="SSC CHSL|Postal Assistant / DEO / LDC (10+2)" class="post-chip px-gutter-md py-gutter-xs rounded-full bg-light-surface text-light-on-surface-variant border border-light-outline-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">SSC CHSL (10+2)</span>
+          </button>
+          <button type="button" data-post="RRB NTPC|Station Master (Level 6)" class="post-chip px-gutter-md py-gutter-xs rounded-full bg-light-surface text-light-on-surface-variant border border-light-outline-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">RRB NTPC Station Master</span>
+          </button>
+          <button type="button" data-post="BANK PO|Probationary Officer (SBI / IBPS)" class="post-chip px-gutter-md py-gutter-xs rounded-full bg-light-surface text-light-on-surface-variant border border-light-outline-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">Bank PO (SBI / IBPS)</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Aspirant Name Field -->
+      <section class="pt-gutter-md border-t border-light-outline-variant flex flex-col gap-gutter-sm">
+        <label for="aspirant-name" data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">
+          Aspirant Name:
+        </label>
+        <input id="aspirant-name" type="text" value="Chinmoy Nath" class="w-full rounded-xl bg-light-surface border border-light-outline-variant px-gutter-md py-gutter-md font-body text-body-lg text-light-on-surface focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+      </section>
+
+      <!-- Aspirant Avatar / Photo Picker -->
+      <section aria-label="Aspirant avatar selector" class="pt-gutter-md border-t border-light-outline-variant flex flex-col gap-gutter-sm">
+        <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Aspirant Avatar / Photo:</span>
+
+        <div class="flex flex-wrap items-center gap-gutter-sm">
+          <button type="button" class="avatar-btn inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded-xl bg-light-primary-container text-light-primary border border-light-primary transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-title-md" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">account_circle</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md">Google Photo</span>
+          </button>
+
+          <button type="button" aria-label="Inspector badge avatar" class="avatar-btn w-11 h-11 rounded-xl bg-light-surface text-light-on-surface-variant border border-light-outline-variant flex items-center justify-center transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">local_police</span>
+          </button>
+          <button type="button" aria-label="Officer avatar" class="avatar-btn w-11 h-11 rounded-xl bg-light-surface text-light-on-surface-variant border border-light-outline-variant flex items-center justify-center transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">work</span>
+          </button>
+          <button type="button" aria-label="Scholar avatar" class="avatar-btn w-11 h-11 rounded-xl bg-light-surface text-light-on-surface-variant border border-light-outline-variant flex items-center justify-center transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">school</span>
+          </button>
+          <button type="button" aria-label="Mentor avatar" class="avatar-btn w-11 h-11 rounded-xl bg-light-surface text-light-on-surface-variant border border-light-outline-variant flex items-center justify-center transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">menu_book</span>
+          </button>
+          <button type="button" aria-label="Legal cadre avatar" class="avatar-btn w-11 h-11 rounded-xl bg-light-surface text-light-on-surface-variant border border-light-outline-variant flex items-center justify-center transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">gavel</span>
+          </button>
+          <button type="button" aria-label="Tech cadre avatar" class="avatar-btn w-11 h-11 rounded-xl bg-light-surface text-light-on-surface-variant border border-light-outline-variant flex items-center justify-center transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">laptop_mac</span>
+          </button>
+          <button type="button" aria-label="Aviation cadre avatar" class="avatar-btn w-11 h-11 rounded-xl bg-light-surface text-light-on-surface-variant border border-light-outline-variant flex items-center justify-center transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">flight</span>
+          </button>
+          <button type="button" aria-label="Science cadre avatar" class="avatar-btn w-11 h-11 rounded-xl bg-light-surface text-light-on-surface-variant border border-light-outline-variant flex items-center justify-center transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">science</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Save & Cancel Actions -->
+      <section aria-label="Save changes" class="pt-gutter-md border-t border-light-outline-variant flex flex-col gap-gutter-sm pb-gutter-lg">
+        <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-md rounded-xl bg-light-primary text-light-on-primary transition-colors duration-state-change ease-state-change hover:bg-light-on-primary-container">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">check</span>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">SAVE CHANGES &amp; SYNC</span>
+        </button>
+
+        <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="w-full inline-flex items-center justify-center px-gutter-lg py-gutter-md rounded-lg bg-light-surface text-light-on-surface border border-light-outline-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low">
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Cancel</span>
+        </button>
+      </section>
+
+    </main>
+
+  </div>
+
+  <script>
+    (function () {
+      const selectEl = document.getElementById('target-post-select');
+      const badgeEl = document.getElementById('cadre-badge').querySelector('span');
+      const titleEl = document.getElementById('cadre-title');
+      const chips = document.querySelectorAll('.post-chip');
+      const avatarBtns = document.querySelectorAll('.avatar-btn');
+
+      function applyPost(value) {
+        const parts = value.split('|');
+        if (parts.length !== 2) return;
+        badgeEl.textContent = parts[0];
+        titleEl.textContent = parts[1];
+        if (selectEl.value !== value) {
+          selectEl.value = value;
+        }
+        chips.forEach(function (chip) {
+          if (chip.getAttribute('data-post') === value) {
+            chip.classList.remove('bg-light-surface', 'text-light-on-surface-variant', 'border-light-outline-variant');
+            chip.classList.add('bg-light-secondary-container', 'text-light-secondary', 'border-light-secondary');
+          } else {
+            chip.classList.add('bg-light-surface', 'text-light-on-surface-variant', 'border-light-outline-variant');
+            chip.classList.remove('bg-light-secondary-container', 'text-light-secondary', 'border-light-secondary');
+          }
+        });
+      }
+
+      if (selectEl) {
+        selectEl.addEventListener('change', function () {
+          applyPost(selectEl.value);
+        });
+      }
+
+      chips.forEach(function (chip) {
+        chip.addEventListener('click', function () {
+          applyPost(chip.getAttribute('data-post'));
+        });
+      });
+
+      avatarBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          avatarBtns.forEach(function (b) {
+            b.classList.remove('bg-light-primary-container', 'text-light-primary', 'border-light-primary');
+            b.classList.add('bg-light-surface', 'text-light-on-surface-variant', 'border-light-outline-variant');
+          });
+          btn.classList.add('bg-light-primary-container', 'text-light-primary', 'border-light-primary');
+          btn.classList.remove('bg-light-surface', 'text-light-on-surface-variant', 'border-light-outline-variant');
+        });
+      });
+    })();
+  </script>
+
+
+</body></html>

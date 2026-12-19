@@ -98,7 +98,7 @@ Date: ${new Date().toLocaleDateString('en-IN')}
         className={`w-full max-w-md rounded-3xl p-4 sm:p-5 relative max-h-[92vh] overflow-y-auto space-y-4 no-scrollbar transition-colors ${
           isDark
             ? 'bg-[#12151C] border border-[#1F2430] text-[#F8FAFC] shadow-[0_20px_48px_rgba(0,0,0,0.65)]'
-            : 'bg-white border border-[#E2E8F0] text-[#0F172A] shadow-[0_14px_34px_rgba(15,23,42,0.12)]'
+            : 'bg-white border border-[#E5E0D8] text-[#111318] shadow-[0_14px_34px_rgba(15,23,42,0.12)]'
         }`}
         onClick={(e) => e.stopPropagation()}
       >
@@ -115,10 +115,10 @@ Date: ${new Date().toLocaleDateString('en-IN')}
               <LifeBuoy className="w-5 h-5" />
             </div>
             <div>
-              <h3 className={`font-extrabold text-sm flex items-center gap-1.5 ${isDark ? 'text-[#F8FAFC]' : 'text-[#0F172A]'}`}>
+              <h3 className={`font-extrabold text-sm flex items-center gap-1.5 ${isDark ? 'text-[#F8FAFC]' : 'text-[#111318]'}`}>
                 VocabClash Help &amp; Support
               </h3>
-              <p className={`text-[11px] ${isDark ? 'text-[#94A3B8]' : 'text-[#64748B]'}`}>
+              <p className={`text-[11px] ${isDark ? 'text-[#94A3B8]' : 'text-[#6B7280]'}`}>
                 Direct assistance for all Govt Exam aspirants
               </p>
             </div>
@@ -133,7 +133,7 @@ Date: ${new Date().toLocaleDateString('en-IN')}
             className={`w-8 h-8 rounded-full flex items-center justify-center border transition-colors cursor-pointer ${
               isDark
                 ? 'bg-[#171B24] hover:bg-[#1E2430] text-[#94A3B8] hover:text-[#F8FAFC] border-[#262C3A]'
-                : 'bg-[#F8FAFC] hover:bg-[#F1F5F9] text-[#475569] hover:text-[#0F172A] border-[#E2E8F0]'
+                : 'bg-[#FAF8F5] hover:bg-[#F3EFE9] text-[#374151] hover:text-[#111318] border-[#E5E0D8]'
             }`}
           >
             <X className="w-4 h-4" />
@@ -157,7 +157,7 @@ Date: ${new Date().toLocaleDateString('en-IN')}
               <Mail className={`w-3.5 h-3.5 ${isDark ? 'text-[#38BDF8]' : 'text-[#0051AF]'}`} />
               Official Support Email
             </span>
-            <span className={`text-[10px] font-mono ${isDark ? 'text-[#94A3B8]' : 'text-[#475569]'}`}>
+            <span className={`text-[10px] font-mono ${isDark ? 'text-[#94A3B8]' : 'text-[#374151]'}`}>
               Response: &lt; 24 hrs
             </span>
           </div>
@@ -169,7 +169,7 @@ Date: ${new Date().toLocaleDateString('en-IN')}
                 : 'bg-white border-[#BFDBFE]'
             }`}
           >
-            <span className={`text-xs font-mono font-bold select-all ${isDark ? 'text-[#F8FAFC]' : 'text-[#0F172A]'}`}>
+            <span className={`text-xs font-mono font-bold select-all ${isDark ? 'text-[#F8FAFC]' : 'text-[#111318]'}`}>
               {SUPPORT_EMAIL}
             </span>
             <button
@@ -178,13 +178,13 @@ Date: ${new Date().toLocaleDateString('en-IN')}
               className={`flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-lg border transition-colors cursor-pointer ${
                 isDark
                   ? 'bg-[#171B24] hover:bg-[#1E2430] text-[#7DD3FC] border-[#262C3A]'
-                  : 'bg-[#F8FAFC] hover:bg-[#EFF6FF] text-[#0051AF] border-[#CBD5E1]'
+                  : 'bg-[#FAF8F5] hover:bg-[#EFF6FF] text-[#0051AF] border-[#D1C7B8]'
               }`}
             >
               {copied ? (
                 <>
-                  <Check className={`w-3 h-3 ${isDark ? 'text-[#2DD4BF]' : 'text-[#006A63]'}`} />
-                  <span className={isDark ? 'text-[#2DD4BF]' : 'text-[#006A63]'}>Copied!</span>
+                  <Check className={`w-3 h-3 ${isDark ? 'text-[#2DD4BF]' : 'text-[#0F766E]'}`} />
+                  <span className={isDark ? 'text-[#2DD4BF]' : 'text-[#0F766E]'}>Copied!</span>
                 </>
               ) : (
                 <>
@@ -198,15 +198,15 @@ Date: ${new Date().toLocaleDateString('en-IN')}
 
         {/* Quick Topic Selector */}
         <div className="space-y-1.5">
-          <label className={`text-[11px] font-bold ${isDark ? 'text-[#CBD5E1]' : 'text-[#334155]'}`}>
+          <label className={`text-[11px] font-bold ${isDark ? 'text-[#CBD5E1]' : 'text-[#374151]'}`}>
             How can we help you today?
           </label>
           <div className="grid grid-cols-2 gap-1.5 text-xs">
             {[
               { id: 'payment', label: 'Payment / VIP Pass', icon: CreditCard, darkColor: 'text-amber-400', lightColor: 'text-[#B45309]' },
-              { id: 'question', label: 'Report Question / PYQ', icon: AlertTriangle, darkColor: 'text-rose-400', lightColor: 'text-[#BA1A1A]' },
+              { id: 'question', label: 'Report Question / PYQ', icon: AlertTriangle, darkColor: 'text-rose-400', lightColor: 'text-[#B91C1C]' },
               { id: 'bug', label: 'Report Bug / Glitch', icon: MessageSquare, darkColor: 'text-sky-400', lightColor: 'text-[#0051AF]' },
-              { id: 'feature', label: 'Suggest New Feature', icon: Lightbulb, darkColor: 'text-emerald-400', lightColor: 'text-[#006A63]' },
+              { id: 'feature', label: 'Suggest New Feature', icon: Lightbulb, darkColor: 'text-emerald-400', lightColor: 'text-[#0F766E]' },
             ].map(topic => {
               const Icon = topic.icon;
               const isSelected = selectedTopic === topic.id;
@@ -225,7 +225,7 @@ Date: ${new Date().toLocaleDateString('en-IN')}
                         : 'bg-[#EFF6FF] border-[#0051AF] text-[#002E69] shadow-sm'
                       : isDark
                         ? 'bg-[#171B24] hover:bg-[#1E2430] border-[#262C3A] text-[#94A3B8] hover:text-[#CBD5E1]'
-                        : 'bg-[#F8FAFC] hover:bg-[#F1F5F9] border-[#E2E8F0] text-[#475569] hover:text-[#0F172A]'
+                        : 'bg-[#FAF8F5] hover:bg-[#F3EFE9] border-[#E5E0D8] text-[#374151] hover:text-[#111318]'
                   }`}
                 >
                   <Icon className={`w-3.5 h-3.5 ${isDark ? topic.darkColor : topic.lightColor} shrink-0`} />
@@ -238,7 +238,7 @@ Date: ${new Date().toLocaleDateString('en-IN')}
 
         {/* Custom Message Field */}
         <div className="space-y-1.5">
-          <label className={`text-[11px] font-bold ${isDark ? 'text-[#CBD5E1]' : 'text-[#334155]'}`}>
+          <label className={`text-[11px] font-bold ${isDark ? 'text-[#CBD5E1]' : 'text-[#374151]'}`}>
             Details / Explanation (Optional):
           </label>
           <textarea
@@ -249,7 +249,7 @@ Date: ${new Date().toLocaleDateString('en-IN')}
             className={`w-full border rounded-xl p-2.5 text-xs focus:outline-none resize-none transition-colors ${
               isDark
                 ? 'bg-[#171B24] border-[#262C3A] text-[#F8FAFC] placeholder-[#64748B] focus:border-[#38BDF8] shadow-inner'
-                : 'bg-[#F8FAFC] border-[#CBD5E1] text-[#0F172A] placeholder-[#94A3B8] focus:border-[#0051AF]'
+                : 'bg-[#FAF8F5] border-[#D1C7B8] text-[#111318] placeholder-[#94A3B8] focus:border-[#0051AF]'
             }`}
           />
         </div>
@@ -270,15 +270,15 @@ Date: ${new Date().toLocaleDateString('en-IN')}
           </button>
 
           {sentToast && (
-            <div className={`text-center text-[11px] font-bold animate-fadeIn ${isDark ? 'text-[#2DD4BF]' : 'text-[#006A63]'}`}>
+            <div className={`text-center text-[11px] font-bold animate-fadeIn ${isDark ? 'text-[#2DD4BF]' : 'text-[#0F766E]'}`}>
               Opening your default email app with pre-filled details...
             </div>
           )}
         </div>
 
         {/* Frequently Asked Questions */}
-        <div className={`space-y-2 pt-2 border-t ${isDark ? 'border-[#1F2430]' : 'border-[#E2E8F0]'}`}>
-          <div className={`text-[11px] font-bold uppercase tracking-wider ${isDark ? 'text-[#94A3B8]' : 'text-[#64748B]'}`}>
+        <div className={`space-y-2 pt-2 border-t ${isDark ? 'border-[#1F2430]' : 'border-[#E5E0D8]'}`}>
+          <div className={`text-[11px] font-bold uppercase tracking-wider ${isDark ? 'text-[#94A3B8]' : 'text-[#6B7280]'}`}>
             Common Aspirant Queries
           </div>
 
@@ -314,22 +314,22 @@ Date: ${new Date().toLocaleDateString('en-IN')}
                 className={`border rounded-xl p-2.5 group ${
                   isDark
                     ? 'bg-[#171B24] border-[#262C3A]'
-                    : 'bg-[#F8FAFC] border-[#E2E8F0]'
+                    : 'bg-[#FAF8F5] border-[#E5E0D8]'
                 }`}
               >
                 <summary
                   className={`font-bold cursor-pointer list-none flex items-center justify-between text-[11px] ${
-                    isDark ? 'text-[#F8FAFC]' : 'text-[#0F172A]'
+                    isDark ? 'text-[#F8FAFC]' : 'text-[#111318]'
                   }`}
                 >
                   <span>{item.title}</span>
                   <ChevronRight
                     className={`w-3.5 h-3.5 group-open:rotate-90 transition-transform shrink-0 ${
-                      isDark ? 'text-[#94A3B8]' : 'text-[#64748B]'
+                      isDark ? 'text-[#94A3B8]' : 'text-[#6B7280]'
                     }`}
                   />
                 </summary>
-                <p className={`mt-1.5 text-[11px] leading-relaxed ${isDark ? 'text-[#94A3B8]' : 'text-[#475569]'}`}>
+                <p className={`mt-1.5 text-[11px] leading-relaxed ${isDark ? 'text-[#94A3B8]' : 'text-[#374151]'}`}>
                   {item.body}
                 </p>
               </details>
@@ -338,8 +338,8 @@ Date: ${new Date().toLocaleDateString('en-IN')}
         </div>
 
         {/* Footer Guarantee */}
-        <div className={`flex items-center justify-center gap-1.5 text-[10px] pt-1 ${isDark ? 'text-[#94A3B8]' : 'text-[#64748B]'}`}>
-          <ShieldCheck className={`w-3.5 h-3.5 ${isDark ? 'text-[#2DD4BF]' : 'text-[#006A63]'}`} />
+        <div className={`flex items-center justify-center gap-1.5 text-[10px] pt-1 ${isDark ? 'text-[#94A3B8]' : 'text-[#6B7280]'}`}>
+          <ShieldCheck className={`w-3.5 h-3.5 ${isDark ? 'text-[#2DD4BF]' : 'text-[#0F766E]'}`} />
           <span>Official Support Team • VocabClash India</span>
         </div>
       </div>

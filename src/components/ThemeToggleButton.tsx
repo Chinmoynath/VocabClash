@@ -28,7 +28,7 @@ export const ThemeToggleButton: React.FC<ThemeToggleButtonProps> = ({
       }}
       aria-label={isDark ? 'Switch to Day Mode' : 'Switch to Night Mode'}
       title={isDark ? 'Switch to Day Mode' : 'Switch to Night Mode'}
-      className={`w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center border transition-all shrink-0 active:scale-95 cursor-pointer shadow-xs bg-white hover:bg-[#F1F5F9] border-[#E2E8F0] text-[#475569] hover:text-[#9B2F00] dark:bg-[#171B24] dark:hover:bg-[#1F2533] dark:border-[#262C3A] dark:text-[#FBBF24] dark:hover:text-[#FDE68A] ${className}`}
+      className={`w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center border transition-all shrink-0 active:scale-95 cursor-pointer shadow-xs bg-white hover:bg-[#F3EFE9] border-[#E5E0D8] text-[#374151] hover:text-[#C2410C] dark:bg-[#171B24] dark:hover:bg-[#1F2533] dark:border-[#262C3A] dark:text-[#FBBF24] dark:hover:text-[#FDE68A] ${className}`}
     >
       {isDark ? (
         <Sun className="w-4 h-4" aria-hidden="true" />
@@ -63,7 +63,7 @@ export const ThemeSegmentedControl: React.FC<ThemeSegmentedControlProps> = ({
     <div
       role="group"
       aria-label="Theme preference"
-      className={`grid grid-cols-3 gap-1 p-1 rounded-xl border bg-[#F1F5F9] border-[#E2E8F0] dark:bg-[#12151C] dark:border-[#1F2430] ${className}`}
+      className={`grid grid-cols-3 gap-1 p-1 rounded-xl border bg-[#F3EFE9] border-[#E5E0D8] dark:bg-[#12151C] dark:border-[#1F2430] ${className}`}
     >
       {options.map((opt) => {
         const Icon = opt.icon;
@@ -81,8 +81,8 @@ export const ThemeSegmentedControl: React.FC<ThemeSegmentedControlProps> = ({
               compact ? 'py-1.5 px-1.5 text-[11px]' : 'py-2 px-2 text-xs'
             } ${
               isActive
-                ? 'bg-[#9B2F00] text-white shadow-xs dark:bg-[#C8430D] dark:text-white dark:border dark:border-[#EA580C]/40'
-                : 'text-[#475569] hover:text-[#0F172A] hover:bg-white/70 dark:text-[#94A3B8] dark:hover:text-[#F8FAFC] dark:hover:bg-[#171B24]'
+                ? 'bg-[#C2410C] text-white shadow-xs dark:bg-[#C8430D] dark:text-white dark:border dark:border-[#EA580C]/40'
+                : 'text-[#374151] hover:text-[#111318] hover:bg-white/70 dark:text-[#94A3B8] dark:hover:text-[#F8FAFC] dark:hover:bg-[#171B24]'
             }`}
           >
             <Icon className="w-3.5 h-3.5 shrink-0" />

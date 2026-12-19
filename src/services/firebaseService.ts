@@ -388,6 +388,29 @@ export interface UserCloudData {
   updatedAt: number;
 }
 
+// Identifies expected user-input, credential, or network auth rejections so they are logged
+// as structured warnings instead of unhandled error stack traces.
+export function isExpectedAuthError(error: any): boolean {
+  const code = String(error?.code || '').toLowerCase();
+  const message = String(error?.message || '').toLowerCase();
+  const expectedTokens = [
+    'invalid-credential',
+    'invalid-login-credentials',
+    'wrong-password',
+    'user-not-found',
+    'user-disabled',
+    'email-already-in-use',
+    'invalid-email',
+    'weak-password',
+    'too-many-requests',
+    'network-request-failed',
+    'popup-closed-by-user',
+    'cancelled-popup-request',
+    'popup-blocked',
+  ];
+  return expectedTokens.some((token) => code.includes(token) || message.includes(token));
+}
+
 // Human-readable auth error mapper
 export function getFriendlyAuthErrorMessage(error: any): string {
   const code = (error?.code || '').toLowerCase();
@@ -415,15 +438,20 @@ export function getFriendlyAuthErrorMessage(error: any): string {
   if (code.includes('weak-password') || message.includes('weak-password')) {
     return 'Password should be at least 6 characters long.';
   }
+  if (code.includes('user-disabled') || message.includes('user-disabled')) {
+    return 'This account has been disabled. Please contact support@vocabclash.in for assistance.';
+  }
   if (
     code.includes('user-not-found') || 
     code.includes('wrong-password') || 
     code.includes('invalid-credential') || 
+    code.includes('invalid-login-credentials') || 
     message.includes('invalid-credential') || 
+    message.includes('invalid-login-credentials') || 
     message.includes('user-not-found') || 
     message.includes('wrong-password')
   ) {
-    return 'Invalid email or password. Please verify your credentials or create an account.';
+    return 'Invalid email or password. If you previously signed in with Google, use "Continue with Google" or reset your password.';
   }
   if (code.includes('too-many-requests') || message.includes('too-many-requests')) {
     return 'Too many failed attempts. Please wait a moment and try again.';
@@ -444,7 +472,7 @@ export function getFriendlyAuthErrorMessage(error: any): string {
     return 'Browser cookies or storage are restricted. Please enable cookies or sign in with Email & Password.';
   }
   if (code.includes('operation-not-allowed') || message.includes('operation-not-allowed')) {
-    return 'Google sign-in provider is being configured. Please use direct Email & Password sign-in below!';
+    return 'This sign-in method is currently unavailable. Please try another sign-in option below.';
   }
   if (code.includes('network-request-failed') || message.includes('offline') || message.includes('network')) {
     return 'Network connection error. Please check your internet connection and try again.';
@@ -881,7 +909,12 @@ export async function registerWithEmailPassword(
     return resolvedNewUser;
   } catch (error: any) {
     setPendingRegistrationDisplayName(null);
-    console.error('Email Registration Error:', error);
+    const errInfo = { code: error?.code || 'unknown', message: error?.message || String(error) };
+    if (isExpectedAuthError(error)) {
+      console.warn('Email Registration notice:', errInfo);
+    } else {
+      console.error('Email Registration Error:', errInfo);
+    }
     throw error;
   }
 }
@@ -892,11 +925,16 @@ export async function signInWithEmailPassword(
   password: string
 ): Promise<FirebaseUser> {
   try {
-    const userCredential = await signInWithEmailAndPassword(auth, email.trim(), password);
+    const userCredential = await signInWithEmailAndPassword(auth, email.trim().toLowerCase(), password);
     syncAnalyticsUserTypeFromAuth(userCredential.user);
     return userCredential.user;
   } catch (error: any) {
-    console.error('Email Sign-In Error:', error);
+    const errInfo = { code: error?.code || 'unknown', message: error?.message || String(error) };
+    if (isExpectedAuthError(error)) {
+      console.warn('Email Sign-In notice:', errInfo);
+    } else {
+      console.error('Email Sign-In Error:', errInfo);
+    }
     throw error;
   }
 }
@@ -904,9 +942,14 @@ export async function signInWithEmailPassword(
 // Send Password Reset Link
 export async function sendPasswordReset(email: string): Promise<void> {
   try {
-    await sendPasswordResetEmail(auth, email.trim());
+    await sendPasswordResetEmail(auth, email.trim().toLowerCase());
   } catch (error: any) {
-    console.error('Password Reset Error:', error);
+    const errInfo = { code: error?.code || 'unknown', message: error?.message || String(error) };
+    if (isExpectedAuthError(error)) {
+      console.warn('Password Reset notice:', errInfo);
+    } else {
+      console.error('Password Reset Error:', errInfo);
+    }
     throw error;
   }
 }

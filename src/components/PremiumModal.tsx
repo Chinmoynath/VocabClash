@@ -386,11 +386,11 @@ export const PremiumModal: React.FC<PremiumModalProps> = ({
         aria-label="VocabClash VIP Checkout"
       >
         <div
-          className="w-full max-w-md md:max-w-3xl lg:max-w-4xl xl:max-w-5xl bg-[#F8FAFC] text-[#0F172A] border border-[#E2E8F0] rounded-[28px] sm:rounded-[32px] shadow-2xl relative max-h-[94vh] md:max-h-[90vh] flex flex-col overflow-hidden"
+          className="w-full max-w-md md:max-w-3xl lg:max-w-4xl xl:max-w-5xl bg-[#FAF8F5] text-[#111318] border border-[#E5E0D8] rounded-[28px] sm:rounded-[32px] shadow-2xl relative max-h-[94vh] md:max-h-[90vh] flex flex-col overflow-hidden"
           onClick={(e) => e.stopPropagation()}
         >
           {/* Sticky Top Navigation Bar */}
-          <header className="sticky top-0 z-20 bg-white border-b border-[#E2E8F0] px-4 sm:px-6 py-3.5 flex items-center justify-between gap-2 shrink-0">
+          <header className="sticky top-0 z-20 bg-white border-b border-[#E5E0D8] px-4 sm:px-6 py-3.5 flex items-center justify-between gap-2 shrink-0">
             <button
               type="button"
               onClick={() => {
@@ -402,7 +402,7 @@ export const PremiumModal: React.FC<PremiumModalProps> = ({
                 }
               }}
               aria-label={showAuthGate ? 'Back to plan selection' : 'Back'}
-              className="w-9 h-9 rounded-full bg-white hover:bg-[#F8FAFC] text-[#475569] hover:text-[#0F172A] flex items-center justify-center border border-[#E2E8F0] transition-colors cursor-pointer shrink-0"
+              className="w-9 h-9 rounded-full bg-white hover:bg-[#FAF8F5] text-[#374151] hover:text-[#111318] flex items-center justify-center border border-[#E5E0D8] transition-colors cursor-pointer shrink-0"
             >
               <ArrowLeft className="w-4 h-4" />
             </button>
@@ -421,7 +421,7 @@ export const PremiumModal: React.FC<PremiumModalProps> = ({
                 onClose();
               }}
               aria-label="Close premium modal"
-              className="w-9 h-9 rounded-full bg-white hover:bg-[#F8FAFC] text-[#475569] hover:text-[#0F172A] flex items-center justify-center border border-[#E2E8F0] transition-colors cursor-pointer shrink-0"
+              className="w-9 h-9 rounded-full bg-white hover:bg-[#FAF8F5] text-[#374151] hover:text-[#111318] flex items-center justify-center border border-[#E5E0D8] transition-colors cursor-pointer shrink-0"
             >
               <X className="w-4 h-4" />
             </button>
@@ -434,18 +434,18 @@ export const PremiumModal: React.FC<PremiumModalProps> = ({
               <div
                 className={`mb-4 px-3.5 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 animate-fadeIn border ${
                   statusMessage.type === 'success'
-                    ? 'bg-[#E6F7F5] border-[#006A63]/30 text-[#003733]'
+                    ? 'bg-[#F0FDFA] border-[#0F766E]/30 text-[#003733]'
                     : statusMessage.type === 'info'
                     ? 'bg-[#FEF3C7] border-[#B45309]/35 text-[#78350F]'
-                    : 'bg-[#FEF2F2] border-[#BA1A1A]/30 text-[#93000A]'
+                    : 'bg-[#FEF2F2] border-[#B91C1C]/30 text-[#93000A]'
                 }`}
               >
                 {statusMessage.type === 'success' ? (
-                  <CheckCircle2 className="w-4 h-4 text-[#006A63] shrink-0" />
+                  <CheckCircle2 className="w-4 h-4 text-[#0F766E] shrink-0" />
                 ) : statusMessage.type === 'info' ? (
                   <LogIn className="w-4 h-4 text-[#B45309] shrink-0" />
                 ) : (
-                  <X className="w-4 h-4 text-[#BA1A1A] shrink-0" />
+                  <X className="w-4 h-4 text-[#B91C1C] shrink-0" />
                 )}
                 <span className="text-center">{statusMessage.text}</span>
               </div>
@@ -458,15 +458,15 @@ export const PremiumModal: React.FC<PremiumModalProps> = ({
                   <div className="w-12 h-12 rounded-2xl bg-[#FEF3C7] border border-[#FDE68A] flex items-center justify-center text-[#B45309] mx-auto">
                     <LogIn className="w-6 h-6" />
                   </div>
-                  <h3 className="font-['Domine',serif] text-xl font-bold text-[#0F172A]">
+                  <h3 className="font-['Domine',serif] text-xl font-bold text-[#111318]">
                     Please Log In to Continue
                   </h3>
-                  <p className="text-xs text-[#475569] px-2 leading-relaxed">
+                  <p className="text-xs text-[#374151] px-2 leading-relaxed">
                     To link your <span className="text-[#B45309] font-semibold">{selectedPlan.name} VIP Pass ({selectedPlan.displayPrice})</span> securely across all your devices, please log in or create an account with email or Google.
                   </p>
                 </div>
 
-                <div className="rounded-2xl border border-[#E2E8F0] p-1 bg-white">
+                <div className="rounded-2xl border border-[#E5E0D8] p-1 bg-white">
                   <GoogleAuthCard
                     currentUser={currentUser || null}
                     isSyncing={false}
@@ -503,7 +503,7 @@ export const PremiumModal: React.FC<PremiumModalProps> = ({
                       soundManager.playTap();
                       setShowAuthGate(false);
                     }}
-                    className="w-full py-2.5 bg-white hover:bg-[#F1F5F9] text-[#0F172A] border border-[#E2E8F0] rounded-xl text-xs font-semibold cursor-pointer transition-colors"
+                    className="w-full py-2.5 bg-white hover:bg-[#F3EFE9] text-[#111318] border border-[#E5E0D8] rounded-xl text-xs font-semibold cursor-pointer transition-colors"
                   >
                     Back to Plan Selection
                   </button>
@@ -513,18 +513,18 @@ export const PremiumModal: React.FC<PremiumModalProps> = ({
               /* Normal Plan Selection & Feature List: Stacked on mobile, balanced 2-column on md+ */
               <div className="flex flex-col md:grid md:grid-cols-12 md:gap-6 lg:gap-7 md:items-stretch">
                 {/* LEFT COLUMN ON DESKTOP: VocabClash Logo above Go Premium, Account Identity & VIP Benefits */}
-                <div className="md:col-span-5 md:bg-white md:border md:border-[#E2E8F0] md:rounded-2xl md:p-6 flex flex-col justify-between gap-5">
+                <div className="md:col-span-5 md:bg-white md:border md:border-[#E5E0D8] md:rounded-2xl md:p-6 flex flex-col justify-between gap-5">
                   <section className="flex flex-col items-center text-center gap-2.5">
                     {/* VocabClash Brand Logo kept right above Go Premium */}
                     <div className="relative w-16 h-16 shrink-0 flex items-center justify-center">
                       <VocabClashLogo size="lg" className="rounded-2xl ring-2 ring-[#B45309]/30 shadow-md" />
                     </div>
 
-                    <h2 className="font-['Domine',serif] text-[28px] font-bold text-[#0F172A] leading-tight tracking-tight">
+                    <h2 className="font-['Domine',serif] text-[28px] font-bold text-[#111318] leading-tight tracking-tight">
                       {subscription.isPremium ? 'Premium Active' : 'Go Premium'}
                     </h2>
 
-                    <p className="text-sm text-[#475569] leading-relaxed max-w-xs">
+                    <p className="text-sm text-[#374151] leading-relaxed max-w-xs">
                       {subscription.isPremium && subscription.renewalDate
                         ? subscription.renewalDate
                         : 'Accelerate your Govt Exam English preparation ad-free'}
@@ -533,8 +533,8 @@ export const PremiumModal: React.FC<PremiumModalProps> = ({
                     {/* Account Identity Pill */}
                     <div className="pt-0.5">
                       {currentUser ? (
-                        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white md:bg-[#F8FAFC] border border-[#E2E8F0] text-xs font-semibold text-[#0F172A]">
-                          <UserCheck className="w-3.5 h-3.5 text-[#006A63] shrink-0" />
+                        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white md:bg-[#FAF8F5] border border-[#E5E0D8] text-xs font-semibold text-[#111318]">
+                          <UserCheck className="w-3.5 h-3.5 text-[#0F766E] shrink-0" />
                           <span className="truncate max-w-[220px]">
                             {currentUser.email || currentUser.displayName}
                           </span>
@@ -560,7 +560,7 @@ export const PremiumModal: React.FC<PremiumModalProps> = ({
                         className={`inline-flex items-center gap-1.5 md:gap-2.5 px-3 py-1.5 md:px-3.5 md:py-2 rounded-full md:rounded-xl text-[11px] md:text-xs font-semibold border transition-colors ${
                           pill.highlight
                             ? 'bg-[#FEF3C7] border-[#B45309] text-[#B45309]'
-                            : 'bg-white md:bg-[#F8FAFC] border-[#E2E8F0] text-[#0F172A]'
+                            : 'bg-white md:bg-[#FAF8F5] border-[#E5E0D8] text-[#111318]'
                         }`}
                       >
                         <span className="w-1.5 h-1.5 rounded-full bg-[#B45309] shrink-0" aria-hidden="true" />
@@ -576,7 +576,7 @@ export const PremiumModal: React.FC<PremiumModalProps> = ({
                   {/* "Choose your plan" Section */}
                   <section aria-label="Choose your plan" className="space-y-2.5">
                     <div className="flex items-center justify-between gap-2 px-0.5">
-                      <h3 className="text-[16px] font-semibold text-[#0F172A]">
+                      <h3 className="text-[16px] font-semibold text-[#111318]">
                         Choose your plan
                       </h3>
                       <span className="font-mono text-[11px] font-semibold text-[#B45309]">
@@ -600,7 +600,7 @@ export const PremiumModal: React.FC<PremiumModalProps> = ({
                             className={`w-full text-left p-3.5 sm:px-4 rounded-2xl cursor-pointer transition-colors flex items-center justify-between gap-3 ${
                               isSelected
                                 ? 'bg-[#FEF3C7]/60 border-2 border-[#B45309]'
-                                : 'bg-white border border-[#E2E8F0] hover:bg-[#F8FAFC]'
+                                : 'bg-white border border-[#E5E0D8] hover:bg-[#FAF8F5]'
                             }`}
                           >
                             {/* Left Side: Radio circle & Plan Name */}
@@ -609,7 +609,7 @@ export const PremiumModal: React.FC<PremiumModalProps> = ({
                                 className={`w-6 h-6 rounded-full flex items-center justify-center transition-colors shrink-0 ${
                                   isSelected
                                     ? 'bg-[#B45309] text-white'
-                                    : 'border-2 border-[#64748B] bg-white'
+                                    : 'border-2 border-[#6B7280] bg-white'
                                 }`}
                               >
                                 {isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
@@ -617,7 +617,7 @@ export const PremiumModal: React.FC<PremiumModalProps> = ({
 
                               <div className="min-w-0">
                                 <div className="flex items-center gap-2 flex-wrap">
-                                  <span className="text-[15px] sm:text-[16px] font-semibold text-[#0F172A]">
+                                  <span className="text-[15px] sm:text-[16px] font-semibold text-[#111318]">
                                     {plan.name}
                                   </span>
 
@@ -628,7 +628,7 @@ export const PremiumModal: React.FC<PremiumModalProps> = ({
                                           ? isSelected
                                             ? 'bg-white text-[#B45309] border border-[#B45309]/25'
                                             : 'bg-[#FEF3C7] text-[#B45309]'
-                                          : 'bg-[#E6F7F5] text-[#006A63]'
+                                          : 'bg-[#F0FDFA] text-[#0F766E]'
                                       }`}
                                     >
                                       {plan.badge}
@@ -636,13 +636,13 @@ export const PremiumModal: React.FC<PremiumModalProps> = ({
                                   )}
 
                                   {isCurrentActive && (
-                                    <span className="text-[10px] bg-[#E6F7F5] text-[#006A63] border border-[#006A63]/30 px-2 py-0.5 rounded-md font-semibold">
+                                    <span className="text-[10px] bg-[#F0FDFA] text-[#0F766E] border border-[#0F766E]/30 px-2 py-0.5 rounded-md font-semibold">
                                       Current
                                     </span>
                                   )}
                                 </div>
 
-                                <div className="text-[11px] text-[#475569] font-semibold tabular-nums mt-0.5">
+                                <div className="text-[11px] text-[#374151] font-semibold tabular-nums mt-0.5">
                                   {plan.perMonthPrice}
                                 </div>
                               </div>
@@ -650,10 +650,10 @@ export const PremiumModal: React.FC<PremiumModalProps> = ({
 
                             {/* Right Side: Price */}
                             <div className="text-right shrink-0 pl-2">
-                              <div className="font-mono text-[17px] sm:text-[18px] font-semibold tabular-nums text-[#0F172A] leading-tight">
+                              <div className="font-mono text-[17px] sm:text-[18px] font-semibold tabular-nums text-[#111318] leading-tight">
                                 {plan.displayPrice}
                               </div>
-                              <div className="text-[11px] font-semibold text-[#475569] mt-0.5">
+                              <div className="text-[11px] font-semibold text-[#374151] mt-0.5">
                                 {plan.periodLabel}
                               </div>
                             </div>
@@ -665,21 +665,21 @@ export const PremiumModal: React.FC<PremiumModalProps> = ({
 
                   {/* Manage Subscription Overlay sheet when clicked */}
                   {showManageSheet && (
-                    <div className="mt-3 p-4 bg-white border border-[#E2E8F0] rounded-2xl space-y-2.5 animate-fadeIn">
-                      <div className="text-xs font-semibold text-[#0F172A] flex items-center justify-between">
+                    <div className="mt-3 p-4 bg-white border border-[#E5E0D8] rounded-2xl space-y-2.5 animate-fadeIn">
+                      <div className="text-xs font-semibold text-[#111318] flex items-center justify-between">
                         <span>Manage VIP Subscription</span>
                         <button
                           type="button"
                           onClick={() => setShowManageSheet(false)}
-                          className="text-[#64748B] text-xs hover:text-[#0F172A] cursor-pointer"
+                          className="text-[#6B7280] text-xs hover:text-[#111318] cursor-pointer"
                         >
                           ✕
                         </button>
                       </div>
-                      <div className="text-xs text-[#475569] leading-relaxed">
+                      <div className="text-xs text-[#374151] leading-relaxed">
                         Active Plan: <span className="text-[#B45309] font-semibold">{subscription.planName || 'Pro'}</span>
                         <br />
-                        Status: <span className="text-[#006A63] font-semibold">{subscription.renewalDate || 'Active'}</span>
+                        Status: <span className="text-[#0F766E] font-semibold">{subscription.renewalDate || 'Active'}</span>
                       </div>
                       <div className="grid grid-cols-2 gap-2 pt-1">
                         <button
@@ -692,7 +692,7 @@ export const PremiumModal: React.FC<PremiumModalProps> = ({
                         <button
                           type="button"
                           onClick={handleCancelSubscription}
-                          className="bg-[#FEF2F2] hover:bg-[#FEE2E2] border border-[#BA1A1A]/30 text-[#BA1A1A] font-semibold py-2 rounded-xl text-xs cursor-pointer transition-colors"
+                          className="bg-[#FEF2F2] hover:bg-[#FEE2E2] border border-[#B91C1C]/30 text-[#B91C1C] font-semibold py-2 rounded-xl text-xs cursor-pointer transition-colors"
                         >
                           Cancel Subscription
                         </button>
@@ -717,7 +717,7 @@ export const PremiumModal: React.FC<PremiumModalProps> = ({
                           type="button"
                           disabled={isRestoring}
                           onClick={handleRestorePurchases}
-                          className="w-full text-center text-[11px] text-[#475569] hover:text-[#B45309] pt-1 flex items-center justify-center gap-1 cursor-pointer transition-colors"
+                          className="w-full text-center text-[11px] text-[#374151] hover:text-[#B45309] pt-1 flex items-center justify-center gap-1 cursor-pointer transition-colors"
                         >
                           <RotateCcw className={`w-3 h-3 ${isRestoring ? 'animate-spin text-[#B45309]' : ''}`} />
                           <span>{isRestoring ? 'Restoring...' : 'Restore Google Play Purchases'}</span>
@@ -735,7 +735,7 @@ export const PremiumModal: React.FC<PremiumModalProps> = ({
                           soundManager.playTap();
                           setShowManageSheet(!showManageSheet);
                         }}
-                        className="w-full bg-[#9B2F00] hover:bg-[#7A2400] active:scale-[0.99] text-white font-semibold py-3.5 px-6 rounded-xl text-sm flex items-center justify-center gap-2 transition-all cursor-pointer"
+                        className="w-full bg-[#C2410C] hover:bg-[#9A3412] active:scale-[0.99] text-white font-semibold py-3.5 px-6 rounded-xl text-sm flex items-center justify-center gap-2 transition-all cursor-pointer"
                       >
                         <ShieldCheck className="w-4 h-4 shrink-0" />
                         <span>Manage VIP Subscription</span>
@@ -745,7 +745,7 @@ export const PremiumModal: React.FC<PremiumModalProps> = ({
                         type="button"
                         disabled={isProcessing || isDetectingProvider || isCapacitorUnavailable}
                         onClick={handlePurchase}
-                        className="w-full bg-[#9B2F00] hover:bg-[#7A2400] active:scale-[0.99] text-white font-semibold py-3.5 px-6 rounded-xl text-sm flex items-center justify-center gap-2 transition-all disabled:opacity-50 cursor-pointer tabular-nums"
+                        className="w-full bg-[#C2410C] hover:bg-[#9A3412] active:scale-[0.99] text-white font-semibold py-3.5 px-6 rounded-xl text-sm flex items-center justify-center gap-2 transition-all disabled:opacity-50 cursor-pointer tabular-nums"
                       >
                         {isCapacitorUnavailable ? (
                           <span className="flex items-center gap-2">
@@ -789,10 +789,10 @@ export const PremiumModal: React.FC<PremiumModalProps> = ({
                     )}
 
                     {/* Provider Security Subtext */}
-                    <div className="flex flex-col items-center justify-center gap-1 text-[11px] text-[#475569]">
+                    <div className="flex flex-col items-center justify-center gap-1 text-[11px] text-[#374151]">
                       <div className="flex items-center justify-center gap-2">
                         <span className="flex items-center gap-1">
-                          <Lock className="w-3 h-3 text-[#006A63]" />
+                          <Lock className="w-3 h-3 text-[#0F766E]" />
                           {isCapacitorUnavailable
                             ? 'Google Play Services unavailable on this device'
                             : isGooglePlay
@@ -808,7 +808,7 @@ export const PremiumModal: React.FC<PremiumModalProps> = ({
                           type="button"
                           disabled={isRestoring}
                           onClick={handleRestorePurchases}
-                          className="text-[11px] text-[#475569] hover:text-[#B45309] flex items-center gap-1 mt-0.5 cursor-pointer transition-colors"
+                          className="text-[11px] text-[#374151] hover:text-[#B45309] flex items-center gap-1 mt-0.5 cursor-pointer transition-colors"
                         >
                           <RotateCcw className={`w-2.5 h-2.5 ${isRestoring ? 'animate-spin text-[#B45309]' : ''}`} />
                           <span>Restore Purchases</span>

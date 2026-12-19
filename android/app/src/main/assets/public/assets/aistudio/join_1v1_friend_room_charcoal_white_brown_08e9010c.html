@@ -1,0 +1,148 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Join 1v1 Friend Room (Charcoal, White &amp; Brown) — VocabClash</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            'mono-bg': '#0A0B0E',
+            'mono-surface': '#111318',
+            'mono-elevated': '#181B22',
+            'mono-hover': '#222630',
+            'mono-border': '#272B36',
+            'mono-border-strong': '#3E4454',
+            'mono-white': '#FFFFFF',
+            'mono-secondary': '#D1D5DB',
+            'mono-muted': '#9CA3AF',
+            'terracotta': '#C2410C',
+            'terracotta-bright': '#FB923C',
+            'terracotta-bg': '#3A190A',
+            'terracotta-border': '#8A4423',
+            'teal-fill': '#0F766E',
+            'teal-bright': '#2DD4BF',
+            'teal-bg': '#0D2C28',
+            'teal-border': '#14B8A6',
+            'crimson-fill': '#DC2626',
+            'crimson-bright': '#F87171',
+            'crimson-bg': '#331517',
+          },
+          borderRadius: {
+            'sm': '6px',
+            'DEFAULT': '8px',
+            'md': '10px',
+            'lg': '12px',
+            'xl': '16px',
+            'full': '9999px',
+          },
+          spacing: {
+            'gutter-xs': '4px',
+            'gutter-sm': '8px',
+            'gutter-md': '12px',
+            'gutter-lg': '16px',
+            'gutter-xl': '24px',
+            'page-margin': '16px',
+          },
+          fontFamily: {
+            'display': ['"Domine"', 'sans-serif'],
+            'headline': ['"Domine"', 'sans-serif'],
+            'title': ['"Outfit"', 'sans-serif'],
+            'body': ['"Outfit"', 'sans-serif'],
+            'label': ['"Outfit"', 'sans-serif'],
+            'mono': ['"JetBrains Mono"', 'monospace'],
+          },
+          fontSize: {
+            'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.2px', fontWeight: '700' }],
+            'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+            'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+            'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+            'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+            'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.3px', fontWeight: '600' }],
+            'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.4px', fontWeight: '600' }],
+            'mono-md': ['13px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '600' }],
+          },
+        },
+      },
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Domine:wght@600;700&amp;family=Outfit:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-mono-bg text-mono-white font-body antialiased">
+  <main class="min-h-[884px] max-w-md mx-auto bg-mono-bg p-page-margin flex items-center justify-center" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <section class="w-full bg-mono-surface border border-mono-border rounded-xl p-gutter-xl flex flex-col gap-gutter-xl relative">
+
+      <!-- Close Button -->
+      <button type="button" aria-label="Close lobby" class="absolute top-4 right-4 w-9 h-9 rounded-full bg-mono-elevated border border-mono-border text-mono-secondary hover:text-mono-white flex items-center justify-center">
+        <span class="material-symbols-outlined text-title-md">close</span>
+      </button>
+
+      <!-- Header -->
+      <header class="flex flex-col items-center text-center gap-gutter-sm pt-gutter-xs">
+        <span class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-terracotta-bg border border-terracotta-border text-terracotta-bright font-label text-label-sm uppercase tracking-wider">
+          <span class="material-symbols-outlined text-label-md" aria-hidden="true">group</span>
+          Play with Friend
+        </span>
+        <h1 class="font-headline text-headline-lg text-mono-white">Custom 1v1 Friend Lobby</h1>
+        <p class="font-body text-body-md text-mono-muted max-w-xs text-pretty">
+          Duel your friends, study partners, or coaching mates on identical PYQs
+        </p>
+      </header>
+
+      <!-- Create Room / Join with Code Switcher -->
+      <div class="bg-mono-elevated border border-mono-border rounded-full p-gutter-xs grid grid-cols-2 gap-gutter-xs">
+        <button type="button" class="py-gutter-sm px-gutter-md rounded-full text-mono-secondary hover:text-mono-white flex items-center justify-center gap-gutter-xs font-label text-label-md">
+          <span class="material-symbols-outlined text-label-lg" aria-hidden="true">auto_awesome</span>
+          <span>Create Room</span>
+        </button>
+        <button type="button" class="py-gutter-sm px-gutter-md rounded-full bg-terracotta text-mono-white flex items-center justify-center gap-gutter-xs font-label text-label-md">
+          <span class="material-symbols-outlined text-label-lg" aria-hidden="true">group</span>
+          <span>Join with Code</span>
+        </button>
+      </div>
+
+      <!-- 6-Digit Room Code Entry -->
+      <div class="flex flex-col items-center text-center gap-gutter-md">
+        <div class="flex flex-col gap-gutter-xs">
+          <h2 class="font-title text-title-md text-mono-white">Enter Friend&#39;s 6-Digit Room Code:</h2>
+          <p class="font-body text-body-md text-mono-muted">Ask your friend for their 6-digit code or check WhatsApp</p>
+        </div>
+
+        <div class="grid grid-cols-6 gap-gutter-sm w-full">
+          <input type="text" maxlength="1" aria-label="Room code digit 1" class="h-14 rounded-xl bg-mono-bg border border-mono-border-strong text-center font-mono text-headline-md text-mono-white focus:border-terracotta-bright focus:ring-0">
+          <input type="text" maxlength="1" aria-label="Room code digit 2" class="h-14 rounded-xl bg-mono-bg border border-mono-border-strong text-center font-mono text-headline-md text-mono-white focus:border-terracotta-bright focus:ring-0">
+          <input type="text" maxlength="1" aria-label="Room code digit 3" class="h-14 rounded-xl bg-mono-bg border border-mono-border-strong text-center font-mono text-headline-md text-mono-white focus:border-terracotta-bright focus:ring-0">
+          <input type="text" maxlength="1" aria-label="Room code digit 4" class="h-14 rounded-xl bg-mono-bg border border-mono-border-strong text-center font-mono text-headline-md text-mono-white focus:border-terracotta-bright focus:ring-0">
+          <input type="text" maxlength="1" aria-label="Room code digit 5" class="h-14 rounded-xl bg-mono-bg border border-mono-border-strong text-center font-mono text-headline-md text-mono-white focus:border-terracotta-bright focus:ring-0">
+          <input type="text" maxlength="1" aria-label="Room code digit 6" class="h-14 rounded-xl bg-mono-bg border border-mono-border-strong text-center font-mono text-headline-md text-mono-white focus:border-terracotta-bright focus:ring-0">
+        </div>
+      </div>
+
+      <!-- Join CTA -->
+      <button type="button" class="w-full py-gutter-md px-gutter-lg rounded-xl bg-mono-elevated border border-mono-border-strong text-mono-secondary hover:bg-terracotta hover:text-mono-white hover:border-terracotta flex items-center justify-center gap-gutter-sm">
+        <span class="font-label text-label-lg uppercase tracking-wide">Join Friend&#39;s Room</span>
+        <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_forward</span>
+      </button>
+
+    </section>
+  </main>
+
+
+</body></html>

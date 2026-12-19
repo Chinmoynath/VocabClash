@@ -206,13 +206,13 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
             : 'Notifications'
         }
         title="Notifications"
-        className="relative w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center bg-white hover:bg-[#F1F5F9] border border-[#E2E8F0] text-[#475569] hover:text-[#9B2F00] dark:bg-[#171B24] dark:hover:bg-[#1F2533] dark:border-[#262C3A] dark:text-[#CBD5E1] dark:hover:text-[#FBBF24] transition-all shadow-xs cursor-pointer"
+        className="relative w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center bg-white hover:bg-[#F3EFE9] border border-[#E5E0D8] text-[#374151] hover:text-[#C2410C] dark:bg-[#171B24] dark:hover:bg-[#1F2533] dark:border-[#262C3A] dark:text-[#CBD5E1] dark:hover:text-[#FBBF24] transition-all shadow-xs cursor-pointer"
       >
         <Bell className="w-4 h-4" />
         {snapshot.hasUnread && (
           <span
             aria-hidden="true"
-            className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-[#BA1A1A] dark:bg-[#EF4444] text-[9px] font-black text-white flex items-center justify-center ring-2 ring-white dark:ring-[#0E1118]"
+            className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-[#B91C1C] dark:bg-[#EF4444] text-[9px] font-black text-white flex items-center justify-center ring-2 ring-white dark:ring-[#0E1118]"
           >
             {snapshot.unreadCount > 9 ? '9+' : snapshot.unreadCount}
           </span>
@@ -226,24 +226,24 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md max-h-[88vh] bg-white dark:bg-slate-900 border border-[#E2E8F0] dark:border-slate-700/80 rounded-3xl shadow-2xl overflow-hidden flex flex-col mt-12 sm:mt-14"
+            className="w-full max-w-md max-h-[88vh] bg-white dark:bg-slate-900 border border-[#E5E0D8] dark:border-slate-700/80 rounded-3xl shadow-2xl overflow-hidden flex flex-col mt-12 sm:mt-14"
           >
             {/* Header */}
-            <div className="px-4 py-3.5 bg-[#F8FAFC] dark:bg-slate-950/90 border-b border-[#E2E8F0] dark:border-slate-800 flex items-center justify-between gap-2">
+            <div className="px-4 py-3.5 bg-[#FAF8F5] dark:bg-slate-950/90 border-b border-[#E5E0D8] dark:border-slate-800 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-[#FFEDE8] dark:bg-amber-500/15 border border-[#FFD6C9] dark:border-amber-500/35 flex items-center justify-center text-[#9B2F00] dark:text-amber-400">
+                <div className="w-9 h-9 rounded-xl bg-[#FFF7ED] dark:bg-amber-500/15 border border-[#FDBA74] dark:border-amber-500/35 flex items-center justify-center text-[#C2410C] dark:text-amber-400">
                   <Bell className="w-4 h-4" />
                 </div>
                 <div>
-                  <h2 className="text-sm font-black text-[#0F172A] dark:text-white flex items-center gap-1.5">
+                  <h2 className="text-sm font-black text-[#111318] dark:text-white flex items-center gap-1.5">
                     <span>Notifications</span>
                     {snapshot.unreadCount > 0 && (
-                      <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-[#FEF2F2] dark:bg-rose-500/20 text-[#BA1A1A] dark:text-rose-300 border border-[#FECACA] dark:border-rose-500/35">
+                      <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-[#FEF2F2] dark:bg-rose-500/20 text-[#B91C1C] dark:text-rose-300 border border-[#FCA5A5] dark:border-rose-500/35">
                         {snapshot.unreadCount} unread
                       </span>
                     )}
                   </h2>
-                  <p className="text-[11px] text-[#64748B] dark:text-slate-400">
+                  <p className="text-[11px] text-[#6B7280] dark:text-slate-400">
                     Inbox synced across your devices
                   </p>
                 </div>
@@ -252,14 +252,14 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
                 type="button"
                 onClick={() => setIsOpen(false)}
                 aria-label="Close notifications"
-                className="w-8 h-8 rounded-xl bg-[#F1F5F9] hover:bg-[#E2E8F0] text-[#475569] dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 flex items-center justify-center transition cursor-pointer"
+                className="w-8 h-8 rounded-xl bg-[#F3EFE9] hover:bg-[#EAE3D8] text-[#374151] dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 flex items-center justify-center transition cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {/* Tabs */}
-            <div className="px-3.5 pt-2.5 pb-2 bg-[#F8FAFC] dark:bg-slate-950/50 border-b border-[#E2E8F0] dark:border-slate-800/80 flex items-center gap-2">
+            <div className="px-3.5 pt-2.5 pb-2 bg-[#FAF8F5] dark:bg-slate-950/50 border-b border-[#E5E0D8] dark:border-slate-800/80 flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => {
@@ -268,14 +268,14 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
                 }}
                 className={`flex-1 py-1.5 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 border transition cursor-pointer ${
                   activeTab === 'inbox'
-                    ? 'bg-[#FFEDE8] text-[#9B2F00] border-[#FFD6C9] dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/40'
-                    : 'bg-white text-[#475569] border-[#E2E8F0] hover:text-[#0F172A] dark:bg-slate-900 dark:text-slate-400 dark:border-slate-800 dark:hover:text-slate-200'
+                    ? 'bg-[#FFF7ED] text-[#C2410C] border-[#FDBA74] dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/40'
+                    : 'bg-white text-[#374151] border-[#E5E0D8] hover:text-[#111318] dark:bg-slate-900 dark:text-slate-400 dark:border-slate-800 dark:hover:text-slate-200'
                 }`}
               >
                 <Inbox className="w-3.5 h-3.5" />
                 <span>Inbox</span>
                 {snapshot.unreadCount > 0 && (
-                  <span className="text-[10px] font-black text-[#BA1A1A] dark:text-rose-300">
+                  <span className="text-[10px] font-black text-[#B91C1C] dark:text-rose-300">
                     ({snapshot.unreadCount})
                   </span>
                 )}
@@ -288,8 +288,8 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
                 }}
                 className={`flex-1 py-1.5 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 border transition cursor-pointer ${
                   activeTab === 'settings'
-                    ? 'bg-[#FFEDE8] text-[#9B2F00] border-[#FFD6C9] dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/40'
-                    : 'bg-white text-[#475569] border-[#E2E8F0] hover:text-[#0F172A] dark:bg-slate-900 dark:text-slate-400 dark:border-slate-800 dark:hover:text-slate-200'
+                    ? 'bg-[#FFF7ED] text-[#C2410C] border-[#FDBA74] dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/40'
+                    : 'bg-white text-[#374151] border-[#E5E0D8] hover:text-[#111318] dark:bg-slate-900 dark:text-slate-400 dark:border-slate-800 dark:hover:text-slate-200'
                 }`}
               >
                 <SlidersHorizontal className="w-3.5 h-3.5" />
@@ -321,7 +321,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
               {activeTab === 'inbox' ? (
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between px-1">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#64748B] dark:text-slate-400">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#6B7280] dark:text-slate-400">
                       Notification History
                     </span>
                     <div className="flex items-center gap-2">
@@ -330,7 +330,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
                           type="button"
                           onClick={() => notificationService.loadInbox(true)}
                           disabled={snapshot.inboxLoading}
-                          className="text-[11px] text-[#64748B] hover:text-[#9B2F00] dark:text-slate-400 dark:hover:text-amber-300 flex items-center gap-1 cursor-pointer"
+                          className="text-[11px] text-[#6B7280] hover:text-[#C2410C] dark:text-slate-400 dark:hover:text-amber-300 flex items-center gap-1 cursor-pointer"
                         >
                           <RefreshCw
                             className={`w-3 h-3 ${snapshot.inboxLoading ? 'animate-spin' : ''}`}
@@ -342,7 +342,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
                         <button
                           type="button"
                           onClick={handleMarkAllRead}
-                          className="text-[11px] font-bold text-[#9B2F00] hover:text-[#832700] dark:text-amber-400 dark:hover:text-amber-300 flex items-center gap-1 cursor-pointer"
+                          className="text-[11px] font-bold text-[#C2410C] hover:text-[#9A3412] dark:text-amber-400 dark:hover:text-amber-300 flex items-center gap-1 cursor-pointer"
                         >
                           <CheckCheck className="w-3.5 h-3.5" />
                           <span>Mark all read</span>
@@ -352,16 +352,16 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
                   </div>
 
                   {snapshot.notifications.length === 0 ? (
-                    <div className="bg-[#F8FAFC] dark:bg-slate-950/50 border border-[#E2E8F0] dark:border-slate-800/80 rounded-2xl p-6 text-center space-y-2">
+                    <div className="bg-[#FAF8F5] dark:bg-slate-950/50 border border-[#E5E0D8] dark:border-slate-800/80 rounded-2xl p-6 text-center space-y-2">
                       <Bell className="w-7 h-7 text-[#94A3B8] dark:text-slate-600 mx-auto" />
-                      <p className="text-xs font-semibold text-[#0F172A] dark:text-slate-300">All caught up</p>
-                      <p className="text-[11px] text-[#64748B] dark:text-slate-500 leading-relaxed">
+                      <p className="text-xs font-semibold text-[#111318] dark:text-slate-300">All caught up</p>
+                      <p className="text-[11px] text-[#6B7280] dark:text-slate-500 leading-relaxed">
                         Daily Challenges, Mistake Vault reminders, and verified exam updates will appear here even if push notifications are turned off.
                       </p>
                       <button
                         type="button"
                         onClick={() => setActiveTab('settings')}
-                        className="mt-1 inline-flex items-center gap-1.5 text-[11px] font-bold text-[#9B2F00] hover:text-[#832700] dark:text-amber-400 dark:hover:text-amber-300 cursor-pointer"
+                        className="mt-1 inline-flex items-center gap-1.5 text-[11px] font-bold text-[#C2410C] hover:text-[#9A3412] dark:text-amber-400 dark:hover:text-amber-300 cursor-pointer"
                       >
                         <SlidersHorizontal className="w-3 h-3" />
                         <span>Notification settings</span>
@@ -381,7 +381,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
                             className={`rounded-2xl p-3 border transition cursor-pointer ${
                               !item.isRead
                                 ? 'bg-[#FFF7ED] border-[#FED7AA] hover:border-[#FDBA74] dark:bg-amber-500/8 dark:border-amber-500/40 dark:hover:border-amber-400/70'
-                                : 'bg-[#F8FAFC] border-[#E2E8F0] hover:border-[#CBD5E1] dark:bg-slate-950/60 dark:border-slate-800/90 dark:hover:border-slate-700'
+                                : 'bg-[#FAF8F5] border-[#E5E0D8] hover:border-[#D1C7B8] dark:bg-slate-950/60 dark:border-slate-800/90 dark:hover:border-slate-700'
                             }`}
                           >
                             <div className="flex items-start gap-2.5">
@@ -395,7 +395,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
                                   <div className="flex items-center gap-1.5 min-w-0">
                                     {!item.isRead && (
                                       <span
-                                        className="w-2 h-2 rounded-full bg-[#9B2F00] dark:bg-amber-400 shrink-0"
+                                        className="w-2 h-2 rounded-full bg-[#C2410C] dark:bg-amber-400 shrink-0"
                                         title="Unread"
                                       />
                                     )}
@@ -406,7 +406,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
                                     </span>
                                   </div>
                                   <div className="flex items-center gap-1.5 shrink-0">
-                                    <span className="text-[10px] text-[#64748B] dark:text-slate-500">
+                                    <span className="text-[10px] text-[#6B7280] dark:text-slate-500">
                                       {formatNotificationTime(item.createdAt)}
                                     </span>
                                     <button
@@ -418,21 +418,21 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
                                       }}
                                       aria-label="Delete notification"
                                       title="Delete notification"
-                                      className="w-5 h-5 rounded-md text-[#64748B] hover:text-[#BA1A1A] hover:bg-[#F1F5F9] dark:text-slate-500 dark:hover:text-rose-300 dark:hover:bg-slate-800/90 flex items-center justify-center transition cursor-pointer"
+                                      className="w-5 h-5 rounded-md text-[#6B7280] hover:text-[#B91C1C] hover:bg-[#F3EFE9] dark:text-slate-500 dark:hover:text-rose-300 dark:hover:bg-slate-800/90 flex items-center justify-center transition cursor-pointer"
                                     >
                                       <X className="w-3.5 h-3.5" />
                                     </button>
                                   </div>
                                 </div>
-                                <h4 className="text-xs font-bold text-[#0F172A] dark:text-slate-100 mt-1.5 leading-snug">
+                                <h4 className="text-xs font-bold text-[#111318] dark:text-slate-100 mt-1.5 leading-snug">
                                   {item.title}
                                 </h4>
-                                <p className="text-[11px] text-[#475569] dark:text-slate-300 mt-1 leading-relaxed">
+                                <p className="text-[11px] text-[#374151] dark:text-slate-300 mt-1 leading-relaxed">
                                   {item.body}
                                 </p>
                                 <div className="flex items-center justify-between mt-2">
                                   {ctaLabel ? (
-                                    <div className="inline-flex items-center gap-1 text-[11px] font-bold text-[#9B2F00] dark:text-amber-400">
+                                    <div className="inline-flex items-center gap-1 text-[11px] font-bold text-[#C2410C] dark:text-amber-400">
                                       <span>{ctaLabel}</span>
                                       <ArrowRight className="w-3 h-3" />
                                     </div>
@@ -446,7 +446,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
                                         e.stopPropagation();
                                         notificationService.markOneAsRead(item.id, currentUserUid);
                                       }}
-                                      className="text-[10px] text-[#64748B] hover:text-[#006A63] dark:text-slate-400 dark:hover:text-emerald-300 font-semibold cursor-pointer"
+                                      className="text-[10px] text-[#6B7280] hover:text-[#0F766E] dark:text-slate-400 dark:hover:text-emerald-300 font-semibold cursor-pointer"
                                     >
                                       Mark read
                                     </button>
@@ -463,7 +463,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
                           type="button"
                           disabled={snapshot.inboxLoading}
                           onClick={() => notificationService.loadInbox(false)}
-                          className="w-full py-2 rounded-xl bg-[#F1F5F9] hover:bg-[#E2E8F0] text-[#0F172A] dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 text-xs font-bold transition cursor-pointer disabled:opacity-50"
+                          className="w-full py-2 rounded-xl bg-[#F3EFE9] hover:bg-[#EAE3D8] text-[#111318] dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 text-xs font-bold transition cursor-pointer disabled:opacity-50"
                         >
                           {snapshot.inboxLoading ? 'Loading…' : 'Load older notifications'}
                         </button>

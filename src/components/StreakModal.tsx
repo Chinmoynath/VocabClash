@@ -158,12 +158,12 @@ export const StreakModal: React.FC<StreakModalProps> = ({
         aria-label="Daily Streak Tracker"
       >
         <div
-          className="w-full max-w-md bg-white border border-[#E2E8F0] rounded-3xl p-5 shadow-2xl flex flex-col gap-5 relative max-h-[92vh] overflow-y-auto no-scrollbar text-[#0F172A]"
+          className="w-full max-w-md bg-white border border-[#E5E0D8] rounded-3xl p-5 shadow-2xl flex flex-col gap-5 relative max-h-[92vh] overflow-y-auto no-scrollbar text-[#111318]"
           onClick={(e) => e.stopPropagation()}
         >
           {/* Top Header Bar */}
           <header className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FEF3C7] text-[#B45309] border border-[#E2E8F0] font-mono text-[11px] font-semibold tracking-wide">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FEF3C7] text-[#B45309] border border-[#E5E0D8] font-mono text-[11px] font-semibold tracking-wide">
               <Flame className="w-3.5 h-3.5 fill-[#B45309] text-[#B45309] shrink-0" />
               <span>DAILY STREAK TRACKER</span>
             </span>
@@ -175,7 +175,7 @@ export const StreakModal: React.FC<StreakModalProps> = ({
                 onClose();
               }}
               aria-label="Close daily streak tracker"
-              className="w-9 h-9 rounded-full bg-white hover:bg-[#F8FAFC] text-[#475569] hover:text-[#0F172A] flex items-center justify-center border border-[#E2E8F0] transition-colors cursor-pointer shrink-0"
+              className="w-9 h-9 rounded-full bg-white hover:bg-[#FAF8F5] text-[#374151] hover:text-[#111318] flex items-center justify-center border border-[#E5E0D8] transition-colors cursor-pointer shrink-0"
             >
               <X className="w-4 h-4" />
             </button>
@@ -191,9 +191,9 @@ export const StreakModal: React.FC<StreakModalProps> = ({
 
           {/* Streak Broken Notice */}
           {activeStreak.streakBrokenNotice && activeStreak.currentStreak === 0 && (
-            <div className="bg-[#FEF2F2] border border-[#FECACA] text-[#93000A] p-3.5 rounded-2xl text-xs space-y-1 animate-fadeIn">
-              <div className="flex items-center gap-1.5 font-semibold text-[#BA1A1A]">
-                <AlertTriangle className="w-4 h-4 text-[#BA1A1A] shrink-0" />
+            <div className="bg-[#FEF2F2] border border-[#FCA5A5] text-[#93000A] p-3.5 rounded-2xl text-xs space-y-1 animate-fadeIn">
+              <div className="flex items-center gap-1.5 font-semibold text-[#B91C1C]">
+                <AlertTriangle className="w-4 h-4 text-[#B91C1C] shrink-0" />
                 <span>Streak Reset Notice</span>
               </div>
               <p className="text-[12px] text-[#93000A]/90 leading-relaxed">
@@ -208,20 +208,20 @@ export const StreakModal: React.FC<StreakModalProps> = ({
               className={`w-16 h-16 rounded-2xl flex items-center justify-center border transition-colors ${
                 activeStreak.currentStreak > 0
                   ? 'bg-[#FEF3C7] border-[#B45309] text-[#B45309]'
-                  : 'bg-[#F1F5F9] border-[#E2E8F0] text-[#64748B]'
+                  : 'bg-[#F3EFE9] border-[#E5E0D8] text-[#6B7280]'
               }`}
             >
               <Flame
                 className={`w-8 h-8 ${
                   activeStreak.currentStreak > 0
                     ? 'fill-[#B45309] text-[#B45309]'
-                    : 'text-[#64748B]'
+                    : 'text-[#6B7280]'
                 }`}
               />
             </div>
 
             <div className="flex items-baseline justify-center gap-2">
-              <span className="font-mono text-[32px] font-bold text-[#0F172A] tabular-nums leading-none">
+              <span className="font-mono text-[32px] font-bold text-[#111318] tabular-nums leading-none">
                 {activeStreak.currentStreak}
               </span>
               <h2 className="text-[15px] font-bold text-[#B45309] uppercase tracking-wide">
@@ -230,8 +230,8 @@ export const StreakModal: React.FC<StreakModalProps> = ({
             </div>
 
             {isSolvedToday ? (
-              <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#E6F7F5] text-[#006A63] border border-[#006A63] text-xs font-semibold">
-                <CheckCircle2 className="w-4 h-4 text-[#006A63] shrink-0" />
+              <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#F0FDFA] text-[#0F766E] border border-[#0F766E] text-xs font-semibold">
+                <CheckCircle2 className="w-4 h-4 text-[#0F766E] shrink-0" />
                 <span>Today&apos;s Practice Completed</span>
                 <Flame className="w-3.5 h-3.5 fill-[#B45309] text-[#B45309] shrink-0" />
               </span>
@@ -242,7 +242,7 @@ export const StreakModal: React.FC<StreakModalProps> = ({
               </span>
             )}
 
-            <p className="text-[13px] text-[#475569] leading-relaxed max-w-xs mx-auto">
+            <p className="text-[13px] text-[#374151] leading-relaxed max-w-xs mx-auto">
               Solve at least 1 question daily in Live Duels, PYQ Drill, Top 100, or Daily Challenge. Missing a day resets your current streak to 0, while your past active days stay recorded.
             </p>
           </section>
@@ -250,12 +250,12 @@ export const StreakModal: React.FC<StreakModalProps> = ({
           {/* Last 7 Days Calendar Strip */}
           <section
             aria-label="Last 7 days activity"
-            className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-2xl p-3.5 space-y-3"
+            className="bg-[#FAF8F5] border border-[#E5E0D8] rounded-2xl p-3.5 space-y-3"
           >
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">
                 <Calendar className="w-4 h-4 text-[#B45309] shrink-0" />
-                <span className="text-xs font-semibold text-[#0F172A] tabular-nums">
+                <span className="text-xs font-semibold text-[#111318] tabular-nums">
                   Last 7 Days ({activeDaysInWindow}/7)
                 </span>
               </div>
@@ -282,12 +282,12 @@ export const StreakModal: React.FC<StreakModalProps> = ({
                   } ${
                     day.isToday
                       ? 'border-2 border-[#B45309]'
-                      : 'border border-[#E2E8F0]'
+                      : 'border border-[#E5E0D8]'
                   }`}
                 >
                   <span
                     className={`text-[10px] font-semibold uppercase ${
-                      day.isToday ? 'text-[#B45309]' : 'text-[#475569]'
+                      day.isToday ? 'text-[#B45309]' : 'text-[#374151]'
                     }`}
                   >
                     {day.dayName}
@@ -298,7 +298,7 @@ export const StreakModal: React.FC<StreakModalProps> = ({
                       <Flame className="w-4 h-4 fill-[#B45309] text-[#B45309]" />
                     ) : (
                       <span
-                        className="w-4 h-4 rounded-full bg-[#F1F5F9] border border-[#E2E8F0]"
+                        className="w-4 h-4 rounded-full bg-[#F3EFE9] border border-[#E5E0D8]"
                         aria-hidden="true"
                       />
                     )}
@@ -306,7 +306,7 @@ export const StreakModal: React.FC<StreakModalProps> = ({
 
                   <span
                     className={`font-mono text-[11px] font-semibold tabular-nums ${
-                      day.isActive ? 'text-[#0F172A]' : 'text-[#475569]'
+                      day.isActive ? 'text-[#111318]' : 'text-[#374151]'
                     }`}
                   >
                     {day.dayNum}
@@ -319,7 +319,7 @@ export const StreakModal: React.FC<StreakModalProps> = ({
           {/* Milestone Rewards */}
           <section aria-label="Milestone rewards" className="space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-[16px] font-semibold text-[#0F172A]">
+              <h3 className="text-[16px] font-semibold text-[#111318]">
                 Milestone Rewards
               </h3>
               <span className="text-[11px] font-semibold text-[#B45309]">
@@ -338,16 +338,16 @@ export const StreakModal: React.FC<StreakModalProps> = ({
                     disabled={!canClaim}
                     className={`h-full p-3 rounded-xl border flex items-center justify-between gap-1.5 text-left transition-colors ${
                       m.claimed
-                        ? 'bg-[#E6F7F5] border-[#006A63] cursor-default'
+                        ? 'bg-[#F0FDFA] border-[#0F766E] cursor-default'
                         : canClaim
                         ? 'bg-[#FEF3C7] hover:bg-[#FDE68A]/70 border-[#B45309] cursor-pointer active:scale-[0.99]'
-                        : 'bg-[#F8FAFC] border-[#E2E8F0] cursor-default'
+                        : 'bg-[#FAF8F5] border-[#E5E0D8] cursor-default'
                     }`}
                   >
                     <div className="flex flex-col gap-0.5 min-w-0">
                       <span
                         className={`text-xs font-semibold truncate ${
-                          m.claimed ? 'text-[#003733]' : 'text-[#0F172A]'
+                          m.claimed ? 'text-[#003733]' : 'text-[#111318]'
                         }`}
                       >
                         {m.title}
@@ -358,14 +358,14 @@ export const StreakModal: React.FC<StreakModalProps> = ({
                     </div>
 
                     {m.claimed ? (
-                      <CheckCircle2 className="w-4.5 h-4.5 text-[#006A63] shrink-0" />
+                      <CheckCircle2 className="w-4.5 h-4.5 text-[#0F766E] shrink-0" />
                     ) : canClaim ? (
-                      <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md bg-[#9B2F00] text-white text-[10px] font-semibold shrink-0">
+                      <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md bg-[#C2410C] text-white text-[10px] font-semibold shrink-0">
                         <Gift className="w-3 h-3" />
                         Claim
                       </span>
                     ) : (
-                      <span className="font-mono text-[11px] font-semibold text-[#475569] shrink-0 tabular-nums">
+                      <span className="font-mono text-[11px] font-semibold text-[#374151] shrink-0 tabular-nums">
                         {m.days}d
                       </span>
                     )}
@@ -378,7 +378,7 @@ export const StreakModal: React.FC<StreakModalProps> = ({
           {/* Daily Bonus Claim & Action Banner */}
           <section
             aria-label="Daily bonus status"
-            className="pt-3 border-t border-[#E2E8F0] flex flex-col items-center gap-2"
+            className="pt-3 border-t border-[#E5E0D8] flex flex-col items-center gap-2"
           >
             <button
               type="button"
@@ -386,15 +386,15 @@ export const StreakModal: React.FC<StreakModalProps> = ({
               disabled={isBonusClaimed || !isSolvedToday}
               className={`w-full py-3 px-4 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition-all tabular-nums ${
                 isBonusClaimed
-                  ? 'bg-[#E6F7F5] border border-[#006A63] text-[#006A63] cursor-default'
+                  ? 'bg-[#F0FDFA] border border-[#0F766E] text-[#0F766E] cursor-default'
                   : isSolvedToday
-                  ? 'bg-[#9B2F00] hover:bg-[#7A2400] active:scale-[0.99] text-white cursor-pointer'
-                  : 'bg-[#F1F5F9] border border-[#E2E8F0] text-[#64748B] cursor-not-allowed'
+                  ? 'bg-[#C2410C] hover:bg-[#9A3412] active:scale-[0.99] text-white cursor-pointer'
+                  : 'bg-[#F3EFE9] border border-[#E5E0D8] text-[#6B7280] cursor-not-allowed'
               }`}
             >
               {isBonusClaimed ? (
                 <>
-                  <CheckCircle2 className="w-4.5 h-4.5 text-[#006A63] shrink-0" />
+                  <CheckCircle2 className="w-4.5 h-4.5 text-[#0F766E] shrink-0" />
                   <span>Today&apos;s Daily Bonus Claimed (+25 LP)</span>
                 </>
               ) : isSolvedToday ? (
@@ -404,15 +404,15 @@ export const StreakModal: React.FC<StreakModalProps> = ({
                 </>
               ) : (
                 <>
-                  <Target className="w-4 h-4 text-[#64748B] shrink-0" />
+                  <Target className="w-4 h-4 text-[#6B7280] shrink-0" />
                   <span>Solve 1 Question to Unlock Bonus (+25 LP)</span>
                 </>
               )}
             </button>
 
             {isBonusClaimed && (
-              <p className="text-[11px] text-center text-[#006A63] font-semibold inline-flex items-center justify-center gap-1.5">
-                <CheckCircle2 className="w-3.5 h-3.5 text-[#006A63] shrink-0" />
+              <p className="text-[11px] text-center text-[#0F766E] font-semibold inline-flex items-center justify-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 text-[#0F766E] shrink-0" />
                 <span>Claimed for today! Next bonus unlocks after midnight.</span>
               </p>
             )}
@@ -425,7 +425,7 @@ export const StreakModal: React.FC<StreakModalProps> = ({
                   onClose();
                   onGoToPractice();
                 }}
-                className="w-full py-3 px-4 bg-[#9B2F00] hover:bg-[#7A2400] active:scale-[0.99] text-white font-semibold rounded-xl text-sm flex items-center justify-center gap-2 transition-all cursor-pointer"
+                className="w-full py-3 px-4 bg-[#C2410C] hover:bg-[#9A3412] active:scale-[0.99] text-white font-semibold rounded-xl text-sm flex items-center justify-center gap-2 transition-all cursor-pointer"
               >
                 <Zap className="w-4 h-4 text-[#FEF3C7] shrink-0" />
                 <span>Practice Now to Build Streak</span>

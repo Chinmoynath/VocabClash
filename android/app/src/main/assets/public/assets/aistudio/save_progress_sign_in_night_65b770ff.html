@@ -1,0 +1,182 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Save Progress Sign-In (Night) — VocabClash</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            'mono-bg': '#0A0B0E',
+            'mono-surface': '#111318',
+            'mono-elevated': '#181B22',
+            'mono-hover': '#222630',
+            'mono-border': '#272B36',
+            'mono-border-strong': '#3E4454',
+            'mono-white': '#FFFFFF',
+            'mono-secondary': '#D1D5DB',
+            'mono-muted': '#9CA3AF',
+            'terracotta': '#C2410C',
+            'terracotta-bright': '#FB923C',
+            'terracotta-bg': '#3A190A',
+            'terracotta-border': '#8A4423',
+            'teal-fill': '#0F766E',
+            'teal-bright': '#2DD4BF',
+            'teal-bg': '#0D2C28',
+            'teal-border': '#14B8A6',
+            'crimson-fill': '#DC2626',
+            'crimson-bright': '#F87171',
+            'crimson-bg': '#331517',
+          },
+          borderRadius: {
+            'sm': '6px',
+            'DEFAULT': '8px',
+            'md': '10px',
+            'lg': '12px',
+            'xl': '16px',
+            'full': '9999px',
+          },
+          spacing: {
+            'gutter-xs': '4px',
+            'gutter-sm': '8px',
+            'gutter-md': '12px',
+            'gutter-lg': '16px',
+            'gutter-xl': '24px',
+            'page-margin': '16px',
+          },
+          fontFamily: {
+            'display': ['"Domine"', 'sans-serif'],
+            'headline': ['"Domine"', 'sans-serif'],
+            'title': ['"Outfit"', 'sans-serif'],
+            'body': ['"Outfit"', 'sans-serif'],
+            'label': ['"Outfit"', 'sans-serif'],
+            'mono': ['"JetBrains Mono"', 'monospace'],
+          },
+          fontSize: {
+            'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.3px', fontWeight: '700' }],
+            'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.2px', fontWeight: '700' }],
+            'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+            'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+            'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+            'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+            'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.3px', fontWeight: '600' }],
+            'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.4px', fontWeight: '600' }],
+          },
+        },
+      },
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Domine:wght@600;700&amp;family=Outfit:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-mono-bg text-mono-white font-body antialiased">
+  <div class="min-h-[884px] max-w-md mx-auto bg-mono-bg px-page-margin py-gutter-lg flex flex-col justify-center" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Save Progress Sign-In Modal -->
+    <main data-component-id="card-outlined" data-component-type="card" data-component-variant="outlined" class="bg-mono-surface border border-mono-border rounded-xl p-gutter-xl flex flex-col gap-gutter-lg">
+      <!-- Top Close Action -->
+      <header class="flex items-center justify-end">
+        <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Close sign-in prompt" class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-mono-elevated text-mono-secondary border border-mono-border transition-colors hover:bg-mono-hover hover:text-mono-white">
+          <span class="material-symbols-outlined text-title-md">close</span>
+        </button>
+      </header>
+
+      <!-- Hero Badge & Heading -->
+      <section class="flex flex-col items-center text-center gap-gutter-sm">
+        <div class="w-14 h-14 rounded-xl bg-terracotta-bg border border-terracotta-border text-terracotta-bright flex items-center justify-center">
+          <span class="material-symbols-outlined text-headline-lg" aria-hidden="true">track_changes</span>
+        </div>
+
+        <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-mono-white text-balance pt-gutter-xs">
+          Your progress is worth saving
+        </h1>
+
+        <p data-design-text-token="label-lg" class="font-label text-label-lg text-terracotta-bright tabular-nums">
+          You&#39;ve completed 10 PYQs
+        </p>
+      </section>
+
+      <!-- Session Stats Summary -->
+      <section aria-label="Session performance summary" class="bg-mono-elevated border border-mono-border rounded-xl grid grid-cols-3 divide-x divide-mono-border py-gutter-md">
+        <div class="flex flex-col items-center justify-center gap-gutter-xs px-gutter-sm">
+          <div class="inline-flex items-center gap-gutter-xs text-teal-bright">
+            <span class="material-symbols-outlined text-label-md" aria-hidden="true">check_circle</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-mono-secondary">CORRECT</span>
+          </div>
+          <span data-design-text-token="headline-md" class="font-mono text-headline-md text-teal-bright tabular-nums">4</span>
+        </div>
+
+        <div class="flex flex-col items-center justify-center gap-gutter-xs px-gutter-sm">
+          <div class="inline-flex items-center gap-gutter-xs text-crimson-bright">
+            <span class="material-symbols-outlined text-label-md" aria-hidden="true">cancel</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-mono-secondary">MISTAKES</span>
+          </div>
+          <span data-design-text-token="headline-md" class="font-mono text-headline-md text-crimson-bright tabular-nums">6</span>
+        </div>
+
+        <div class="flex flex-col items-center justify-center gap-gutter-xs px-gutter-sm">
+          <div class="inline-flex items-center gap-gutter-xs text-terracotta-bright">
+            <span class="material-symbols-outlined text-label-md" aria-hidden="true">track_changes</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-mono-secondary">ACCURACY</span>
+          </div>
+          <span data-design-text-token="headline-md" class="font-mono text-headline-md text-terracotta-bright tabular-nums">40%</span>
+        </div>
+      </section>
+
+      <!-- Value Prop Copy -->
+      <p data-design-text-token="body-md" class="font-body text-body-md text-mono-secondary text-center text-pretty px-gutter-xs">
+        Sign in to save your PYQ progress, mistakes, streaks and performance across devices.
+      </p>
+
+      <!-- Sign-In Actions -->
+      <section aria-label="Sign-in options" class="flex flex-col gap-gutter-md">
+        <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-md rounded-xl bg-mono-white text-mono-bg transition-colors hover:bg-mono-secondary">
+          <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"></path>
+            <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"></path>
+            <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"></path>
+            <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"></path>
+          </svg>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Continue with Google</span>
+        </button>
+
+        <div class="flex items-center gap-gutter-md">
+          <span class="h-px flex-1 bg-mono-border"></span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-mono-muted">OR</span>
+          <span class="h-px flex-1 bg-mono-border"></span>
+        </div>
+
+        <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-md rounded-xl bg-mono-elevated text-mono-white border border-mono-border-strong transition-colors hover:bg-mono-hover">
+          <span class="material-symbols-outlined text-title-md text-terracotta-bright" aria-hidden="true">mail</span>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Sign in with Email</span>
+        </button>
+      </section>
+
+      <!-- Guest Dismissal -->
+      <footer class="flex justify-center pt-gutter-xs">
+        <button type="button" class="px-gutter-md py-gutter-xs rounded-lg text-mono-muted hover:text-mono-white transition-colors">
+          <span data-design-text-token="body-md" class="font-body text-body-md">Keep playing as guest</span>
+        </button>
+      </footer>
+    </main>
+
+  </div>
+
+
+</body></html>

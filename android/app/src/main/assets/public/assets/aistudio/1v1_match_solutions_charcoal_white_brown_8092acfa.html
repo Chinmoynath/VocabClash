@@ -1,0 +1,238 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>1v1 Match Solutions (Charcoal, White &amp; Brown) — VocabClash</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            'mono-bg': '#0A0B0E',
+            'mono-surface': '#111318',
+            'mono-elevated': '#181B22',
+            'mono-hover': '#222630',
+            'mono-border': '#272B36',
+            'mono-border-strong': '#3E4454',
+            'mono-white': '#FFFFFF',
+            'mono-secondary': '#D1D5DB',
+            'mono-muted': '#9CA3AF',
+            'terracotta': '#C2410C',
+            'terracotta-bright': '#FB923C',
+            'terracotta-bg': '#3A190A',
+            'terracotta-border': '#8A4423',
+            'teal-fill': '#0F766E',
+            'teal-bright': '#2DD4BF',
+            'teal-bg': '#0D2C28',
+            'teal-border': '#14B8A6',
+            'crimson-fill': '#DC2626',
+            'crimson-bright': '#F87171',
+            'crimson-bg': '#331517',
+          },
+          borderRadius: {
+            'sm': '6px',
+            'DEFAULT': '8px',
+            'md': '10px',
+            'lg': '12px',
+            'xl': '16px',
+            'full': '9999px',
+          },
+          spacing: {
+            'gutter-xs': '4px',
+            'gutter-sm': '8px',
+            'gutter-md': '12px',
+            'gutter-lg': '16px',
+            'gutter-xl': '24px',
+            'page-margin': '16px',
+          },
+          fontFamily: {
+            'display': ['"Domine"', 'sans-serif'],
+            'headline': ['"Domine"', 'sans-serif'],
+            'title': ['"Outfit"', 'sans-serif'],
+            'body': ['"Outfit"', 'sans-serif'],
+            'label': ['"Outfit"', 'sans-serif'],
+            'mono': ['"JetBrains Mono"', 'monospace'],
+          },
+          fontSize: {
+            'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.2px', fontWeight: '700' }],
+            'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+            'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+            'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+            'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+            'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.3px', fontWeight: '600' }],
+            'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.4px', fontWeight: '600' }],
+            'mono-md': ['13px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '600' }],
+          },
+        },
+      },
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Domine:wght@600;700&amp;family=Outfit:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-mono-bg text-mono-white font-body antialiased">
+  <div class="min-h-[884px] max-w-md mx-auto bg-mono-bg flex flex-col relative" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Top App Header -->
+    <header class="sticky top-0 z-20 bg-mono-surface border-b border-mono-border px-page-margin py-gutter-md flex items-center justify-between gap-gutter-sm">
+      <div class="flex items-center gap-gutter-md">
+        <div class="relative shrink-0">
+          <div class="w-10 h-10 rounded-full bg-terracotta text-mono-white flex items-center justify-center">
+            <span class="font-title text-title-md">G</span>
+          </div>
+          <span class="font-label text-label-sm bg-mono-white text-mono-bg px-gutter-xs rounded-full absolute -bottom-1 -right-1 tabular-nums">Lv.1</span>
+        </div>
+        <div class="flex flex-col">
+          <span class="font-label text-label-lg text-mono-white">Govt Aspirant</span>
+          <div class="flex items-center gap-gutter-xs text-mono-muted">
+            <span class="material-symbols-outlined text-label-lg text-terracotta-bright" aria-hidden="true">shield</span>
+            <span class="font-mono text-mono-md text-mono-secondary tabular-nums">100 LP</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-gutter-sm">
+        <div class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-terracotta-bg border border-terracotta-border text-terracotta-bright">
+          <span class="material-symbols-outlined text-label-lg" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">local_fire_department</span>
+          <span class="font-label text-label-md tabular-nums">1d</span>
+        </div>
+        <div class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-mono-elevated border border-mono-border-strong text-mono-white">
+          <span class="material-symbols-outlined text-label-lg text-terracotta-bright" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">workspace_premium</span>
+          <span class="font-label text-label-md">PRO</span>
+        </div>
+        <button type="button" aria-label="Notifications" class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-mono-elevated text-mono-secondary border border-mono-border hover:bg-mono-hover">
+          <span class="material-symbols-outlined text-title-md">notifications</span>
+        </button>
+        <button type="button" aria-label="Toggle sound" class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-mono-elevated text-mono-secondary border border-mono-border hover:bg-mono-hover">
+          <span class="material-symbols-outlined text-title-md">volume_up</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Solutions Content -->
+    <main class="flex-1 px-page-margin py-gutter-lg flex flex-col gap-gutter-lg">
+
+      <!-- Solutions Header Panel -->
+      <section class="bg-mono-surface border border-mono-border rounded-xl p-gutter-lg flex flex-col gap-gutter-md">
+        <button type="button" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-mono-elevated border border-mono-border text-mono-secondary hover:text-mono-white w-fit">
+          <span class="material-symbols-outlined text-label-lg" aria-hidden="true">arrow_back</span>
+          <span class="font-label text-label-md">Back to Result</span>
+        </button>
+
+        <div class="flex items-center gap-gutter-sm">
+          <span class="material-symbols-outlined text-headline-md text-terracotta-bright" aria-hidden="true">psychology</span>
+          <h1 class="font-title text-headline-md text-mono-white">Match Solutions &amp; Performance Diagnostic</h1>
+        </div>
+
+        <div class="px-gutter-md py-gutter-sm rounded-xl bg-mono-elevated border border-terracotta-border flex items-center gap-gutter-md w-fit">
+          <span class="font-body text-label-md text-mono-secondary tabular-nums">
+            Score: <span class="font-mono text-mono-white">63</span> vs <span class="font-mono text-terracotta-bright">974</span>
+          </span>
+          <span class="text-mono-muted">·</span>
+          <span class="font-body text-label-md text-mono-secondary tabular-nums">
+            Accuracy: <span class="font-mono text-terracotta-bright">20%</span>
+          </span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-gutter-sm">
+          <button type="button" class="py-gutter-sm px-gutter-md rounded-xl bg-mono-white text-mono-bg flex items-center justify-center gap-gutter-xs hover:opacity-90">
+            <span class="material-symbols-outlined text-label-lg" aria-hidden="true">replay</span>
+            <span class="font-label text-label-lg">Play Next</span>
+          </button>
+          <button type="button" class="py-gutter-sm px-gutter-md rounded-xl bg-mono-elevated border border-mono-border text-mono-white flex items-center justify-center gap-gutter-xs hover:bg-mono-hover">
+            <span class="font-label text-label-lg">Lobby</span>
+            <span class="material-symbols-outlined text-label-lg" aria-hidden="true">arrow_forward</span>
+          </button>
+        </div>
+
+        <!-- Filter Tabs -->
+        <div class="bg-mono-elevated border border-mono-border rounded-xl p-gutter-xs grid grid-cols-3 gap-gutter-xs">
+          <button type="button" class="py-gutter-sm px-gutter-sm rounded-lg bg-terracotta-bg border border-terracotta-border text-mono-white font-label text-label-md tabular-nums">
+            All (20)
+          </button>
+          <button type="button" class="py-gutter-sm px-gutter-sm rounded-lg text-mono-secondary flex items-center justify-center gap-gutter-xs font-label text-label-md tabular-nums">
+            <span class="material-symbols-outlined text-label-md text-crimson-bright" aria-hidden="true">cancel</span>
+            Mistakes (16)
+          </button>
+          <button type="button" class="py-gutter-sm px-gutter-sm rounded-lg text-mono-secondary flex items-center justify-center gap-gutter-xs font-label text-label-md tabular-nums">
+            <span class="material-symbols-outlined text-label-md text-teal-bright" aria-hidden="true">check_circle</span>
+            Correct (4)
+          </button>
+        </div>
+      </section>
+
+      <!-- Question 1 Diagnostic Card -->
+      <article class="bg-mono-surface border border-crimson-fill rounded-xl p-gutter-lg flex flex-col gap-gutter-md">
+        <div class="flex flex-wrap items-center justify-between gap-gutter-sm">
+          <div class="flex flex-wrap items-center gap-gutter-sm">
+            <span class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-crimson-bg border border-crimson-fill text-crimson-bright font-label text-label-md">
+              <span class="material-symbols-outlined text-label-md" aria-hidden="true">close</span>
+              Q1 · Missed
+            </span>
+            <span class="px-gutter-sm py-gutter-xs rounded-md bg-mono-elevated border border-mono-border text-terracotta-bright font-label text-label-sm uppercase">OWS</span>
+            <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-md bg-terracotta-bg border border-terracotta-border text-terracotta-bright font-label text-label-sm tabular-nums">
+              <span class="material-symbols-outlined text-label-sm" aria-hidden="true">auto_awesome</span>
+              1x in SSC
+            </span>
+          </div>
+
+          <div class="flex items-center gap-gutter-xs">
+            <button type="button" aria-label="Bookmark question" class="w-8 h-8 rounded-full bg-mono-elevated border border-mono-border text-mono-muted hover:text-mono-white flex items-center justify-center">
+              <span class="material-symbols-outlined text-label-lg">bookmark</span>
+            </button>
+            <button type="button" aria-label="Flag question" class="w-8 h-8 rounded-full bg-mono-elevated border border-mono-border text-mono-muted hover:text-mono-white flex items-center justify-center">
+              <span class="material-symbols-outlined text-label-lg">flag</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="bg-mono-elevated border border-mono-border rounded-xl p-gutter-md flex flex-col gap-gutter-sm">
+          <p class="font-label text-label-sm text-mono-secondary uppercase tracking-wide">
+            Choose the correct one word for the given group of words:
+          </p>
+          <h2 class="font-headline text-headline-md text-terracotta-bright">&#34;Open refusal to obey orders&#34;</h2>
+          <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-md bg-mono-surface border border-mono-border text-mono-muted font-label text-label-sm w-fit">
+            <span class="material-symbols-outlined text-label-sm text-terracotta-bright" aria-hidden="true">history</span>
+            SSC CGL 2019 Tier-I
+          </span>
+        </div>
+
+        <!-- Options -->
+        <div class="flex flex-col gap-gutter-sm">
+          <div class="bg-teal-bg border border-teal-border rounded-xl p-gutter-md flex items-center justify-between gap-gutter-md">
+            <div class="flex items-center gap-gutter-md">
+              <span class="w-7 h-7 rounded-lg bg-teal-fill text-mono-white flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-label-lg" aria-hidden="true">check</span>
+              </span>
+              <span class="font-title text-title-md text-mono-white">Defiance</span>
+            </div>
+            <span class="font-label text-label-sm text-teal-bright uppercase tracking-wider">Correct</span>
+          </div>
+
+          <div class="bg-mono-elevated border border-mono-border rounded-xl p-gutter-md flex items-center gap-gutter-md">
+            <span class="w-7 h-7 rounded-lg bg-mono-surface border border-mono-border font-mono text-label-md text-mono-muted flex items-center justify-center shrink-0">B</span>
+            <span class="font-title text-title-md text-mono-white">Compliance</span>
+          </div>
+        </div>
+      </article>
+    </main>
+
+  </div>
+
+
+</body></html>

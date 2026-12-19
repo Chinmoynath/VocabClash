@@ -9,45 +9,45 @@
 }
 
 /* ==========================================================================
-   VOCABCLASH SEMANTIC DESIGN TOKENS (VocabPYQ Daybreak Light + Dark Navy)
+   VOCABCLASH SEMANTIC DESIGN TOKENS (Top 100 Warm Day + Nightbreak Obsidian)
    ========================================================================== */
 :root {
   color-scheme: light;
   font-family: 'Outfit', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 
-  /* Surfaces & Canvas (Daybreak Light) */
-  --vc-bg: #F8FAFC;
+  /* Surfaces & Canvas (Top 100 Warm Paper Light) */
+  --vc-bg: #FAF8F5;
   --vc-surface: #FFFFFF;
-  --vc-surface-low: #F8FAFC;
-  --vc-surface-container: #F1F5F9;
-  --vc-surface-high: #E2E8F0;
-  --vc-overlay: rgba(15, 23, 42, 0.45);
+  --vc-surface-low: #FAF8F5;
+  --vc-surface-container: #F3EFE9;
+  --vc-surface-high: #E5E0D8;
+  --vc-overlay: rgba(17, 19, 24, 0.45);
 
   /* Typography */
-  --vc-text: #0F172A;
-  --vc-text-secondary: #475569;
-  --vc-text-muted: #64748B;
+  --vc-text: #111318;
+  --vc-text-secondary: #374151;
+  --vc-text-muted: #6B7280;
 
   /* Borders & Hairlines */
-  --vc-border: #E2E8F0;
-  --vc-border-strong: #CBD5E1;
+  --vc-border: #E5E0D8;
+  --vc-border-strong: #D1C7B8;
 
-  /* Primary Action (Burnt Orange) */
-  --vc-primary: #9B2F00;
-  --vc-primary-hover: #832700;
+  /* Primary Action (Terracotta / Burnt Orange) */
+  --vc-primary: #C2410C;
+  --vc-primary-hover: #9A3412;
   --vc-on-primary: #FFFFFF;
-  --vc-primary-container: #FFEDE8;
-  --vc-on-primary-container: #5D1800;
+  --vc-primary-container: #FFF7ED;
+  --vc-on-primary-container: #9A3412;
 
   /* Success / Correct State (Deep Teal) */
-  --vc-success: #006A63;
-  --vc-success-container: #E6F7F5;
-  --vc-on-success-container: #003733;
+  --vc-success: #0F766E;
+  --vc-success-container: #F0FDFA;
+  --vc-on-success-container: #0F766E;
 
-  /* Error / Incorrect State (Soft Red) */
-  --vc-error: #BA1A1A;
+  /* Error / Incorrect State (Crimson) */
+  --vc-error: #B91C1C;
   --vc-error-container: #FEF2F2;
-  --vc-on-error-container: #93000A;
+  --vc-on-error-container: #B91C1C;
 
   /* Exam Source Tags (Academic Blue) */
   --vc-exam: #0051AF;
@@ -64,7 +64,7 @@
   --vc-vip-container: #F3E8FF;
 
   /* Shadow */
-  --vc-card-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(15, 23, 42, 0.03);
+  --vc-card-shadow: 0 1px 2px rgba(17, 19, 24, 0.04), 0 1px 3px rgba(17, 19, 24, 0.03);
 }
 
 .dark {

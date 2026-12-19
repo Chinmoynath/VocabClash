@@ -91,47 +91,47 @@ export const Top100HomeCard: React.FC<Top100HomeCardProps> = ({
         soundManager.playTap();
         onOpenTop100();
       }}
-      className="w-full text-left bg-white hover:bg-[#F8FAFC] border border-[#E2E8F0] hover:border-[#9B2F00]/40 shadow-[0_1px_3px_rgba(15,23,42,0.04)] dark:bg-[#12151C] dark:hover:bg-[#171B24] dark:border-[#1F2430] dark:hover:border-[#9A3412]/70 dark:shadow-none active:scale-[0.99] rounded-2xl p-4 sm:p-5 transition-all group cursor-pointer"
+      className="w-full text-left bg-white hover:bg-[#FAF8F5] border border-[#E5E0D8] hover:border-[#C2410C]/40 shadow-[0_1px_3px_rgba(15,23,42,0.04)] dark:bg-[#12151C] dark:hover:bg-[#171B24] dark:border-[#1F2430] dark:hover:border-[#9A3412]/70 dark:shadow-none active:scale-[0.99] rounded-2xl p-4 sm:p-5 transition-all group cursor-pointer"
       aria-label="Open Top 100 high-yield vocabulary"
     >
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-xl bg-[#FFEDE8] border border-[#FED7CC] text-[#9B2F00] group-hover:bg-[#FFE2D9] dark:bg-[#2B160C] dark:border-[#7C2D12]/60 dark:text-[#FB923C] dark:group-hover:bg-[#381C0E] flex items-center justify-center shrink-0 transition-colors">
+          <div className="w-10 h-10 rounded-xl bg-[#FFF7ED] border border-[#FED7CC] text-[#C2410C] group-hover:bg-[#FFE2D9] dark:bg-[#2B160C] dark:border-[#7C2D12]/60 dark:text-[#FB923C] dark:group-hover:bg-[#381C0E] flex items-center justify-center shrink-0 transition-colors">
             <Flame className="w-5 h-5" />
           </div>
-          <h2 className="text-base sm:text-lg font-daybreak-serif font-bold text-[#0F172A] dark:text-[#F8FAFC] tracking-tight truncate">
+          <h2 className="text-base sm:text-lg font-daybreak-serif font-bold text-[#111318] dark:text-[#F8FAFC] tracking-tight truncate">
             Top 100 Vocab
           </h2>
         </div>
 
-        <span className="w-8 h-8 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-[#475569] group-hover:border-[#9B2F00]/35 group-hover:text-[#9B2F00] dark:bg-[#171B24] dark:border-[#262C3A] dark:group-hover:border-[#9A3412]/70 dark:group-hover:text-[#FB923C] dark:text-[#94A3B8] flex items-center justify-center shrink-0 transition-colors">
+        <span className="w-8 h-8 rounded-lg bg-[#FAF8F5] border border-[#E5E0D8] text-[#374151] group-hover:border-[#C2410C]/35 group-hover:text-[#C2410C] dark:bg-[#171B24] dark:border-[#262C3A] dark:group-hover:border-[#9A3412]/70 dark:group-hover:text-[#FB923C] dark:text-[#94A3B8] flex items-center justify-center shrink-0 transition-colors">
           <ChevronRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
         </span>
       </div>
 
-      <div className="mt-3.5 pt-3 border-t border-[#E2E8F0] dark:border-[#1F2430] flex items-center justify-between gap-4 flex-wrap">
+      <div className="mt-3.5 pt-3 border-t border-[#E5E0D8] dark:border-[#1F2430] flex items-center justify-between gap-4 flex-wrap">
         <div className="flex items-center gap-4 text-xs tabular-nums">
           <div>
-            <span className="text-[#64748B] dark:text-[#94A3B8]">Practised </span>
-            <span className="font-bold font-daybreak-mono text-[#0F172A] dark:text-[#F8FAFC]">
+            <span className="text-[#6B7280] dark:text-[#94A3B8]">Practised </span>
+            <span className="font-bold font-daybreak-mono text-[#111318] dark:text-[#F8FAFC]">
               {overview.attempted}/{overview.totalAvailable}
             </span>
           </div>
           <div>
-            <span className="text-[#64748B] dark:text-[#94A3B8]">Mastered </span>
-            <span className="font-bold font-daybreak-mono text-[#006A63] dark:text-[#2DD4BF]">{overview.mastered}</span>
+            <span className="text-[#6B7280] dark:text-[#94A3B8]">Mastered </span>
+            <span className="font-bold font-daybreak-mono text-[#0F766E] dark:text-[#2DD4BF]">{overview.mastered}</span>
           </div>
         </div>
 
-        <span className="text-xs font-semibold text-[#9B2F00] group-hover:text-[#832700] dark:text-[#FB923C] dark:group-hover:text-[#FDBA74] transition-colors">
+        <span className="text-xs font-semibold text-[#C2410C] group-hover:text-[#9A3412] dark:text-[#FB923C] dark:group-hover:text-[#FDBA74] transition-colors">
           {overview.attempted > 0 ? 'Continue Top 100' : 'Explore 4 Collections'}
         </span>
       </div>
 
       {overview.totalAvailable > 0 && (
-        <div className="mt-2.5 h-1.5 w-full rounded-full bg-[#F1F5F9] dark:bg-[#1E2430] overflow-hidden">
+        <div className="mt-2.5 h-1.5 w-full rounded-full bg-[#F3EFE9] dark:bg-[#1E2430] overflow-hidden">
           <div
-            className="h-full rounded-full bg-[#9B2F00] dark:bg-[#C8430D] transition-all duration-300"
+            className="h-full rounded-full bg-[#C2410C] dark:bg-[#C8430D] transition-all duration-300"
             style={{ width: `${overview.progressPercent}%` }}
           />
         </div>

@@ -23,6 +23,26 @@ export const ADMOB_ENABLED: boolean =
 
 /**
  * =======================================================================
+ * INDEPENDENT NATIVE ADMOB BANNER FLAG (MATCH RESULTS SCREEN ONLY)
+ * =======================================================================
+ * Controls ONLY the anchored adaptive banner displayed on the 1v1 Match
+ * Results summary screen (from the 2nd completed match onward, Android
+ * Capacitor only, VIP users excluded).
+ *
+ * Completely independent from ADMOB_ENABLED so video interstitials and
+ * rewarded ads stay disabled unless ADMOB_ENABLED is explicitly enabled.
+ *
+ * Emergency rollback:
+ *   Set VITE_ADMOB_BANNER_ENABLED=false or change the default below to false.
+ * =======================================================================
+ */
+export const ADMOB_BANNER_ENABLED: boolean =
+  typeof import.meta.env.VITE_ADMOB_BANNER_ENABLED !== 'undefined'
+    ? import.meta.env.VITE_ADMOB_BANNER_ENABLED === 'true'
+    : true;
+
+/**
+ * =======================================================================
  * TEMPORARY HOUSE INTERSTITIAL FEATURE FLAG
  * =======================================================================
  * Set to `true` to use the shared VocabClash house interstitial across

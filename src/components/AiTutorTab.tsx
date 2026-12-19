@@ -127,7 +127,7 @@ export const AiTutorTab: React.FC<AiTutorTabProps> = ({
         <div className="w-9 h-9 dark:w-8 dark:h-8 rounded-lg bg-[#F3E8FF] border border-[#E9D5FF] text-[#6D28D9] dark:bg-[#3A190A] dark:border-[#8A4423] dark:text-[#FB923C] flex items-center justify-center shrink-0">
           <Sparkles className="w-4 h-4" />
         </div>
-        <h1 className="font-daybreak-serif dark:font-sans text-[19px] sm:text-xl dark:text-lg font-bold dark:font-semibold text-[#0F172A] dark:text-white tracking-tight whitespace-nowrap">
+        <h1 className="font-daybreak-serif dark:font-sans text-[19px] sm:text-xl dark:text-lg font-bold dark:font-semibold text-[#111318] dark:text-white tracking-tight whitespace-nowrap">
           AI Vocab Mentor
         </h1>
       </div>

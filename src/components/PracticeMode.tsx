@@ -49,6 +49,40 @@ import { formatExamTag } from '../services/jsonPyqParser';
 import { ExamAppearancesBadge } from './ExamAppearancesBadge';
 import { formatRepeatCount } from '../utils/questionFingerprint';
 import { getAdaptiveQuestionTextClass } from '../utils/questionTypography';
+
+const QUESTION_TYPE_HIGHLIGHT_REGEX =
+  /\b(one-word\s+substitution|one\s+word\s+substitution|one-word|one\s+word|idioms?\s*(?:and|\/|or)\s*phrases?|idioms?|proverbs?|antonyms?|opposite\s+in\s+meaning|opposite|synonyms?|same\s+in\s+meaning|similar\s+in\s+meaning|correctly\s+spelt|incorrectly\s+spelt|mis-?spelt|correct\s+spelling|spelling)\b/gi;
+
+function renderHighlightedInstruction(text: string): React.ReactNode {
+  const source = text || 'Select the correct option:';
+  const parts: React.ReactNode[] = [];
+  let lastIndex = 0;
+  QUESTION_TYPE_HIGHLIGHT_REGEX.lastIndex = 0;
+
+  let match: RegExpExecArray | null;
+  while ((match = QUESTION_TYPE_HIGHLIGHT_REGEX.exec(source)) !== null) {
+    if (match.index > lastIndex) {
+      parts.push(source.slice(lastIndex, match.index));
+    }
+    const token = match[0];
+    parts.push(
+      <span
+        key={`${match.index}-${token}`}
+        className="font-bold text-[#111318] dark:text-[#FBBF24]"
+      >
+        {token}
+      </span>
+    );
+    lastIndex = match.index + token.length;
+  }
+
+  if (lastIndex < source.length) {
+    parts.push(source.slice(lastIndex));
+  }
+
+  return parts.length > 0 ? parts : source;
+}
+
 import { resolveCardEducation } from '../utils/questionEducationResolver';
 import { QuestionSolutionBreakdown } from './QuestionSolutionBreakdown';
 import { isAndroidCapacitor } from '../utils/platform';
@@ -1238,7 +1272,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
       {/* Custom Coaching Drill Completion Summary */}
       {customDrillCompleted ? (
         isSscTop100 ? (
-          <div className="bg-white dark:bg-[#111318] border border-[#E2E8F0] dark:border-[#8A4423] rounded-3xl p-6 sm:p-8 text-center space-y-5 shadow-md dark:shadow-none">
+          <div className="bg-white dark:bg-[#111318] border border-[#E5E0D8] dark:border-[#8A4423] rounded-3xl p-6 sm:p-8 text-center space-y-5 shadow-md dark:shadow-none">
             <div className="w-20 h-20 rounded-2xl bg-[#FEF3C7] text-[#B45309] dark:bg-[#3A190A] dark:border dark:border-[#8A4423] dark:text-[#FBBF24] mx-auto flex items-center justify-center shadow-sm dark:shadow-none">
               <Trophy className="w-10 h-10 stroke-[2.2]" />
             </div>
@@ -1247,22 +1281,22 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                 <Flame className="w-3.5 h-3.5 fill-[#D97706] dark:fill-[#FBBF24]" />
                 SSC TOP 100 DRILL COMPLETED
               </div>
-              <h3 className="text-2xl sm:text-3xl font-daybreak-serif font-bold text-[#0F172A] dark:text-white">
+              <h3 className="text-2xl sm:text-3xl font-daybreak-serif font-bold text-[#111318] dark:text-white">
                 {customSessionTitle || 'Top 100 Drill Completed'}
               </h3>
-              <p className="text-xs sm:text-sm text-[#475569] dark:text-[#9CA3AF] max-w-md mx-auto">
+              <p className="text-xs sm:text-sm text-[#374151] dark:text-[#9CA3AF] max-w-md mx-auto">
                 You've solved all 100 high-frequency questions from TCS & Eduquity exam shifts.
               </p>
             </div>
 
             {/* Performance Grid with Right %, Wrong %, Solved */}
             <div className="grid grid-cols-3 gap-2.5 sm:gap-3 max-w-md mx-auto">
-              <div className="bg-[#E6F7F5] dark:bg-[#0D2C28] border border-[#B2E3DD] dark:border-[#14B8A6] p-3 rounded-2xl">
-                <div className="text-[11px] font-bold text-[#006A63] dark:text-[#2DD4BF] uppercase tracking-wider flex items-center justify-center gap-1">
+              <div className="bg-[#F0FDFA] dark:bg-[#0D2C28] border border-[#5EEAD4] dark:border-[#14B8A6] p-3 rounded-2xl">
+                <div className="text-[11px] font-bold text-[#0F766E] dark:text-[#2DD4BF] uppercase tracking-wider flex items-center justify-center gap-1">
                   <CheckCircle2 className="w-3.5 h-3.5" />
                   Right %
                 </div>
-                <div className="text-xl sm:text-2xl font-daybreak-mono font-black text-[#006A63] dark:text-[#2DD4BF] mt-1 tabular-nums">
+                <div className="text-xl sm:text-2xl font-daybreak-mono font-black text-[#0F766E] dark:text-[#2DD4BF] mt-1 tabular-nums">
                   {liveRightPercent}%
                 </div>
                 <div className="text-[11px] font-semibold text-[#003733] dark:text-[#D1D5DB] mt-0.5">
@@ -1270,12 +1304,12 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                 </div>
               </div>
 
-              <div className="bg-[#FEF2F2] dark:bg-[#331517] border border-[#FECACA] dark:border-[#DC2626] p-3 rounded-2xl">
-                <div className="text-[11px] font-bold text-[#BA1A1A] dark:text-[#F87171] uppercase tracking-wider flex items-center justify-center gap-1">
+              <div className="bg-[#FEF2F2] dark:bg-[#331517] border border-[#FCA5A5] dark:border-[#DC2626] p-3 rounded-2xl">
+                <div className="text-[11px] font-bold text-[#B91C1C] dark:text-[#F87171] uppercase tracking-wider flex items-center justify-center gap-1">
                   <XCircle className="w-3.5 h-3.5" />
                   Wrong %
                 </div>
-                <div className="text-xl sm:text-2xl font-daybreak-mono font-black text-[#BA1A1A] dark:text-[#F87171] mt-1 tabular-nums">
+                <div className="text-xl sm:text-2xl font-daybreak-mono font-black text-[#B91C1C] dark:text-[#F87171] mt-1 tabular-nums">
                   {liveWrongPercent}%
                 </div>
                 <div className="text-[11px] font-semibold text-[#93000A] dark:text-[#D1D5DB] mt-0.5">
@@ -1288,7 +1322,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                   <Award className="w-3.5 h-3.5" />
                   Solved
                 </div>
-                <div className="text-xl sm:text-2xl font-daybreak-mono font-black text-[#9B2F00] dark:text-[#FBBF24] mt-1 tabular-nums">
+                <div className="text-xl sm:text-2xl font-daybreak-mono font-black text-[#C2410C] dark:text-[#FBBF24] mt-1 tabular-nums">
                   100/100
                 </div>
                 <div className="text-[11px] font-semibold text-[#78350F] dark:text-[#D1D5DB] mt-0.5">
@@ -1316,9 +1350,9 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                     }
                   }
                 }}
-                className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-[#F1F5F9] hover:bg-[#E2E8F0] text-[#0F172A] border border-[#E2E8F0] dark:bg-[#181B22] dark:hover:bg-[#222630] dark:text-white font-bold text-xs dark:border-[#272B36] transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-[#F3EFE9] hover:bg-[#EAE3D8] text-[#111318] border border-[#E5E0D8] dark:bg-[#181B22] dark:hover:bg-[#222630] dark:text-white font-bold text-xs dark:border-[#272B36] transition-all flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                <RotateCcw className="w-3.5 h-3.5 text-[#9B2F00] dark:text-[#FB923C]" />
+                <RotateCcw className="w-3.5 h-3.5 text-[#C2410C] dark:text-[#FB923C]" />
                 Start Again
               </button>
 
@@ -1328,7 +1362,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                     soundManager.playTap();
                     onReviewMistakes();
                   }}
-                  className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-[#FEF2F2] hover:bg-[#FEE2E2] border border-[#FECACA] text-[#BA1A1A] dark:bg-[#331517] dark:hover:bg-[#441A1D] dark:border-[#DC2626] dark:text-[#F87171] font-bold text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-[#FEF2F2] hover:bg-[#FEE2E2] border border-[#FCA5A5] text-[#B91C1C] dark:bg-[#331517] dark:hover:bg-[#441A1D] dark:border-[#DC2626] dark:text-[#F87171] font-bold text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <BookOpen className="w-3.5 h-3.5" />
                   Review Mistakes
@@ -1341,7 +1375,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                     soundManager.playTap();
                     onExitCustomQueue();
                   }}
-                  className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-[#9B2F00] hover:bg-[#832700] text-white dark:bg-[#C2410C] dark:hover:bg-[#D94E14] dark:text-white font-bold text-xs shadow-sm dark:shadow-none transition-all flex items-center justify-center gap-1 cursor-pointer"
+                  className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-[#C2410C] hover:bg-[#9A3412] text-white dark:bg-[#C2410C] dark:hover:bg-[#D94E14] dark:text-white font-bold text-xs shadow-sm dark:shadow-none transition-all flex items-center justify-center gap-1 cursor-pointer"
                 >
                   Arena Home
                   <ChevronRight className="w-3.5 h-3.5" />
@@ -1350,7 +1384,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
             </div>
           </div>
         ) : (
-          <div className="bg-white dark:bg-[#111318] border border-[#E2E8F0] dark:border-[#272B36] rounded-3xl p-6 sm:p-8 text-center space-y-5 shadow-md dark:shadow-none">
+          <div className="bg-white dark:bg-[#111318] border border-[#E5E0D8] dark:border-[#272B36] rounded-3xl p-6 sm:p-8 text-center space-y-5 shadow-md dark:shadow-none">
             <div className="w-16 h-16 rounded-2xl bg-[#F3E8FF] border border-[#E9D5FF] text-[#6D28D9] dark:bg-[#3A190A] dark:border-[#8A4423] dark:text-[#FB923C] mx-auto flex items-center justify-center">
               <Sparkles className="w-8 h-8" />
             </div>
@@ -1359,20 +1393,20 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                 <Target className="w-3.5 h-3.5 text-[#6D28D9] dark:text-[#FB923C]" />
                 {displayBadge} COMPLETED
               </div>
-              <h3 className="text-xl sm:text-2xl font-daybreak-serif font-bold text-[#0F172A] dark:text-white">
+              <h3 className="text-xl sm:text-2xl font-daybreak-serif font-bold text-[#111318] dark:text-white">
                 {displayTitle || 'Targeted Coaching Drill Complete!'}
               </h3>
-              <p className="text-xs sm:text-sm text-[#475569] dark:text-[#9CA3AF] max-w-md mx-auto">
+              <p className="text-xs sm:text-sm text-[#374151] dark:text-[#9CA3AF] max-w-md mx-auto">
                 You've successfully completed this targeted weak areas session. Spaced repetition memory levels and category accuracy have been refreshed.
               </p>
             </div>
             <div className="grid grid-cols-3 gap-2.5 sm:gap-3 max-w-md mx-auto">
-              <div className="bg-[#E6F7F5] dark:bg-[#0D2C28] border border-[#B2E3DD] dark:border-[#14B8A6] p-3 rounded-2xl">
-                <div className="text-[11px] font-bold text-[#006A63] dark:text-[#2DD4BF] uppercase tracking-wider flex items-center justify-center gap-1">
+              <div className="bg-[#F0FDFA] dark:bg-[#0D2C28] border border-[#5EEAD4] dark:border-[#14B8A6] p-3 rounded-2xl">
+                <div className="text-[11px] font-bold text-[#0F766E] dark:text-[#2DD4BF] uppercase tracking-wider flex items-center justify-center gap-1">
                   <CheckCircle2 className="w-3.5 h-3.5" />
                   Right %
                 </div>
-                <div className="text-xl sm:text-2xl font-daybreak-mono font-black text-[#006A63] dark:text-[#2DD4BF] mt-1 tabular-nums">
+                <div className="text-xl sm:text-2xl font-daybreak-mono font-black text-[#0F766E] dark:text-[#2DD4BF] mt-1 tabular-nums">
                   {liveRightPercent}%
                 </div>
                 <div className="text-[11px] font-semibold text-[#003733] dark:text-[#D1D5DB] mt-0.5">
@@ -1380,12 +1414,12 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                 </div>
               </div>
 
-              <div className="bg-[#FEF2F2] dark:bg-[#331517] border border-[#FECACA] dark:border-[#DC2626] p-3 rounded-2xl">
-                <div className="text-[11px] font-bold text-[#BA1A1A] dark:text-[#F87171] uppercase tracking-wider flex items-center justify-center gap-1">
+              <div className="bg-[#FEF2F2] dark:bg-[#331517] border border-[#FCA5A5] dark:border-[#DC2626] p-3 rounded-2xl">
+                <div className="text-[11px] font-bold text-[#B91C1C] dark:text-[#F87171] uppercase tracking-wider flex items-center justify-center gap-1">
                   <XCircle className="w-3.5 h-3.5" />
                   Wrong %
                 </div>
-                <div className="text-xl sm:text-2xl font-daybreak-mono font-black text-[#BA1A1A] dark:text-[#F87171] mt-1 tabular-nums">
+                <div className="text-xl sm:text-2xl font-daybreak-mono font-black text-[#B91C1C] dark:text-[#F87171] mt-1 tabular-nums">
                   {liveWrongPercent}%
                 </div>
                 <div className="text-[11px] font-semibold text-[#93000A] dark:text-[#D1D5DB] mt-0.5">
@@ -1425,7 +1459,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                     }
                   }
                 }}
-                className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-[#9B2F00] hover:bg-[#832700] dark:bg-[#C2410C] dark:hover:bg-[#D94E14] text-white font-bold text-xs shadow-sm dark:shadow-none transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-[#C2410C] hover:bg-[#9A3412] dark:bg-[#C2410C] dark:hover:bg-[#D94E14] text-white font-bold text-xs shadow-sm dark:shadow-none transition-all flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5 text-white/90" />
                 Train More Weak Areas
@@ -1437,7 +1471,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                     soundManager.playTap();
                     onReviewMistakes();
                   }}
-                  className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-[#FEF2F2] hover:bg-[#FEE2E2] border border-[#FECACA] text-[#BA1A1A] dark:bg-[#331517] dark:hover:bg-[#441A1D] dark:border-[#DC2626] dark:text-[#F87171] font-bold text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-[#FEF2F2] hover:bg-[#FEE2E2] border border-[#FCA5A5] text-[#B91C1C] dark:bg-[#331517] dark:hover:bg-[#441A1D] dark:border-[#DC2626] dark:text-[#F87171] font-bold text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <BookOpen className="w-3.5 h-3.5" />
                   Review Mistakes
@@ -1450,7 +1484,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                     soundManager.playTap();
                     onExitCustomQueue();
                   }}
-                  className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-[#F1F5F9] hover:bg-[#E2E8F0] text-[#0F172A] border border-[#E2E8F0] dark:bg-[#181B22] dark:hover:bg-[#222630] dark:text-[#D1D5DB] text-xs font-bold dark:border-[#272B36] transition-all flex items-center justify-center gap-1 cursor-pointer"
+                  className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-[#F3EFE9] hover:bg-[#EAE3D8] text-[#111318] border border-[#E5E0D8] dark:bg-[#181B22] dark:hover:bg-[#222630] dark:text-[#D1D5DB] text-xs font-bold dark:border-[#272B36] transition-all flex items-center justify-center gap-1 cursor-pointer"
                 >
                   Return to AI Coach
                   <ChevronRight className="w-3.5 h-3.5" />
@@ -1489,11 +1523,11 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                   }`}>
                     {displayBadge}
                   </span>
-                  <span className="text-[11px] font-semibold text-[#64748B] dark:text-[#9CA3AF] hidden sm:inline">
+                  <span className="text-[11px] font-semibold text-[#6B7280] dark:text-[#9CA3AF] hidden sm:inline">
                     {isSscTop100 ? 'TCS & Eduquity PYQ Bank' : 'AI Adaptive Coaching • Weak Area Focus'}
                   </span>
                 </div>
-                <h3 className="text-sm sm:text-base font-black text-[#0F172A] dark:text-white truncate mt-0.5">
+                <h3 className="text-sm sm:text-base font-black text-[#111318] dark:text-white truncate mt-0.5">
                   {displayTitle}
                 </h3>
               </div>
@@ -1506,10 +1540,10 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                   <span>{streak}x</span>
                 </div>
               )}
-              <div className={`flex items-center gap-1 bg-[#F8FAFC] dark:bg-[#181B22] border px-2.5 py-1 rounded-xl text-xs ${
+              <div className={`flex items-center gap-1 bg-[#FAF8F5] dark:bg-[#181B22] border px-2.5 py-1 rounded-xl text-xs ${
                 isSscTop100 ? 'border-[#FDE68A] dark:border-[#272B36]' : 'border-[#E9D5FF] dark:border-[#272B36]'
               }`}>
-                <span className="text-[10px] font-bold text-[#64748B] dark:text-[#9CA3AF] uppercase">PYQ</span>
+                <span className="text-[10px] font-bold text-[#6B7280] dark:text-[#9CA3AF] uppercase">PYQ</span>
                 <span className={`font-daybreak-mono font-black ${isSscTop100 ? 'text-[#B45309] dark:text-[#FBBF24]' : 'text-[#6D28D9] dark:text-[#FBBF24]'}`}>
                   {pyqScore} pts
                 </span>
@@ -1520,7 +1554,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                     soundManager.playTap();
                     onExitCustomQueue();
                   }}
-                  className="text-xs font-bold px-3 py-1 rounded-xl bg-[#F1F5F9] hover:bg-[#E2E8F0] text-[#0F172A] border border-[#E2E8F0] dark:bg-[#181B22] dark:hover:bg-[#222630] dark:text-[#D1D5DB] dark:hover:text-white dark:border-[#272B36] transition-colors cursor-pointer"
+                  className="text-xs font-bold px-3 py-1 rounded-xl bg-[#F3EFE9] hover:bg-[#EAE3D8] text-[#111318] border border-[#E5E0D8] dark:bg-[#181B22] dark:hover:bg-[#222630] dark:text-[#D1D5DB] dark:hover:text-white dark:border-[#272B36] transition-colors cursor-pointer"
                 >
                   Exit Drill
                 </button>
@@ -1529,26 +1563,26 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
           </div>
 
           {/* Drill Progress & Live Right/Wrong Stats Bar */}
-          <div className="bg-[#F8FAFC] dark:bg-[#181B22] border border-[#E2E8F0] dark:border-[#272B36] rounded-xl p-2.5 space-y-2">
+          <div className="bg-[#FAF8F5] dark:bg-[#181B22] border border-[#E5E0D8] dark:border-[#272B36] rounded-xl p-2.5 space-y-2">
             <div className="flex items-center justify-between text-xs">
               <div className="flex items-center gap-2">
                 <span className={`font-black flex items-center gap-1 ${
-                  isSscTop100 ? 'text-[#9B2F00] dark:text-[#FB923C]' : 'text-[#6D28D9] dark:text-[#FB923C]'
+                  isSscTop100 ? 'text-[#C2410C] dark:text-[#FB923C]' : 'text-[#6D28D9] dark:text-[#FB923C]'
                 }`}>
                   <BookOpen className="w-3.5 h-3.5" />
                   Question {currentDrillQuestionNum} of {totalCustomQuestions}
                 </span>
-                <span className="text-[#CBD5E1] dark:text-[#3E4454]">•</span>
-                <span className="text-[#475569] dark:text-[#9CA3AF] font-semibold text-[11px]">
-                  Drill Progress: <b className="text-[#0F172A] dark:text-white">{currentDrillSolvedCount}/{totalCustomQuestions}</b>
+                <span className="text-[#D1C7B8] dark:text-[#3E4454]">•</span>
+                <span className="text-[#374151] dark:text-[#9CA3AF] font-semibold text-[11px]">
+                  Drill Progress: <b className="text-[#111318] dark:text-white">{currentDrillSolvedCount}/{totalCustomQuestions}</b>
                 </span>
               </div>
               <div className="flex items-center gap-3 text-[11px] font-bold">
-                <span className="text-[#006A63] dark:text-[#2DD4BF] flex items-center gap-1">
+                <span className="text-[#0F766E] dark:text-[#2DD4BF] flex items-center gap-1">
                   <CheckCircle2 className="w-3.5 h-3.5" />
                   {liveCorrectCount} Right ({liveRightPercent}%)
                 </span>
-                <span className="text-[#BA1A1A] dark:text-[#F87171] flex items-center gap-1">
+                <span className="text-[#B91C1C] dark:text-[#F87171] flex items-center gap-1">
                   <XCircle className="w-3.5 h-3.5" />
                   {liveMistakeCount} Wrong ({liveWrongPercent}%)
                 </span>
@@ -1556,10 +1590,10 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
             </div>
 
             {/* Progress Bar */}
-            <div className="w-full bg-[#E2E8F0] dark:bg-[#272B36] rounded-full h-1.5 overflow-hidden">
+            <div className="w-full bg-[#E5E0D8] dark:bg-[#272B36] rounded-full h-1.5 overflow-hidden">
               <div
                 className={`h-full rounded-full transition-all duration-300 ${
-                  isSscTop100 ? 'bg-[#9B2F00] dark:bg-[#C2410C]' : 'bg-[#6D28D9] dark:bg-[#C2410C]'
+                  isSscTop100 ? 'bg-[#C2410C] dark:bg-[#C2410C]' : 'bg-[#6D28D9] dark:bg-[#C2410C]'
                 }`}
                 style={{ width: `${drillProgressPercent}%` }}
               />
@@ -1571,11 +1605,11 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
           {/* Header */}
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <h2 className="text-sm sm:text-base font-extrabold text-[#0F172A] dark:text-white flex items-center gap-1.5 truncate">
-                <Target className="w-4 h-4 sm:w-5 sm:h-5 text-[#9B2F00] dark:text-[#FB923C] shrink-0" />
+              <h2 className="text-sm sm:text-base font-extrabold text-[#111318] dark:text-white flex items-center gap-1.5 truncate">
+                <Target className="w-4 h-4 sm:w-5 sm:h-5 text-[#C2410C] dark:text-[#FB923C] shrink-0" />
                 <span>PYQ Endless Drill</span>
               </h2>
-              <p className="text-[11px] sm:text-xs text-[#64748B] dark:text-[#9CA3AF] truncate">
+              <p className="text-[11px] sm:text-xs text-[#6B7280] dark:text-[#9CA3AF] truncate">
                 24,000+ Govt Exam PYQ Pool with Adaptive Spaced Repetition & Option Analysis
               </p>
             </div>
@@ -1609,14 +1643,14 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                     showFilterGuidance && !isFilterOpen
                       ? 'bg-[#FEF3C7] border-[#D97706] text-[#B45309] ring-2 ring-[#F59E0B]/40 dark:bg-[#2E2008] dark:border-[#FBBF24] dark:text-[#FBBF24] dark:ring-[#FBBF24]/50'
                       : isFilterOpen || normalizeFilterToFamily(exam) !== 'all'
-                      ? 'bg-[#FFEDE8] border-[#9B2F00]/40 text-[#9B2F00] dark:bg-[#3A190A] dark:border-[#8A4423] dark:text-[#FB923C]'
-                      : 'bg-white hover:bg-[#F1F5F9] border-[#E2E8F0] text-[#0F172A] dark:bg-[#181B22] dark:hover:bg-[#222630] dark:border-[#272B36] dark:text-[#D1D5DB] dark:hover:text-white'
+                      ? 'bg-[#FFF7ED] border-[#C2410C]/40 text-[#C2410C] dark:bg-[#3A190A] dark:border-[#8A4423] dark:text-[#FB923C]'
+                      : 'bg-white hover:bg-[#F3EFE9] border-[#E5E0D8] text-[#111318] dark:bg-[#181B22] dark:hover:bg-[#222630] dark:border-[#272B36] dark:text-[#D1D5DB] dark:hover:text-white'
                   }`}
                   title="Filter Exam Board & Vocab Section"
                   aria-expanded={isFilterOpen}
                   aria-haspopup="true"
                 >
-                  <Filter className="w-3.5 h-3.5 text-[#9B2F00] dark:text-[#FB923C] shrink-0" />
+                  <Filter className="w-3.5 h-3.5 text-[#C2410C] dark:text-[#FB923C] shrink-0" />
                   <span className="text-[11px] font-bold whitespace-nowrap">
                     {normalizeFilterToFamily(exam) === 'all'
                       ? 'All Exams'
@@ -1628,7 +1662,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                       ? 'Banking'
                       : 'Defence'}
                   </span>
-                  <ChevronDown className={`w-3 h-3 text-[#64748B] dark:text-[#9CA3AF] transition-transform duration-200 shrink-0 ${isFilterOpen ? 'rotate-180 text-[#9B2F00] dark:text-[#FB923C]' : ''}`} />
+                  <ChevronDown className={`w-3 h-3 text-[#6B7280] dark:text-[#9CA3AF] transition-transform duration-200 shrink-0 ${isFilterOpen ? 'rotate-180 text-[#C2410C] dark:text-[#FB923C]' : ''}`} />
                 </button>
 
                 {/* 🎯 Subtle Animated Filter Guidance Pointer (Target / Exam Filter Education) */}
@@ -1647,19 +1681,19 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                     }}
                   >
                     {/* Pulsing Upward Pointer Arrow */}
-                    <div className="mr-5 mb-1 text-[#9B2F00] dark:text-[#FBBF24] animate-bounce flex items-center justify-center">
+                    <div className="mr-5 mb-1 text-[#C2410C] dark:text-[#FBBF24] animate-bounce flex items-center justify-center">
                       <svg className="w-5 h-5 drop-shadow-[0_2px_6px_rgba(155,47,0,0.35)] dark:drop-shadow-[0_2px_8px_rgba(251,191,36,0.5)]" viewBox="0 0 24 24" fill="currentColor">
                         <path d="M12 3L4 11h5v10h6V11h5L12 3z" />
                       </svg>
                     </div>
 
                     {/* Compact Explanatory Tooltip Card */}
-                    <div className="bg-white dark:bg-[#111318] border border-[#9B2F00]/40 dark:border-[#8A4423] rounded-xl p-2 sm:p-2.5 shadow-xl dark:shadow-[0_12px_32px_rgba(0,0,0,0.85)] text-right backdrop-blur-md max-w-[210px] sm:max-w-[240px] cursor-pointer hover:border-[#9B2F00] dark:hover:border-[#FB923C] transition-all ring-1 ring-[#9B2F00]/15 dark:ring-[#8A4423]/40 active:scale-95">
-                      <div className="text-[11px] font-extrabold text-[#9B2F00] dark:text-[#FBBF24] flex items-center justify-end gap-1">
+                    <div className="bg-white dark:bg-[#111318] border border-[#C2410C]/40 dark:border-[#8A4423] rounded-xl p-2 sm:p-2.5 shadow-xl dark:shadow-[0_12px_32px_rgba(0,0,0,0.85)] text-right backdrop-blur-md max-w-[210px] sm:max-w-[240px] cursor-pointer hover:border-[#C2410C] dark:hover:border-[#FB923C] transition-all ring-1 ring-[#C2410C]/15 dark:ring-[#8A4423]/40 active:scale-95">
+                      <div className="text-[11px] font-extrabold text-[#C2410C] dark:text-[#FBBF24] flex items-center justify-end gap-1">
                         <span>Tap to choose target exam</span>
-                        <Target className="w-3 h-3 text-[#9B2F00] dark:text-[#FB923C] shrink-0" />
+                        <Target className="w-3 h-3 text-[#C2410C] dark:text-[#FB923C] shrink-0" />
                       </div>
-                      <div className="text-[10px] text-[#475569] dark:text-[#D1D5DB] mt-0.5 leading-snug">
+                      <div className="text-[10px] text-[#374151] dark:text-[#D1D5DB] mt-0.5 leading-snug">
                         Filter by SSC, Banking, Defence, or DSSSB
                       </div>
                     </div>
@@ -1670,12 +1704,12 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                 {isFilterOpen && (
                   <div
                     id="practice-filter-dropdown"
-                    className="absolute right-0 top-full mt-1.5 z-50 w-72 max-w-[calc(100vw-2rem)] sm:w-80 bg-white dark:bg-[#111318] border border-[#E2E8F0] dark:border-[#272B36] rounded-2xl shadow-xl dark:shadow-2xl p-3 sm:p-3.5 backdrop-blur-xl animate-in fade-in zoom-in-95 duration-150 space-y-3"
+                    className="absolute right-0 top-full mt-1.5 z-50 w-72 max-w-[calc(100vw-2rem)] sm:w-80 bg-white dark:bg-[#111318] border border-[#E5E0D8] dark:border-[#272B36] rounded-2xl shadow-xl dark:shadow-2xl p-3 sm:p-3.5 backdrop-blur-xl animate-in fade-in zoom-in-95 duration-150 space-y-3"
                   >
                     {/* Header */}
-                    <div className="flex items-center justify-between border-b border-[#E2E8F0] dark:border-[#272B36] pb-2">
-                      <div className="flex items-center gap-1.5 text-xs font-bold text-[#0F172A] dark:text-white">
-                        <Filter className="w-3.5 h-3.5 text-[#9B2F00] dark:text-[#FB923C]" />
+                    <div className="flex items-center justify-between border-b border-[#E5E0D8] dark:border-[#272B36] pb-2">
+                      <div className="flex items-center gap-1.5 text-xs font-bold text-[#111318] dark:text-white">
+                        <Filter className="w-3.5 h-3.5 text-[#C2410C] dark:text-[#FB923C]" />
                         <span>Filter PYQ Pool</span>
                       </div>
                       <button
@@ -1684,7 +1718,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                           soundManager.playTap();
                           setIsFilterOpen(false);
                         }}
-                        className="p-1 rounded-lg hover:bg-[#F1F5F9] text-[#64748B] hover:text-[#0F172A] dark:hover:bg-[#181B22] dark:text-[#9CA3AF] dark:hover:text-white text-xs transition-colors cursor-pointer active:scale-95"
+                        className="p-1 rounded-lg hover:bg-[#F3EFE9] text-[#6B7280] hover:text-[#111318] dark:hover:bg-[#181B22] dark:text-[#9CA3AF] dark:hover:text-white text-xs transition-colors cursor-pointer active:scale-95"
                         aria-label="Close Filter"
                       >
                         <X className="w-3.5 h-3.5" />
@@ -1693,12 +1727,12 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
 
                     {/* Target Exam Family Selector */}
                     <div className="space-y-1.5">
-                      <div className="flex items-center justify-between text-[11px] font-bold text-[#0F172A] dark:text-[#D1D5DB]">
+                      <div className="flex items-center justify-between text-[11px] font-bold text-[#111318] dark:text-[#D1D5DB]">
                         <span className="flex items-center gap-1">
-                          <Target className="w-3 h-3 text-[#9B2F00] dark:text-[#FB923C]" />
+                          <Target className="w-3 h-3 text-[#C2410C] dark:text-[#FB923C]" />
                           Target Exam:
                         </span>
-                        <span className="text-[10px] text-[#9B2F00] dark:text-[#FBBF24] font-daybreak-mono font-semibold">
+                        <span className="text-[10px] text-[#C2410C] dark:text-[#FBBF24] font-daybreak-mono font-semibold">
                           {normalizeFilterToFamily(pendingExam) === 'all'
                             ? 'All Board PYQs'
                             : `${normalizeFilterToFamily(pendingExam).toUpperCase()} PYQ Bank`}
@@ -1719,8 +1753,8 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                               }}
                               className={`px-2.5 py-1.5 rounded-xl border text-xs font-bold transition-all text-center cursor-pointer flex items-center justify-center gap-1 active:scale-95 ${
                                 isSelected
-                                  ? 'bg-[#9B2F00] border-[#9B2F00] text-white font-bold shadow-xs dark:bg-[#C2410C] dark:border-[#C2410C] dark:text-white dark:shadow-none'
-                                  : 'bg-[#F8FAFC] border-[#E2E8F0] text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A] dark:bg-[#181B22] dark:border-[#272B36] dark:text-[#D1D5DB] dark:hover:bg-[#222630] dark:hover:text-white'
+                                  ? 'bg-[#C2410C] border-[#C2410C] text-white font-bold shadow-xs dark:bg-[#C2410C] dark:border-[#C2410C] dark:text-white dark:shadow-none'
+                                  : 'bg-[#FAF8F5] border-[#E5E0D8] text-[#374151] hover:bg-[#F3EFE9] hover:text-[#111318] dark:bg-[#181B22] dark:border-[#272B36] dark:text-[#D1D5DB] dark:hover:bg-[#222630] dark:hover:text-white'
                               }`}
                             >
                               {isSelected && <Check className="w-3 h-3 text-white stroke-[3] shrink-0" />}
@@ -1732,8 +1766,8 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
 
                       {/* Included Sub-Exam Preview Tags */}
                       {normalizeFilterToFamily(pendingExam) !== 'all' && EXAM_FAMILY_SUB_TAGS[normalizeFilterToFamily(pendingExam)]?.length > 0 && (
-                        <div className="pt-1.5 bg-[#F8FAFC] dark:bg-[#181B22] border border-[#E2E8F0] dark:border-[#272B36] rounded-xl p-2 space-y-1">
-                          <span className="text-[10px] uppercase font-bold tracking-wider text-[#64748B] dark:text-[#9CA3AF] block">
+                        <div className="pt-1.5 bg-[#FAF8F5] dark:bg-[#181B22] border border-[#E5E0D8] dark:border-[#272B36] rounded-xl p-2 space-y-1">
+                          <span className="text-[10px] uppercase font-bold tracking-wider text-[#6B7280] dark:text-[#9CA3AF] block">
                             Included In {normalizeFilterToFamily(pendingExam).toUpperCase()}:
                           </span>
                           <div className="flex flex-wrap gap-1">
@@ -1751,13 +1785,13 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                     </div>
 
                     {/* Vocab Section / Category Option */}
-                    <div className="space-y-1.5 border-t border-[#E2E8F0] dark:border-[#272B36] pt-2.5">
-                      <div className="flex items-center justify-between text-[11px] font-bold text-[#0F172A] dark:text-[#D1D5DB]">
+                    <div className="space-y-1.5 border-t border-[#E5E0D8] dark:border-[#272B36] pt-2.5">
+                      <div className="flex items-center justify-between text-[11px] font-bold text-[#111318] dark:text-[#D1D5DB]">
                         <span className="flex items-center gap-1">
-                          <Layers className="w-3 h-3 text-[#006A63] dark:text-[#2DD4BF]" />
+                          <Layers className="w-3 h-3 text-[#0F766E] dark:text-[#2DD4BF]" />
                           Vocab Category:
                         </span>
-                        <span className="text-[10px] text-[#006A63] dark:text-[#2DD4BF] font-daybreak-mono">
+                        <span className="text-[10px] text-[#0F766E] dark:text-[#2DD4BF] font-daybreak-mono">
                           {pendingCategory === 'mixed' ? 'All PYQs' : pendingCategory.toUpperCase()}
                         </span>
                       </div>
@@ -1781,8 +1815,8 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                               }}
                               className={`px-2 py-1.5 rounded-lg border text-[11px] font-bold transition-all text-center cursor-pointer active:scale-95 flex items-center justify-center gap-1 ${
                                 isSelected
-                                  ? 'bg-[#006A63] border-[#006A63] text-white font-bold shadow-xs dark:bg-[#0F766E] dark:border-[#14B8A6] dark:text-white'
-                                  : 'bg-[#F8FAFC] border-[#E2E8F0] text-[#475569] hover:text-[#0F172A] dark:bg-[#181B22] dark:border-[#272B36] dark:text-[#9CA3AF] dark:hover:text-white'
+                                  ? 'bg-[#0F766E] border-[#0F766E] text-white font-bold shadow-xs dark:bg-[#0F766E] dark:border-[#14B8A6] dark:text-white'
+                                  : 'bg-[#FAF8F5] border-[#E5E0D8] text-[#374151] hover:text-[#111318] dark:bg-[#181B22] dark:border-[#272B36] dark:text-[#9CA3AF] dark:hover:text-white'
                               }`}
                             >
                               {isSelected && <Check className="w-2.5 h-2.5 stroke-[3] text-white shrink-0" />}
@@ -1794,7 +1828,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                     </div>
 
                     {/* Footer Apply & Close Button with Real Click Feedback */}
-                    <div className="pt-2 border-t border-[#E2E8F0] dark:border-[#272B36]">
+                    <div className="pt-2 border-t border-[#E5E0D8] dark:border-[#272B36]">
                       <button
                         type="button"
                         id="apply-filter-button"
@@ -1807,7 +1841,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                             setIsAppliedAnimation(false);
                           }, 200);
                         }}
-                        className="w-full py-2.5 px-4 rounded-xl bg-[#9B2F00] hover:bg-[#832700] text-white dark:bg-[#C2410C] dark:hover:bg-[#D94E14] active:scale-[0.97] active:brightness-90 dark:text-white text-xs sm:text-sm font-bold shadow-sm dark:shadow-none border border-transparent transition-all duration-150 cursor-pointer flex items-center justify-center gap-2 select-none"
+                        className="w-full py-2.5 px-4 rounded-xl bg-[#C2410C] hover:bg-[#9A3412] text-white dark:bg-[#C2410C] dark:hover:bg-[#D94E14] active:scale-[0.97] active:brightness-90 dark:text-white text-xs sm:text-sm font-bold shadow-sm dark:shadow-none border border-transparent transition-all duration-150 cursor-pointer flex items-center justify-center gap-2 select-none"
                       >
                         {isAppliedAnimation ? (
                           <>
@@ -1835,7 +1869,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                   }
                 }}
                 id="practice-stats-button"
-                className="flex items-center gap-1.5 bg-white hover:bg-[#F8FAFC] border border-[#E2E8F0] hover:border-[#CBD5E1] dark:bg-[#181B22] dark:hover:bg-[#222630] dark:border-[#272B36] dark:hover:border-[#8A4423] px-2 sm:px-2.5 py-1.5 rounded-xl shadow-xs dark:shadow-none transition-all group active:scale-95 cursor-pointer shrink-0"
+                className="flex items-center gap-1.5 bg-white hover:bg-[#FAF8F5] border border-[#E5E0D8] hover:border-[#D1C7B8] dark:bg-[#181B22] dark:hover:bg-[#222630] dark:border-[#272B36] dark:hover:border-[#8A4423] px-2 sm:px-2.5 py-1.5 rounded-xl shadow-xs dark:shadow-none transition-all group active:scale-95 cursor-pointer shrink-0"
                 title="View Solved Questions, Right/Wrong Counts & Daily Accuracy Graph"
                 aria-label="View Performance Statistics"
               >
@@ -1843,8 +1877,8 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                   <BarChart3 className="w-3 h-3" />
                 </div>
                 <div className="flex items-baseline gap-1">
-                  <span className="text-[10px] font-bold text-[#64748B] dark:text-[#9CA3AF] uppercase tracking-wider hidden xs:inline">PYQ</span>
-                  <span className="text-xs font-daybreak-mono font-bold text-[#0F172A] dark:text-[#FBBF24] tabular-nums">
+                  <span className="text-[10px] font-bold text-[#6B7280] dark:text-[#9CA3AF] uppercase tracking-wider hidden xs:inline">PYQ</span>
+                  <span className="text-xs font-daybreak-mono font-bold text-[#111318] dark:text-[#FBBF24] tabular-nums">
                     {pyqScore} pts
                   </span>
                 </div>
@@ -1853,14 +1887,14 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
           </div>
 
           {/* Mastery & Session Bar */}
-          <div className="bg-white dark:bg-[#111318] border border-[#E2E8F0] dark:border-[#272B36] rounded-xl px-3 py-2 flex items-center justify-between text-xs text-[#475569] dark:text-[#D1D5DB] shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:shadow-none">
+          <div className="bg-white dark:bg-[#111318] border border-[#E5E0D8] dark:border-[#272B36] rounded-xl px-3 py-2 flex items-center justify-between text-xs text-[#374151] dark:text-[#D1D5DB] shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:shadow-none">
             <div className="flex items-center gap-2">
-              <span className="text-[#9B2F00] dark:text-[#FB923C] font-bold flex items-center gap-1 whitespace-nowrap">
+              <span className="text-[#C2410C] dark:text-[#FB923C] font-bold flex items-center gap-1 whitespace-nowrap">
                 <BookOpen className="w-3.5 h-3.5" />
                 Question #{questionNumber}
               </span>
-              <span className="text-[#CBD5E1] dark:text-[#3E4454]">•</span>
-              <span className="text-[#475569] dark:text-[#9CA3AF] font-medium text-[11px] whitespace-nowrap tabular-nums">
+              <span className="text-[#D1C7B8] dark:text-[#3E4454]">•</span>
+              <span className="text-[#374151] dark:text-[#9CA3AF] font-medium text-[11px] whitespace-nowrap tabular-nums">
                 {sessionSolvedCount} solved
               </span>
             </div>
@@ -1874,7 +1908,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                 className="flex items-center gap-1 hover:opacity-80 transition-opacity cursor-pointer whitespace-nowrap bg-transparent p-0 border-0"
                 title="Tap to learn how Due & Mastered work"
               >
-                <span className="text-[#64748B] dark:text-[#9CA3AF]">Due:</span>
+                <span className="text-[#6B7280] dark:text-[#9CA3AF]">Due:</span>
                 <span className="font-daybreak-mono font-bold text-[#0051AF] dark:text-[#2DD4BF] tabular-nums">{schedulerStats.dueCount}</span>
               </button>
               <button
@@ -1887,8 +1921,8 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                 title="Tap to learn how Due & Mastered work"
               >
                 <Award className="w-3.5 h-3.5 text-[#B45309] dark:text-[#FBBF24]" />
-                <span className="text-[#64748B] dark:text-[#9CA3AF]">Mastered:</span>
-                <span className="font-daybreak-mono font-bold text-[#006A63] dark:text-[#FBBF24] tabular-nums">{schedulerStats.masteredCount}</span>
+                <span className="text-[#6B7280] dark:text-[#9CA3AF]">Mastered:</span>
+                <span className="font-daybreak-mono font-bold text-[#0F766E] dark:text-[#FBBF24] tabular-nums">{schedulerStats.masteredCount}</span>
               </button>
             </div>
           </div>
@@ -1911,8 +1945,8 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                 }}
                 className={`px-3 py-1.5 rounded-full sm:rounded-xl border font-bold dark:font-semibold text-xs whitespace-nowrap transition-all flex items-center gap-1 cursor-pointer active:scale-95 ${
                   category === tab.id
-                    ? 'bg-[#9B2F00] border-[#9B2F00] text-white shadow-xs dark:bg-[#C2410C] dark:border-[#C2410C] dark:shadow-none'
-                    : 'bg-white border-[#E2E8F0] text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A] dark:bg-[#111318] dark:border-[#272B36] dark:text-[#9CA3AF] dark:hover:text-white dark:hover:border-[#3E4454]'
+                    ? 'bg-[#C2410C] border-[#C2410C] text-white shadow-xs dark:bg-[#C2410C] dark:border-[#C2410C] dark:shadow-none'
+                    : 'bg-white border-[#E5E0D8] text-[#374151] hover:bg-[#F3EFE9] hover:text-[#111318] dark:bg-[#111318] dark:border-[#272B36] dark:text-[#9CA3AF] dark:hover:text-white dark:hover:border-[#3E4454]'
                 }`}
               >
                 <span>{tab.label}</span>
@@ -1926,7 +1960,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
       {currentQ && !customDrillCompleted && (
         <div className="space-y-2 sm:space-y-3 pt-0.5 sm:pt-1">
           {/* Top Info & Actions Header (Clean 1-line layout) */}
-          <div className="flex items-center justify-between text-xs text-[#64748B] dark:text-[#9CA3AF] gap-2">
+          <div className="flex items-center justify-between text-xs text-[#6B7280] dark:text-[#9CA3AF] gap-2">
             <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
               <span 
                 title={currentQ.repeatCount > 5 ? `Repeated ${currentQ.repeatCount} times in official exams` : undefined}
@@ -1944,7 +1978,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                 </span>
               )}
               {currentQ.reviewReason === 'mistake_review' && (
-                <span className="bg-[#FEF2F2] text-[#BA1A1A] border border-[#FECACA] dark:bg-[#331517] dark:text-[#F87171] dark:border-[#DC2626]/60 px-2 py-0.5 rounded-full font-bold text-[10px] flex items-center gap-1 shrink-0">
+                <span className="bg-[#FEF2F2] text-[#B91C1C] border border-[#FCA5A5] dark:bg-[#331517] dark:text-[#F87171] dark:border-[#DC2626]/60 px-2 py-0.5 rounded-full font-bold text-[10px] flex items-center gap-1 shrink-0">
                   <RotateCcw className="w-2.5 h-2.5" />
                   Mistake Review
                 </span>
@@ -1964,7 +1998,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
 
               {/* 5-State Concept Memory Level */}
               {currentReviewState?.level === 'mastered' ? (
-                <span className="bg-[#E6F7F5] text-[#006A63] border border-[#B2E3DD] dark:bg-[#0D2C28] dark:text-[#2DD4BF] dark:border-[#14B8A6]/70 px-2 py-0.5 rounded-full font-bold text-[10px] flex items-center gap-1 shrink-0">
+                <span className="bg-[#F0FDFA] text-[#0F766E] border border-[#5EEAD4] dark:bg-[#0D2C28] dark:text-[#2DD4BF] dark:border-[#14B8A6]/70 px-2 py-0.5 rounded-full font-bold text-[10px] flex items-center gap-1 shrink-0">
                   <CheckCircle2 className="w-2.5 h-2.5" />
                   Mastered
                 </span>
@@ -1973,7 +2007,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                   Strong ({currentReviewState.consecutiveCorrect}✓)
                 </span>
               ) : currentReviewState?.level === 'familiar' ? (
-                <span className="bg-[#E6F7F5] text-[#006A63] border border-[#B2E3DD] dark:bg-[#0D2C28] dark:text-[#2DD4BF] dark:border-[#14B8A6]/50 px-2 py-0.5 rounded-full font-semibold text-[10px] shrink-0">
+                <span className="bg-[#F0FDFA] text-[#0F766E] border border-[#5EEAD4] dark:bg-[#0D2C28] dark:text-[#2DD4BF] dark:border-[#14B8A6]/50 px-2 py-0.5 rounded-full font-semibold text-[10px] shrink-0">
                   Familiar ({currentReviewState.correctCount}✓)
                 </span>
               ) : currentReviewState?.level === 'learning' ? (
@@ -1981,7 +2015,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                   Learning
                 </span>
               ) : (
-                <span className="bg-[#F1F5F9] text-[#475569] border border-[#E2E8F0] dark:bg-[#181B22] dark:text-[#9CA3AF] dark:border-[#272B36] px-2 py-0.5 rounded-full font-medium text-[10px] shrink-0">
+                <span className="bg-[#F3EFE9] text-[#374151] border border-[#E5E0D8] dark:bg-[#181B22] dark:text-[#9CA3AF] dark:border-[#272B36] px-2 py-0.5 rounded-full font-medium text-[10px] shrink-0">
                   Fresh Concept
                 </span>
               )}
@@ -1999,7 +2033,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                     setIsCountdownPaused(true);
                     setShowAdminEditModal(true);
                   }}
-                  className="p-2 rounded-xl bg-[#E6F7F5] hover:bg-[#CCF0EC] text-[#006A63] border border-[#B2E3DD] dark:bg-[#0D2C28] dark:hover:bg-[#133C37] dark:text-[#2DD4BF] dark:border-[#14B8A6]/60 active:scale-90 transition-all cursor-pointer"
+                  className="p-2 rounded-xl bg-[#F0FDFA] hover:bg-[#99F6E4] text-[#0F766E] border border-[#5EEAD4] dark:bg-[#0D2C28] dark:hover:bg-[#133C37] dark:text-[#2DD4BF] dark:border-[#14B8A6]/60 active:scale-90 transition-all cursor-pointer"
                   title="Admin Edit Question (Database-Connected)"
                   aria-label="Edit Question (Admin)"
                 >
@@ -2013,7 +2047,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                   soundManager.playTap();
                   setShowReportModal(true);
                 }}
-                className="p-2 rounded-xl text-[#BA1A1A]/75 hover:text-[#BA1A1A] hover:bg-[#FEF2F2] border border-transparent hover:border-[#FECACA] dark:text-[#F87171]/80 dark:hover:text-[#F87171] dark:hover:bg-[#331517] dark:hover:border-[#DC2626]/50 active:scale-90 transition-all cursor-pointer"
+                className="p-2 rounded-xl text-[#B91C1C]/75 hover:text-[#B91C1C] hover:bg-[#FEF2F2] border border-transparent hover:border-[#FCA5A5] dark:text-[#F87171]/80 dark:hover:text-[#F87171] dark:hover:bg-[#331517] dark:hover:border-[#DC2626]/50 active:scale-90 transition-all cursor-pointer"
                 title="Report issue in this question (support@vocabclash.in)"
                 aria-label="Report Question"
               >
@@ -2026,13 +2060,13 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                 id="pyq-save-button"
                 className={`p-2 rounded-xl border transition-all active:scale-90 flex items-center justify-center cursor-pointer ${
                   isBookmarked
-                    ? 'bg-[#FFEDE8] border-[#9B2F00]/40 text-[#9B2F00] shadow-xs dark:bg-[#3A190A] dark:border-[#8A4423] dark:text-[#FB923C] dark:shadow-none'
-                    : 'bg-white hover:bg-[#F1F5F9] border-[#E2E8F0] text-[#475569] hover:text-[#0F172A] dark:bg-[#181B22] dark:hover:bg-[#222630] dark:border-[#272B36] dark:text-[#9CA3AF] dark:hover:text-white'
+                    ? 'bg-[#FFF7ED] border-[#C2410C]/40 text-[#C2410C] shadow-xs dark:bg-[#3A190A] dark:border-[#8A4423] dark:text-[#FB923C] dark:shadow-none'
+                    : 'bg-white hover:bg-[#F3EFE9] border-[#E5E0D8] text-[#374151] hover:text-[#111318] dark:bg-[#181B22] dark:hover:bg-[#222630] dark:border-[#272B36] dark:text-[#9CA3AF] dark:hover:text-white'
                 }`}
                 title={isBookmarked ? "Saved in Revision Vault (Click to remove, or press S/B)" : "Save Question to Revision Vault (Press S/B)"}
                 aria-label={isBookmarked ? "Saved Question" : "Save Question"}
               >
-                <Bookmark className={`w-3.5 h-3.5 transition-transform ${isBookmarked ? 'fill-[#9B2F00] text-[#9B2F00] dark:fill-[#FB923C] dark:text-[#FB923C] scale-105' : 'text-[#64748B] dark:text-[#9CA3AF]'}`} />
+                <Bookmark className={`w-3.5 h-3.5 transition-transform ${isBookmarked ? 'fill-[#C2410C] text-[#C2410C] dark:fill-[#FB923C] dark:text-[#FB923C] scale-105' : 'text-[#6B7280] dark:text-[#9CA3AF]'}`} />
               </button>
 
               {/* Next Question Symbol & Quick Action */}
@@ -2042,7 +2076,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                 className={`px-2.5 py-1.5 sm:px-3 sm:py-1.5 rounded-xl border transition-all shadow-xs dark:shadow-none flex items-center gap-1 group font-bold text-xs cursor-pointer ${
                   customTargetQueue && customQueueIndex === customTargetQueue.length - 1
                     ? 'bg-[#FEF3C7] border-[#FDE68A] text-[#B45309] hover:bg-[#FDE68A]/70 dark:border-[#92400E] dark:bg-[#2E2008] dark:text-[#FBBF24] dark:hover:bg-[#3B290B]'
-                    : 'bg-[#FFEDE8] border-[#FFD6C9] text-[#9B2F00] hover:bg-[#FFD6C9]/60 dark:border-[#8A4423] dark:bg-[#3A190A] dark:hover:bg-[#4A200D] dark:text-[#FB923C] dark:hover:text-white'
+                    : 'bg-[#FFF7ED] border-[#FDBA74] text-[#C2410C] hover:bg-[#FDBA74]/60 dark:border-[#8A4423] dark:bg-[#3A190A] dark:hover:bg-[#4A200D] dark:text-[#FB923C] dark:hover:text-white'
                 }`}
                 title={customTargetQueue && customQueueIndex === customTargetQueue.length - 1 ? `Finish Drill (${totalCustomQuestions}/${totalCustomQuestions})` : "Next Question / Skip (Press Space / Enter / N)"}
                 aria-label={customTargetQueue && customQueueIndex === customTargetQueue.length - 1 ? "Finish Drill" : "Next Question"}
@@ -2056,11 +2090,11 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
           </div>
 
           {/* Main Question Card (Stitch Daybreak Editorial Card + Charcoal Dark Card) */}
-          <div className="bg-white dark:bg-[#111318] border border-[#E2E8F0] dark:border-[#272B36] rounded-2xl p-3.5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:shadow-none text-center space-y-1.5 sm:space-y-2.5 relative transition-colors">
-            <div className="text-[10px] sm:text-xs font-semibold text-[#475569] dark:text-[#D1D5DB] uppercase tracking-wider leading-tight text-balance">
-              {currentQ.instruction || 'Select the correct option:'}
-            </div>
-            <h3 className={`${getAdaptiveQuestionTextClass(currentQ.wordOrPhrase)} font-daybreak-serif font-bold text-[#0F172A] dark:text-[#FBBF24] break-words`}>
+          <div className="bg-white dark:bg-[#111318] border border-[#E5E0D8] dark:border-[#272B36] rounded-2xl p-3.5 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:shadow-none text-center space-y-2 sm:space-y-2.5 relative transition-colors">
+            <p className={`${getAdaptiveQuestionTextClass(currentQ.instruction || 'Select the correct option:', 'compact')} font-medium text-[#374151] dark:text-[#D1D5DB] text-balance`}>
+              {renderHighlightedInstruction(currentQ.instruction || 'Select the correct option:')}
+            </p>
+            <h3 className={`${getAdaptiveQuestionTextClass(currentQ.wordOrPhrase)} font-daybreak-serif font-bold text-[#111318] dark:text-[#FBBF24] break-words`}>
               “{currentQ.wordOrPhrase}”
             </h3>
             <div className="pt-0.5 sm:pt-1 flex items-center justify-center w-full min-w-0">
@@ -2085,28 +2119,28 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
               const inlineEnglishMeaning = isAnswered ? (optionDetails[idx]?.englishMeaning || '').trim() : '';
 
               let style =
-                'bg-white border-[#E2E8F0] text-[#0F172A] hover:border-[#CBD5E1] hover:bg-[#F8FAFC] dark:bg-[#111318] dark:border-[#272B36] dark:text-white dark:hover:bg-[#181B22] dark:hover:border-[#3E4454] active:scale-[0.99] cursor-pointer';
+                'bg-white border-[#E5E0D8] text-[#111318] hover:border-[#D1C7B8] hover:bg-[#FAF8F5] dark:bg-[#111318] dark:border-[#272B36] dark:text-white dark:hover:bg-[#181B22] dark:hover:border-[#3E4454] active:scale-[0.99] cursor-pointer';
               let letterBadgeStyle =
-                'bg-[#F1F5F9] border-[#E2E8F0] text-[#475569] dark:bg-[#181B22] dark:border-[#272B36] dark:text-[#9CA3AF]';
-              let optionLabelStyle = 'text-[#0F172A] dark:text-white';
+                'bg-[#F3EFE9] border-[#E5E0D8] text-[#374151] dark:bg-[#181B22] dark:border-[#272B36] dark:text-[#9CA3AF]';
+              let optionLabelStyle = 'text-[#111318] dark:text-white';
 
               if (isAnswered) {
                 if (isCorrect) {
                   style =
-                    'bg-[#E6F7F5] border-[#006A63] text-[#003733] font-bold dark:bg-[#0D2C28] dark:border-[#14B8A6] dark:text-white';
+                    'bg-[#F0FDFA] border-[#0F766E] text-[#003733] font-bold dark:bg-[#0D2C28] dark:border-[#14B8A6] dark:text-white';
                   letterBadgeStyle =
-                    'bg-[#006A63] border-[#006A63] text-white dark:bg-[#111318] dark:border-[#14B8A6] dark:text-[#2DD4BF]';
+                    'bg-[#0F766E] border-[#0F766E] text-white dark:bg-[#111318] dark:border-[#14B8A6] dark:text-[#2DD4BF]';
                   optionLabelStyle = 'text-[#003733] dark:text-white';
                 } else if (isSelected) {
                   style =
-                    'bg-[#FEF2F2] border-[#BA1A1A] text-[#93000A] font-bold dark:bg-[#331517] dark:border-[#DC2626] dark:text-white';
+                    'bg-[#FEF2F2] border-[#B91C1C] text-[#93000A] font-bold dark:bg-[#331517] dark:border-[#DC2626] dark:text-white';
                   letterBadgeStyle =
-                    'bg-[#BA1A1A] border-[#BA1A1A] text-white dark:bg-[#111318] dark:border-[#DC2626] dark:text-[#F87171]';
+                    'bg-[#B91C1C] border-[#B91C1C] text-white dark:bg-[#111318] dark:border-[#DC2626] dark:text-[#F87171]';
                   optionLabelStyle = 'text-[#93000A] dark:text-white';
                 } else {
                   style =
-                    'bg-white border-[#E2E8F0] text-[#475569] dark:bg-[#111318] dark:border-[#272B36] dark:text-white';
-                  optionLabelStyle = 'text-[#334155] dark:text-white';
+                    'bg-white border-[#E5E0D8] text-[#374151] dark:bg-[#111318] dark:border-[#272B36] dark:text-white';
+                  optionLabelStyle = 'text-[#374151] dark:text-white';
                 }
               }
 
@@ -2115,22 +2149,22 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                   key={idx}
                   disabled={isAnswered}
                   onClick={() => handleSelectOption(idx)}
-                  className={`w-full py-2.5 px-3 sm:p-3.5 rounded-2xl border text-left flex ${isAnswered ? 'items-start' : 'items-center'} justify-between text-[13px] sm:text-sm dark:text-[14px] dark:sm:text-[15px] font-semibold transition-all shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-none ${style}`}
+                  className={`w-full min-h-[48px] sm:min-h-[58px] py-2.5 px-3 sm:p-3.5 rounded-2xl border text-left flex ${isAnswered ? 'items-start' : 'items-center'} justify-between text-[15px] font-semibold transition-all shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-none ${style}`}
                 >
                   <div className={`flex ${isAnswered ? 'items-start' : 'items-start sm:items-center'} gap-3 min-w-0 flex-1`}>
-                    <span className={`w-7 h-7 dark:w-8 dark:h-8 rounded-lg border text-[11px] dark:text-xs font-daybreak-mono flex items-center justify-center font-bold dark:font-semibold shrink-0 mt-0.5 transition-colors ${letterBadgeStyle}`}>
+                    <span className={`w-8 h-8 sm:w-9 sm:h-9 rounded-lg border text-xs font-daybreak-mono flex items-center justify-center font-semibold shrink-0 mt-0.5 transition-colors ${letterBadgeStyle}`}>
                       {String.fromCharCode(65 + idx)}
                     </span>
                     <div className="min-w-0 flex-1">
-                      <span className={`block break-words leading-snug ${optionLabelStyle}`}>{option}</span>
+                      <span className={`block text-[15px] font-semibold break-words leading-snug ${optionLabelStyle}`}>{option}</span>
                       {inlineEnglishMeaning && (
                         <span
-                          className={`block mt-1 text-[11px] dark:text-xs font-normal leading-snug break-words ${
+                          className={`block mt-1 text-[13px] font-normal leading-snug break-words ${
                             isCorrect
                               ? 'text-[#003733]/85 dark:text-[#D1D5DB]'
                               : isSelected
                               ? 'text-[#93000A]/85 dark:text-[#FCA5A5]'
-                              : 'text-[#64748B] dark:text-[#9CA3AF]'
+                              : 'text-[#6B7280] dark:text-[#9CA3AF]'
                           }`}
                         >
                           {inlineEnglishMeaning}
@@ -2140,16 +2174,16 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                   </div>
 
                   <div className="flex items-center gap-1.5 shrink-0 ml-2 mt-0.5">
-                    <span className="hidden md:inline-flex text-[10px] font-daybreak-mono text-[#64748B] bg-[#F1F5F9] border-[#E2E8F0] dark:text-[#9CA3AF] dark:bg-[#181B22] px-1.5 py-0.5 rounded border dark:border-[#272B36]">
+                    <span className="hidden md:inline-flex text-[10px] font-daybreak-mono text-[#6B7280] bg-[#F3EFE9] border-[#E5E0D8] dark:text-[#9CA3AF] dark:bg-[#181B22] px-1.5 py-0.5 rounded border dark:border-[#272B36]">
                       {idx + 1}
                     </span>
                     {isAnswered && isCorrect && (
-                      <span className="w-5 h-5 rounded-full bg-[#006A63] text-white dark:w-auto dark:h-auto dark:bg-transparent dark:text-[#2DD4BF] flex items-center justify-center">
+                      <span className="w-5 h-5 rounded-full bg-[#0F766E] text-white dark:w-auto dark:h-auto dark:bg-transparent dark:text-[#2DD4BF] flex items-center justify-center">
                         <Check className="w-3.5 h-3.5 dark:w-4 dark:h-4 stroke-[2.75]" />
                       </span>
                     )}
                     {isAnswered && isSelected && !isCorrect && (
-                      <span className="w-5 h-5 rounded-full bg-[#BA1A1A] text-white dark:w-auto dark:h-auto dark:bg-transparent dark:text-[#F87171] flex items-center justify-center">
+                      <span className="w-5 h-5 rounded-full bg-[#B91C1C] text-white dark:w-auto dark:h-auto dark:bg-transparent dark:text-[#F87171] flex items-center justify-center">
                         <X className="w-3.5 h-3.5 dark:w-4 dark:h-4 stroke-[2.75]" />
                       </span>
                     )}
@@ -2160,20 +2194,20 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
           </div>
 
           {!isAnswered && (
-            <div className="text-center py-0.5 sm:py-1.5 text-[10px] sm:text-[11px] text-[#64748B] dark:text-[#9CA3AF] font-medium select-none">
+            <div className="text-center py-1 sm:py-1.5 text-xs sm:text-[13px] text-[#6B7280] dark:text-[#9CA3AF] font-medium select-none">
               {isAndroidCapacitor() ? (
                 <span className="inline-flex items-center justify-center gap-1">
                   <button
                     type="button"
                     onClick={() => openExternalUrl('https://vocabclash.in')}
-                    className="text-[#0F172A] dark:text-[#D1D5DB] font-semibold hover:text-[#9B2F00] dark:hover:text-[#FB923C] transition-colors cursor-pointer"
+                    className="text-[#111318] dark:text-[#D1D5DB] font-semibold hover:text-[#C2410C] dark:hover:text-[#FB923C] transition-colors cursor-pointer"
                   >
                     VocabClash.in
                   </button>
-                  <span className="text-[#64748B] dark:text-[#9CA3AF] font-normal">• Official Website</span>
+                  <span className="text-[#6B7280] dark:text-[#9CA3AF] font-normal">• Official Website</span>
                 </span>
               ) : (
-                <>💡 Select an option (or press <span className="text-[#9B2F00] dark:text-[#FB923C] font-daybreak-mono font-bold">1, 2, 3, 4</span> on keyboard) to check answer & reveal breakdown</>
+                <>💡 Select an option (or press <span className="text-[#C2410C] dark:text-[#FB923C] font-daybreak-mono font-bold">1, 2, 3, 4</span> on keyboard) to check answer & reveal breakdown</>
               )}
             </div>
           )}
@@ -2182,11 +2216,11 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
           {isAnswered && (
             <div className="bg-transparent border-0 p-0 shadow-none space-y-3.5 animate-fadeIn">
               {/* Header Action Bar & Structured Educational Solution Breakdown */}
-              <div className="bg-white dark:bg-[#111318] border border-[#E2E8F0] dark:border-[#272B36] rounded-2xl p-3.5 sm:p-4 space-y-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:shadow-none">
+              <div className="bg-white dark:bg-[#111318] border border-[#E5E0D8] dark:border-[#272B36] rounded-2xl p-3.5 sm:p-4 space-y-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:shadow-none">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
-                    <BookOpen className="w-4 h-4 text-[#9B2F00] dark:text-[#FBBF24] shrink-0" />
-                    <span className="text-xs sm:text-[13px] font-bold text-[#0F172A] dark:text-xs dark:font-semibold dark:uppercase dark:tracking-wide dark:text-[#FBBF24] truncate">
+                    <BookOpen className="w-4 h-4 text-[#C2410C] dark:text-[#FBBF24] shrink-0" />
+                    <span className="text-xs sm:text-[13px] font-bold text-[#111318] dark:text-xs dark:font-semibold dark:uppercase dark:tracking-wide dark:text-[#FBBF24] truncate">
                       {currentQ.category === 'ows'
                         ? 'One Word Substitution Insight'
                         : currentQ.category === 'idioms'
@@ -2202,11 +2236,11 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                       id="pyq-explanation-save-button"
                       className={`px-2.5 py-1 rounded-lg border text-[11px] dark:text-xs flex items-center gap-1.5 font-bold dark:font-semibold transition-all active:scale-95 cursor-pointer ${
                         isBookmarked
-                          ? 'bg-[#FFEDE8] border-[#9B2F00]/40 text-[#9B2F00] dark:bg-[#3A190A] dark:border-[#8A4423] dark:text-[#FB923C]'
-                          : 'bg-white border-[#E2E8F0] text-[#0F172A] hover:bg-[#F8FAFC] dark:bg-[#181B22] dark:border-[#272B36] dark:text-[#D1D5DB] dark:hover:bg-[#222630] dark:hover:text-white'
+                          ? 'bg-[#FFF7ED] border-[#C2410C]/40 text-[#C2410C] dark:bg-[#3A190A] dark:border-[#8A4423] dark:text-[#FB923C]'
+                          : 'bg-white border-[#E5E0D8] text-[#111318] hover:bg-[#FAF8F5] dark:bg-[#181B22] dark:border-[#272B36] dark:text-[#D1D5DB] dark:hover:bg-[#222630] dark:hover:text-white'
                       }`}
                     >
-                      <Bookmark className={`w-3.5 h-3.5 ${isBookmarked ? 'fill-[#9B2F00] dark:fill-[#FB923C]' : ''}`} />
+                      <Bookmark className={`w-3.5 h-3.5 ${isBookmarked ? 'fill-[#C2410C] dark:fill-[#FB923C]' : ''}`} />
                       <span>{isBookmarked ? 'Saved' : 'Save'}</span>
                     </button>
                   </div>
@@ -2225,45 +2259,45 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
 
               {/* Mnemonic Hook and Example */}
               {eduDetails && (eduDetails.mnemonic || eduDetails.exampleSentence) && (
-                <div className="text-xs dark:text-[13px] text-[#0F172A] dark:text-white bg-white dark:bg-[#111318] p-3.5 sm:p-4 rounded-2xl border border-[#E2E8F0] dark:border-[#272B36] shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:shadow-none space-y-2">
+                <div className="text-xs dark:text-[13px] text-[#111318] dark:text-white bg-white dark:bg-[#111318] p-3.5 sm:p-4 rounded-2xl border border-[#E5E0D8] dark:border-[#272B36] shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:shadow-none space-y-2">
                   {eduDetails.mnemonic && (
                     <div className="space-y-1 dark:space-y-0">
-                      <div className="flex items-center gap-1.5 font-bold text-[#0F172A] dark:hidden">
+                      <div className="flex items-center gap-1.5 font-bold text-[#111318] dark:hidden">
                         <Lightbulb className="w-3.5 h-3.5 text-[#D97706] shrink-0" />
                         <span>Mnemonic Hook</span>
                       </div>
-                      <p className="text-[#334155] dark:text-white leading-relaxed">
+                      <p className="text-[#374151] dark:text-white leading-relaxed">
                         <span className="hidden dark:inline font-semibold text-[#FB923C]">Mnemonic Hook: </span>
                         {eduDetails.mnemonic}
                       </p>
                     </div>
                   )}
                   {eduDetails.exampleSentence && (
-                    <div className={`text-[11px] sm:text-xs dark:text-[13px] text-[#475569] dark:text-[#9CA3AF] italic ${eduDetails.mnemonic ? 'pt-1.5 dark:pt-0 border-t border-[#E2E8F0] dark:border-t-0' : ''}`}>
-                      <span className="font-semibold dark:font-normal text-[#64748B] dark:text-[#9CA3AF] not-italic dark:italic">Example: </span>“{eduDetails.exampleSentence}”
+                    <div className={`text-[11px] sm:text-xs dark:text-[13px] text-[#374151] dark:text-[#9CA3AF] italic ${eduDetails.mnemonic ? 'pt-1.5 dark:pt-0 border-t border-[#E5E0D8] dark:border-t-0' : ''}`}>
+                      <span className="font-semibold dark:font-normal text-[#6B7280] dark:text-[#9CA3AF] not-italic dark:italic">Example: </span>“{eduDetails.exampleSentence}”
                     </div>
                   )}
                 </div>
               )}
 
               {/* Option explanations Section (Collapsed by default until tapped) */}
-              <div className="bg-white dark:bg-[#111318] border border-[#E2E8F0] dark:border-[#272B36] rounded-2xl p-3.5 sm:p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:shadow-none space-y-2.5 dark:space-y-3">
+              <div className="bg-white dark:bg-[#111318] border border-[#E5E0D8] dark:border-[#272B36] rounded-2xl p-3.5 sm:p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:shadow-none space-y-2.5 dark:space-y-3">
                 <button
                   type="button"
                   onClick={handleToggleOptionBreakdown}
                   aria-expanded={showAllOptionBreakdown}
                   className={`w-full flex items-center justify-between gap-2 text-left cursor-pointer ${
-                    showAllOptionBreakdown ? 'border-b border-[#E2E8F0] dark:border-[#272B36] pb-2.5' : ''
+                    showAllOptionBreakdown ? 'border-b border-[#E5E0D8] dark:border-[#272B36] pb-2.5' : ''
                   }`}
                 >
                   <div className="flex items-center gap-2 min-w-0">
-                    <Layers className="w-4 h-4 text-[#9B2F00] dark:text-[#FBBF24] shrink-0" aria-hidden="true" />
-                    <h3 className="text-[13px] sm:text-sm font-bold text-[#0F172A] dark:text-xs dark:font-semibold dark:uppercase dark:tracking-wide dark:text-white leading-snug">
+                    <Layers className="w-4 h-4 text-[#C2410C] dark:text-[#FBBF24] shrink-0" aria-hidden="true" />
+                    <h3 className="text-[13px] sm:text-sm font-bold text-[#111318] dark:text-xs dark:font-semibold dark:uppercase dark:tracking-wide dark:text-white leading-snug">
                       <span className="dark:hidden">Option explanations</span>
                       <span className="hidden dark:inline">All 4 Options Meaning &amp; Explanation:</span>
                     </h3>
                   </div>
-                  <span className="text-[#475569] hover:text-[#0F172A] dark:text-[#9CA3AF] dark:hover:text-white text-xs flex items-center gap-1 font-medium shrink-0 px-1.5 py-0.5 rounded-lg transition-colors">
+                  <span className="text-[#374151] hover:text-[#111318] dark:text-[#9CA3AF] dark:hover:text-white text-xs flex items-center gap-1 font-medium shrink-0 px-1.5 py-0.5 rounded-lg transition-colors">
                     <span>{showAllOptionBreakdown ? 'Hide' : 'Show All'}</span>
                     {showAllOptionBreakdown ? (
                       <ChevronUp className="w-4 h-4 dark:w-3.5 dark:h-3.5" aria-hidden="true" />
@@ -2286,10 +2320,10 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                           key={idx}
                           className={`px-3 py-2.5 dark:p-3.5 rounded-xl border transition-all ${
                             isCorrect
-                              ? 'bg-[#E6F7F5] border-[#006A63]/50 text-[#003733] dark:bg-[#0D2C28] dark:border-[#14B8A6] dark:text-white shadow-2xs dark:shadow-none'
+                              ? 'bg-[#F0FDFA] border-[#0F766E]/50 text-[#003733] dark:bg-[#0D2C28] dark:border-[#14B8A6] dark:text-white shadow-2xs dark:shadow-none'
                               : isSelectedIncorrect
-                              ? 'bg-[#FEF2F2] border-[#BA1A1A]/50 text-[#93000A] dark:bg-[#331517] dark:border-[#DC2626] dark:text-white'
-                              : 'bg-[#F8FAFC] border-[#E2E8F0] text-[#334155] dark:bg-[#181B22] dark:border-[#272B36] dark:text-[#D1D5DB]'
+                              ? 'bg-[#FEF2F2] border-[#B91C1C]/50 text-[#93000A] dark:bg-[#331517] dark:border-[#DC2626] dark:text-white'
+                              : 'bg-[#FAF8F5] border-[#E5E0D8] text-[#374151] dark:bg-[#181B22] dark:border-[#272B36] dark:text-[#D1D5DB]'
                           }`}
                         >
                           <div className="flex items-start justify-between gap-2">
@@ -2297,10 +2331,10 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                               <span
                                 className={`w-5 h-5 dark:w-7 dark:h-7 rounded-md dark:rounded-lg font-daybreak-mono text-[11px] dark:text-xs font-black dark:font-semibold flex items-center justify-center border shrink-0 ${
                                   isCorrect
-                                    ? 'bg-[#006A63] border-[#006A63] text-white dark:bg-[#0F766E] dark:border-[#0F766E] dark:text-white'
+                                    ? 'bg-[#0F766E] border-[#0F766E] text-white dark:bg-[#0F766E] dark:border-[#0F766E] dark:text-white'
                                     : isSelectedIncorrect
-                                    ? 'bg-[#BA1A1A] border-[#BA1A1A] text-white dark:bg-[#DC2626] dark:border-[#DC2626] dark:text-white'
-                                    : 'bg-white border-[#CBD5E1] text-[#475569] dark:bg-[#111318] dark:border-[#272B36] dark:text-[#9CA3AF]'
+                                    ? 'bg-[#B91C1C] border-[#B91C1C] text-white dark:bg-[#DC2626] dark:border-[#DC2626] dark:text-white'
+                                    : 'bg-white border-[#D1C7B8] text-[#374151] dark:bg-[#111318] dark:border-[#272B36] dark:text-[#9CA3AF]'
                                 }`}
                               >
                                 {letter}
@@ -2310,7 +2344,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                                   ? 'text-[#003733] dark:text-white'
                                   : isSelectedIncorrect
                                   ? 'text-[#93000A] dark:text-white'
-                                  : 'text-[#0F172A] dark:text-white'
+                                  : 'text-[#111318] dark:text-white'
                               }`}>
                                 {detail.option}
                               </span>
@@ -2320,7 +2354,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                             {isCorrect ? (
                               <>
                                 <span
-                                  className="dark:hidden shrink-0 mt-0.5 text-[#006A63]"
+                                  className="dark:hidden shrink-0 mt-0.5 text-[#0F766E]"
                                   role="img"
                                   aria-label="Correct option"
                                   title="Correct option"
@@ -2334,7 +2368,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                             ) : isSelectedIncorrect ? (
                               <>
                                 <span
-                                  className="dark:hidden shrink-0 mt-0.5 text-[#BA1A1A]"
+                                  className="dark:hidden shrink-0 mt-0.5 text-[#B91C1C]"
                                   role="img"
                                   aria-label="Selected incorrect option"
                                   title="Selected incorrect option"
@@ -2355,22 +2389,22 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                           {(detail.hindiMeaning || detail.englishMeaning || detail.mnemonicHook) && (
                             <div className="pl-7 dark:pl-9.5 mt-1 dark:mt-1.5 space-y-0.5 dark:space-y-1">
                               {detail.hindiMeaning && (
-                                <div className="text-[#9B2F00] dark:text-[#FBBF24] font-semibold dark:font-medium text-xs leading-snug break-words">
+                                <div className="text-[#C2410C] dark:text-[#FBBF24] font-semibold dark:font-medium text-xs leading-snug break-words">
                                   {detail.hindiMeaning}
                                 </div>
                               )}
                               {detail.englishMeaning && (
-                                <div className="text-[#334155] dark:text-[#D1D5DB] text-xs dark:text-[13px] leading-snug break-words">
+                                <div className="text-[#374151] dark:text-[#D1D5DB] text-xs dark:text-[13px] leading-snug break-words">
                                   {detail.englishMeaning}
                                 </div>
                               )}
                               {detail.mnemonicHook && (
                                 <div className={`text-[11px] dark:text-xs flex items-start gap-1 pt-0.5 leading-snug ${
                                   isCorrect
-                                    ? 'text-[#006A63] dark:text-[#2DD4BF]'
-                                    : 'text-[#006A63] dark:text-[#FB923C]'
+                                    ? 'text-[#0F766E] dark:text-[#2DD4BF]'
+                                    : 'text-[#0F766E] dark:text-[#FB923C]'
                                 }`}>
-                                  <Lightbulb className="w-3 h-3 text-[#006A63] dark:hidden shrink-0 mt-0.5" aria-hidden="true" />
+                                  <Lightbulb className="w-3 h-3 text-[#0F766E] dark:hidden shrink-0 mt-0.5" aria-hidden="true" />
                                   <span className="break-words"><b className="dark:font-semibold">Hook:</b> {detail.mnemonicHook}</span>
                                 </div>
                               )}
@@ -2390,8 +2424,8 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                   id="pyq-bottom-next-button"
                   className={`w-full font-bold py-3.5 px-4 rounded-xl sm:rounded-2xl text-xs sm:text-sm tracking-wide dark:uppercase dark:tracking-wider flex items-center justify-center gap-2 shadow-sm dark:shadow-none active:scale-[0.99] transition-all relative overflow-hidden group cursor-pointer ${
                     customTargetQueue && customQueueIndex === customTargetQueue.length - 1
-                      ? 'bg-[#9B2F00] hover:bg-[#832700] text-white dark:bg-[#C2410C] dark:hover:bg-[#D94E14] dark:text-white'
-                      : 'bg-[#9B2F00] hover:bg-[#832700] active:bg-[#6E2100] text-white shadow-[#9B2F00]/20 dark:bg-[#C2410C] dark:hover:bg-[#D94E14] dark:active:bg-[#A63508] dark:text-white'
+                      ? 'bg-[#C2410C] hover:bg-[#9A3412] text-white dark:bg-[#C2410C] dark:hover:bg-[#D94E14] dark:text-white'
+                      : 'bg-[#C2410C] hover:bg-[#9A3412] active:bg-[#6E2100] text-white shadow-[#9B2F00]/20 dark:bg-[#C2410C] dark:hover:bg-[#D94E14] dark:active:bg-[#A63508] dark:text-white'
                   }`}
                 >
                   {/* Subtle timer progress bar when auto-advance active */}
@@ -2418,9 +2452,9 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                 </button>
 
                 {/* Auto-Next Time Option Pill Selector */}
-                <div className="flex items-center justify-between bg-white dark:bg-[#111318] border border-[#E2E8F0] dark:border-[#272B36] rounded-2xl dark:rounded-xl px-3.5 py-2 dark:px-4 dark:py-2.5 text-xs shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:shadow-none">
-                  <div className="flex items-center gap-1.5 text-[#475569] dark:text-[#D1D5DB] text-[11px] dark:text-xs font-semibold">
-                    <Timer className="w-3.5 h-3.5 text-[#475569] dark:text-[#FB923C]" />
+                <div className="flex items-center justify-between bg-white dark:bg-[#111318] border border-[#E5E0D8] dark:border-[#272B36] rounded-2xl dark:rounded-xl px-3.5 py-2 dark:px-4 dark:py-2.5 text-xs shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:shadow-none">
+                  <div className="flex items-center gap-1.5 text-[#374151] dark:text-[#D1D5DB] text-[11px] dark:text-xs font-semibold">
+                    <Timer className="w-3.5 h-3.5 text-[#374151] dark:text-[#FB923C]" />
                     <span className="dark:hidden">Auto-Next:</span>
                     <span className="hidden dark:inline">Auto-Next Timer:</span>
                   </div>
@@ -2442,8 +2476,8 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                           opt.sec > 0 ? 'dark:font-daybreak-mono tabular-nums' : ''
                         } ${
                           autoAdvanceSec === opt.sec
-                            ? 'bg-[#9B2F00] text-white shadow-xs dark:bg-[#C2410C] dark:text-white dark:border dark:border-[#C2410C] dark:shadow-none'
-                            : 'bg-[#F1F5F9] text-[#475569] hover:text-[#0F172A] hover:bg-[#E2E8F0] dark:bg-[#181B22] dark:border dark:border-[#272B36] dark:text-[#9CA3AF] dark:hover:text-white dark:hover:bg-[#222630]'
+                            ? 'bg-[#C2410C] text-white shadow-xs dark:bg-[#C2410C] dark:text-white dark:border dark:border-[#C2410C] dark:shadow-none'
+                            : 'bg-[#F3EFE9] text-[#374151] hover:text-[#111318] hover:bg-[#EAE3D8] dark:bg-[#181B22] dark:border dark:border-[#272B36] dark:text-[#9CA3AF] dark:hover:text-white dark:hover:bg-[#222630]'
                         }`}
                         title={opt.sec === 0 ? 'Manual Next button click' : `Automatically advance to next question in ${opt.sec}s`}
                       >
@@ -2453,7 +2487,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                     {autoAdvanceSec > 0 && isAnswered && (
                       <button
                         onClick={() => setIsCountdownPaused(!isCountdownPaused)}
-                        className="ml-1 p-1 sm:px-1.5 rounded-lg bg-[#F1F5F9] border border-[#E2E8F0] text-[#9B2F00] hover:bg-[#E2E8F0] dark:bg-[#181B22] dark:border-[#272B36] dark:text-[#FB923C] dark:hover:bg-[#222630] text-[10px] flex items-center gap-0.5 font-bold cursor-pointer"
+                        className="ml-1 p-1 sm:px-1.5 rounded-lg bg-[#F3EFE9] border border-[#E5E0D8] text-[#C2410C] hover:bg-[#EAE3D8] dark:bg-[#181B22] dark:border-[#272B36] dark:text-[#FB923C] dark:hover:bg-[#222630] text-[10px] flex items-center gap-0.5 font-bold cursor-pointer"
                         title={isCountdownPaused ? 'Resume auto timer' : 'Pause auto timer'}
                       >
                         {isCountdownPaused ? <Play className="w-3 h-3" /> : <Pause className="w-3 h-3" />}
@@ -2478,34 +2512,34 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
       {/* Spaced Repetition System (SRS) Due & Mastered Info Modal */}
       {showSrsInfoModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/45 dark:bg-black/80 backdrop-blur-sm animate-fade-in">
-          <div className="bg-white dark:bg-[#111318] border border-[#E2E8F0] dark:border-[#272B36] w-full max-w-md rounded-2xl p-5 shadow-2xl text-[#0F172A] dark:text-[#D1D5DB] relative overflow-hidden max-h-[90vh] flex flex-col">
-            <div className="flex items-center justify-between pb-3 border-b border-[#E2E8F0] dark:border-[#272B36]">
+          <div className="bg-white dark:bg-[#111318] border border-[#E5E0D8] dark:border-[#272B36] w-full max-w-md rounded-2xl p-5 shadow-2xl text-[#111318] dark:text-[#D1D5DB] relative overflow-hidden max-h-[90vh] flex flex-col">
+            <div className="flex items-center justify-between pb-3 border-b border-[#E5E0D8] dark:border-[#272B36]">
               <div className="flex items-center gap-2">
-                <div className="p-1.5 rounded-lg bg-[#FFEDE8] text-[#9B2F00] dark:bg-[#3A190A] dark:border dark:border-[#8A4423] dark:text-[#FB923C]">
+                <div className="p-1.5 rounded-lg bg-[#FFF7ED] text-[#C2410C] dark:bg-[#3A190A] dark:border dark:border-[#8A4423] dark:text-[#FB923C]">
                   <BookOpen className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-sm sm:text-base text-[#0F172A] dark:text-white">How Due & Mastered Work</h3>
-                  <p className="text-[11px] text-[#64748B] dark:text-[#9CA3AF]">Scientifically optimized Spaced Repetition (SRS)</p>
+                  <h3 className="font-bold text-sm sm:text-base text-[#111318] dark:text-white">How Due & Mastered Work</h3>
+                  <p className="text-[11px] text-[#6B7280] dark:text-[#9CA3AF]">Scientifically optimized Spaced Repetition (SRS)</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setShowSrsInfoModal(false)}
-                className="p-1.5 rounded-lg hover:bg-[#F1F5F9] text-[#64748B] hover:text-[#0F172A] dark:hover:bg-[#181B22] dark:text-[#9CA3AF] dark:hover:text-white transition-colors cursor-pointer"
+                className="p-1.5 rounded-lg hover:bg-[#F3EFE9] text-[#6B7280] hover:text-[#111318] dark:hover:bg-[#181B22] dark:text-[#9CA3AF] dark:hover:text-white transition-colors cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="py-3.5 space-y-3 overflow-y-auto text-xs leading-relaxed text-[#334155] dark:text-[#D1D5DB]">
+            <div className="py-3.5 space-y-3 overflow-y-auto text-xs leading-relaxed text-[#374151] dark:text-[#D1D5DB]">
               {/* Due Explanation */}
               <div className="bg-[#EFF6FF] dark:bg-[#0D2C28] border border-[#DBEAFE] dark:border-[#14B8A6]/60 rounded-xl p-3">
                 <div className="flex items-center gap-1.5 font-bold text-[#0051AF] dark:text-[#2DD4BF] mb-1">
                   <Timer className="w-4 h-4" />
                   <span>Due ({schedulerStats.dueCount} words)</span>
                 </div>
-                <p className="text-[#334155] dark:text-[#D1D5DB] text-[11px]">
+                <p className="text-[#374151] dark:text-[#D1D5DB] text-[11px]">
                   Words or questions you have practiced previously whose memory retention interval has elapsed. Practicing them right when they are <b>Due</b> cements them into your long-term memory just before you forget them.
                 </p>
                 <div className="mt-2 text-[10px] text-[#0051AF] dark:text-[#2DD4BF] bg-white dark:bg-[#111318] border border-[#DBEAFE] dark:border-[#14B8A6]/40 rounded-lg p-2 font-daybreak-mono">
@@ -2529,40 +2563,40 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
               </div>
 
               {/* Memory Stages Breakdown */}
-              <div className="bg-[#F8FAFC] dark:bg-[#181B22] border border-[#E2E8F0] dark:border-[#272B36] rounded-xl p-3">
-                <h4 className="font-bold text-[#0F172A] dark:text-white text-xs mb-2">Memory Retention Stages</h4>
+              <div className="bg-[#FAF8F5] dark:bg-[#181B22] border border-[#E5E0D8] dark:border-[#272B36] rounded-xl p-3">
+                <h4 className="font-bold text-[#111318] dark:text-white text-xs mb-2">Memory Retention Stages</h4>
                 <div className="space-y-1.5 text-[11px]">
                   <div className="flex items-center justify-between">
-                    <span className="text-[#64748B] dark:text-[#9CA3AF]">1. New</span>
-                    <span className="text-[#334155] dark:text-[#D1D5DB]">Unseen PYQ questions</span>
+                    <span className="text-[#6B7280] dark:text-[#9CA3AF]">1. New</span>
+                    <span className="text-[#374151] dark:text-[#D1D5DB]">Unseen PYQ questions</span>
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-[#B45309] dark:text-[#FB923C] font-medium">2. Learning</span>
-                    <span className="text-[#334155] dark:text-[#D1D5DB]">1 review or recent mistake</span>
+                    <span className="text-[#374151] dark:text-[#D1D5DB]">1 review or recent mistake</span>
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-[#0051AF] dark:text-[#2DD4BF] font-medium">3. Familiar</span>
-                    <span className="text-[#334155] dark:text-[#D1D5DB]">2 correct in a row (3d interval)</span>
+                    <span className="text-[#374151] dark:text-[#D1D5DB]">2 correct in a row (3d interval)</span>
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-[#6D28D9] dark:text-[#C4B5FD] font-medium">4. Strong</span>
-                    <span className="text-[#334155] dark:text-[#D1D5DB]">3 correct in a row (7-14d interval)</span>
+                    <span className="text-[#374151] dark:text-[#D1D5DB]">3 correct in a row (7-14d interval)</span>
                   </div>
                   <div className="flex items-center justify-between font-bold">
-                    <span className="text-[#006A63] dark:text-[#FBBF24] flex items-center gap-1">
+                    <span className="text-[#0F766E] dark:text-[#FBBF24] flex items-center gap-1">
                       <Award className="w-3 h-3" /> 5. Mastered
                     </span>
-                    <span className="text-[#006A63] dark:text-[#FBBF24]">4+ correct across 2+ days</span>
+                    <span className="text-[#0F766E] dark:text-[#FBBF24]">4+ correct across 2+ days</span>
                   </div>
                 </div>
               </div>
             </div>
 
-            <div className="pt-2 border-t border-[#E2E8F0] dark:border-[#272B36]">
+            <div className="pt-2 border-t border-[#E5E0D8] dark:border-[#272B36]">
               <button
                 type="button"
                 onClick={() => setShowSrsInfoModal(false)}
-                className="w-full py-2.5 bg-[#9B2F00] hover:bg-[#832700] dark:bg-[#C2410C] dark:hover:bg-[#D94E14] active:scale-98 text-white font-bold rounded-xl text-xs transition-all cursor-pointer"
+                className="w-full py-2.5 bg-[#C2410C] hover:bg-[#9A3412] dark:bg-[#C2410C] dark:hover:bg-[#D94E14] active:scale-98 text-white font-bold rounded-xl text-xs transition-all cursor-pointer"
               >
                 Got It, Keep Practicing
               </button>

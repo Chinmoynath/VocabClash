@@ -217,7 +217,7 @@ export const EmailVerificationModal: React.FC<EmailVerificationModalProps> = ({
         className={`w-full max-w-md rounded-3xl p-5 sm:p-6 shadow-2xl flex flex-col gap-4 relative max-h-[92vh] overflow-y-auto no-scrollbar ${
           isDark
             ? 'bg-[#12151C] border border-[#272B36] text-[#F8FAFC]'
-            : 'bg-white border border-[#E2E8F0] text-[#0F172A]'
+            : 'bg-white border border-[#E5E0D8] text-[#111318]'
         }`}
       >
         {/* Top Row */}
@@ -226,7 +226,7 @@ export const EmailVerificationModal: React.FC<EmailVerificationModalProps> = ({
             <VocabClashLogo size="sm" alt="VocabClash" />
             <span
               className={`text-xs font-semibold ${
-                isDark ? 'text-[#FB923C]' : 'text-[#9B2F00]'
+                isDark ? 'text-[#FB923C]' : 'text-[#C2410C]'
               }`}
             >
               Email Verification
@@ -243,7 +243,7 @@ export const EmailVerificationModal: React.FC<EmailVerificationModalProps> = ({
             className={`w-9 h-9 rounded-full flex items-center justify-center border transition-colors cursor-pointer ${
               isDark
                 ? 'bg-[#181B22] hover:bg-[#222630] border-[#272B36] text-[#94A3B8] hover:text-white'
-                : 'bg-[#F8FAFC] hover:bg-[#F1F5F9] border-[#E2E8F0] text-[#64748B] hover:text-[#0F172A]'
+                : 'bg-[#FAF8F5] hover:bg-[#F3EFE9] border-[#E5E0D8] text-[#6B7280] hover:text-[#111318]'
             }`}
           >
             <X className="w-4 h-4" />
@@ -256,7 +256,7 @@ export const EmailVerificationModal: React.FC<EmailVerificationModalProps> = ({
             className={`w-14 h-14 rounded-2xl flex items-center justify-center border ${
               isDark
                 ? 'bg-[#2B160C] border-[#8A4423] text-[#FB923C]'
-                : 'bg-[#FFEDE8] border-[#FDBA74] text-[#9B2F00]'
+                : 'bg-[#FFF7ED] border-[#FDBA74] text-[#C2410C]'
             }`}
           >
             <Mail className="w-7 h-7" />
@@ -268,7 +268,7 @@ export const EmailVerificationModal: React.FC<EmailVerificationModalProps> = ({
 
           <p
             className={`text-xs sm:text-sm leading-relaxed ${
-              isDark ? 'text-[#CBD5E1]' : 'text-[#475569]'
+              isDark ? 'text-[#CBD5E1]' : 'text-[#374151]'
             }`}
           >
             {reason ||
@@ -280,12 +280,12 @@ export const EmailVerificationModal: React.FC<EmailVerificationModalProps> = ({
             className={`w-full rounded-xl px-3.5 py-2.5 border text-left ${
               isDark
                 ? 'bg-[#171B24] border-[#2B3242]'
-                : 'bg-[#F8FAFC] border-[#E2E8F0]'
+                : 'bg-[#FAF8F5] border-[#E5E0D8]'
             }`}
           >
             <p
               className={`text-[11px] font-medium ${
-                isDark ? 'text-[#94A3B8]' : 'text-[#64748B]'
+                isDark ? 'text-[#94A3B8]' : 'text-[#6B7280]'
               }`}
             >
               Registered email address
@@ -296,7 +296,7 @@ export const EmailVerificationModal: React.FC<EmailVerificationModalProps> = ({
             {pendingEmailTarget && (
               <p
                 className={`text-[11px] mt-1 font-medium ${
-                  isDark ? 'text-[#FB923C]' : 'text-[#9B2F00]'
+                  isDark ? 'text-[#FB923C]' : 'text-[#C2410C]'
                 }`}
               >
                 Pending new email confirmation: {pendingEmailTarget}
@@ -312,14 +312,14 @@ export const EmailVerificationModal: React.FC<EmailVerificationModalProps> = ({
               notice.type === 'success'
                 ? isDark
                   ? 'bg-[#0B2524] border-[#14B8A6] text-[#2DD4BF]'
-                  : 'bg-[#E6F7F5] border-[#006A63]/40 text-[#003733]'
+                  : 'bg-[#F0FDFA] border-[#0F766E]/40 text-[#003733]'
                 : notice.type === 'error'
                 ? isDark
                   ? 'bg-[#2A1215] border-[#F87171]/50 text-[#FCA5A5]'
-                  : 'bg-[#FEF2F2] border-[#FECACA] text-[#93000A]'
+                  : 'bg-[#FEF2F2] border-[#FCA5A5] text-[#93000A]'
                 : isDark
                 ? 'bg-[#171B24] border-[#2B3242] text-[#CBD5E1]'
-                : 'bg-[#F8FAFC] border-[#E2E8F0] text-[#475569]'
+                : 'bg-[#FAF8F5] border-[#E5E0D8] text-[#374151]'
             }`}
           >
             {notice.type === 'success' ? (
@@ -341,7 +341,7 @@ export const EmailVerificationModal: React.FC<EmailVerificationModalProps> = ({
               className={`w-full min-h-[46px] px-4 py-2.5 rounded-xl font-semibold text-sm text-white flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-60 ${
                 isDark
                   ? 'bg-[#C8430D] hover:bg-[#D94E14]'
-                  : 'bg-[#9B2F00] hover:bg-[#832700]'
+                  : 'bg-[#C2410C] hover:bg-[#9A3412]'
               }`}
             >
               {isChecking ? (
@@ -364,7 +364,7 @@ export const EmailVerificationModal: React.FC<EmailVerificationModalProps> = ({
               className={`w-full min-h-[44px] px-4 py-2.5 rounded-xl font-semibold text-sm border flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
                 isDark
                   ? 'bg-[#171B24] hover:bg-[#1E2430] border-[#2B3242] text-[#F8FAFC]'
-                  : 'bg-[#F8FAFC] hover:bg-[#F1F5F9] border-[#E2E8F0] text-[#0F172A]'
+                  : 'bg-[#FAF8F5] hover:bg-[#F3EFE9] border-[#E5E0D8] text-[#111318]'
               }`}
             >
               {isSending ? (
@@ -396,7 +396,7 @@ export const EmailVerificationModal: React.FC<EmailVerificationModalProps> = ({
                 className={`min-h-[42px] px-3 py-2 rounded-xl text-xs font-semibold border flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
                   isDark
                     ? 'bg-transparent hover:bg-[#171B24] border-[#272B36] text-[#CBD5E1]'
-                    : 'bg-white hover:bg-[#F8FAFC] border-[#E2E8F0] text-[#475569]'
+                    : 'bg-white hover:bg-[#FAF8F5] border-[#E5E0D8] text-[#374151]'
                 }`}
               >
                 <Edit3 className="w-3.5 h-3.5" />
@@ -410,7 +410,7 @@ export const EmailVerificationModal: React.FC<EmailVerificationModalProps> = ({
                 className={`min-h-[42px] px-3 py-2 rounded-xl text-xs font-semibold border flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
                   isDark
                     ? 'bg-transparent hover:bg-[#2A1215] border-[#272B36] text-[#FCA5A5]'
-                    : 'bg-white hover:bg-[#FEF2F2] border-[#E2E8F0] text-[#BA1A1A]'
+                    : 'bg-white hover:bg-[#FEF2F2] border-[#E5E0D8] text-[#B91C1C]'
                 }`}
               >
                 <LogOut className="w-3.5 h-3.5" />
@@ -427,7 +427,7 @@ export const EmailVerificationModal: React.FC<EmailVerificationModalProps> = ({
               className={`w-full min-h-[42px] px-4 py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
                 isDark
                   ? 'text-[#94A3B8] hover:text-white hover:bg-[#171B24]'
-                  : 'text-[#64748B] hover:text-[#0F172A] hover:bg-[#F8FAFC]'
+                  : 'text-[#6B7280] hover:text-[#111318] hover:bg-[#FAF8F5]'
               }`}
             >
               <BookOpen className="w-3.5 h-3.5" />
@@ -450,7 +450,7 @@ export const EmailVerificationModal: React.FC<EmailVerificationModalProps> = ({
                   className={`w-full pl-9 pr-3 py-2.5 rounded-xl border text-sm outline-none ${
                     isDark
                       ? 'bg-[#171B24] border-[#2B3242] text-white focus:border-[#FB923C]'
-                      : 'bg-[#F8FAFC] border-[#E2E8F0] text-[#0F172A] focus:border-[#9B2F00]'
+                      : 'bg-[#FAF8F5] border-[#E5E0D8] text-[#111318] focus:border-[#C2410C]'
                   }`}
                 />
               </div>
@@ -472,7 +472,7 @@ export const EmailVerificationModal: React.FC<EmailVerificationModalProps> = ({
                     className={`w-full pl-9 pr-3 py-2.5 rounded-xl border text-sm outline-none ${
                       isDark
                         ? 'bg-[#171B24] border-[#2B3242] text-white focus:border-[#FB923C]'
-                        : 'bg-[#F8FAFC] border-[#E2E8F0] text-[#0F172A] focus:border-[#9B2F00]'
+                        : 'bg-[#FAF8F5] border-[#E5E0D8] text-[#111318] focus:border-[#C2410C]'
                     }`}
                   />
                 </div>
@@ -489,7 +489,7 @@ export const EmailVerificationModal: React.FC<EmailVerificationModalProps> = ({
                 className={`flex-1 min-h-[42px] px-3 py-2 rounded-xl text-xs font-semibold border cursor-pointer ${
                   isDark
                     ? 'bg-[#171B24] border-[#2B3242] text-[#CBD5E1]'
-                    : 'bg-[#F8FAFC] border-[#E2E8F0] text-[#475569]'
+                    : 'bg-[#FAF8F5] border-[#E5E0D8] text-[#374151]'
                 }`}
               >
                 Cancel
@@ -501,7 +501,7 @@ export const EmailVerificationModal: React.FC<EmailVerificationModalProps> = ({
                 className={`flex-1 min-h-[42px] px-3 py-2 rounded-xl text-xs font-semibold text-white flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 ${
                   isDark
                     ? 'bg-[#C8430D] hover:bg-[#D94E14]'
-                    : 'bg-[#9B2F00] hover:bg-[#832700]'
+                    : 'bg-[#C2410C] hover:bg-[#9A3412]'
                 }`}
               >
                 {isChangingEmail ? (

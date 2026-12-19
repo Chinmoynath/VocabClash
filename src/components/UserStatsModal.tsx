@@ -278,8 +278,8 @@ export const UserStatsModal: React.FC<UserStatsModalProps> = ({
           name: 'Synonyms',
           icon: '📖',
           color: 'text-sky-400 bg-sky-500/10 border-sky-500/30',
-          lightAccColor: 'text-[#9B2F00]',
-          lightBarColor: 'bg-[#9B2F00]',
+          lightAccColor: 'text-[#C2410C]',
+          lightBarColor: 'bg-[#C2410C]',
         };
       case 'antonyms':
         return {
@@ -302,16 +302,16 @@ export const UserStatsModal: React.FC<UserStatsModalProps> = ({
           name: 'Idioms & Phrases',
           icon: '💡',
           color: 'text-purple-400 bg-purple-500/10 border-purple-500/30',
-          lightAccColor: 'text-[#006A63]',
-          lightBarColor: 'bg-[#006A63]',
+          lightAccColor: 'text-[#0F766E]',
+          lightBarColor: 'bg-[#0F766E]',
         };
       default:
         return {
           name: 'Vocabulary',
           icon: '✨',
           color: 'text-slate-400 bg-slate-500/10 border-slate-500/30',
-          lightAccColor: 'text-[#475569]',
-          lightBarColor: 'bg-[#475569]',
+          lightAccColor: 'text-[#374151]',
+          lightBarColor: 'bg-[#374151]',
         };
     }
   };
@@ -354,22 +354,22 @@ export const UserStatsModal: React.FC<UserStatsModalProps> = ({
         aria-modal="true"
         aria-labelledby="user-stats-modal-title"
       >
-        <div className="w-full sm:max-w-lg bg-[#F8FAFC] sm:border sm:border-[#E2E8F0] rounded-t-3xl sm:rounded-3xl shadow-2xl relative max-h-[92dvh] sm:max-h-[90vh] flex flex-col overflow-hidden">
+        <div className="w-full sm:max-w-lg bg-[#FAF8F5] sm:border sm:border-[#E5E0D8] rounded-t-3xl sm:rounded-3xl shadow-2xl relative max-h-[92dvh] sm:max-h-[90vh] flex flex-col overflow-hidden">
           {/* Guest / Unauthenticated Sign-In Gate Overlay (Stitch Daybreak Card) */}
           {!isSignedUp && (
-            <div className="absolute inset-0 z-40 bg-[#F8FAFC]/85 backdrop-blur-md flex flex-col items-center justify-center p-5 sm:p-6 animate-fadeIn">
-              <div className="w-full max-w-sm bg-white border border-[#E2E8F0] rounded-2xl p-6 sm:p-7 shadow-[0_12px_32px_rgba(15,23,42,0.08)] flex flex-col items-center text-center gap-5">
+            <div className="absolute inset-0 z-40 bg-[#FAF8F5]/85 backdrop-blur-md flex flex-col items-center justify-center p-5 sm:p-6 animate-fadeIn">
+              <div className="w-full max-w-sm bg-white border border-[#E5E0D8] rounded-2xl p-6 sm:p-7 shadow-[0_12px_32px_rgba(15,23,42,0.08)] flex flex-col items-center text-center gap-5">
                 {/* Top Lock Icon Badge */}
-                <div className="w-16 h-16 rounded-full bg-[#FEF3C7] border border-[#E2E8F0] flex items-center justify-center text-[#B45309]">
+                <div className="w-16 h-16 rounded-full bg-[#FEF3C7] border border-[#E5E0D8] flex items-center justify-center text-[#B45309]">
                   <Lock className="w-7 h-7" />
                 </div>
 
                 {/* Headline & Value Proposition */}
                 <div className="space-y-2">
-                  <h3 className="font-daybreak-serif text-2xl font-bold text-[#0F172A] leading-tight text-balance">
+                  <h3 className="font-daybreak-serif text-2xl font-bold text-[#111318] leading-tight text-balance">
                     Sign In to View Full Accuracy &amp; Daily Graph
                   </h3>
-                  <p className="text-sm text-[#475569] leading-relaxed text-pretty">
+                  <p className="text-sm text-[#374151] leading-relaxed text-pretty">
                     Track your solved questions, accuracy graph, mistake recovery curves &amp; exam readiness score without ever losing your progress.
                   </p>
                 </div>
@@ -385,7 +385,7 @@ export const UserStatsModal: React.FC<UserStatsModalProps> = ({
                         onOpenAuth();
                       }
                     }}
-                    className="w-full min-h-[46px] py-3 px-4 rounded-xl bg-[#9B2F00] hover:bg-[#5D1800] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors active:scale-[0.99] cursor-pointer"
+                    className="w-full min-h-[46px] py-3 px-4 rounded-xl bg-[#C2410C] hover:bg-[#5D1800] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors active:scale-[0.99] cursor-pointer"
                   >
                     <LogIn className="w-4 h-4 shrink-0" />
                     <span>Sign Up / Sign In with Google</span>
@@ -398,20 +398,20 @@ export const UserStatsModal: React.FC<UserStatsModalProps> = ({
                       soundManager.playTap();
                       onClose();
                     }}
-                    className="w-full py-2 rounded-lg text-xs font-semibold text-[#475569] hover:text-[#0F172A] hover:bg-[#F8FAFC] transition-colors cursor-pointer"
+                    className="w-full py-2 rounded-lg text-xs font-semibold text-[#374151] hover:text-[#111318] hover:bg-[#FAF8F5] transition-colors cursor-pointer"
                   >
                     Maybe Later
                   </button>
                 </div>
 
                 {/* Bottom Trust Signals */}
-                <div className="w-full pt-4 border-t border-[#E2E8F0] flex items-center justify-center gap-5 flex-wrap">
-                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#475569]">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-[#006A63] shrink-0" />
+                <div className="w-full pt-4 border-t border-[#E5E0D8] flex items-center justify-center gap-5 flex-wrap">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#374151]">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-[#0F766E] shrink-0" />
                     <span>Auto Cloud Backup</span>
                   </span>
-                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#475569]">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-[#006A63] shrink-0" />
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#374151]">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-[#0F766E] shrink-0" />
                     <span>Daily History Saved</span>
                   </span>
                 </div>
@@ -422,19 +422,19 @@ export const UserStatsModal: React.FC<UserStatsModalProps> = ({
           {/* Inner Sheet Content (Blurred behind gate if not signed up) */}
           <div className={`flex flex-col flex-1 min-h-0 ${!isSignedUp ? 'filter blur-[4px] select-none opacity-45 pointer-events-none' : ''}`}>
             {/* Sticky Sheet Header */}
-            <header className="sticky top-0 z-20 bg-white border-b border-[#E2E8F0] px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 shrink-0">
+            <header className="sticky top-0 z-20 bg-white border-b border-[#E5E0D8] px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 shrink-0">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-9 h-9 rounded-lg bg-[#E6F7F5] text-[#006A63] flex items-center justify-center shrink-0">
+                <div className="w-9 h-9 rounded-lg bg-[#F0FDFA] text-[#0F766E] flex items-center justify-center shrink-0">
                   <BarChart3 className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
                   <h2
                     id="user-stats-modal-title"
-                    className="font-daybreak-serif text-base sm:text-lg font-bold text-[#0F172A] leading-tight truncate"
+                    className="font-daybreak-serif text-base sm:text-lg font-bold text-[#111318] leading-tight truncate"
                   >
                     Performance &amp; Daily Analytics
                   </h2>
-                  <p className="text-[11px] font-medium text-[#475569] mt-0.5 truncate">
+                  <p className="text-[11px] font-medium text-[#374151] mt-0.5 truncate">
                     Detailed accuracy trends, solved counts &amp; monthly progress
                   </p>
                 </div>
@@ -448,7 +448,7 @@ export const UserStatsModal: React.FC<UserStatsModalProps> = ({
                   onClose();
                 }}
                 aria-label="Close Analytics Modal"
-                className="w-9 h-9 rounded-full bg-white border border-[#E2E8F0] text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A] flex items-center justify-center transition-colors shrink-0 cursor-pointer"
+                className="w-9 h-9 rounded-full bg-white border border-[#E5E0D8] text-[#374151] hover:bg-[#FAF8F5] hover:text-[#111318] flex items-center justify-center transition-colors shrink-0 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -458,8 +458,8 @@ export const UserStatsModal: React.FC<UserStatsModalProps> = ({
             <div className="flex-1 overflow-y-auto px-4 sm:px-5 py-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] space-y-4 no-scrollbar">
               {/* Time Window Filter Row */}
               <section aria-label="Time window filter" className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-[#475569]">Time Window:</span>
-                <div className="bg-[#F1F5F9] rounded-xl p-1 flex items-center gap-1 border border-[#E2E8F0]">
+                <span className="text-xs font-semibold text-[#374151]">Time Window:</span>
+                <div className="bg-[#F3EFE9] rounded-xl p-1 flex items-center gap-1 border border-[#E5E0D8]">
                   {([7, 14, 30] as const).map(range => (
                     <button
                       key={range}
@@ -470,8 +470,8 @@ export const UserStatsModal: React.FC<UserStatsModalProps> = ({
                       }}
                       className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
                         timeRange === range
-                          ? 'bg-white text-[#9B2F00] border border-[#E2E8F0] shadow-2xs'
-                          : 'text-[#475569] hover:text-[#0F172A] border border-transparent'
+                          ? 'bg-white text-[#C2410C] border border-[#E5E0D8] shadow-2xs'
+                          : 'text-[#374151] hover:text-[#111318] border border-transparent'
                       }`}
                     >
                       Last {range}d
@@ -483,62 +483,62 @@ export const UserStatsModal: React.FC<UserStatsModalProps> = ({
               {/* 2x2 Summary Metrics Grid */}
               <section aria-label="Overall performance metrics" className="grid grid-cols-2 gap-2.5 items-stretch">
                 {/* 1. Total Solved */}
-                <div className="h-full bg-white border border-[#E2E8F0] rounded-2xl p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col justify-between gap-1">
-                  <span className="text-[11px] font-semibold uppercase tracking-wide text-[#475569]">
+                <div className="h-full bg-white border border-[#E5E0D8] rounded-2xl p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col justify-between gap-1">
+                  <span className="text-[11px] font-semibold uppercase tracking-wide text-[#374151]">
                     TOTAL SOLVED
                   </span>
-                  <span className="font-daybreak-mono text-2xl font-bold text-[#0F172A] tabular-nums leading-tight">
+                  <span className="font-daybreak-mono text-2xl font-bold text-[#111318] tabular-nums leading-tight">
                     {stats.totalSolved.toLocaleString()}
                   </span>
-                  <span className="font-daybreak-mono text-[11px] font-semibold text-[#006A63] tabular-nums">
+                  <span className="font-daybreak-mono text-[11px] font-semibold text-[#0F766E] tabular-nums">
                     {(player.pyqScore || 0).toLocaleString()} PYQ pts
                   </span>
                 </div>
 
                 {/* 2. Accuracy */}
-                <div className="h-full bg-white border border-[#E2E8F0] rounded-2xl p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col justify-between gap-1">
-                  <span className="text-[11px] font-semibold uppercase tracking-wide text-[#475569]">
+                <div className="h-full bg-white border border-[#E5E0D8] rounded-2xl p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col justify-between gap-1">
+                  <span className="text-[11px] font-semibold uppercase tracking-wide text-[#374151]">
                     ACCURACY
                   </span>
                   <span
                     className={`font-daybreak-mono text-2xl font-bold tabular-nums leading-tight ${
-                      stats.overallAccuracy >= 80 ? 'text-[#006A63]' : 'text-[#B45309]'
+                      stats.overallAccuracy >= 80 ? 'text-[#0F766E]' : 'text-[#B45309]'
                     }`}
                   >
                     {stats.overallAccuracy}%
                   </span>
-                  <span className="text-[11px] font-semibold text-[#475569]">
+                  <span className="text-[11px] font-semibold text-[#374151]">
                     {stats.overallAccuracy >= 80 ? 'Cutoff Cleared' : 'Target: 80%+'}
                   </span>
                 </div>
 
                 {/* 3. Right / Wrong */}
-                <div className="h-full bg-white border border-[#E2E8F0] rounded-2xl p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col justify-between gap-1.5">
-                  <span className="text-[11px] font-semibold uppercase tracking-wide text-[#475569]">
+                <div className="h-full bg-white border border-[#E5E0D8] rounded-2xl p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col justify-between gap-1.5">
+                  <span className="text-[11px] font-semibold uppercase tracking-wide text-[#374151]">
                     RIGHT / WRONG
                   </span>
                   <div className="font-daybreak-mono text-lg font-bold tabular-nums flex items-baseline gap-1 leading-tight">
-                    <span className="text-[#006A63]">{stats.totalCorrect.toLocaleString()}</span>
-                    <span className="text-[#475569] text-sm font-normal">/</span>
-                    <span className="text-[#BA1A1A]">{stats.totalWrong.toLocaleString()}</span>
+                    <span className="text-[#0F766E]">{stats.totalCorrect.toLocaleString()}</span>
+                    <span className="text-[#374151] text-sm font-normal">/</span>
+                    <span className="text-[#B91C1C]">{stats.totalWrong.toLocaleString()}</span>
                   </div>
                   <div className="w-full h-1.5 rounded-full bg-[#FEF2F2] overflow-hidden">
                     <div
-                      className="h-full rounded-full bg-[#006A63] transition-all duration-500"
+                      className="h-full rounded-full bg-[#0F766E] transition-all duration-500"
                       style={{ width: `${Math.min(100, Math.max(0, stats.overallAccuracy))}%` }}
                     />
                   </div>
                 </div>
 
                 {/* 4. Last Month % */}
-                <div className="h-full bg-white border border-[#E2E8F0] rounded-2xl p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col justify-between gap-1">
-                  <span className="text-[11px] font-semibold uppercase tracking-wide text-[#475569]">
+                <div className="h-full bg-white border border-[#E5E0D8] rounded-2xl p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col justify-between gap-1">
+                  <span className="text-[11px] font-semibold uppercase tracking-wide text-[#374151]">
                     LAST MONTH %
                   </span>
                   <span className="font-daybreak-mono text-2xl font-bold text-[#0051AF] tabular-nums leading-tight">
                     {stats.lastMonthAccuracy}%
                   </span>
-                  <span className="font-daybreak-mono text-[11px] font-semibold text-[#475569] tabular-nums">
+                  <span className="font-daybreak-mono text-[11px] font-semibold text-[#374151] tabular-nums">
                     {stats.monthOverMonthAccuracyDelta >= 0
                       ? `+${stats.monthOverMonthAccuracyDelta}% vs last mo`
                       : `${stats.monthOverMonthAccuracyDelta}% vs last mo`}
@@ -547,10 +547,10 @@ export const UserStatsModal: React.FC<UserStatsModalProps> = ({
               </section>
 
               {/* Daily Accuracy & Volume Graph Card */}
-              <section className="bg-white border border-[#E2E8F0] rounded-2xl p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] space-y-3">
+              <section className="bg-white border border-[#E5E0D8] rounded-2xl p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] space-y-3">
                 <div className="flex items-start gap-2">
-                  <TrendingUp className="w-4 h-4 text-[#006A63] shrink-0 mt-0.5" />
-                  <h3 className="text-sm sm:text-base font-bold text-[#0F172A] leading-snug">
+                  <TrendingUp className="w-4 h-4 text-[#0F766E] shrink-0 mt-0.5" />
+                  <h3 className="text-sm sm:text-base font-bold text-[#111318] leading-snug">
                     Daily Accuracy &amp; Volume Graph (Last {timeRange} Days)
                   </h3>
                 </div>
@@ -558,22 +558,22 @@ export const UserStatsModal: React.FC<UserStatsModalProps> = ({
                 {/* Legend & Benchmark Pill */}
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div className="flex items-center gap-3">
-                    <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#475569]">
-                      <span className="w-2.5 h-2.5 rounded-full bg-[#006A63]" />
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#374151]">
+                      <span className="w-2.5 h-2.5 rounded-full bg-[#0F766E]" />
                       <span>Accuracy %</span>
                     </span>
-                    <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#475569]">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#374151]">
                       <span className="w-2.5 h-2.5 rounded-xs bg-[#EFF6FF] border border-[#0051AF]" />
                       <span>Questions</span>
                     </span>
                   </div>
-                  <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-[#F1F5F9] text-[#475569] border border-[#E2E8F0] text-[11px] font-semibold">
+                  <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-[#F3EFE9] text-[#374151] border border-[#E5E0D8] text-[11px] font-semibold">
                     Cutoff Benchmark: 80%
                   </span>
                 </div>
 
                 {/* Inner Chart Surface + Selected Day Callout */}
-                <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl p-3 space-y-3 select-none">
+                <div className="bg-[#FAF8F5] border border-[#E5E0D8] rounded-xl p-3 space-y-3 select-none">
                   <div className="w-full overflow-hidden">
                     <svg
                       viewBox="0 0 320 156"
@@ -724,45 +724,45 @@ export const UserStatsModal: React.FC<UserStatsModalProps> = ({
 
                   {/* Selected Day Callout Summary Card */}
                   {activeDayPoint && (
-                    <div className="bg-white border border-[#E2E8F0] rounded-xl p-3 space-y-2">
+                    <div className="bg-white border border-[#E5E0D8] rounded-xl p-3 space-y-2">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-[#0F172A]">
+                        <span className="text-xs font-semibold text-[#111318]">
                           {formatShortDate(activeDayPoint.date)}
                           {isActiveDayToday ? ' · Today' : ''}
                         </span>
                         <span
                           className={`font-daybreak-mono text-xs font-semibold tabular-nums ${
                             activeDayPoint.solved > 0 && activeDayPoint.accuracy >= 80
-                              ? 'text-[#006A63]'
-                              : 'text-[#9B2F00]'
+                              ? 'text-[#0F766E]'
+                              : 'text-[#C2410C]'
                           }`}
                         >
                           {activeDayPoint.solved > 0 ? `${activeDayPoint.accuracy}%` : '0%'} Accuracy
                         </span>
                       </div>
 
-                      <div className="grid grid-cols-4 gap-2 pt-2 border-t border-[#E2E8F0]">
+                      <div className="grid grid-cols-4 gap-2 pt-2 border-t border-[#E5E0D8]">
                         <div className="flex flex-col">
-                          <span className="text-[11px] font-medium text-[#475569]">Solved</span>
-                          <span className="font-daybreak-mono text-xs font-bold text-[#0F172A] tabular-nums">
+                          <span className="text-[11px] font-medium text-[#374151]">Solved</span>
+                          <span className="font-daybreak-mono text-xs font-bold text-[#111318] tabular-nums">
                             {activeDayPoint.solved} Qs
                           </span>
                         </div>
                         <div className="flex flex-col">
-                          <span className="text-[11px] font-medium text-[#475569]">Correct</span>
-                          <span className="font-daybreak-mono text-xs font-bold text-[#006A63] tabular-nums">
+                          <span className="text-[11px] font-medium text-[#374151]">Correct</span>
+                          <span className="font-daybreak-mono text-xs font-bold text-[#0F766E] tabular-nums">
                             {activeDayPoint.correct}
                           </span>
                         </div>
                         <div className="flex flex-col">
-                          <span className="text-[11px] font-medium text-[#475569]">Wrong</span>
-                          <span className="font-daybreak-mono text-xs font-bold text-[#BA1A1A] tabular-nums">
+                          <span className="text-[11px] font-medium text-[#374151]">Wrong</span>
+                          <span className="font-daybreak-mono text-xs font-bold text-[#B91C1C] tabular-nums">
                             {activeDayPoint.wrong}
                           </span>
                         </div>
                         <div className="flex flex-col">
-                          <span className="text-[11px] font-medium text-[#475569]">Speed</span>
-                          <span className="font-daybreak-mono text-xs font-bold text-[#0F172A] tabular-nums">
+                          <span className="text-[11px] font-medium text-[#374151]">Speed</span>
+                          <span className="font-daybreak-mono text-xs font-bold text-[#111318] tabular-nums">
                             {activeDayPoint.avgResponseMs
                               ? `${(activeDayPoint.avgResponseMs / 1000).toFixed(1)}s`
                               : '—'}
@@ -776,42 +776,42 @@ export const UserStatsModal: React.FC<UserStatsModalProps> = ({
 
               {/* Exam Readiness Score & Pacing Cards */}
               <section aria-label="Readiness and discipline" className="space-y-2.5">
-                <div className="bg-white border border-[#E2E8F0] rounded-2xl p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex items-center justify-between gap-3">
+                <div className="bg-white border border-[#E5E0D8] rounded-2xl p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-10 h-10 rounded-xl bg-[#FFEDE8] text-[#9B2F00] flex items-center justify-center shrink-0">
+                    <div className="w-10 h-10 rounded-xl bg-[#FFF7ED] text-[#C2410C] flex items-center justify-center shrink-0">
                       <Target className="w-5 h-5" />
                     </div>
                     <div className="min-w-0">
-                      <h3 className="text-sm font-bold text-[#0F172A] leading-snug">
+                      <h3 className="text-sm font-bold text-[#111318] leading-snug">
                         Exam Readiness Score
                       </h3>
-                      <p className="text-[11px] font-medium text-[#475569] leading-snug mt-0.5">
+                      <p className="text-[11px] font-medium text-[#374151] leading-snug mt-0.5">
                         {stats.examReadinessScore >= 80
                           ? 'Projected 46+/50 in SSC English Tier-1'
                           : 'Target 80+ score for assured Tier-1 cutoff'}
                       </p>
                     </div>
                   </div>
-                  <div className="shrink-0 px-3 py-1.5 rounded-xl bg-[#F1F5F9] border border-[#E2E8F0] flex items-baseline gap-1">
+                  <div className="shrink-0 px-3 py-1.5 rounded-xl bg-[#F3EFE9] border border-[#E5E0D8] flex items-baseline gap-1">
                     <span className="font-daybreak-mono text-lg font-bold text-[#B45309] tabular-nums leading-none">
                       {stats.examReadinessScore}
                     </span>
-                    <span className="font-daybreak-mono text-[11px] font-semibold text-[#475569] tabular-nums">
+                    <span className="font-daybreak-mono text-[11px] font-semibold text-[#374151] tabular-nums">
                       / 100
                     </span>
                   </div>
                 </div>
 
-                <div className="bg-white border border-[#E2E8F0] rounded-2xl p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex items-center justify-between gap-3">
+                <div className="bg-white border border-[#E5E0D8] rounded-2xl p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="w-10 h-10 rounded-xl bg-[#EFF6FF] text-[#0051AF] flex items-center justify-center shrink-0">
                       <Clock className="w-5 h-5" />
                     </div>
                     <div className="min-w-0">
-                      <h3 className="text-sm font-bold text-[#0F172A] leading-snug">
+                      <h3 className="text-sm font-bold text-[#111318] leading-snug">
                         Pacing &amp; Discipline
                       </h3>
-                      <p className="text-[11px] font-medium text-[#475569] leading-snug mt-0.5">
+                      <p className="text-[11px] font-medium text-[#374151] leading-snug mt-0.5">
                         Avg Response: {(stats.averageResponseTimeMs / 1000).toFixed(1)}s per Q
                       </p>
                     </div>
@@ -824,20 +824,20 @@ export const UserStatsModal: React.FC<UserStatsModalProps> = ({
               </section>
 
               {/* Category-Wise Mastery Breakdown */}
-              <section className="bg-white border border-[#E2E8F0] rounded-2xl p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] space-y-3.5">
+              <section className="bg-white border border-[#E5E0D8] rounded-2xl p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] space-y-3.5">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
-                    <Layers className="w-4 h-4 text-[#9B2F00] shrink-0" />
-                    <h3 className="text-sm sm:text-base font-bold text-[#0F172A] leading-snug">
+                    <Layers className="w-4 h-4 text-[#C2410C] shrink-0" />
+                    <h3 className="text-sm sm:text-base font-bold text-[#111318] leading-snug">
                       Category-Wise Mastery Breakdown
                     </h3>
                   </div>
-                  <span className="shrink-0 px-2.5 py-1 rounded-full bg-[#E6F7F5] text-[#006A63] text-[11px] font-semibold capitalize">
+                  <span className="shrink-0 px-2.5 py-1 rounded-full bg-[#F0FDFA] text-[#0F766E] text-[11px] font-semibold capitalize">
                     Best: {bestCategoryLabel}
                   </span>
                 </div>
 
-                <div className="divide-y divide-[#E2E8F0]">
+                <div className="divide-y divide-[#E5E0D8]">
                   {(['synonyms', 'antonyms', 'ows', 'idioms'] as QuestionCategory[]).map((cat, idx) => {
                     const catData = stats.categoryBreakdown[cat];
                     const meta = getCategoryLabel(cat);
@@ -846,24 +846,24 @@ export const UserStatsModal: React.FC<UserStatsModalProps> = ({
                     return (
                       <div key={cat} className={`${idx === 0 ? 'pb-3' : idx === 3 ? 'pt-3' : 'py-3'} space-y-1.5`}>
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-sm font-medium text-[#0F172A]">{meta.name}</span>
+                          <span className="text-sm font-medium text-[#111318]">{meta.name}</span>
                           <span className={`font-daybreak-mono text-xs font-semibold tabular-nums ${meta.lightAccColor}`}>
                             {acc}% Acc
                           </span>
                         </div>
-                        <div className="w-full h-2 rounded-full bg-[#F1F5F9] overflow-hidden">
+                        <div className="w-full h-2 rounded-full bg-[#F3EFE9] overflow-hidden">
                           <div
                             className={`h-full rounded-full transition-all duration-500 ${meta.lightBarColor}`}
                             style={{ width: `${Math.min(100, Math.max(0, acc))}%` }}
                           />
                         </div>
                         <div className="flex items-center justify-between gap-2 text-[11px] font-daybreak-mono tabular-nums">
-                          <span className="text-[#475569]">
+                          <span className="text-[#374151]">
                             {catData.solved.toLocaleString()} attempted
                           </span>
                           <span
                             className={`font-semibold ${
-                              catData.masteredCount > 0 ? 'text-[#006A63]' : 'text-[#475569]'
+                              catData.masteredCount > 0 ? 'text-[#0F766E]' : 'text-[#374151]'
                             }`}
                           >
                             {catData.masteredCount} Mastered
@@ -888,7 +888,7 @@ export const UserStatsModal: React.FC<UserStatsModalProps> = ({
                       }}
                       className={`${
                         onNavigateToMistakes ? '' : 'col-span-2'
-                      } min-h-[44px] py-3 px-4 rounded-xl bg-[#9B2F00] hover:bg-[#5D1800] text-white font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-colors active:scale-[0.99] cursor-pointer`}
+                      } min-h-[44px] py-3 px-4 rounded-xl bg-[#C2410C] hover:bg-[#5D1800] text-white font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-colors active:scale-[0.99] cursor-pointer`}
                     >
                       <Zap className="w-4 h-4 shrink-0" />
                       <span>Drill Next PYQs</span>
@@ -905,9 +905,9 @@ export const UserStatsModal: React.FC<UserStatsModalProps> = ({
                       }}
                       className={`${
                         onNavigateToPractice ? '' : 'col-span-2'
-                      } min-h-[44px] py-3 px-4 rounded-xl bg-white hover:bg-[#F8FAFC] text-[#0F172A] border border-[#E2E8F0] font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-colors active:scale-[0.99] cursor-pointer`}
+                      } min-h-[44px] py-3 px-4 rounded-xl bg-white hover:bg-[#FAF8F5] text-[#111318] border border-[#E5E0D8] font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-colors active:scale-[0.99] cursor-pointer`}
                     >
-                      <Bookmark className="w-4 h-4 shrink-0 text-[#0F172A]" />
+                      <Bookmark className="w-4 h-4 shrink-0 text-[#111318]" />
                       <span>Mistake Vault</span>
                     </button>
                   )}

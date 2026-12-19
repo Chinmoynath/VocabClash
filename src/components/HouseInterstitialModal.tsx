@@ -81,20 +81,20 @@ export const HouseInterstitialModal: React.FC<HouseInterstitialModalProps> = ({
         className={`w-full max-w-md rounded-2xl sm:rounded-3xl p-3 sm:p-4 flex flex-col gap-2.5 sm:gap-3 relative max-h-[94dvh] overflow-y-auto no-scrollbar ${
           isDark
             ? 'bg-[#111318] border border-[#272B36] shadow-2xl'
-            : 'bg-white border border-[#E2E8F0] shadow-[0_20px_50px_rgba(15,23,42,0.16)]'
+            : 'bg-white border border-[#E5E0D8] shadow-[0_20px_50px_rgba(15,23,42,0.16)]'
         }`}
       >
         {/* Top Header Bar */}
         <header
           className={`shrink-0 flex items-center justify-between gap-2 pb-2 border-b ${
-            isDark ? 'border-[#272B36]' : 'border-[#E2E8F0]'
+            isDark ? 'border-[#272B36]' : 'border-[#E5E0D8]'
           }`}
         >
           <span
             className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-full border ${
               isDark
                 ? 'bg-[#181B22] border-[#272B36]'
-                : 'bg-[#F1F5F9] border-[#E2E8F0]'
+                : 'bg-[#F3EFE9] border-[#E5E0D8]'
             }`}
           >
             <span
@@ -105,7 +105,7 @@ export const HouseInterstitialModal: React.FC<HouseInterstitialModalProps> = ({
             />
             <span
               className={`text-[11px] font-bold tracking-wide ${
-                isDark ? 'text-white' : 'text-[#0F172A]'
+                isDark ? 'text-white' : 'text-[#111318]'
               }`}
             >
               VOCABCLASH STUDY BREAK
@@ -123,7 +123,7 @@ export const HouseInterstitialModal: React.FC<HouseInterstitialModalProps> = ({
                 className={`w-8 h-8 rounded-full border flex items-center justify-center transition-colors active:scale-95 cursor-pointer ${
                   isDark
                     ? 'bg-[#181B22] hover:bg-[#222630] border-[#272B36] text-white'
-                    : 'bg-white hover:bg-[#F8FAFC] border-[#E2E8F0] text-[#475569] hover:text-[#0F172A]'
+                    : 'bg-white hover:bg-[#FAF8F5] border-[#E5E0D8] text-[#374151] hover:text-[#111318]'
                 }`}
               >
                 <X className="w-4 h-4" />
@@ -134,7 +134,7 @@ export const HouseInterstitialModal: React.FC<HouseInterstitialModalProps> = ({
                 className={`px-2.5 py-1 rounded-full text-xs font-daybreak-mono font-semibold flex items-center gap-1.5 border tabular-nums ${
                   isDark
                     ? 'bg-[#181B22] text-[#D1D5DB] border-[#272B36]'
-                    : 'bg-[#F1F5F9] text-[#475569] border-[#E2E8F0]'
+                    : 'bg-[#F3EFE9] text-[#374151] border-[#E5E0D8]'
                 }`}
               >
                 <span>Continue in</span>
@@ -153,7 +153,7 @@ export const HouseInterstitialModal: React.FC<HouseInterstitialModalProps> = ({
           className={`shrink-0 w-full rounded-xl overflow-hidden border ${
             isDark
               ? 'border-[#272B36] bg-[#0A0B0E]'
-              : 'border-[#E2E8F0] bg-[#FAF8F5]'
+              : 'border-[#E5E0D8] bg-[#FAF8F5]'
           }`}
         >
           <img
@@ -183,7 +183,7 @@ export const HouseInterstitialModal: React.FC<HouseInterstitialModalProps> = ({
           className={`shrink-0 rounded-xl sm:rounded-2xl p-3 sm:p-3.5 border flex flex-col gap-2.5 ${
             isDark
               ? 'bg-[#181B22] border-[#272B36]'
-              : 'bg-[#F8FAFC] border-[#E2E8F0]'
+              : 'bg-[#FAF8F5] border-[#E5E0D8]'
           }`}
         >
           {/* Logo & Headline */}
@@ -192,20 +192,20 @@ export const HouseInterstitialModal: React.FC<HouseInterstitialModalProps> = ({
               size="sm"
               alt="VocabClash VIP"
               className={`w-10 h-10 rounded-xl border shadow-xs shrink-0 ${
-                isDark ? 'border-[#272B36]' : 'border-[#E2E8F0]'
+                isDark ? 'border-[#272B36]' : 'border-[#E5E0D8]'
               }`}
             />
             <div className="min-w-0 text-left">
               <h2
                 className={`font-daybreak-serif text-base sm:text-[17px] font-bold leading-tight ${
-                  isDark ? 'text-[#F8FAFC]' : 'text-[#0F172A]'
+                  isDark ? 'text-[#F8FAFC]' : 'text-[#111318]'
                 }`}
               >
                 VocabClash VIP
               </h2>
               <p
                 className={`text-xs leading-snug ${
-                  isDark ? 'text-[#94A3B8]' : 'text-[#475569]'
+                  isDark ? 'text-[#94A3B8]' : 'text-[#374151]'
                 }`}
               >
                 Make every practice session count.
@@ -227,7 +227,7 @@ export const HouseInterstitialModal: React.FC<HouseInterstitialModalProps> = ({
                 </span>
                 <span
                   className={`text-xs font-medium leading-tight ${
-                    isDark ? 'text-[#E2E8F0]' : 'text-[#0F172A]'
+                    isDark ? 'text-[#E2E8F0]' : 'text-[#111318]'
                   }`}
                 >
                   {point}
@@ -239,12 +239,12 @@ export const HouseInterstitialModal: React.FC<HouseInterstitialModalProps> = ({
           {/* Hairline Divider & Compact Price + CTA */}
           <div
             className={`pt-2 border-t flex flex-col items-center gap-1.5 text-center ${
-              isDark ? 'border-[#272B36]' : 'border-[#E2E8F0]'
+              isDark ? 'border-[#272B36]' : 'border-[#E5E0D8]'
             }`}
           >
             <span
               className={`text-base sm:text-lg font-extrabold tabular-nums leading-tight ${
-                isDark ? 'text-[#F8FAFC]' : 'text-[#0F172A]'
+                isDark ? 'text-[#F8FAFC]' : 'text-[#111318]'
               }`}
             >
               ₹19/month
@@ -257,7 +257,7 @@ export const HouseInterstitialModal: React.FC<HouseInterstitialModalProps> = ({
               className={`w-full min-h-[42px] py-2.5 px-4 rounded-xl active:scale-[0.99] text-white font-bold text-sm tracking-wide flex items-center justify-center gap-2 transition-colors cursor-pointer ${
                 isDark
                   ? 'bg-[#C8430D] hover:bg-[#D94E14]'
-                  : 'bg-[#9B2F00] hover:bg-[#832700]'
+                  : 'bg-[#C2410C] hover:bg-[#9A3412]'
               }`}
             >
               <span>UNLOCK VIP</span>
@@ -266,7 +266,7 @@ export const HouseInterstitialModal: React.FC<HouseInterstitialModalProps> = ({
 
             <span
               className={`text-[11px] ${
-                isDark ? 'text-[#94A3B8]' : 'text-[#64748B]'
+                isDark ? 'text-[#94A3B8]' : 'text-[#6B7280]'
               }`}
             >
               Instant activation · Cancel anytime

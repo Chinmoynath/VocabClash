@@ -1,6 +1,30 @@
 <!doctype html>
 <html lang="en">
   <head>
+    <!-- Synchronous Theme Initialization (Zero-Flash Startup: Day mode default for new visitors) -->
+    <script>
+      (function() {
+        try {
+          var pref = window.localStorage ? window.localStorage.getItem('vocabclash_theme_v1') : null;
+          var isDark = false;
+          if (pref === 'dark') {
+            isDark = true;
+          } else if (pref === 'system') {
+            isDark = Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          } else {
+            isDark = false;
+          }
+          var root = document.documentElement;
+          root.classList.toggle('dark', isDark);
+          root.setAttribute('data-theme', isDark ? 'dark' : 'light');
+          root.style.colorScheme = isDark ? 'dark' : 'light';
+        } catch (e) {
+          document.documentElement.classList.remove('dark');
+          document.documentElement.setAttribute('data-theme', 'light');
+          document.documentElement.style.colorScheme = 'light';
+        }
+      })();
+    </script>
     <!-- Early error suppression for benign environment events (HMR/WebSocket disabled in preview, IndexedDB teardown) -->
     <script>
       (function() {
@@ -42,14 +66,57 @@
             }
           }
         }, true);
+
+        // Purge legacy SW caches (and fully clear SW caches on dev/preview hosts so edits appear immediately)
+        try {
+          var host = window.location && window.location.hostname ? window.location.hostname : '';
+          var isDevPreview =
+            host === 'localhost' ||
+            host === '127.0.0.1' ||
+            host.indexOf('ais-dev-') === 0 ||
+            host.indexOf('ais-pre-') === 0;
+          if ('caches' in window) {
+            caches.keys().then(function(names) {
+              names.forEach(function(name) {
+                if (name && name.indexOf('vocabclash-') === 0 && (isDevPreview || name !== 'vocabclash-v2.19')) {
+                  caches.delete(name);
+                }
+              });
+            }).catch(function() {});
+          }
+          if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+            navigator.serviceWorker.getRegistrations().then(function(regs) {
+              regs.forEach(function(reg) {
+                if (isDevPreview) {
+                  reg.unregister().catch(function() {});
+                } else {
+                  reg.update().catch(function() {});
+                }
+              });
+            }).catch(function() {});
+          }
+        } catch (e) {}
       })();
     </script>
-    <!-- Google tag (gtag.js) -->
+    <!-- Google tag (gtag.js) - Single canonical GA4 initialization (Web & Capacitor Android) -->
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-GRSQYTY5W1"></script>
     <script>
       window.dataLayer = window.dataLayer || [];
       function gtag(){dataLayer.push(arguments);}
       gtag('js', new Date());
+
+      (function () {
+        var initialUserType = 'customer';
+        try {
+          var cachedType = window.localStorage && window.localStorage.getItem('vocabclash_ga4_user_type_v1');
+          if (cachedType === 'founder' || cachedType === 'tester' || cachedType === 'customer') {
+            initialUserType = cachedType;
+          }
+        } catch (e) {}
+        gtag('set', 'user_properties', {
+          user_type: initialUserType
+        });
+      })();
 
       gtag('config', 'G-GRSQYTY5W1', {
         send_page_view: false
@@ -62,31 +129,25 @@
     <link rel="canonical" href="https://vocabclash.in/" />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Caveat:wght@600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Domine:wght@600;700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Outfit:wght@400;500;600;700&family=Caveat:wght@600;700&display=swap" rel="stylesheet">
     <link rel="icon" type="image/png" href="/favicon.png" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
     <link rel="apple-touch-icon" sizes="192x192" href="/icon-192.png" />
     <link rel="apple-touch-icon" sizes="512x512" href="/icon-512.png" />
     <link rel="manifest" href="/manifest.json" />
-    <meta name="theme-color" content="#020617" />
-    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#FAF8F5" />
+    <meta name="color-scheme" content="light dark" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="VocabClash" />
     <meta name="application-name" content="VocabClash" />
-    <meta name="msapplication-TileColor" content="#020617" />
-    <meta name="msapplication-navbutton-color" content="#020617" />
+    <meta name="msapplication-TileColor" content="#FAF8F5" />
+    <meta name="msapplication-navbutton-color" content="#FAF8F5" />
 
-    <!-- Critical Zero-Latency Startup Paint: Dark Navy Baseline (#020617) to eliminate all white/black flashes -->
+    <!-- Critical Zero-Latency Startup Paint: Theme-aware baseline (Top 100 Warm Day #FAF8F5 / Dark Navy #020617) -->
     <style>
-      :root {
-        color-scheme: dark;
-      }
       html, body {
-        background-color: #020617 !important;
-        background: #020617 !important;
-        color: #f8fafc;
         margin: 0;
         padding: 0;
         width: 100%;
@@ -96,9 +157,17 @@
         overflow-x: hidden;
         -webkit-tap-highlight-color: transparent;
       }
+      html.dark, html.dark body, html.dark #root {
+        background-color: #020617;
+        color: #f8fafc;
+        color-scheme: dark;
+      }
+      html:not(.dark), html:not(.dark) body, html:not(.dark) #root {
+        background-color: #FAF8F5;
+        color: #111318;
+        color-scheme: light;
+      }
       #root {
-        background-color: #020617 !important;
-        background: #020617 !important;
         width: 100%;
         height: 100%;
         min-height: 100%;
@@ -159,11 +228,11 @@
     <!-- Google AdSense Site Verification (Kept for site review & domain verification) -->
     <meta name="google-adsense-account" content="ca-pub-6402582146558440" />
     <!-- AdSense SDK is injected dynamically via adSenseService.ts on demand when ADS_ENABLED is true -->
-    <script type="module" crossorigin src="/assets/index-Dgn4U0-N.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-DbThMrLY.css">
+    <script type="module" crossorigin src="/assets/index-Cf1e31z1.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-C_AmKU5B.css">
   </head>
-  <body style="background-color: #020617; margin: 0; padding: 0;">
-    <div id="root" style="background-color: #020617;"></div>
+  <body style="margin: 0; padding: 0;">
+    <div id="root"></div>
   </body>
 </html>
 

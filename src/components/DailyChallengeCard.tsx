@@ -180,7 +180,7 @@ export const DailyChallengeCard: React.FC<DailyChallengeCardProps> = ({
           </section>
         ) : (
         /* Unattempted State — Daybreak Editorial Card / Nightbreak Obsidian Mission */
-        <div className="relative overflow-hidden rounded-2xl border border-[#E2E8F0] hover:border-[#FDE68A] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.04)] dark:border-[#1F2430] dark:bg-[#12151C] dark:hover:border-[#9A3412]/70 dark:shadow-none p-4 sm:p-5 transition-colors">
+        <div className="relative overflow-hidden rounded-2xl border border-[#E5E0D8] hover:border-[#FDE68A] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.04)] dark:border-[#1F2430] dark:bg-[#12151C] dark:hover:border-[#9A3412]/70 dark:shadow-none p-4 sm:p-5 transition-colors">
           {/* Subtle ambient warm glow behind flame (Dark Mode only) */}
           <div
             aria-hidden="true"
@@ -195,14 +195,14 @@ export const DailyChallengeCard: React.FC<DailyChallengeCardProps> = ({
                   <span>Today&apos;s Mission</span>
                   {resetCountdown && (
                     <>
-                      <span aria-hidden="true" className="text-[#CBD5E1] dark:text-[#334155]">·</span>
-                      <span className="font-normal text-[#64748B] dark:text-[#94A3B8] tabular-nums">
+                      <span aria-hidden="true" className="text-[#D1C7B8] dark:text-[#334155]">·</span>
+                      <span className="font-normal text-[#6B7280] dark:text-[#94A3B8] tabular-nums">
                         Resets in {resetCountdown}
                       </span>
                     </>
                   )}
                 </div>
-                <h2 className="mt-1 text-lg sm:text-xl font-daybreak-serif font-bold tracking-tight text-[#0F172A] dark:text-[#F8FAFC] leading-snug">
+                <h2 className="mt-1 text-lg sm:text-xl font-daybreak-serif font-bold tracking-tight text-[#111318] dark:text-[#F8FAFC] leading-snug">
                   Daily Challenge
                 </h2>
               </div>
@@ -214,17 +214,17 @@ export const DailyChallengeCard: React.FC<DailyChallengeCardProps> = ({
             </div>
 
             {/* Clean Horizontal Metadata Row: 20 questions · 2 minutes · Earn LP */}
-            <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-xs text-[#475569] dark:text-[#CBD5E1]">
+            <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-xs text-[#374151] dark:text-[#CBD5E1]">
               <span className="inline-flex items-center gap-1.5 font-medium">
                 <FileText className="w-3.5 h-3.5 text-[#B45309] dark:text-[#FB923C] shrink-0" />
                 <span>20 questions</span>
               </span>
-              <span aria-hidden="true" className="text-[#CBD5E1] dark:text-[#334155]">·</span>
+              <span aria-hidden="true" className="text-[#D1C7B8] dark:text-[#334155]">·</span>
               <span className="inline-flex items-center gap-1.5 font-medium">
                 <Timer className="w-3.5 h-3.5 text-[#B45309] dark:text-[#FB923C] shrink-0" />
                 <span>2 minutes</span>
               </span>
-              <span aria-hidden="true" className="text-[#CBD5E1] dark:text-[#334155]">·</span>
+              <span aria-hidden="true" className="text-[#D1C7B8] dark:text-[#334155]">·</span>
               <span className="inline-flex items-center gap-1.5 font-semibold text-[#B45309] dark:text-[#FBBF24]">
                 <Zap className="w-3.5 h-3.5 text-[#B45309] dark:text-[#FBBF24] shrink-0" />
                 <span>Earn LP</span>
@@ -236,7 +236,7 @@ export const DailyChallengeCard: React.FC<DailyChallengeCardProps> = ({
               <button
                 type="button"
                 onClick={handleStartChallenge}
-                className="w-full sm:w-auto sm:min-w-[220px] min-h-[44px] px-5 py-2.5 rounded-xl bg-[#9B2F00] hover:bg-[#832700] text-white dark:bg-[#C8430D] dark:hover:bg-[#D94E14] dark:text-white font-bold text-sm tracking-tight transition-all shadow-sm dark:shadow-none active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9B2F00] dark:focus-visible:ring-[#FB923C] focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-[#0A0D13] flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full sm:w-auto sm:min-w-[220px] min-h-[44px] px-5 py-2.5 rounded-xl bg-[#C2410C] hover:bg-[#9A3412] text-white dark:bg-[#C8430D] dark:hover:bg-[#D94E14] dark:text-white font-bold text-sm tracking-tight transition-all shadow-sm dark:shadow-none active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C2410C] dark:focus-visible:ring-[#FB923C] focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-[#0A0D13] flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Play className="w-3.5 h-3.5 fill-white shrink-0" />
                 <span>Start Daily Challenge</span>
@@ -245,10 +245,10 @@ export const DailyChallengeCard: React.FC<DailyChallengeCardProps> = ({
               <button
                 type="button"
                 onClick={handleOpenReport}
-                className="w-full sm:w-auto min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-semibold text-[#475569] hover:text-[#9B2F00] hover:bg-[#F8FAFC] dark:text-[#CBD5E1] dark:hover:text-[#FB923C] dark:hover:bg-[#171B24] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9B2F00]/50 dark:focus-visible:ring-[#FB923C]/70 flex items-center justify-center gap-1.5 sm:ml-auto cursor-pointer"
+                className="w-full sm:w-auto min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-semibold text-[#374151] hover:text-[#C2410C] hover:bg-[#FAF8F5] dark:text-[#CBD5E1] dark:hover:text-[#FB923C] dark:hover:bg-[#171B24] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C2410C]/50 dark:focus-visible:ring-[#FB923C]/70 flex items-center justify-center gap-1.5 sm:ml-auto cursor-pointer"
                 title="View performance report and line graph"
               >
-                <TrendingUp className="w-3.5 h-3.5 text-[#9B2F00] dark:text-[#FB923C] shrink-0" />
+                <TrendingUp className="w-3.5 h-3.5 text-[#C2410C] dark:text-[#FB923C] shrink-0" />
                 <span>Past reports</span>
               </button>
             </div>
@@ -257,20 +257,20 @@ export const DailyChallengeCard: React.FC<DailyChallengeCardProps> = ({
         )
       ) : !isDark ? (
         /* Completed State — VocabPYQ Daybreak Stitch Summary Card (Light Mode) */
-        <section className="rounded-2xl border border-[#E2E8F0] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)] p-4 sm:p-5 flex flex-col gap-3.5 transition-colors">
+        <section className="rounded-2xl border border-[#E5E0D8] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)] p-4 sm:p-5 flex flex-col gap-3.5 transition-colors">
           {/* Header Row: Title + Completed Pill + Countdown */}
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
-              <h2 className="text-base font-bold tracking-tight text-[#0F172A] truncate">
+              <h2 className="text-base font-bold tracking-tight text-[#111318] truncate">
                 Daily Challenge
               </h2>
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#E6F7F5] text-[#006A63] text-[11px] font-semibold shrink-0">
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F0FDFA] text-[#0F766E] text-[11px] font-semibold shrink-0">
                 <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                 <span>Completed</span>
               </span>
             </div>
             {resetCountdown && (
-              <span className="text-[11px] font-semibold text-[#475569] tabular-nums shrink-0">
+              <span className="text-[11px] font-semibold text-[#374151] tabular-nums shrink-0">
                 Next in {resetCountdown}
               </span>
             )}
@@ -278,30 +278,30 @@ export const DailyChallengeCard: React.FC<DailyChallengeCardProps> = ({
 
           {/* 3-Column Metrics Strip: Marks, Accuracy, Speed */}
           {todayAttempt && (
-            <div className="grid grid-cols-3 gap-2 bg-[#F8FAFC] border border-[#F1F5F9] rounded-xl p-3.5">
+            <div className="grid grid-cols-3 gap-2 bg-[#FAF8F5] border border-[#F3EFE9] rounded-xl p-3.5">
               <div className="flex flex-col">
-                <span className="text-lg font-bold font-daybreak-mono text-[#0F172A] tabular-nums leading-tight">
+                <span className="text-lg font-bold font-daybreak-mono text-[#111318] tabular-nums leading-tight">
                   {score}/{maxMarks}
                 </span>
-                <span className="text-[11px] font-semibold text-[#475569] mt-0.5">
+                <span className="text-[11px] font-semibold text-[#374151] mt-0.5">
                   Marks
                 </span>
               </div>
 
               <div className="flex flex-col">
-                <span className="text-lg font-bold font-daybreak-mono text-[#006A63] tabular-nums leading-tight">
+                <span className="text-lg font-bold font-daybreak-mono text-[#0F766E] tabular-nums leading-tight">
                   {accuracyPct}%
                 </span>
-                <span className="text-[11px] font-semibold text-[#475569] mt-0.5">
+                <span className="text-[11px] font-semibold text-[#374151] mt-0.5">
                   Accuracy
                 </span>
               </div>
 
               <div className="flex flex-col">
-                <span className="text-lg font-bold font-daybreak-mono text-[#0F172A] tabular-nums leading-tight">
+                <span className="text-lg font-bold font-daybreak-mono text-[#111318] tabular-nums leading-tight">
                   {formatDuration(todayAttempt.timeTakenSeconds)}
                 </span>
-                <span className="text-[11px] font-semibold text-[#475569] mt-0.5">
+                <span className="text-[11px] font-semibold text-[#374151] mt-0.5">
                   Speed
                 </span>
               </div>
@@ -312,10 +312,10 @@ export const DailyChallengeCard: React.FC<DailyChallengeCardProps> = ({
           <button
             type="button"
             onClick={handleOpenReport}
-            className="w-full min-h-[42px] px-4 py-2.5 rounded-xl bg-white hover:bg-[#F8FAFC] active:bg-[#F1F5F9] text-[#0F172A] border border-[#E2E8F0] font-semibold text-xs sm:text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#006A63]/50 flex items-center justify-center gap-2 cursor-pointer"
+            className="w-full min-h-[42px] px-4 py-2.5 rounded-xl bg-white hover:bg-[#FAF8F5] active:bg-[#F3EFE9] text-[#111318] border border-[#E5E0D8] font-semibold text-xs sm:text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]/50 flex items-center justify-center gap-2 cursor-pointer"
             title="View performance report and line graph"
           >
-            <TrendingUp className="w-4 h-4 text-[#006A63] shrink-0" />
+            <TrendingUp className="w-4 h-4 text-[#0F766E] shrink-0" />
             <span>View Performance Report</span>
           </button>
         </section>

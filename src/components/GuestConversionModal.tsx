@@ -465,7 +465,7 @@ export const GuestConversionModal: React.FC<GuestConversionModalProps> = ({
             className={`text-xs p-3 rounded-xl border flex items-start gap-2 text-left animate-fadeIn ${
               isDark
                 ? 'bg-[#331517] border-[#DC2626]/50 text-[#F87171]'
-                : 'bg-[#FEF2F2] border-[#FECACA] text-[#B91C1C]'
+                : 'bg-[#FEF2F2] border-[#FCA5A5] text-[#B91C1C]'
             }`}
           >
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />

@@ -20,7 +20,7 @@ export const VerificationBanner: React.FC<VerificationBannerProps> = ({
           <div className="w-7 h-7 rounded-lg bg-[#FEF3C7] dark:bg-[#2A1810] border border-[#FCD34D] dark:border-[#8A4423] text-[#B45309] dark:text-[#FB923C] flex items-center justify-center shrink-0">
             <Mail className="w-3.5 h-3.5" />
           </div>
-          <p className="text-xs font-medium text-[#0F172A] dark:text-[#F8FAFC] leading-snug">
+          <p className="text-xs font-medium text-[#111318] dark:text-[#F8FAFC] leading-snug">
             Please verify{' '}
             <span className="font-semibold">{email || 'your email'}</span>{' '}
             to unlock Leaderboard sync, Friend Lobbies, 1v1 Ranked, and VIP purchases. Free solo practice remains unlocked.
@@ -34,7 +34,7 @@ export const VerificationBanner: React.FC<VerificationBannerProps> = ({
               soundManager.playTap();
               onVerifyNow();
             }}
-            className="px-3 py-1.5 rounded-lg bg-[#9B2F00] hover:bg-[#832700] dark:bg-[#C8430D] dark:hover:bg-[#D94E14] text-white text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+            className="px-3 py-1.5 rounded-lg bg-[#C2410C] hover:bg-[#9A3412] dark:bg-[#C8430D] dark:hover:bg-[#D94E14] text-white text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
           >
             <span>Verify Email</span>
             <ArrowRight className="w-3.5 h-3.5" />
@@ -47,7 +47,7 @@ export const VerificationBanner: React.FC<VerificationBannerProps> = ({
               onDismiss();
             }}
             aria-label="Dismiss verification reminder"
-            className="w-7 h-7 rounded-lg bg-white/80 dark:bg-[#171B24] hover:bg-white dark:hover:bg-[#222630] border border-[#E2E8F0] dark:border-[#2B3242] text-[#64748B] dark:text-[#94A3B8] flex items-center justify-center transition-colors cursor-pointer"
+            className="w-7 h-7 rounded-lg bg-white/80 dark:bg-[#171B24] hover:bg-white dark:hover:bg-[#222630] border border-[#E5E0D8] dark:border-[#2B3242] text-[#6B7280] dark:text-[#94A3B8] flex items-center justify-center transition-colors cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
           </button>

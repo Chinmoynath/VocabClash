@@ -78,7 +78,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   }, [player.photoURL]);
 
   return (
-    <header className="w-full bg-white/95 dark:bg-[#0E1118]/95 backdrop-blur-xl px-3 sm:px-4 py-2.5 sm:py-3.5 pt-[max(0.65rem,env(safe-area-inset-top,0px))] border-b border-[#E2E8F0] dark:border-[#1F2430] flex items-center justify-between z-30 shrink-0 shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:shadow-none min-h-[3.75rem] sm:min-h-[4.25rem] transition-colors duration-200">
+    <header className="w-full bg-white/95 dark:bg-[#0E1118]/95 backdrop-blur-xl px-3 sm:px-4 py-2.5 sm:py-3.5 pt-[max(0.65rem,env(safe-area-inset-top,0px))] border-b border-[#E5E0D8] dark:border-[#1F2430] flex items-center justify-between z-30 shrink-0 shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:shadow-none min-h-[3.75rem] sm:min-h-[4.25rem] transition-colors duration-200">
       {/* User Rank & Avatar */}
       {isLoadingProfile ? (
         <div
@@ -88,16 +88,16 @@ export const TopBar: React.FC<TopBarProps> = ({
           aria-label="Loading profile..."
         >
           <div className="relative shrink-0 flex items-center justify-center">
-            <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[#E2E8F0] dark:bg-[#1A1F2B] border border-[#CBD5E1] dark:border-[#262C3A] shadow-xs" />
-            <div className="absolute -bottom-0.5 -right-1 bg-[#CBD5E1] dark:bg-[#262C3A] border border-white dark:border-[#0E1118] w-7 sm:w-8 h-3.5 rounded-full" />
+            <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[#E5E0D8] dark:bg-[#1A1F2B] border border-[#D1C7B8] dark:border-[#262C3A] shadow-xs" />
+            <div className="absolute -bottom-0.5 -right-1 bg-[#D1C7B8] dark:bg-[#262C3A] border border-white dark:border-[#0E1118] w-7 sm:w-8 h-3.5 rounded-full" />
           </div>
 
           <div className="min-w-0 flex-1 flex flex-col justify-center space-y-1.5">
             <div className="flex items-center gap-1.5 min-w-0">
-              <div className="h-3.5 sm:h-4 w-24 sm:w-28 bg-[#E2E8F0] dark:bg-[#1A1F2B] rounded-md" />
+              <div className="h-3.5 sm:h-4 w-24 sm:w-28 bg-[#E5E0D8] dark:bg-[#1A1F2B] rounded-md" />
             </div>
             <div className="flex items-center gap-1 mt-0.5">
-              <div className="h-3 w-16 bg-[#F1F5F9] dark:bg-[#171B24] rounded-md" />
+              <div className="h-3 w-16 bg-[#F3EFE9] dark:bg-[#171B24] rounded-md" />
             </div>
           </div>
         </div>
@@ -113,37 +113,37 @@ export const TopBar: React.FC<TopBarProps> = ({
                 <img
                   src={player.photoURL}
                   alt={player.name}
-                  className={`w-10 h-10 sm:w-11 sm:h-11 rounded-full object-cover shadow-xs dark:shadow-sm border-2 border-[#9B2F00]/25 dark:border-[#C8430D]/70 ring-1 ring-[#9B2F00]/10 dark:ring-[#C8430D]/25 transition-opacity duration-200 ${
+                  className={`w-10 h-10 sm:w-11 sm:h-11 rounded-full object-cover shadow-xs dark:shadow-sm border-2 border-[#C2410C]/25 dark:border-[#C8430D]/70 ring-1 ring-[#C2410C]/10 dark:ring-[#C8430D]/25 transition-opacity duration-200 ${
                     photoLoaded ? 'opacity-100' : 'opacity-0'
                   }`}
                   referrerPolicy="no-referrer"
                 />
                 {!photoLoaded && (
-                  <div className="absolute inset-0 w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[#E2E8F0] dark:bg-[#1A1F2B] border border-[#CBD5E1] dark:border-[#262C3A] animate-pulse" />
+                  <div className="absolute inset-0 w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[#E5E0D8] dark:bg-[#1A1F2B] border border-[#D1C7B8] dark:border-[#262C3A] animate-pulse" />
                 )}
               </>
             ) : (
-              <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[#9B2F00] text-white dark:bg-[#C8430D] flex items-center justify-center text-xl shadow-xs dark:shadow-sm border-2 border-[#FFEDE8] dark:border-[#2B160C]">
+              <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[#C2410C] text-white dark:bg-[#C8430D] flex items-center justify-center text-xl shadow-xs dark:shadow-sm border-2 border-[#FFF7ED] dark:border-[#2B160C]">
                 {player.avatar}
               </div>
             )}
-            <div className="absolute -bottom-0.5 -right-1 bg-[#0F172A] dark:bg-[#F8FAFC] text-[9px] sm:text-[10px] font-black px-1.5 py-0.5 rounded-full border border-white dark:border-[#0E1118] shadow-xs leading-none text-white dark:text-[#0A0D13] tracking-tight z-10">
+            <div className="absolute -bottom-0.5 -right-1 bg-[#111318] dark:bg-[#F8FAFC] text-[9px] sm:text-[10px] font-black px-1.5 py-0.5 rounded-full border border-white dark:border-[#0E1118] shadow-xs leading-none text-white dark:text-[#0A0D13] tracking-tight z-10">
               Lv.{player.level}
             </div>
           </div>
 
           <div className="min-w-0 flex-1 flex flex-col justify-center">
             <div className="flex items-center gap-1.5 min-w-0">
-              <span className="font-bold text-xs sm:text-sm text-[#0F172A] dark:text-[#F8FAFC] group-hover:text-[#9B2F00] dark:group-hover:text-[#FB923C] transition-colors truncate block leading-tight">
+              <span className="font-bold text-xs sm:text-sm text-[#111318] dark:text-[#F8FAFC] group-hover:text-[#C2410C] dark:group-hover:text-[#FB923C] transition-colors truncate block leading-tight">
                 {extractCleanUserName(player.name, player.email)}
               </span>
-              <span className="text-[9px] sm:text-[10px] bg-[#F1F5F9] dark:bg-[#171B24] text-[#475569] dark:text-[#94A3B8] px-1 py-0.5 rounded font-mono hidden xs:inline shrink-0 border border-[#E2E8F0] dark:border-[#262C3A]">
+              <span className="text-[9px] sm:text-[10px] bg-[#F3EFE9] dark:bg-[#171B24] text-[#374151] dark:text-[#94A3B8] px-1 py-0.5 rounded font-mono hidden xs:inline shrink-0 border border-[#E5E0D8] dark:border-[#262C3A]">
                 🇮🇳 IN
               </span>
             </div>
-            <div className="flex items-center gap-1 text-[11px] sm:text-xs text-[#475569] dark:text-[#CBD5E1] font-medium leading-tight mt-0.5">
-              <Shield className="w-3.5 h-3.5 text-[#9B2F00] dark:text-[#F59E0B] shrink-0" />
-              <span className="font-bold text-[#0F172A] dark:text-[#E2E8F0] font-daybreak-mono">{player.rankPoints} LP</span>
+            <div className="flex items-center gap-1 text-[11px] sm:text-xs text-[#374151] dark:text-[#CBD5E1] font-medium leading-tight mt-0.5">
+              <Shield className="w-3.5 h-3.5 text-[#C2410C] dark:text-[#F59E0B] shrink-0" />
+              <span className="font-bold text-[#111318] dark:text-[#E2E8F0] font-daybreak-mono">{player.rankPoints} LP</span>
             </div>
           </div>
         </button>
@@ -160,7 +160,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           className={`flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-full text-xs font-bold transition-all shadow-xs border cursor-pointer ${
             dailyStreak.currentStreak > 0
               ? 'bg-[#FEF3C7] border-[#FDE68A] text-[#B45309] hover:bg-[#FDE68A]/75 dark:bg-[#2A1B0A] dark:border-[#854D0E]/70 dark:text-[#FBBF24] dark:hover:border-[#F59E0B]/80 dark:hover:bg-[#36220B]'
-              : 'bg-[#F1F5F9] border-[#E2E8F0] text-[#64748B] hover:bg-[#E2E8F0]/75 dark:bg-[#171B24] dark:border-[#262C3A] dark:text-[#94A3B8] dark:hover:bg-[#1E2430]'
+              : 'bg-[#F3EFE9] border-[#E5E0D8] text-[#6B7280] hover:bg-[#EAE3D8]/75 dark:bg-[#171B24] dark:border-[#262C3A] dark:text-[#94A3B8] dark:hover:bg-[#1E2430]'
           }`}
           title={`Daily Streak: ${dailyStreak.currentStreak} Days (Resets to 0 if 1 day missed)`}
         >

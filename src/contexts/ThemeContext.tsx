@@ -6,7 +6,7 @@ export type ResolvedTheme = 'dark' | 'light';
 
 export const THEME_STORAGE_KEY = 'vocabclash_theme_v1';
 
-export const DAYBREAK_THEME_COLOR = '#FFFFFF';
+export const DAYBREAK_THEME_COLOR = '#FAF8F5';
 export const DARK_THEME_COLOR = '#020617';
 
 export function isValidThemePreference(value: unknown): value is ThemePreference {

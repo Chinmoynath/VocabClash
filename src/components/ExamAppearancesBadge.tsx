@@ -208,24 +208,24 @@ export const ExamAppearancesBadge: React.FC<ExamAppearancesBadgeProps> = ({
       {isOpen && (
         <div
           ref={popoverRef}
-          className={`absolute z-50 top-full mt-2 w-72 max-w-[calc(100vw-2.5rem)] sm:w-80 bg-white dark:bg-[#111318] backdrop-blur-md border border-[#E2E8F0] dark:border-[#272B36] shadow-xl dark:shadow-2xl rounded-2xl p-3.5 space-y-2.5 text-left text-xs animate-in fade-in zoom-in-95 duration-150 ${popoverPositionClass}`}
+          className={`absolute z-50 top-full mt-2 w-72 max-w-[calc(100vw-2.5rem)] sm:w-80 bg-white dark:bg-[#111318] backdrop-blur-md border border-[#E5E0D8] dark:border-[#272B36] shadow-xl dark:shadow-2xl rounded-2xl p-3.5 space-y-2.5 text-left text-xs animate-in fade-in zoom-in-95 duration-150 ${popoverPositionClass}`}
         >
-          <div className="flex items-center justify-between border-b border-[#E2E8F0] dark:border-[#272B36] pb-2">
-            <div className="flex items-center gap-1.5 text-[#9B2F00] dark:text-[#FBBF24] font-bold">
-              <Layers className="w-4 h-4 text-[#9B2F00] dark:text-[#FBBF24]" />
+          <div className="flex items-center justify-between border-b border-[#E5E0D8] dark:border-[#272B36] pb-2">
+            <div className="flex items-center gap-1.5 text-[#C2410C] dark:text-[#FBBF24] font-bold">
+              <Layers className="w-4 h-4 text-[#C2410C] dark:text-[#FBBF24]" />
               <span>All Exam Appearances ({totalCount})</span>
             </div>
             <button
               type="button"
               onClick={() => setIsOpen(false)}
-              className="p-1 text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9] dark:text-[#9CA3AF] dark:hover:text-white dark:hover:bg-[#181B22] rounded-lg transition cursor-pointer"
+              className="p-1 text-[#6B7280] hover:text-[#111318] hover:bg-[#F3EFE9] dark:text-[#9CA3AF] dark:hover:text-white dark:hover:bg-[#181B22] rounded-lg transition cursor-pointer"
               aria-label="Close popover"
             >
               <X className="w-3.5 h-3.5" />
             </button>
           </div>
 
-          <div className="max-h-56 overflow-y-auto space-y-1.5 pr-1 divide-y divide-[#E2E8F0] dark:divide-[#272B36]">
+          <div className="max-h-56 overflow-y-auto space-y-1.5 pr-1 divide-y divide-[#E5E0D8] dark:divide-[#272B36]">
             {resolvedList.map((app, idx) => (
               <div
                 key={`pop_${app.exam}_${app.year}_${app.tier}_${idx}`}
@@ -236,29 +236,29 @@ export const ExamAppearancesBadge: React.FC<ExamAppearancesBadgeProps> = ({
                     {idx + 1}
                   </span>
                   <div className="min-w-0">
-                    <div className="font-semibold text-[#0F172A] dark:text-white truncate">
+                    <div className="font-semibold text-[#111318] dark:text-white truncate">
                       {app.exam}
                     </div>
-                    <div className="text-[10px] text-[#64748B] dark:text-[#9CA3AF] flex items-center gap-1.5">
+                    <div className="text-[10px] text-[#6B7280] dark:text-[#9CA3AF] flex items-center gap-1.5">
                       <span className="font-daybreak-mono text-[#0051AF] dark:text-[#FBBF24]">{app.year}</span>
                       {app.tier && app.tier.trim() && app.tier !== 'Not Specified' && (
                         <>
                           <span>•</span>
-                          <span className="text-[#475569] dark:text-[#D1D5DB]">{app.tier}</span>
+                          <span className="text-[#374151] dark:text-[#D1D5DB]">{app.tier}</span>
                         </>
                       )}
                     </div>
                   </div>
                 </div>
 
-                <span className="text-[9px] uppercase px-1.5 py-0.5 rounded bg-[#F1F5F9] text-[#475569] dark:bg-[#181B22] dark:text-[#9CA3AF] dark:border dark:border-[#272B36] font-daybreak-mono font-bold shrink-0">
+                <span className="text-[9px] uppercase px-1.5 py-0.5 rounded bg-[#F3EFE9] text-[#374151] dark:bg-[#181B22] dark:text-[#9CA3AF] dark:border dark:border-[#272B36] font-daybreak-mono font-bold shrink-0">
                   {app.examFamily || 'Govt'}
                 </span>
               </div>
             ))}
           </div>
 
-          <div className="text-[10px] text-[#64748B] dark:text-[#9CA3AF] bg-[#F8FAFC] dark:bg-[#181B22] p-2 rounded-xl border border-[#E2E8F0] dark:border-[#272B36]">
+          <div className="text-[10px] text-[#6B7280] dark:text-[#9CA3AF] bg-[#FAF8F5] dark:bg-[#181B22] p-2 rounded-xl border border-[#E5E0D8] dark:border-[#272B36]">
             {isMultiAppearance
               ? 'Canonical PYQ merged across multiple exams. Progress & mastery are unified as one question.'
               : 'Official verified previous year exam appearance.'}

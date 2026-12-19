@@ -1,0 +1,201 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Custom 1v1 Friend Lobby (Charcoal, White &amp; Brown) — VocabClash</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            'mono-bg': '#0A0B0E',
+            'mono-surface': '#111318',
+            'mono-elevated': '#181B22',
+            'mono-hover': '#222630',
+            'mono-border': '#272B36',
+            'mono-border-strong': '#3E4454',
+            'mono-white': '#FFFFFF',
+            'mono-secondary': '#D1D5DB',
+            'mono-muted': '#9CA3AF',
+            'terracotta': '#C2410C',
+            'terracotta-bright': '#FB923C',
+            'terracotta-bg': '#3A190A',
+            'terracotta-border': '#8A4423',
+            'teal-fill': '#0F766E',
+            'teal-bright': '#2DD4BF',
+            'teal-bg': '#0D2C28',
+            'teal-border': '#14B8A6',
+            'crimson-fill': '#DC2626',
+            'crimson-bright': '#F87171',
+            'crimson-bg': '#331517',
+          },
+          borderRadius: {
+            'sm': '6px',
+            'DEFAULT': '8px',
+            'md': '10px',
+            'lg': '12px',
+            'xl': '16px',
+            'full': '9999px',
+          },
+          spacing: {
+            'gutter-xs': '4px',
+            'gutter-sm': '8px',
+            'gutter-md': '12px',
+            'gutter-lg': '16px',
+            'gutter-xl': '24px',
+            'page-margin': '16px',
+          },
+          fontFamily: {
+            'display': ['"Domine"', 'sans-serif'],
+            'headline': ['"Domine"', 'sans-serif'],
+            'title': ['"Outfit"', 'sans-serif'],
+            'body': ['"Outfit"', 'sans-serif'],
+            'label': ['"Outfit"', 'sans-serif'],
+            'mono': ['"JetBrains Mono"', 'monospace'],
+          },
+          fontSize: {
+            'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.2px', fontWeight: '700' }],
+            'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+            'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+            'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+            'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+            'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.3px', fontWeight: '600' }],
+            'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.4px', fontWeight: '600' }],
+            'mono-md': ['13px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '600' }],
+          },
+        },
+      },
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Domine:wght@600;700&amp;family=Outfit:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-mono-bg text-mono-white font-body antialiased">
+  <main class="min-h-[884px] max-w-md mx-auto bg-mono-bg p-page-margin flex items-center justify-center" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <section class="w-full bg-mono-surface border border-mono-border rounded-xl p-gutter-lg flex flex-col gap-gutter-lg relative">
+
+      <!-- Close Button -->
+      <button type="button" aria-label="Close lobby" class="absolute top-4 right-4 w-9 h-9 rounded-full bg-mono-elevated border border-mono-border text-mono-secondary hover:text-mono-white flex items-center justify-center">
+        <span class="material-symbols-outlined text-title-md">close</span>
+      </button>
+
+      <!-- Header -->
+      <header class="flex flex-col items-center text-center gap-gutter-sm pt-gutter-xs">
+        <span class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-terracotta-bg border border-terracotta-border text-terracotta-bright font-label text-label-sm uppercase tracking-wider">
+          <span class="material-symbols-outlined text-label-md" aria-hidden="true">group</span>
+          Play with Friend
+        </span>
+        <h1 class="font-headline text-headline-lg text-mono-white">Custom 1v1 Friend Lobby</h1>
+        <p class="font-body text-body-md text-mono-muted max-w-xs text-pretty">
+          Duel your friends, study partners, or coaching mates on identical PYQs
+        </p>
+      </header>
+
+      <!-- Room Code Card -->
+      <div class="bg-mono-bg border border-terracotta-border rounded-xl p-gutter-lg flex flex-col items-center gap-gutter-md">
+        <div class="flex items-center gap-gutter-sm">
+          <span class="font-label text-label-md text-terracotta-bright uppercase tracking-wider">Room Code</span>
+          <span class="px-gutter-sm py-gutter-xs rounded-md bg-terracotta-bg border border-terracotta-border text-terracotta-bright font-label text-label-sm uppercase">Share with Friend</span>
+        </div>
+
+        <!-- 6-Digit Room Code Tiles -->
+        <div class="grid grid-cols-6 gap-gutter-sm w-full">
+          <div class="h-12 rounded-xl bg-mono-surface border border-terracotta-border flex items-center justify-center font-mono text-headline-md text-terracotta-bright tabular-nums">4</div>
+          <div class="h-12 rounded-xl bg-mono-surface border border-terracotta-border flex items-center justify-center font-mono text-headline-md text-terracotta-bright tabular-nums">8</div>
+          <div class="h-12 rounded-xl bg-mono-surface border border-terracotta-border flex items-center justify-center font-mono text-headline-md text-terracotta-bright tabular-nums">5</div>
+          <div class="h-12 rounded-xl bg-mono-surface border border-terracotta-border flex items-center justify-center font-mono text-headline-md text-terracotta-bright tabular-nums">9</div>
+          <div class="h-12 rounded-xl bg-mono-surface border border-terracotta-border flex items-center justify-center font-mono text-headline-md text-terracotta-bright tabular-nums">2</div>
+          <div class="h-12 rounded-xl bg-mono-surface border border-terracotta-border flex items-center justify-center font-mono text-headline-md text-terracotta-bright tabular-nums">6</div>
+        </div>
+
+        <!-- Invite Actions -->
+        <div class="flex flex-wrap items-center justify-center gap-gutter-sm w-full">
+          <button type="button" class="px-gutter-md py-gutter-sm rounded-xl bg-mono-elevated border border-mono-border text-mono-white hover:bg-mono-hover flex items-center gap-gutter-xs font-label text-label-md">
+            <span class="material-symbols-outlined text-label-lg text-terracotta-bright" aria-hidden="true">content_copy</span>
+            <span>Copy Code</span>
+          </button>
+          <button type="button" class="px-gutter-md py-gutter-sm rounded-xl bg-teal-fill text-mono-white hover:opacity-95 flex items-center gap-gutter-xs font-label text-label-md">
+            <span class="material-symbols-outlined text-label-lg" aria-hidden="true">share</span>
+            <span>WhatsApp Invite</span>
+          </button>
+          <button type="button" class="px-gutter-md py-gutter-sm rounded-xl bg-mono-elevated border border-mono-border text-mono-white hover:bg-mono-hover flex items-center gap-gutter-xs font-label text-label-md">
+            <span class="material-symbols-outlined text-label-lg text-terracotta-bright" aria-hidden="true">link</span>
+            <span>Copy Link</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Match Settings Strip -->
+      <div class="bg-mono-elevated border border-mono-border rounded-xl px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-sm font-label text-label-md">
+        <span class="text-mono-muted">Exam: <span class="text-mono-white">ALL</span></span>
+        <span class="text-mono-muted">Topic: <span class="text-terracotta-bright">Mixed</span></span>
+        <span class="text-mono-muted tabular-nums">Length: <span class="text-teal-bright">20 Qs</span></span>
+      </div>
+
+      <!-- Players VS Cards -->
+      <div class="grid grid-cols-2 gap-gutter-md relative items-stretch">
+        <!-- Host Card -->
+        <article class="bg-mono-elevated border border-terracotta-border rounded-xl p-gutter-md pt-gutter-lg flex flex-col items-center text-center gap-gutter-sm relative h-full">
+          <span class="px-gutter-md py-gutter-xs rounded-full bg-terracotta text-mono-white font-label text-label-sm uppercase inline-flex items-center gap-gutter-xs absolute -top-3">
+            <span class="material-symbols-outlined text-label-sm" aria-hidden="true">crown</span>
+            Host
+          </span>
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrB7eTclMXBLe7oEess1OLT5YYh4syyeSKS6xFZTL9YL_5vHh_bai2LbTdHI6bQgFNnHovicXWYsZb8u_jpahDIUV_2KTgBNdyig2mgaQdZK3xSd8lQp7pd49soBFvpq7smzgsniLzPOlJjhvtBVLpXCK_qB_Z2_S9V6mqZXws4R5c3FWnjXRjNxIXOE5OPSLVc6XJX3I7Cp9VjtWoBnekZeUYozNM8NoDGn-uHoq4iwlOKzqX0Dd0lBqzZGttXIUZ8H3MfoIsU8HQ" alt="Chinmoy Nath" class="w-14 h-14 rounded-full object-cover border-2 border-terracotta-bright">
+          <div class="flex flex-col gap-gutter-xs">
+            <h2 class="font-title text-title-md text-mono-white">Chinmoy Nath</h2>
+            <span class="font-mono text-label-md text-terracotta-bright tabular-nums">3093 LP</span>
+            <span class="font-body text-label-sm text-mono-muted">SSC CGL - Assistant Sec.</span>
+          </div>
+          <span class="mt-auto px-gutter-md py-gutter-xs rounded-full bg-teal-bg border border-teal-border text-teal-bright font-label text-label-sm inline-flex items-center gap-gutter-xs">
+            <span class="w-1.5 h-1.5 rounded-full bg-teal-bright"></span>
+            Ready to Battle
+          </span>
+        </article>
+
+        <!-- Center VS Badge -->
+        <div class="w-9 h-9 rounded-full bg-terracotta text-mono-white font-label text-label-md flex items-center justify-center absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-10 border-2 border-mono-surface">
+          VS
+        </div>
+
+        <!-- Waiting Card -->
+        <article class="bg-mono-bg border border-dashed border-mono-border-strong rounded-xl p-gutter-md flex flex-col items-center justify-center text-center gap-gutter-sm h-full">
+          <div class="w-14 h-14 rounded-full bg-mono-elevated border border-mono-border flex items-center justify-center text-mono-muted">
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true">group</span>
+          </div>
+          <div class="flex flex-col gap-gutter-xs">
+            <h2 class="font-title text-label-lg text-mono-secondary">Waiting for Friend...</h2>
+            <span class="font-mono text-label-sm text-mono-muted tabular-nums">Share code <span class="text-terracotta-bright">485926</span></span>
+          </div>
+          <div class="inline-flex items-center gap-gutter-xs text-terracotta-bright font-label text-label-sm">
+            <span class="material-symbols-outlined text-label-md" aria-hidden="true">sensors</span>
+            <span>Listening for joins...</span>
+          </div>
+        </article>
+      </div>
+
+      <!-- Waiting Status Bar -->
+      <button type="button" disabled class="w-full py-gutter-md px-gutter-lg rounded-xl bg-mono-elevated border border-mono-border text-mono-muted flex items-center justify-center gap-gutter-sm cursor-not-allowed">
+        <span class="material-symbols-outlined text-title-md" aria-hidden="true">hourglass_top</span>
+        <span class="font-label text-label-md uppercase tracking-wider">Waiting for Friend to Join...</span>
+      </button>
+
+    </section>
+  </main>
+
+
+</body></html>

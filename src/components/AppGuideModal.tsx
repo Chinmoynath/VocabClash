@@ -69,15 +69,15 @@ export const AppGuideModal: React.FC<AppGuideModalProps> = ({
 
   const cardSurface = isDark
     ? 'bg-[#171B24] border border-[#262C3A]'
-    : 'bg-[#F8FAFC] border border-[#E2E8F0]';
+    : 'bg-[#FAF8F5] border border-[#E5E0D8]';
 
   const nestedSurface = isDark
     ? 'bg-[#12151C] border border-[#262C3A]'
-    : 'bg-white border border-[#E2E8F0]';
+    : 'bg-white border border-[#E5E0D8]';
 
-  const headingText = isDark ? 'text-[#F8FAFC]' : 'text-[#0F172A]';
-  const bodyText = isDark ? 'text-[#CBD5E1]' : 'text-[#334155]';
-  const mutedText = isDark ? 'text-[#94A3B8]' : 'text-[#64748B]';
+  const headingText = isDark ? 'text-[#F8FAFC]' : 'text-[#111318]';
+  const bodyText = isDark ? 'text-[#CBD5E1]' : 'text-[#374151]';
+  const mutedText = isDark ? 'text-[#94A3B8]' : 'text-[#6B7280]';
   const subTitleText = isDark ? 'text-[#E2E8F0]' : 'text-[#1E293B]';
   const accentIcon = isDark ? 'text-[#38BDF8]' : 'text-[#0051AF]';
   const accentText = isDark ? 'text-[#38BDF8]' : 'text-[#0051AF]';
@@ -98,7 +98,7 @@ export const AppGuideModal: React.FC<AppGuideModalProps> = ({
         className={`w-full max-w-4xl rounded-2xl overflow-hidden flex flex-col max-h-[92vh] transition-colors ${
           isDark
             ? 'bg-[#12151C] border border-[#1F2430] text-[#F8FAFC] shadow-[0_20px_48px_rgba(0,0,0,0.65)]'
-            : 'bg-white border border-[#E2E8F0] text-[#0F172A] shadow-[0_14px_34px_rgba(15,23,42,0.12)]'
+            : 'bg-white border border-[#E5E0D8] text-[#111318] shadow-[0_14px_34px_rgba(15,23,42,0.12)]'
         }`}
         onClick={(e) => e.stopPropagation()}
       >
@@ -107,7 +107,7 @@ export const AppGuideModal: React.FC<AppGuideModalProps> = ({
           className={`p-4 sm:p-5 border-b flex items-center justify-between shrink-0 ${
             isDark
               ? 'border-[#1F2430] bg-[#12151C]'
-              : 'border-[#E2E8F0] bg-white'
+              : 'border-[#E5E0D8] bg-white'
           }`}
         >
           <div className="flex items-center gap-3">
@@ -139,7 +139,7 @@ export const AppGuideModal: React.FC<AppGuideModalProps> = ({
             className={`w-8 h-8 rounded-lg border flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
               isDark
                 ? 'bg-[#171B24] hover:bg-[#1E2430] text-[#CBD5E1] hover:text-white border-[#262C3A]'
-                : 'bg-[#F8FAFC] hover:bg-[#F1F5F9] text-[#475569] hover:text-[#0F172A] border-[#E2E8F0]'
+                : 'bg-[#FAF8F5] hover:bg-[#F3EFE9] text-[#374151] hover:text-[#111318] border-[#E5E0D8]'
             }`}
             aria-label="Close Guide"
           >
@@ -152,7 +152,7 @@ export const AppGuideModal: React.FC<AppGuideModalProps> = ({
           className={`border-b px-3 sm:px-4 py-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0 ${
             isDark
               ? 'border-[#1F2430] bg-[#0E1117]'
-              : 'border-[#E2E8F0] bg-[#F8FAFC]'
+              : 'border-[#E5E0D8] bg-[#FAF8F5]'
           }`}
         >
           {sections.map((sec) => {
@@ -174,7 +174,7 @@ export const AppGuideModal: React.FC<AppGuideModalProps> = ({
                       : 'bg-[#EFF6FF] text-[#0051AF] border border-[#BFDBFE] shadow-sm font-semibold'
                     : isDark
                       ? 'text-[#94A3B8] hover:text-[#E2E8F0] hover:bg-[#171B24]/70 border border-transparent'
-                      : 'text-[#64748B] hover:text-[#0F172A] hover:bg-white border border-transparent'
+                      : 'text-[#6B7280] hover:text-[#111318] hover:bg-white border border-transparent'
                 }`}
               >
                 <Icon
@@ -255,7 +255,7 @@ export const AppGuideModal: React.FC<AppGuideModalProps> = ({
                       className={`p-3.5 rounded-xl border text-left transition cursor-pointer ${
                         isDark
                           ? 'bg-[#171B24] hover:bg-[#1E2430] border-[#262C3A] hover:border-[#334155]'
-                          : 'bg-[#F8FAFC] hover:bg-[#EFF6FF]/70 border-[#E2E8F0] hover:border-[#BFDBFE]'
+                          : 'bg-[#FAF8F5] hover:bg-[#EFF6FF]/70 border-[#E5E0D8] hover:border-[#BFDBFE]'
                       }`}
                     >
                       <div className="flex items-center gap-2 mb-1.5">
@@ -339,7 +339,7 @@ export const AppGuideModal: React.FC<AppGuideModalProps> = ({
                 <div className={`p-3.5 rounded-xl ${cardSurface}`}>
                   <div
                     className={`flex items-center gap-1.5 font-bold mb-1.5 ${
-                      isDark ? 'text-rose-400' : 'text-[#BA1A1A]'
+                      isDark ? 'text-rose-400' : 'text-[#B91C1C]'
                     }`}
                   >
                     <AlertCircle className="w-4 h-4" />
@@ -487,7 +487,7 @@ export const AppGuideModal: React.FC<AppGuideModalProps> = ({
                 </h4>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
                   <div className={`p-2.5 rounded-lg ${nestedSurface}`}>
-                    <div className={`font-bold font-mono ${isDark ? 'text-[#2DD4BF]' : 'text-[#006A63]'}`}>
+                    <div className={`font-bold font-mono ${isDark ? 'text-[#2DD4BF]' : 'text-[#0F766E]'}`}>
                       +25 to +40 LP
                     </div>
                     <div className={`font-semibold mt-0.5 ${subTitleText}`}>Victory</div>
@@ -496,7 +496,7 @@ export const AppGuideModal: React.FC<AppGuideModalProps> = ({
                     </div>
                   </div>
                   <div className={`p-2.5 rounded-lg ${nestedSurface}`}>
-                    <div className={`font-bold font-mono ${isDark ? 'text-rose-400' : 'text-[#BA1A1A]'}`}>
+                    <div className={`font-bold font-mono ${isDark ? 'text-rose-400' : 'text-[#B91C1C]'}`}>
                       -15 to -25 LP
                     </div>
                     <div className={`font-semibold mt-0.5 ${subTitleText}`}>Defeat</div>
@@ -520,14 +520,14 @@ export const AppGuideModal: React.FC<AppGuideModalProps> = ({
                 </h4>
                 <div
                   className={`border rounded-xl overflow-hidden text-xs ${
-                    isDark ? 'border-[#262C3A]' : 'border-[#E2E8F0]'
+                    isDark ? 'border-[#262C3A]' : 'border-[#E5E0D8]'
                   }`}
                 >
                   <div
                     className={`grid grid-cols-12 p-2.5 font-bold border-b ${
                       isDark
                         ? 'bg-[#171B24] text-[#E2E8F0] border-[#262C3A]'
-                        : 'bg-[#F8FAFC] text-[#334155] border-[#E2E8F0]'
+                        : 'bg-[#FAF8F5] text-[#374151] border-[#E5E0D8]'
                     }`}
                   >
                     <div className="col-span-3">Cadre Rank</div>
@@ -580,13 +580,13 @@ export const AppGuideModal: React.FC<AppGuideModalProps> = ({
                         ? 'bg-[#171B24]/60'
                         : 'bg-[#12151C]'
                       : isEven
-                        ? 'bg-[#F8FAFC]/80'
+                        ? 'bg-[#FAF8F5]/80'
                         : 'bg-white';
                     const borderClass =
                       index < arr.length - 1
                         ? isDark
                           ? 'border-b border-[#1F2430]'
-                          : 'border-b border-[#E2E8F0]'
+                          : 'border-b border-[#E5E0D8]'
                         : '';
                     return (
                       <div
@@ -649,7 +649,7 @@ export const AppGuideModal: React.FC<AppGuideModalProps> = ({
                       box: 'Box 1',
                       status: 'Due Today',
                       interval: 'Review Interval: 1 Day',
-                      color: isDark ? 'text-rose-400' : 'text-[#BA1A1A]',
+                      color: isDark ? 'text-rose-400' : 'text-[#B91C1C]',
                     },
                     {
                       box: 'Box 2',
@@ -673,7 +673,7 @@ export const AppGuideModal: React.FC<AppGuideModalProps> = ({
                       box: 'Box 5',
                       status: 'Mastered',
                       interval: 'Permanent Memory',
-                      color: isDark ? 'text-[#2DD4BF]' : 'text-[#006A63]',
+                      color: isDark ? 'text-[#2DD4BF]' : 'text-[#0F766E]',
                     },
                   ].map((item) => (
                     <div key={item.box} className={`p-2.5 rounded-lg text-center ${cardSurface}`}>
@@ -712,7 +712,7 @@ export const AppGuideModal: React.FC<AppGuideModalProps> = ({
                     className={`w-full py-2.5 px-4 rounded-xl font-bold text-xs flex items-center justify-center gap-2 border transition cursor-pointer ${
                       isDark
                         ? 'bg-[#171B24] hover:bg-[#1E2430] text-[#F8FAFC] border-[#262C3A]'
-                        : 'bg-[#F8FAFC] hover:bg-[#EFF6FF] text-[#0F172A] border-[#CBD5E1]'
+                        : 'bg-[#FAF8F5] hover:bg-[#EFF6FF] text-[#111318] border-[#D1C7B8]'
                     }`}
                   >
                     <span>Open Mistake Vault</span>
@@ -744,7 +744,7 @@ export const AppGuideModal: React.FC<AppGuideModalProps> = ({
                   <div className="flex items-start gap-2">
                     <CheckCircle2
                       className={`w-4 h-4 shrink-0 mt-0.5 ${
-                        isDark ? 'text-[#2DD4BF]' : 'text-[#006A63]'
+                        isDark ? 'text-[#2DD4BF]' : 'text-[#0F766E]'
                       }`}
                     />
                     <div>
@@ -754,7 +754,7 @@ export const AppGuideModal: React.FC<AppGuideModalProps> = ({
                   <div className="flex items-start gap-2">
                     <CheckCircle2
                       className={`w-4 h-4 shrink-0 mt-0.5 ${
-                        isDark ? 'text-[#2DD4BF]' : 'text-[#006A63]'
+                        isDark ? 'text-[#2DD4BF]' : 'text-[#0F766E]'
                       }`}
                     />
                     <div>
@@ -764,7 +764,7 @@ export const AppGuideModal: React.FC<AppGuideModalProps> = ({
                   <div className="flex items-start gap-2">
                     <CheckCircle2
                       className={`w-4 h-4 shrink-0 mt-0.5 ${
-                        isDark ? 'text-[#2DD4BF]' : 'text-[#006A63]'
+                        isDark ? 'text-[#2DD4BF]' : 'text-[#0F766E]'
                       }`}
                     />
                     <div>
@@ -962,7 +962,7 @@ export const AppGuideModal: React.FC<AppGuideModalProps> = ({
                         className={`w-5 h-5 rounded-full border font-bold flex items-center justify-center shrink-0 text-[10px] ${
                           isDark
                             ? 'bg-[#12151C] border-[#262C3A] text-[#E2E8F0]'
-                            : 'bg-white border-[#CBD5E1] text-[#0051AF]'
+                            : 'bg-white border-[#D1C7B8] text-[#0051AF]'
                         }`}
                       >
                         {item.step}
@@ -1065,7 +1065,7 @@ export const AppGuideModal: React.FC<AppGuideModalProps> = ({
           className={`p-3 sm:p-4 border-t flex items-center justify-between text-xs shrink-0 ${
             isDark
               ? 'border-[#1F2430] bg-[#0E1117] text-[#94A3B8]'
-              : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]'
+              : 'border-[#E5E0D8] bg-[#FAF8F5] text-[#6B7280]'
           }`}
         >
           <div className="flex items-center gap-2">
@@ -1082,7 +1082,7 @@ export const AppGuideModal: React.FC<AppGuideModalProps> = ({
             className={`px-4 py-1.5 rounded-lg border font-medium transition cursor-pointer ${
               isDark
                 ? 'bg-[#171B24] hover:bg-[#1E2430] text-[#E2E8F0] border-[#262C3A]'
-                : 'bg-white hover:bg-[#F1F5F9] text-[#0F172A] border-[#CBD5E1]'
+                : 'bg-white hover:bg-[#F3EFE9] text-[#111318] border-[#D1C7B8]'
             }`}
           >
             Close Guide
