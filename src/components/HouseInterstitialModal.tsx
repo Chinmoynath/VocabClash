@@ -1,11 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect } from 'react';
 import {
   X,
   Check,
   ArrowRight
 } from 'lucide-react';
 import { soundManager } from '../utils/audio';
-import { recordAdShown } from '../utils/adManager';
+import { markStudyBreakClosed } from '../utils/adManager';
 import { useTheme } from '../contexts/ThemeContext';
 import { VocabClashLogo } from './VocabClashLogo';
 
@@ -27,41 +27,31 @@ export const HouseInterstitialModal: React.FC<HouseInterstitialModalProps> = ({
   isPremium,
 }) => {
   const { isDark } = useTheme();
-  const [countdown, setCountdown] = useState<number>(5);
-  const [canDismiss, setCanDismiss] = useState<boolean>(false);
+
+  // Release open-modal impression guard cleanly on unmount
+  useEffect(() => {
+    return () => {
+      markStudyBreakClosed();
+    };
+  }, []);
 
   // If user is VIP or becomes VIP via cloud hydration while modal is mounted, dismiss instantly
   useEffect(() => {
     if (isPremium) {
+      markStudyBreakClosed();
       onClose();
     }
   }, [isPremium, onClose]);
 
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setCountdown((prev) => {
-        if (prev <= 1) {
-          clearInterval(timer);
-          setCanDismiss(true);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-
-    return () => clearInterval(timer);
-  }, []);
-
   const handleDismiss = () => {
-    if (!canDismiss) return;
     soundManager.playTap();
-    recordAdShown();
+    markStudyBreakClosed();
     onClose();
   };
 
   const handleGoPremium = () => {
     soundManager.playTap();
-    recordAdShown();
+    markStudyBreakClosed();
     onClose();
     onOpenPremium();
   };
@@ -113,36 +103,20 @@ export const HouseInterstitialModal: React.FC<HouseInterstitialModalProps> = ({
           </span>
 
           <div className="flex items-center gap-2 shrink-0">
-            {canDismiss ? (
-              <button
-                id="house-ad-close-circle-btn"
-                type="button"
-                onClick={handleDismiss}
-                aria-label="Close study break"
-                title="Close"
-                className={`w-8 h-8 rounded-full border flex items-center justify-center transition-colors active:scale-95 cursor-pointer ${
-                  isDark
-                    ? 'bg-[#181B22] hover:bg-[#222630] border-[#272B36] text-white'
-                    : 'bg-white hover:bg-[#FAF8F5] border-[#E5E0D8] text-[#374151] hover:text-[#111318]'
-                }`}
-              >
-                <X className="w-4 h-4" />
-              </button>
-            ) : (
-              <div
-                id="house-ad-countdown-pill"
-                className={`px-2.5 py-1 rounded-full text-xs font-daybreak-mono font-semibold flex items-center gap-1.5 border tabular-nums ${
-                  isDark
-                    ? 'bg-[#181B22] text-[#D1D5DB] border-[#272B36]'
-                    : 'bg-[#F3EFE9] text-[#374151] border-[#E5E0D8]'
-                }`}
-              >
-                <span>Continue in</span>
-                <span className={isDark ? 'text-[#FB923C] font-bold' : 'text-[#B45309] font-bold'}>
-                  {countdown}
-                </span>
-              </div>
-            )}
+            <button
+              id="house-ad-close-circle-btn"
+              type="button"
+              onClick={handleDismiss}
+              aria-label="Close study break"
+              title="Close"
+              className={`w-8 h-8 rounded-full border flex items-center justify-center transition-colors active:scale-95 cursor-pointer ${
+                isDark
+                  ? 'bg-[#181B22] hover:bg-[#222630] border-[#272B36] text-white'
+                  : 'bg-white hover:bg-[#FAF8F5] border-[#E5E0D8] text-[#374151] hover:text-[#111318]'
+              }`}
+            >
+              <X className="w-4 h-4" />
+            </button>
           </div>
         </header>
 

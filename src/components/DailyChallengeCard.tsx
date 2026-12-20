@@ -22,6 +22,7 @@ import { DailyChallengeQuizModal } from './DailyChallengeQuizModal';
 import { DailyChallengePerformanceModal } from './DailyChallengePerformanceModal';
 import { soundManager } from '../utils/audio';
 import { useTheme } from '../contexts/ThemeContext';
+import { setProtectedActivity } from '../utils/adManager';
 
 interface DailyChallengeCardProps {
   player: PlayerProfile;
@@ -91,6 +92,13 @@ export const DailyChallengeCard: React.FC<DailyChallengeCardProps> = ({
       clearInterval(interval);
     };
   }, [player?.id, player?.email]);
+
+  useEffect(() => {
+    setProtectedActivity('daily_challenge_quiz', isQuizOpen || isReportOpen);
+    return () => {
+      setProtectedActivity('daily_challenge_quiz', false);
+    };
+  }, [isQuizOpen, isReportOpen]);
 
   const handleChallengeComplete = (attempt: DailyChallengeAttempt) => {
     refreshChallengeState();

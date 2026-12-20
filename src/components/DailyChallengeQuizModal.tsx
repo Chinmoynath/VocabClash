@@ -234,55 +234,56 @@ export const DailyChallengeQuizModal: React.FC<DailyChallengeQuizModalProps> = (
   const isTimerCritical = timeLeft <= 20;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/55 dark:bg-slate-950/85 backdrop-blur-md animate-fadeIn select-none">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/55 dark:bg-[#05070B]/85 backdrop-blur-md animate-fadeIn select-none">
       <div 
-        className="relative w-full max-w-xl bg-[#FAF8F5] border border-[#E5E0D8] dark:bg-slate-900 dark:border-slate-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]"
+        className="relative w-full max-w-xl bg-[#FAF8F5] border border-[#E5E0D8] dark:bg-[#0A0D13] dark:border-[#272B36] rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Active Quiz Screen */}
         {!isFinished && currentQuestion ? (
           <>
             {/* Top Bar with Timer & Progress */}
-            <div className="p-4 bg-white border-b border-[#E5E0D8] dark:bg-slate-850/90 dark:border-slate-800 flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-[#FEF3C7] border border-[#FDE68A] text-[#B45309] dark:bg-amber-500/10 dark:border-amber-500/30 dark:text-amber-400 flex items-center justify-center font-mono font-bold text-xs">
+            <div className="p-4 bg-white border-b border-[#E5E0D8] dark:bg-[#111318] dark:border-[#272B36] flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-xl bg-[#FEF3C7] border border-[#FDE68A] text-[#B45309] dark:bg-[#3A190A] dark:border-[#8A4423] dark:text-[#FBBF24] flex items-center justify-center font-daybreak-mono font-bold text-xs shrink-0">
                   Q{currentIndex + 1}
                 </div>
-                <div>
-                  <div className="text-xs font-bold dark:font-black text-[#111318] dark:text-slate-100 flex items-center gap-1.5">
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-[#111318] dark:text-[#F8FAFC] flex items-center gap-1.5">
                     <span>Daily Challenge</span>
-                    <span className="text-[10px] text-[#6B7280] dark:text-slate-400 font-mono">
+                    <span className="text-[11px] text-[#6B7280] dark:text-[#9CA3AF] font-daybreak-mono tabular-nums">
                       ({currentIndex + 1}/{TOTAL_QUESTIONS_COUNT})
                     </span>
                   </div>
-                  <div className="text-[10px] text-[#374151] dark:text-slate-400 uppercase font-semibold">
+                  <div className="text-[10px] text-[#374151] dark:text-[#94A3B8] uppercase font-semibold tracking-wide truncate">
                     {currentQuestion.category} • {currentQuestion.exam || 'SSC / PYQ'}
                   </div>
                 </div>
               </div>
 
               {/* 2-Min Countdown Timer */}
-              <div className="flex items-center gap-2">
-                <div className={`flex items-center gap-1.5 px-3 py-1 rounded-xl font-mono font-bold dark:font-black text-xs border transition-all ${
+              <div className="flex items-center gap-2 shrink-0">
+                <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-daybreak-mono font-bold text-xs border tabular-nums transition-all ${
                   isTimerCritical 
-                    ? 'bg-[#FEF2F2] text-[#B91C1C] border-[#FCA5A5] dark:bg-rose-500/20 dark:text-rose-400 dark:border-rose-500/50 animate-pulse' 
+                    ? 'bg-[#FEF2F2] text-[#B91C1C] border-[#FCA5A5] dark:bg-[#2A1215] dark:text-[#FCA5A5] dark:border-[#F87171]/60 animate-pulse' 
                     : timeLeft <= 60 
-                    ? 'bg-[#FEF3C7] text-[#B45309] border-[#FDE68A] dark:bg-amber-500/10 dark:text-amber-400 dark:border-amber-500/30' 
-                    : 'bg-[#F0FDFA] text-[#0F766E] border-[#5EEAD4] dark:bg-slate-800 dark:text-emerald-400 dark:border-slate-700'
+                    ? 'bg-[#FEF3C7] text-[#B45309] border-[#FDE68A] dark:bg-[#2A1B0A] dark:text-[#FBBF24] dark:border-[#F59E0B]/50' 
+                    : 'bg-[#F0FDFA] text-[#0F766E] border-[#5EEAD4] dark:bg-[#0D2C28] dark:text-[#2DD4BF] dark:border-[#14B8A6]/50'
                 }`}>
-                  <Timer className="w-3.5 h-3.5" />
+                  <Timer className="w-3.5 h-3.5 shrink-0" />
                   <span>
                     {Math.floor(timeLeft / 60)}:{(timeLeft % 60).toString().padStart(2, '0')}
                   </span>
                 </div>
 
                 <button
+                  type="button"
                   onClick={() => {
                     if (window.confirm('Leave daily challenge? Your score will be calculated from answered questions.')) {
                       handleFinishQuiz();
                     }
                   }}
-                  className="w-8 h-8 rounded-full bg-white border border-[#E5E0D8] hover:bg-[#F3EFE9] text-[#374151] hover:text-[#111318] dark:rounded-xl dark:border-transparent dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-400 dark:hover:text-slate-100 flex items-center justify-center transition-colors cursor-pointer"
+                  className="w-9 h-9 rounded-full bg-white border border-[#E5E0D8] hover:bg-[#F3EFE9] text-[#374151] hover:text-[#111318] dark:bg-[#171B24] dark:border-[#272B36] dark:hover:bg-[#222630] dark:text-[#D1D5DB] dark:hover:text-white flex items-center justify-center transition-colors cursor-pointer"
                   aria-label="Exit"
                 >
                   <X className="w-4 h-4" />
@@ -291,29 +292,29 @@ export const DailyChallengeQuizModal: React.FC<DailyChallengeQuizModalProps> = (
             </div>
 
             {/* Time Bar Progress Indicator */}
-            <div className="w-full bg-[#E5E0D8] dark:bg-slate-950 h-1.5 overflow-hidden">
+            <div className="w-full bg-[#E5E0D8] dark:bg-[#171B24] h-1.5 overflow-hidden">
               <div 
                 className={`h-full transition-all duration-1000 ${
-                  isTimerCritical ? 'bg-[#B91C1C] dark:bg-rose-500' : timeLeft <= 60 ? 'bg-[#B45309] dark:bg-amber-400' : 'bg-[#0F766E] dark:bg-emerald-400'
+                  isTimerCritical ? 'bg-[#B91C1C] dark:bg-[#F87171]' : timeLeft <= 60 ? 'bg-[#B45309] dark:bg-[#F59E0B]' : 'bg-[#0F766E] dark:bg-[#14B8A6]'
                 }`}
                 style={{ width: `${timerPercentage}%` }}
               />
             </div>
 
             {/* Question Body */}
-            <div className="p-4 sm:p-6 overflow-y-auto space-y-5">
+            <div className="p-4 sm:p-6 overflow-y-auto space-y-4 sm:space-y-5 bg-[#FAF8F5] dark:bg-[#0A0D13]">
               {/* Question Instruction & Word/Prompt */}
-              <div className="bg-white border border-[#E5E0D8] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:bg-slate-850/80 dark:border-slate-800/90 dark:shadow-none rounded-2xl p-4 sm:p-5 text-center space-y-2">
-                <span className="text-[11px] font-bold text-[#C2410C] dark:text-amber-400/90 uppercase tracking-wider block">
+              <div className="bg-white border border-[#E5E0D8] shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:bg-[#12151C] dark:border-[#272B36] dark:shadow-none rounded-2xl p-4 sm:p-5 text-center space-y-2.5">
+                <span className="text-[11px] font-bold text-[#C2410C] dark:text-[#FB923C] uppercase tracking-wider block">
                   {currentQuestion.instruction || `Select the correct answer for the ${currentQuestion.category}:`}
                 </span>
                 
-                <h3 className="text-xl sm:text-2xl font-daybreak-serif font-bold dark:font-black text-[#111318] dark:text-slate-100 tracking-wide dark:font-serif">
+                <h3 className="text-xl sm:text-2xl font-daybreak-serif font-bold text-[#111318] dark:text-[#F8FAFC] leading-snug">
                   {currentQuestion.wordOrPhrase || currentQuestion.question}
                 </h3>
 
                 {currentQuestion.hindiMeaning && (
-                  <p className="text-xs text-[#374151] dark:text-slate-400 font-medium">
+                  <p className="text-xs text-[#374151] dark:text-[#9CA3AF] font-medium">
                     ({currentQuestion.hindiMeaning})
                   </p>
                 )}
@@ -325,41 +326,42 @@ export const DailyChallengeQuizModal: React.FC<DailyChallengeQuizModalProps> = (
                   const isSelected = selectedOption === idx;
                   const isCorrect = idx === currentQuestion.correctIndex;
                   
-                  let btnStyle = 'bg-white border-[#E5E0D8] text-[#111318] hover:bg-[#FAF8F5] hover:border-[#D1C7B8] dark:bg-slate-850/70 dark:border-slate-800 dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:border-slate-700';
-                  let badgeStyle = 'bg-[#F3EFE9] border-[#E5E0D8] text-[#374151] dark:bg-slate-900/80 dark:border-slate-700/60 dark:text-slate-300';
+                  let btnStyle = 'bg-white border-[#E5E0D8] text-[#111318] hover:bg-[#FAF8F5] hover:border-[#D1C7B8] dark:bg-[#171B24] dark:border-[#262C3A] dark:text-[#F8FAFC] dark:hover:bg-[#1E2430] dark:hover:border-[#3A4256]';
+                  let badgeStyle = 'bg-[#F3EFE9] border-[#E5E0D8] text-[#374151] dark:bg-[#111318] dark:border-[#2B3242] dark:text-[#CBD5E1]';
                   
                   if (isAnswerRevealed) {
                     if (isCorrect) {
-                      btnStyle = 'bg-[#F0FDFA] border-[#0F766E] text-[#003733] font-bold shadow-2xs dark:bg-emerald-500/20 dark:border-emerald-500/80 dark:text-emerald-200 dark:shadow-md dark:shadow-emerald-500/10';
-                      badgeStyle = 'bg-[#0F766E] border-[#0F766E] text-white dark:bg-emerald-600/40 dark:border-emerald-400/60 dark:text-emerald-100';
+                      btnStyle = 'bg-[#F0FDFA] border-[#0F766E] text-[#003733] font-bold shadow-2xs dark:bg-[#0D2C28] dark:border-[#14B8A6] dark:text-[#F0FDFA] dark:shadow-none';
+                      badgeStyle = 'bg-[#0F766E] border-[#0F766E] text-white dark:bg-[#14B8A6] dark:border-[#14B8A6] dark:text-[#042F2E]';
                     } else if (isSelected) {
-                      btnStyle = 'bg-[#FEF2F2] border-[#B91C1C] text-[#93000A] font-bold dark:bg-rose-500/20 dark:border-rose-500/80 dark:text-rose-200';
-                      badgeStyle = 'bg-[#B91C1C] border-[#B91C1C] text-white dark:bg-rose-600/40 dark:border-rose-400/60 dark:text-rose-100';
+                      btnStyle = 'bg-[#FEF2F2] border-[#B91C1C] text-[#93000A] font-bold dark:bg-[#2A1215] dark:border-[#F87171] dark:text-[#FEE2E2]';
+                      badgeStyle = 'bg-[#B91C1C] border-[#B91C1C] text-white dark:bg-[#F87171] dark:border-[#F87171] dark:text-[#450A0A]';
                     } else {
-                      btnStyle = 'bg-white/60 border-[#E5E0D8] text-[#94A3B8] opacity-65 dark:bg-slate-850/30 dark:border-slate-800/50 dark:text-slate-500 dark:opacity-60';
+                      btnStyle = 'bg-white/60 border-[#E5E0D8] text-[#94A3B8] opacity-65 dark:bg-[#12151C]/70 dark:border-[#1F2430] dark:text-[#64748B] dark:opacity-70';
                     }
                   }
 
                   return (
                     <button
+                      type="button"
                       key={idx}
                       onClick={() => handleSelectOption(idx)}
                       disabled={isAnswerRevealed}
-                      className={`w-full p-3 sm:p-3.5 rounded-2xl border text-left text-xs sm:text-sm font-medium transition-all flex items-center justify-between gap-3 cursor-pointer disabled:cursor-default ${btnStyle}`}
+                      className={`w-full min-h-[48px] p-3 sm:p-3.5 rounded-2xl border text-left text-xs sm:text-sm font-medium transition-all flex items-center justify-between gap-3 cursor-pointer disabled:cursor-default ${btnStyle}`}
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <span className={`w-7 h-7 rounded-lg border flex items-center justify-center text-[11px] font-mono font-bold shrink-0 ${badgeStyle}`}>
+                        <span className={`w-7 h-7 rounded-lg border flex items-center justify-center text-[11px] font-daybreak-mono font-bold shrink-0 ${badgeStyle}`}>
                           {String.fromCharCode(65 + idx)}
                         </span>
-                        <span className="truncate">{option}</span>
+                        <span className="leading-snug break-words">{option}</span>
                       </div>
 
                       {isAnswerRevealed && (
                         <div className="shrink-0">
                           {isCorrect ? (
-                            <CheckCircle2 className="w-4 h-4 text-[#0F766E] dark:text-emerald-400" />
+                            <CheckCircle2 className="w-4 h-4 text-[#0F766E] dark:text-[#2DD4BF]" />
                           ) : isSelected ? (
-                            <XCircle className="w-4 h-4 text-[#B91C1C] dark:text-rose-400" />
+                            <XCircle className="w-4 h-4 text-[#B91C1C] dark:text-[#F87171]" />
                           ) : null}
                         </div>
                       )}
@@ -370,17 +372,17 @@ export const DailyChallengeQuizModal: React.FC<DailyChallengeQuizModalProps> = (
             </div>
 
             {/* Micro Live Tracker */}
-            <div className="p-3 bg-white border-t border-[#E5E0D8] dark:bg-slate-850/80 dark:border-slate-800 flex items-center justify-between text-xs text-[#374151] dark:text-slate-400">
+            <div className="px-4 py-3 bg-white border-t border-[#E5E0D8] dark:bg-[#111318] dark:border-[#272B36] flex items-center justify-between text-xs text-[#374151] dark:text-[#9CA3AF]">
               <div className="flex items-center gap-1.5">
-                <span className="text-[#0F766E] dark:text-emerald-400 font-bold font-mono">
+                <span className="text-[#0F766E] dark:text-[#2DD4BF] font-bold font-daybreak-mono tabular-nums">
                   {answersLog.filter(a => a.isCorrect).length} Correct
                 </span>
-                <span className="text-[#D1C7B8] dark:text-slate-600">•</span>
-                <span className="text-[#B91C1C] dark:text-rose-400 font-bold font-mono">
+                <span className="text-[#D1C7B8] dark:text-[#3E4454]">•</span>
+                <span className="text-[#B91C1C] dark:text-[#F87171] font-bold font-daybreak-mono tabular-nums">
                   {answersLog.filter(a => !a.isCorrect).length} Wrong
                 </span>
               </div>
-              <div className="text-[11px] text-[#6B7280] dark:text-slate-400">
+              <div className="text-[11px] text-[#6B7280] dark:text-[#9CA3AF]">
                 Auto-advances on answer
               </div>
             </div>
@@ -388,67 +390,67 @@ export const DailyChallengeQuizModal: React.FC<DailyChallengeQuizModalProps> = (
         ) : (
           /* Finished / Completion Summary Screen */
           finalAttempt && (
-            <div className="p-5 sm:p-7 space-y-5 text-center bg-[#FAF8F5] dark:bg-transparent">
+            <div className="p-5 sm:p-7 space-y-5 text-center bg-[#FAF8F5] dark:bg-[#0A0D13] overflow-y-auto">
               {/* Header Icon */}
-              <div className="w-16 h-16 rounded-3xl bg-[#FEF3C7] border border-[#FDE68A] text-[#B45309] dark:bg-amber-500/10 dark:border-amber-500/30 dark:text-amber-400 flex items-center justify-center mx-auto shadow-sm dark:shadow-lg dark:shadow-amber-500/5 animate-bounce">
+              <div className="w-16 h-16 rounded-3xl bg-[#FEF3C7] border border-[#FDE68A] text-[#B45309] dark:bg-[#3A190A] dark:border-[#8A4423] dark:text-[#FB923C] flex items-center justify-center mx-auto shadow-sm dark:shadow-none animate-bounce">
                 <Award className="w-8 h-8" />
               </div>
 
               <div>
-                <h2 className="text-xl sm:text-2xl font-daybreak-serif dark:font-sans font-bold dark:font-black text-[#111318] dark:text-slate-100">
+                <h2 className="text-xl sm:text-2xl font-daybreak-serif font-bold text-[#111318] dark:text-[#F8FAFC]">
                   Daily Challenge Completed!
                 </h2>
-                <p className="text-xs text-[#374151] dark:text-slate-400 mt-1">
+                <p className="text-xs text-[#374151] dark:text-[#9CA3AF] mt-1">
                   Today&apos;s 2-minute drill recorded successfully
                 </p>
               </div>
 
-              {/* Marks & Percentage Cards as requested */}
+              {/* Marks & Percentage Cards */}
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                <div className="bg-white border border-[#E5E0D8] dark:bg-slate-850/90 dark:border-amber-500/40 rounded-2xl p-3 text-center">
-                  <div className="text-[10px] text-[#374151] dark:text-slate-400 font-bold uppercase tracking-wider">
+                <div className="bg-white border border-[#E5E0D8] dark:bg-[#111318] dark:border-[#272B36] rounded-2xl p-3 text-center">
+                  <div className="text-[10px] text-[#374151] dark:text-[#9CA3AF] font-bold uppercase tracking-wider">
                     Score / Marks
                   </div>
-                  <div className="text-2xl font-bold dark:font-black text-[#B45309] dark:text-amber-300 font-mono mt-0.5">
+                  <div className="text-2xl font-bold text-[#B45309] dark:text-[#FBBF24] font-daybreak-mono tabular-nums mt-0.5">
                     {finalAttempt.score} / {finalAttempt.maxMarks}
                   </div>
-                  <div className="text-[10px] text-[#6B7280] dark:text-amber-400/80 mt-0.5">
+                  <div className="text-[10px] text-[#6B7280] dark:text-[#FB923C] mt-0.5">
                     {finalAttempt.correctCount} of 20 correct
                   </div>
                 </div>
 
-                <div className="bg-white border border-[#E5E0D8] dark:bg-slate-850/90 dark:border-emerald-500/40 rounded-2xl p-3 text-center">
-                  <div className="text-[10px] text-[#374151] dark:text-slate-400 font-bold uppercase tracking-wider">
+                <div className="bg-white border border-[#E5E0D8] dark:bg-[#111318] dark:border-[#272B36] rounded-2xl p-3 text-center">
+                  <div className="text-[10px] text-[#374151] dark:text-[#9CA3AF] font-bold uppercase tracking-wider">
                     Accuracy Rate
                   </div>
-                  <div className="text-2xl font-bold dark:font-black text-[#0F766E] dark:text-emerald-300 font-mono mt-0.5">
+                  <div className="text-2xl font-bold text-[#0F766E] dark:text-[#2DD4BF] font-daybreak-mono tabular-nums mt-0.5">
                     {finalAttempt.percentage}%
                   </div>
-                  <div className="text-[10px] text-[#0F766E] dark:text-emerald-400/80 mt-0.5">
+                  <div className="text-[10px] text-[#0F766E] dark:text-[#2DD4BF] mt-0.5">
                     {finalAttempt.percentage >= 70 ? '🌟 Excellent' : '👍 Good Effort'}
                   </div>
                 </div>
 
-                <div className="col-span-2 sm:col-span-1 bg-white border border-[#E5E0D8] dark:bg-slate-850/90 dark:border-sky-500/40 rounded-2xl p-3 text-center">
-                  <div className="text-[10px] text-[#374151] dark:text-slate-400 font-bold uppercase tracking-wider">
+                <div className="col-span-2 sm:col-span-1 bg-white border border-[#E5E0D8] dark:bg-[#111318] dark:border-[#272B36] rounded-2xl p-3 text-center">
+                  <div className="text-[10px] text-[#374151] dark:text-[#9CA3AF] font-bold uppercase tracking-wider">
                     Time Taken
                   </div>
-                  <div className="text-2xl font-bold dark:font-black text-[#0051AF] dark:text-sky-300 font-mono mt-0.5">
+                  <div className="text-2xl font-bold text-[#0051AF] dark:text-[#38BDF8] font-daybreak-mono tabular-nums mt-0.5">
                     {formatDuration(finalAttempt.timeTakenSeconds)}
                   </div>
-                  <div className="text-[10px] text-[#6B7280] dark:text-sky-400/80 mt-0.5">
+                  <div className="text-[10px] text-[#6B7280] dark:text-[#94A3B8] mt-0.5">
                     of 2m 00s
                   </div>
                 </div>
               </div>
 
               {/* Rank Points Boost Banner */}
-              <div className="bg-[#FEF3C7] border border-[#FDE68A] dark:bg-gradient-to-r dark:from-amber-500/10 dark:via-amber-500/20 dark:to-amber-500/10 dark:border-amber-500/30 rounded-2xl p-3 flex items-center justify-between text-xs">
+              <div className="bg-[#FEF3C7] border border-[#FDE68A] dark:bg-[#2A1B0A] dark:border-[#8A4423] rounded-2xl p-3 flex items-center justify-between text-xs">
                 <div className="flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-[#B45309] dark:text-amber-400 shrink-0" />
-                  <span className="font-bold text-[#111318] dark:text-slate-200">Daily Rank Points Bonus:</span>
+                  <Sparkles className="w-4 h-4 text-[#B45309] dark:text-[#FBBF24] shrink-0" />
+                  <span className="font-bold text-[#111318] dark:text-[#F8FAFC]">Daily Rank Points Bonus:</span>
                 </div>
-                <span className="font-mono font-bold dark:font-black text-[#B45309] dark:text-amber-400 text-sm">
+                <span className="font-daybreak-mono font-bold text-[#B45309] dark:text-[#FBBF24] text-sm tabular-nums">
                   +{rankPointsGained} LP
                 </span>
               </div>
@@ -457,12 +459,13 @@ export const DailyChallengeQuizModal: React.FC<DailyChallengeQuizModalProps> = (
               <div className="space-y-2 pt-2">
                 {onOpenSolutionReview && (
                   <button
+                    type="button"
                     onClick={() => {
                       soundManager.playTap();
                       onClose();
                       onOpenSolutionReview(finalAttempt);
                     }}
-                    className="w-full py-3 px-4 rounded-2xl bg-[#0F766E] hover:bg-[#00554F] text-white dark:bg-teal-500 dark:hover:bg-teal-400 dark:text-slate-950 font-bold dark:font-black text-xs sm:text-sm transition-all shadow-sm dark:shadow-lg dark:shadow-teal-500/20 flex items-center justify-center gap-2 cursor-pointer"
+                    className="w-full py-3 px-4 rounded-2xl bg-[#0F766E] hover:bg-[#00554F] text-white dark:bg-[#14B8A6] dark:hover:bg-[#2DD4BF] dark:text-[#042F2E] font-bold text-xs sm:text-sm transition-all shadow-sm dark:shadow-none flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <CheckCircle2 className="w-4 h-4" />
                     <span>Review Solutions</span>
@@ -470,23 +473,25 @@ export const DailyChallengeQuizModal: React.FC<DailyChallengeQuizModalProps> = (
                 )}
 
                 <button
+                  type="button"
                   onClick={() => {
                     soundManager.playTap();
                     onClose();
                     onOpenReport();
                   }}
-                  className="w-full py-3 px-4 rounded-2xl bg-[#C2410C] hover:bg-[#9A3412] text-white dark:bg-gradient-to-r dark:from-amber-500 dark:to-amber-600 dark:hover:from-amber-400 dark:hover:to-amber-500 dark:text-slate-950 font-bold dark:font-black text-xs sm:text-sm transition-all shadow-sm dark:shadow-lg dark:shadow-amber-500/20 flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full py-3 px-4 rounded-2xl bg-[#C2410C] hover:bg-[#9A3412] text-white dark:bg-[#C8430D] dark:hover:bg-[#D94E14] dark:text-white font-bold text-xs sm:text-sm transition-all shadow-sm dark:shadow-none flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <TrendingUp className="w-4 h-4" />
                   <span>View Performance Report (Line Graph)</span>
                 </button>
 
                 <button
+                  type="button"
                   onClick={() => {
                     soundManager.playTap();
                     onClose();
                   }}
-                  className="w-full py-2.5 px-4 rounded-2xl bg-white hover:bg-[#F3EFE9] border border-[#E5E0D8] text-[#374151] dark:border-transparent dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 font-bold text-xs transition-all cursor-pointer"
+                  className="w-full py-2.5 px-4 rounded-2xl bg-white hover:bg-[#F3EFE9] border border-[#E5E0D8] text-[#374151] dark:bg-[#171B24] dark:hover:bg-[#222630] dark:border-[#272B36] dark:text-[#D1D5DB] font-bold text-xs transition-all cursor-pointer"
                 >
                   Back to Ranks
                 </button>

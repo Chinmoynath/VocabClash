@@ -6,6 +6,7 @@ import {
 } from './capacitorPlayBillingService';
 import { createRazorpayOrder, openRazorpayCheckout } from './razorpayService';
 import { isAndroidCapacitor } from '../utils/platform';
+import { setProtectedActivity } from '../utils/adManager';
 
 export type PaymentProvider = 
   | 'google_play' 
@@ -88,6 +89,7 @@ export async function purchasePlan(params: {
   onError: (error: Error) => void;
 }): Promise<void> {
   const { plan, userEmail, userName, userId, onSuccess, onError } = params;
+  setProtectedActivity('checkout', true);
 
   try {
     const provider = await detectPaymentProvider();
@@ -160,5 +162,7 @@ export async function purchasePlan(params: {
     });
   } catch (err: any) {
     onError(err instanceof Error ? err : new Error(err?.message || 'Payment initiation failed'));
+  } finally {
+    setProtectedActivity('checkout', false);
   }
 }

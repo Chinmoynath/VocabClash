@@ -19,28 +19,28 @@
  * =======================================================================
  */
 export const ADS_ENABLED: boolean = 
-  typeof import.meta.env.VITE_ADS_ENABLED !== 'undefined'
+  import.meta.env && typeof import.meta.env.VITE_ADS_ENABLED !== 'undefined'
     ? import.meta.env.VITE_ADS_ENABLED === 'true'
     : false;
 
 // User Configured Publisher & AdMob IDs
 export const ADSENSE_CLIENT_ID = 
-  import.meta.env.VITE_GOOGLE_ADSENSE_CLIENT_ID || 'ca-pub-6402582146558440';
+  (import.meta.env && import.meta.env.VITE_GOOGLE_ADSENSE_CLIENT_ID) || 'ca-pub-6402582146558440';
 
 export const ADSENSE_INTERSTITIAL_SLOT = 
-  import.meta.env.VITE_GOOGLE_ADSENSE_SLOT_INTERSTITIAL || '5100703845';
+  (import.meta.env && import.meta.env.VITE_GOOGLE_ADSENSE_SLOT_INTERSTITIAL) || '5100703845';
 
 export const ADSENSE_BANNER_SLOT = 
-  import.meta.env.VITE_GOOGLE_ADSENSE_SLOT_BANNER || '5596523711';
+  (import.meta.env && import.meta.env.VITE_GOOGLE_ADSENSE_SLOT_BANNER) || '5596523711';
 
 export const ADMOB_APP_ID = 
-  import.meta.env.VITE_GOOGLE_ADMOB_APP_ID || 'ca-app-pub-6402582146558440~1650072679';
+  (import.meta.env && import.meta.env.VITE_GOOGLE_ADMOB_APP_ID) || 'ca-app-pub-6402582146558440~1650072679';
 
 export const ADMOB_UNIT_ID =
-  import.meta.env.VITE_GOOGLE_ADMOB_UNIT_ID || 'ca-app-pub-6402582146558440/5596523711';
+  (import.meta.env && import.meta.env.VITE_GOOGLE_ADMOB_UNIT_ID) || 'ca-app-pub-6402582146558440/5596523711';
 
 export const ADMOB_INTERSTITIAL_UNIT_ID =
-  import.meta.env.VITE_GOOGLE_ADMOB_UNIT_INTERSTITIAL || 'ca-app-pub-6402582146558440/5596523711';
+  (import.meta.env && import.meta.env.VITE_GOOGLE_ADMOB_UNIT_INTERSTITIAL) || 'ca-app-pub-6402582146558440/5596523711';
 
 declare global {
   interface Window {

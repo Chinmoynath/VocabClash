@@ -114,6 +114,7 @@ import {
 import { User as FirebaseUser } from 'firebase/auth';
 import { GuestConversionModal } from './GuestConversionModal';
 import { safeGetLocalStorage, safeSetLocalStorage, safeGetSessionStorage } from '../utils/safeStorage';
+import { setProtectedActivity } from '../utils/adManager';
 
 interface PracticeModeProps {
   pyqScore: number;
@@ -808,6 +809,38 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
 
   const hasFiredPracticeStartRef = useRef<boolean>(false);
   const batchCorrectCountRef = useRef<number>(0);
+  const [hasEngagedSession, setHasEngagedSession] = useState<boolean>(false);
+
+  // Reset engagement tracking whenever user switches away from the Practice tab
+  useEffect(() => {
+    if (!isActive) {
+      setHasEngagedSession(false);
+    }
+  }, [isActive]);
+
+  // Keep Study Break protected-activity flag synced while actively solving an unanswered question, custom drill, or drill modal
+  useEffect(() => {
+    const inActiveCustomQueue = Boolean(customTargetQueue && customTargetQueue.length > 0 && !customDrillCompleted);
+    const hasOpenSubModal = showGuestPyqModal || showReportModal || showSupportModal || showAdminEditModal || showSrsInfoModal;
+    const midActiveQuestion = Boolean(hasEngagedSession && currentQ && !isAnswered);
+    const shouldProtect = Boolean(isActive && (inActiveCustomQueue || hasOpenSubModal || midActiveQuestion));
+    setProtectedActivity('practice_active_question', shouldProtect);
+    return () => {
+      setProtectedActivity('practice_active_question', false);
+    };
+  }, [
+    isActive,
+    customTargetQueue,
+    customDrillCompleted,
+    showGuestPyqModal,
+    showReportModal,
+    showSupportModal,
+    showAdminEditModal,
+    showSrsInfoModal,
+    hasEngagedSession,
+    currentQ,
+    isAnswered,
+  ]);
 
   // Auto-advance countdown timer settings (0 = off, 3, 5, 8 seconds)
   const [autoAdvanceSec, setAutoAdvanceSec] = useState<number>(() => {
@@ -960,6 +993,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
 
   const handleSelectOption = (idx: number) => {
     if (isAnswered || !currentQ) return;
+    setHasEngagedSession(true);
     setSelectedOption(idx);
     setIsAnswered(true);
 

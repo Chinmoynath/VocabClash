@@ -1,6 +1,7 @@
 import { UserSubscription, SubscriptionPlan } from '../types';
 import { auth } from './firebaseService';
 import { isGuestOrAnonymousUser, needsEmailVerification } from './emailVerificationService';
+import { setProtectedActivity } from '../utils/adManager';
 
 declare global {
   interface Window {
@@ -213,13 +214,17 @@ export async function openRazorpayCheckout({
     DEFAULT_RAZORPAY_KEY_ID;
 
   if (!razorpayKey || razorpayKey === 'rzp_test_placeholder') {
+    setProtectedActivity('razorpay_checkout', false);
     onError(new Error('Razorpay Key ID is not set.'));
     return;
   }
 
+  setProtectedActivity('razorpay_checkout', true);
+
   // Ensure script is loaded
   const isLoaded = await loadRazorpayScript();
   if (!isLoaded || !window.Razorpay) {
+    setProtectedActivity('razorpay_checkout', false);
     onError(new Error('Razorpay checkout script could not be loaded. Please check your internet connection or disable ad-blockers.'));
     return;
   }
@@ -243,6 +248,7 @@ export async function openRazorpayCheckout({
     },
     modal: {
       ondismiss: () => {
+        setProtectedActivity('razorpay_checkout', false);
         onError({ reason: 'Payment window closed by user' });
       },
     },
@@ -263,6 +269,8 @@ export async function openRazorpayCheckout({
         onSuccess(response);
       } catch (err) {
         onError(err);
+      } finally {
+        setProtectedActivity('razorpay_checkout', false);
       }
     },
   };
@@ -270,10 +278,12 @@ export async function openRazorpayCheckout({
   try {
     const rzp = new window.Razorpay(options);
     rzp.on('payment.failed', (failRes: any) => {
+      setProtectedActivity('razorpay_checkout', false);
       onError(new Error(failRes?.error?.description || 'Payment failed on Razorpay gateway'));
     });
     rzp.open();
   } catch (err) {
+    setProtectedActivity('razorpay_checkout', false);
     console.error('Razorpay initialization exception:', err);
     onError(err);
   }

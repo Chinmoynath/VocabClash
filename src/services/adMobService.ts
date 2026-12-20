@@ -457,7 +457,11 @@ export async function showNativeInterstitialIfDue(
     return false;
   }
 
-  // Check existing 10-minute cooldown and match count constraints
+  if (typeof matchesPlayed === 'number' && matchesPlayed <= 1) {
+    return false;
+  }
+
+  // Check existing cooldown and eligibility
   if (!isAdDue(isPremium, matchesPlayed)) {
     return false;
   }

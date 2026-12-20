@@ -23,7 +23,20 @@ import {
 import { questionReviewScheduler } from './services/questionReviewScheduler';
 import { LiveRoomFinalResult, forfeitLiveRoom } from './services/realtimeMatchmaking';
 import { soundManager } from './utils/audio';
-import { isAdDue, resetAdTimerForTest, recordAdShown, ADMOB_ENABLED, ADMOB_BANNER_ENABLED, ADS_ENABLED, USE_HOUSE_INTERSTITIAL, isAdSystemActive } from './utils/adManager';
+import {
+  initStudyBreakTracker,
+  evaluateStudyBreakEligibility,
+  recordStudyBreakImpression,
+  markStudyBreakClosed,
+  isStudyBreakModalOpen,
+  hasProtectedActivity,
+  resetAdTimerForTest,
+  ADMOB_ENABLED,
+  ADMOB_BANNER_ENABLED,
+  ADS_ENABLED,
+  USE_HOUSE_INTERSTITIAL,
+  isAdSystemActive,
+} from './utils/adManager';
 import { deriveSubExamsFromExamType, matchesExamFamilyFilter, matchesExamFilterSelection, normalizeSubExamSelection } from './utils/examFamilyUtils';
 import { extractCleanUserName, formatNameFromEmail, resolvePlayerName } from './utils/nameHelper';
 import { 
@@ -1194,6 +1207,7 @@ export default function App() {
   const [showPlayStoreReviewModal, setShowPlayStoreReviewModal] = useState<boolean>(false);
   const [playStoreReviewActiveDays, setPlayStoreReviewActiveDays] = useState<number>(5);
   const appMountTimeRef = useRef<number>(Date.now());
+  const isEvaluatingStudyBreakRef = useRef<boolean>(false);
 
   const handleStartDueRevision = (dueWords: SavedWord[]) => {
     setDueRevisionWords(dueWords);
@@ -1475,11 +1489,13 @@ export default function App() {
     if (isVocabClashMobileApp()) {
       recordMobileAppUsageDay();
     }
+    initStudyBreakTracker();
   }, []);
 
   // Instantly dismiss house ad / interstitial modals and native banner if user is or becomes VIP
   useEffect(() => {
     if (subscription.isPremium) {
+      markStudyBreakClosed();
       setShowHouseAdModal(false);
       setShowAdModal(false);
       removeNativeBanner().catch(() => {});
@@ -1966,6 +1982,7 @@ export default function App() {
               safeSetLocalStorage(STORAGE_KEY_SUBSCRIPTION, JSON.stringify(resolvedSub));
               safeSetLocalStorage(getSubscriptionStorageKey(user.uid), JSON.stringify(resolvedSub));
               if (resolvedSub.isPremium) {
+                markStudyBreakClosed();
                 setShowHouseAdModal(false);
               }
             }
@@ -2409,6 +2426,7 @@ export default function App() {
               setSubscriptionHydrated(true);
               safeSetLocalStorage(STORAGE_KEY_SUBSCRIPTION, JSON.stringify(timeoutResolution.subscription));
               safeSetLocalStorage(getSubscriptionStorageKey(user.uid), JSON.stringify(timeoutResolution.subscription));
+              markStudyBreakClosed();
               setShowHouseAdModal(false);
             } else {
               subscriptionStatusRef.current = 'unknown';
@@ -2483,6 +2501,7 @@ export default function App() {
                       safeSetLocalStorage(STORAGE_KEY_SUBSCRIPTION, JSON.stringify(retryResolvedSub));
                       safeSetLocalStorage(getSubscriptionStorageKey(user.uid), JSON.stringify(retryResolvedSub));
                       if (retryResolvedSub.isPremium) {
+                        markStudyBreakClosed();
                         setShowHouseAdModal(false);
                       }
                     }
@@ -2881,6 +2900,7 @@ export default function App() {
           setSubscriptionHydrated(true);
         }
         if (cloudSub.isPremium) {
+          markStudyBreakClosed();
           setShowHouseAdModal(false);
         }
       }
@@ -3210,6 +3230,7 @@ export default function App() {
                 setSubscriptionHydrated(true);
               }
               if (effectiveSub.isPremium) {
+                markStudyBreakClosed();
                 setShowHouseAdModal(false);
               }
             }
@@ -3454,6 +3475,7 @@ export default function App() {
             setSubscriptionHydrated(true);
             safeSetLocalStorage(STORAGE_KEY_SUBSCRIPTION, JSON.stringify(effectiveSub));
             safeSetLocalStorage(getSubscriptionStorageKey(targetUid), JSON.stringify(effectiveSub));
+            markStudyBreakClosed();
             setShowHouseAdModal(false);
             if (typeof window !== 'undefined') {
               window.dispatchEvent(new CustomEvent('user-stats-updated'));
@@ -3728,28 +3750,23 @@ export default function App() {
     setIsProfileReady(true);
   };
 
-  // Check 10-minute ad trigger strictly during main tab switches (never during duels, mistake revision, daily challenge, or open modals)
-  const triggerAdIfDue = async (overrideMatchesPlayed?: number) => {
-    // Subscription hydration guard: NEVER trigger ads or house fallback before subscription entitlement is resolved
-    if (!subscriptionHydratedRef.current || !subscriptionHydrated || subscription.isPremium) {
-      return;
-    }
+  // Check Study Break eligibility strictly during main tab switches
+  const triggerAdIfDue = async (options?: { overrideMatchesPlayed?: number; wasViewingTop100?: boolean }) => {
+    if (isEvaluatingStudyBreakRef.current) return;
 
-    if (!isAdSystemActive()) {
-      return;
-    }
-
-    // Strict Natural Break Safety Guards: Never interrupt sensitive states, active modals, or custom/mistake drills
-    if (!networkManager.isOnline()) {
-      return;
-    }
-    if (isMatchmaking) {
-      return;
-    }
-    if (matchState && !isMatchCompleted) {
-      return;
-    }
-    if (
+    const hasOpenProtectedFlow =
+      isMatchmaking ||
+      matchState !== null ||
+      Boolean(options?.wasViewingTop100) ||
+      isViewingTop100 ||
+      Boolean(practiceCustomQueue) ||
+      Boolean(activeSscTop100Category) ||
+      Boolean(activeAiQuestion) ||
+      Boolean(activeArticleSlug) ||
+      Boolean(activeSeoSlug) ||
+      isViewingArticlesIndex ||
+      showTourModal ||
+      isOnboardingPendingOnFreshLaunch() ||
       showPremiumModal ||
       showProfileModal ||
       showEditProfileModal ||
@@ -3759,7 +3776,6 @@ export default function App() {
       showAdModal ||
       showStreakModal ||
       showAppGuideModal ||
-      showTourModal ||
       showPlayModeModal ||
       showFriendLobbyModal ||
       showOfflineWarningModal ||
@@ -3767,33 +3783,59 @@ export default function App() {
       showMistakeQuizModal ||
       showPlayStoreReviewModal ||
       showSscTop100CompletionModal ||
-      isViewingTop100
-    ) {
+      showAdminArticles ||
+      showAdminImporter ||
+      showAdminPushModal ||
+      showBattleAnalytics ||
+      hasProtectedActivity();
+
+    const eligibility = evaluateStudyBreakEligibility({
+      isPremium: subscription.isPremium,
+      subscriptionHydrated: subscriptionHydratedRef.current && subscriptionHydrated,
+      isOnline: networkManager.isOnline(),
+      isProtectedActivity: hasOpenProtectedFlow,
+    });
+
+    if (!eligibility.eligible) {
       return;
     }
 
-    if (!isAdDue(subscription.isPremium, overrideMatchesPlayed)) {
-      return;
-    }
-
-    if (isAndroidCapacitor()) {
-      if (ADMOB_ENABLED) {
-        console.log('[AdMob:trigger] 10-minute tab-switch break reached on Android');
-        const showedNative = await showNativeInterstitialIfDue(subscription.isPremium, overrideMatchesPlayed, subscriptionHydratedRef.current);
-        if (!showedNative && USE_HOUSE_INTERSTITIAL) {
-          if (subscriptionHydratedRef.current && !subscription.isPremium) {
-            console.log('[AdMob:fallback-house] Native AdMob unavailable; opening Study Break fallback');
-            setShowHouseAdModal(true);
+    isEvaluatingStudyBreakRef.current = true;
+    try {
+      if (isAndroidCapacitor()) {
+        if (ADMOB_ENABLED) {
+          console.log('[AdMob:trigger] Study Break eligible on tab switch (Android)');
+          const showedNative = await showNativeInterstitialIfDue(
+            subscription.isPremium,
+            options?.overrideMatchesPlayed,
+            subscriptionHydratedRef.current
+          );
+          if (showedNative) {
+            return;
           }
         }
-      } else if (USE_HOUSE_INTERSTITIAL && subscriptionHydratedRef.current && !subscription.isPremium) {
+      }
+
+      if (!USE_HOUSE_INTERSTITIAL) {
+        return;
+      }
+
+      // Re-verify right before presenting in case subscription resolved or user opened a modal asynchronously
+      const latestCheck = evaluateStudyBreakEligibility({
+        isPremium: subscription.isPremium,
+        subscriptionHydrated: subscriptionHydratedRef.current && subscriptionHydrated,
+        isOnline: networkManager.isOnline(),
+        isProtectedActivity: hasProtectedActivity() || isMatchmaking || matchState !== null || showPremiumModal || showTourModal,
+      });
+      if (!latestCheck.eligible) {
+        return;
+      }
+
+      if (recordStudyBreakImpression()) {
         setShowHouseAdModal(true);
       }
-    } else {
-      // Web / non-native environment: Study Break modal is primary ad experience
-      if (USE_HOUSE_INTERSTITIAL && subscriptionHydratedRef.current && !subscription.isPremium) {
-        setShowHouseAdModal(true);
-      }
+    } finally {
+      isEvaluatingStudyBreakRef.current = false;
     }
   };
 
@@ -3801,6 +3843,7 @@ export default function App() {
   const canSafelyShowPlayStoreReview = useCallback((): boolean => {
     if (!isVocabClashMobileApp()) return false;
     if (Date.now() - appMountTimeRef.current < 10_000) return false;
+    if (isStudyBreakModalOpen()) return false;
 
     if (
       showPlayStoreReviewModal ||
@@ -3892,14 +3935,15 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [currentTab, showTourModal, isMatchmaking, matchState, tryOpenPlayStoreReviewModal]);
 
-  // Switch main navigation tabs — the ONLY place where the 10-minute ad break can trigger
+  // Switch main navigation tabs — the ONLY place where the Study Break can trigger
   const handleNavigateTab = (newTab: TabType, options?: { skipAdBreak?: boolean }) => {
+    const wasViewingTop100 = isViewingTop100;
     if (isViewingTop100) {
       setIsViewingTop100(false);
     }
     if (newTab !== currentTab) {
-      if (!options?.skipAdBreak && subscriptionHydratedRef.current && !subscription.isPremium) {
-        triggerAdIfDue();
+      if (!options?.skipAdBreak && subscriptionHydratedRef.current && subscriptionHydrated && !subscription.isPremium) {
+        triggerAdIfDue({ wasViewingTop100 });
       }
       if (newTab === 'arena') {
         window.setTimeout(() => {
@@ -4534,13 +4578,19 @@ export default function App() {
         const showed = await showTestNativeInterstitial();
         if (!showed && USE_HOUSE_INTERSTITIAL) {
           console.log('[AdMob:fallback-house] Test native ad failed; showing Study Break modal fallback');
-          setShowHouseAdModal(true);
+          if (recordStudyBreakImpression()) {
+            setShowHouseAdModal(true);
+          }
         }
       } else if (USE_HOUSE_INTERSTITIAL) {
-        setShowHouseAdModal(true);
+        if (recordStudyBreakImpression()) {
+          setShowHouseAdModal(true);
+        }
       }
     } else if (USE_HOUSE_INTERSTITIAL) {
-      setShowHouseAdModal(true);
+      if (recordStudyBreakImpression()) {
+        setShowHouseAdModal(true);
+      }
     }
   };
 
@@ -4711,7 +4761,7 @@ export default function App() {
       if (showProfileModal) { setShowProfileModal(false); return; }
       if (showEditProfileModal) { setShowEditProfileModal(false); return; }
       if (showPremiumModal) { setShowPremiumModal(false); return; }
-      if (showHouseAdModal) { return; } // Unskippable timer managed by modal
+      if (showHouseAdModal) { markStudyBreakClosed(); setShowHouseAdModal(false); return; }
       if (showAdModal) { setShowAdModal(false); return; }
       if (showStreakModal) { setShowStreakModal(false); return; }
       if (showStatsModal) { setShowStatsModal(false); return; }
@@ -5946,6 +5996,7 @@ export default function App() {
             subscriptionHydratedRef.current = true;
             setSubscriptionHydrated(true);
             if (effective.isPremium) {
+              markStudyBreakClosed();
               setShowHouseAdModal(false);
             }
           }}
@@ -5984,8 +6035,12 @@ export default function App() {
       {/* VocabClash House Interstitial (Web Primary & Android Fallback) */}
       {showHouseAdModal && subscriptionHydrated && !subscription.isPremium && (
         <HouseInterstitialModal
-          onClose={() => setShowHouseAdModal(false)}
+          onClose={() => {
+            markStudyBreakClosed();
+            setShowHouseAdModal(false);
+          }}
           onOpenPremium={() => {
+            markStudyBreakClosed();
             setShowHouseAdModal(false);
             setShowPremiumModal(true);
           }}
