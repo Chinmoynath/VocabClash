@@ -137,6 +137,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
     bracketSlice,
     nextTargetInfo,
     isLoading,
+    isRefreshing,
   } = useRankStore();
 
   const mergedLeaderboard = leaderboard.mergedLeaderboard;
@@ -439,12 +440,14 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                 </span>
                 <button
                   type="button"
-                  onClick={() => rankStore.silentRevalidate(true)}
+                  onClick={() => {
+                    rankStore.refreshLeaderboard({ force: true, reason: 'manual' });
+                  }}
                   className="p-1 rounded-lg hover:bg-[#F3EFE9] text-[#6B7280] hover:text-[#C2410C] dark:hover:bg-[#181B22] dark:text-[#9CA3AF] dark:hover:text-white transition-colors cursor-pointer"
                   title="Refresh Leaderboard"
                   aria-label="Refresh Leaderboard"
                 >
-                  <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin text-[#C2410C] dark:text-[#FB923C]' : ''}`} />
+                  <RefreshCw className={`w-3.5 h-3.5 ${isLoading || isRefreshing ? 'animate-spin text-[#C2410C] dark:text-[#FB923C]' : ''}`} />
                 </button>
               </div>
             </div>

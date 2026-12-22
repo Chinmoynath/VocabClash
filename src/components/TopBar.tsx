@@ -4,6 +4,7 @@ import { PlayerProfile, UserSubscription, DailyStreakState } from '../types';
 import { NotificationActionRoute } from '../types/notifications';
 import { soundManager } from '../utils/audio';
 import { extractCleanUserName } from '../utils/nameHelper';
+import { resolvePlayerLevel } from '../utils/levelUtils';
 import { NotificationBell } from './NotificationBell';
 import { ThemeToggleButton } from './ThemeToggleButton';
 
@@ -128,7 +129,7 @@ export const TopBar: React.FC<TopBarProps> = ({
               </div>
             )}
             <div className="absolute -bottom-0.5 -right-1 bg-[#111318] dark:bg-[#F8FAFC] text-[9px] sm:text-[10px] font-black px-1.5 py-0.5 rounded-full border border-white dark:border-[#0E1118] shadow-xs leading-none text-white dark:text-[#0A0D13] tracking-tight z-10">
-              Lv.{player.level}
+              Lv.{resolvePlayerLevel(player)}
             </div>
           </div>
 

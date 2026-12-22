@@ -20,6 +20,7 @@ import { soundManager } from '../utils/audio';
 import { VocabClashLogo } from './VocabClashLogo';
 import { ThemeSegmentedControl } from './ThemeToggleButton';
 import { extractCleanUserName } from '../utils/nameHelper';
+import { resolvePlayerLevel } from '../utils/levelUtils';
 import { User as FirebaseUser } from 'firebase/auth';
 
 interface DesktopSidebarProps {
@@ -381,7 +382,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
                     </div>
                   )}
                   <div className="absolute -bottom-1 -right-1 bg-[#111318] text-white dark:bg-[#F8FAFC] dark:text-[#0A0D13] text-[8px] font-bold px-1 rounded-full border border-white dark:border-[#12151C]">
-                    Lv.{player.level}
+                    Lv.{resolvePlayerLevel(player)}
                   </div>
                 </div>
 

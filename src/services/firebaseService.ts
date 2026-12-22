@@ -52,6 +52,7 @@ import {
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { isAndroidCapacitor, isAndroidTWA } from '../utils/platform';
+import { calculateAuthoritativeLevel } from '../utils/levelUtils';
 import { 
   DailyChallengeAttempt,
   deduplicateDailyChallengeHistory,
@@ -1618,6 +1619,9 @@ export async function saveUserDataToFirestore(
         cleanPayload.player.matchesPlayed = Math.max(cleanPayload.player.matchesPlayed || 0, knownCloud.matchesPlayed || 0);
         cleanPayload.player.matchesWon = Math.max(cleanPayload.player.matchesWon || 0, knownCloud.matchesWon || 0);
       }
+      if (cleanPayload.player) {
+        cleanPayload.player.level = calculateAuthoritativeLevel(cleanPayload.player.matchesPlayed);
+      }
 
       // ANTI-CONFLICT SAFEGUARD: Merge with known cloud streak using local calendar date so
       // historical active days, longestStreak, and claimedMilestones are NEVER wiped by another tab/device.
@@ -1784,6 +1788,7 @@ export async function atomicIncrementLPInFirestore(
             'player.matchesPlayed': newMatchesPlayed,
             'player.matchesWon': newMatchesWon,
             'player.accuracyRate': accuracyRate,
+            'player.level': calculateAuthoritativeLevel(newMatchesPlayed),
             updatedAt: Date.now(),
           };
 

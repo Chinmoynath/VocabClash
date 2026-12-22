@@ -329,71 +329,69 @@ async function run() {
     assert.ok(appSrc.includes('lastVaultTabSyncAtMapRef'), 'Mistake Vault tab switch must avoid redundant refetches');
   });
 
-  await test('Phase 4: Leaderboard fetches max 100 users, never subscribes off-tab, and caches rapid tab reopens', async () => {
+  await test('Phase 4: Leaderboard fetches max 100 top entries + server count, avoids tab-switch fetches, and supports manual refresh', async () => {
     const { LEADERBOARD_FETCH_LIMIT } = await import('../src/services/leaderboardService');
     const { rankStore } = await import('../src/services/rankStore');
     assert.equal(LEADERBOARD_FETCH_LIMIT, 100);
 
     rankStore.resetForTests();
-    let subCalls = 0;
-    let activeSubs = 0;
+    let fetchCalls = 0;
     let lastMaxUsers = 0;
 
-    rankStore.setSubscriptionFactoryForTests((onUpdate, maxUsers) => {
-      subCalls += 1;
-      activeSubs += 1;
-      lastMaxUsers = maxUsers;
-      onUpdate([
-        {
-          rank: 1,
-          id: 'u-top',
-          name: 'Top Aspirant',
-          avatar: '👨‍💼',
-          countryCode: 'IN',
-          targetExam: 'SSC CGL',
-          rankPoints: 2500,
-          winRate: 80,
-          winStreak: 5,
-          matchesPlayed: 20,
-          matchesWon: 16,
-          isCurrentUser: false,
-        },
-      ]);
-      return () => {
-        activeSubs = Math.max(0, activeSubs - 1);
+    rankStore.setFetcherForTests(async ({ maxUsers }) => {
+      fetchCalls += 1;
+      lastMaxUsers = maxUsers ?? 0;
+      return {
+        topUsers: [
+          {
+            rank: 1,
+            id: 'u-top',
+            name: 'Top Aspirant',
+            avatar: '👨‍💼',
+            countryCode: 'IN',
+            targetExam: 'SSC CGL',
+            rankPoints: 2500,
+            winRate: 80,
+            winStreak: 5,
+            matchesPlayed: 20,
+            matchesWon: 16,
+            isCurrentUser: false,
+          },
+        ],
+        totalParticipants: 131,
+        currentUserInTopList: false,
+        currentUserExistsInLeaderboard: false,
+        currentUserGlobalRank: 115,
+        fetchedAt: Date.now(),
       };
     });
 
-    // Off-tab silentRevalidate must NOT open a listener
+    // Non-forced silentRevalidate must NOT fetch
     rankStore.silentRevalidate(false);
-    assert.equal(subCalls, 0, 'Off-tab silentRevalidate must not open Firestore listener');
+    assert.equal(fetchCalls, 0, 'Non-forced silentRevalidate must not trigger network fetch');
     assert.equal(rankStore.isSubscriptionActive(), false);
 
-    // Mount Ranks view -> subscribes once with maxUsers = 100
+    // Mount Ranks view on cold empty cache -> bootstraps once with maxUsers = 100
     rankStore.mountRanksView();
-    assert.equal(subCalls, 1);
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(fetchCalls, 1);
     assert.equal(lastMaxUsers, 100);
-    assert.equal(activeSubs, 1);
+    assert.equal(rankStore.getSnapshot().leaderboard.totalAspirants, 131);
 
-    // Backgrounding stops active listener
-    rankStore.handleAppBackground();
-    assert.equal(activeSubs, 0);
-    assert.equal(rankStore.isSubscriptionActive(), false);
-
-    // Unmount -> clean teardown
+    // Unmount and remount Ranks tab repeatedly -> ZERO extra fetches
     rankStore.unmountRanksView();
-    assert.equal(activeSubs, 0);
-
-    // Reopen within 45s -> serves cached top 100 without re-subscribing
     rankStore.mountRanksView();
-    assert.equal(subCalls, 1, 'Rapid reopen within 45s must reuse cached rankings');
+    rankStore.unmountRanksView();
+    rankStore.mountRanksView();
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(fetchCalls, 1, 'Tab switches and remounts must reuse verified snapshot without fetching');
 
-    // Manual refresh forces fresh subscription
-    rankStore.silentRevalidate(true);
-    assert.equal(subCalls, 2);
+    // Manual refresh forces one fresh fetch
+    await rankStore.refreshLeaderboard({ force: true, reason: 'manual' });
+    assert.equal(fetchCalls, 2);
 
     rankStore.unmountRanksView();
-    rankStore.setSubscriptionFactoryForTests(null);
+    rankStore.setFetcherForTests(null);
     rankStore.resetForTests();
   });
 

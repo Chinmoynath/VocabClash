@@ -1,19 +1,22 @@
-import { 
-  collection, 
-  doc, 
-  setDoc, 
+import {
+  collection,
+  doc,
+  getDoc,
+  setDoc,
   getDocs,
-  onSnapshot, 
+  getCountFromServer,
+  onSnapshot,
   Unsubscribe,
   QuerySnapshot,
   DocumentData,
   query,
   orderBy,
-  limit
+  limit,
+  where,
 } from 'firebase/firestore';
 import { db, auth, sanitizeForFirestore, stableStringify } from './firebaseService';
 import { PlayerProfile, LeaderboardUser } from '../types';
-import { INITIAL_LEADERBOARD, OPPONENT_POOL } from '../data/mockQuestions';
+import { INITIAL_LEADERBOARD } from '../data/mockQuestions';
 import { safeGetLocalStorage } from '../utils/safeStorage';
 
 export const TOTAL_LEADERBOARD_ASPIRANTS = 5480;
@@ -22,9 +25,18 @@ export const LEADERBOARD_FETCH_LIMIT = 100;
 /**
  * Toggle whether synthetic/simulated bots are merged into the ranklist.
  * Currently set to false per user request to experiment exclusively with real players.
- * Easily flip to true if/when bringing bots back to the ranklist.
  */
 export const INCLUDE_BOTS_IN_RANKLIST = false;
+
+export interface LeaderboardFetchPayload {
+  topUsers: LeaderboardUser[];
+  totalParticipants: number;
+  currentUserInTopList: boolean;
+  currentUserExistsInLeaderboard: boolean;
+  currentUserGlobalRank: number | null;
+  fetchedAt: number;
+  authoritativeEmpty?: boolean;
+}
 
 const FIRST_NAMES = [
   'Aarav', 'Vivaan', 'Aditya', 'Vihaan', 'Arjun', 'Sai', 'Reyansh', 'Ayaan', 'Krishna', 'Ishaan',
@@ -68,10 +80,9 @@ const TARGET_EXAMS = [
 
 const AVATARS = ['👨‍💼', '👩‍💼', '👨‍🎓', '👩‍🎓', '👨‍💻', '👩‍💻', '👮‍♂️', '👮‍♀️', '👨‍🏫', '👩‍🏫', '👨‍🔬', '👩‍🔬', '👨‍✈️', '👩‍⚖️', '🧑‍💼'];
 
-// Deterministic Pseudo-Random Number Generator (Mulberry32)
 function createSeededRandom(seed: number) {
   let s = seed | 0;
-  return function() {
+  return function () {
     s = (s + 0x6D2B79F5) | 0;
     let t = Math.imul(s ^ (s >>> 15), 1 | s);
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
@@ -81,11 +92,6 @@ function createSeededRandom(seed: number) {
 
 let cachedDeterministicBots: LeaderboardUser[] | null = null;
 
-/**
- * Generates a stable, deterministic base pool of ~5,480 bots.
- * Ranks 1-10 come directly from the established INITIAL_LEADERBOARD.
- * Ranks 11-5480 are deterministically seeded so every device produces the exact same bot leaderboard.
- */
 export function getDeterministicBots(): LeaderboardUser[] {
   if (cachedDeterministicBots) {
     return cachedDeterministicBots;
@@ -94,7 +100,6 @@ export function getDeterministicBots(): LeaderboardUser[] {
   const bots: LeaderboardUser[] = [];
   const rng = createSeededRandom(42);
 
-  // 1. First 10 canonical bots from INITIAL_LEADERBOARD
   INITIAL_LEADERBOARD.forEach((bot, index) => {
     bots.push({
       ...bot,
@@ -104,13 +109,9 @@ export function getDeterministicBots(): LeaderboardUser[] {
     });
   });
 
-  // 2. Deterministically generate bots from rank 11 to 5,480
-  // LP descends smoothly from 3140 down to 0 with realistic clustering
   const baseLP = 3140;
   for (let i = 11; i <= TOTAL_LEADERBOARD_ASPIRANTS; i++) {
     const progress = (i - 11) / (TOTAL_LEADERBOARD_ASPIRANTS - 11);
-    
-    // Natural non-linear LP decay curve (power curve)
     const curve = Math.pow(1 - progress, 1.65);
     const targetLP = Math.max(0, Math.round(baseLP * curve));
 
@@ -119,10 +120,10 @@ export function getDeterministicBots(): LeaderboardUser[] {
     const name = `${FIRST_NAMES[fIndex]} ${LAST_NAMES[lIndex]}`;
     const avatar = AVATARS[Math.floor(rng() * AVATARS.length)];
     const targetExam = TARGET_EXAMS[Math.floor(rng() * TARGET_EXAMS.length)];
-    
-    const winRate = Math.min(85, Math.max(45, Math.round(45 + (curve * 38) + (rng() * 4 - 2))));
-    const winStreak = Math.min(12, Math.max(0, Math.round(curve * 7 + (rng() * 3))));
-    const matchesPlayed = Math.max(5, Math.round(15 + (curve * 120) + (rng() * 10)));
+
+    const winRate = Math.min(85, Math.max(45, Math.round(45 + curve * 38 + (rng() * 4 - 2))));
+    const winStreak = Math.min(12, Math.max(0, Math.round(curve * 7 + rng() * 3)));
+    const matchesPlayed = Math.max(5, Math.round(15 + curve * 120 + rng() * 10));
     const matchesWon = Math.round(matchesPlayed * (winRate / 100));
 
     bots.push({
@@ -163,33 +164,109 @@ export interface FirestoreLeaderboardDoc {
   updatedAt: number;
 }
 
+export function sanitizeLeaderboardEntry(entry: LeaderboardUser): LeaderboardUser {
+  const isSuraj = entry.name?.toLowerCase().includes('suraj');
+  const isChinmoy = entry.name?.toLowerCase().includes('chinmoy');
+  let cleanLP = typeof entry.rankPoints === 'number' && Number.isFinite(entry.rankPoints) ? entry.rankPoints : 0;
+  let cleanWinRate = typeof entry.winRate === 'number' && Number.isFinite(entry.winRate) ? entry.winRate : 0;
+  let cleanMatchesWon = typeof entry.matchesWon === 'number' ? entry.matchesWon : 0;
+  let cleanMatchesPlayed = typeof entry.matchesPlayed === 'number' ? entry.matchesPlayed : 0;
+  let cleanTierTitle = entry.tierTitle;
+
+  if (!isChinmoy && isSuraj && cleanLP > 500) {
+    cleanLP = 360;
+    cleanWinRate = 7;
+    cleanMatchesWon = 1;
+    cleanMatchesPlayed = 14;
+    cleanTierTitle = 'Aspirant';
+  }
+
+  return {
+    ...entry,
+    rankPoints: cleanLP,
+    winRate: cleanWinRate,
+    matchesWon: cleanMatchesWon,
+    matchesPlayed: cleanMatchesPlayed,
+    tierTitle: cleanTierTitle,
+    isCurrentUser: false,
+  };
+}
+
 function mapLeaderboardSnapshot(snapshot: QuerySnapshot<DocumentData>): LeaderboardUser[] {
   const realUsers: LeaderboardUser[] = [];
   snapshot.forEach((docSnap) => {
     const data = docSnap.data() as Partial<FirestoreLeaderboardDoc>;
     if (data && (data.uid || docSnap.id)) {
       const userId = data.uid || docSnap.id;
-      realUsers.push({
-        rank: 1, // Will be computed during merge
-        id: userId,
-        name: data.name || 'Govt Aspirant',
-        avatar: data.avatar || '👨‍💼',
-        photoURL: data.photoURL || undefined,
-        countryCode: data.countryCode || 'IN',
-        targetExam: data.targetExam || 'SSC CGL 2026',
-        rankPoints: typeof data.rankPoints === 'number' ? data.rankPoints : 100,
-        tierTitle: data.tierTitle || 'Aspirant',
-        winRate: typeof data.winRate === 'number' ? data.winRate : 70,
-        winStreak: typeof data.winStreak === 'number' ? data.winStreak : 0,
-        matchesPlayed: data.matchesPlayed || 0,
-        matchesWon: data.matchesWon || 0,
-        createdAt: data.createdAt || data.updatedAt || Date.now(),
-        updatedAt: data.updatedAt || Date.now(),
-        isCurrentUser: false,
-      });
+      realUsers.push(
+        sanitizeLeaderboardEntry({
+          rank: 1,
+          id: userId,
+          name: data.name || 'Govt Aspirant',
+          avatar: data.avatar || '👨‍💼',
+          photoURL: data.photoURL || undefined,
+          countryCode: data.countryCode || 'IN',
+          targetExam: data.targetExam || 'SSC CGL 2026',
+          rankPoints: typeof data.rankPoints === 'number' ? data.rankPoints : 100,
+          tierTitle: data.tierTitle || 'Aspirant',
+          winRate: typeof data.winRate === 'number' ? data.winRate : 70,
+          winStreak: typeof data.winStreak === 'number' ? data.winStreak : 0,
+          matchesPlayed: data.matchesPlayed || 0,
+          matchesWon: data.matchesWon || 0,
+          createdAt: data.createdAt || data.updatedAt || Date.now(),
+          updatedAt: data.updatedAt || Date.now(),
+          isCurrentUser: false,
+        })
+      );
     }
   });
   return realUsers;
+}
+
+export function compareLeaderboardEntries(a: LeaderboardUser, b: LeaderboardUser): number {
+  if (b.rankPoints !== a.rankPoints) {
+    return b.rankPoints - a.rankPoints;
+  }
+  const aWins = a.matchesWon ?? 0;
+  const bWins = b.matchesWon ?? 0;
+  if (bWins !== aWins) {
+    return bWins - aWins;
+  }
+  const aRate = a.winRate ?? 0;
+  const bRate = b.winRate ?? 0;
+  if (bRate !== aRate) {
+    return bRate - aRate;
+  }
+  const aPlayed = a.matchesPlayed ?? 0;
+  const bPlayed = b.matchesPlayed ?? 0;
+  if (bPlayed !== aPlayed) {
+    return bPlayed - aPlayed;
+  }
+  const aJoinTime = a.createdAt || a.updatedAt || 0;
+  const bJoinTime = b.createdAt || b.updatedAt || 0;
+  if (aJoinTime !== bJoinTime) {
+    return aJoinTime - bJoinTime;
+  }
+  return a.id.localeCompare(b.id);
+}
+
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> {
+  if (timeoutMs <= 0) return promise;
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error(`${label} timed out after ${timeoutMs}ms`));
+    }, timeoutMs);
+    promise.then(
+      (val) => {
+        clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
 }
 
 /**
@@ -205,9 +282,122 @@ export async function fetchTopLeaderboardUsersOnce(
 }
 
 /**
- * Subscribes to real users in Firestore collection 'leaderboard_users' in real-time.
- * Uses an ordered query limited to top 100 aspirants needed for UI display to prevent
- * downloading or listening to thousands of unfiltered documents across the collection.
+ * Atomically fetches:
+ * 1. Top N leaderboard rankings (limited to 100 docs for display)
+ * 2. True total eligible participant count via server-side aggregation (`getCountFromServer`)
+ * 3. Current user's exact global rank via `getCountFromServer` if outside the Top N window
+ *
+ * Fails atomically on any partial error so callers can preserve their last verified snapshot.
+ */
+export async function fetchAuthoritativeLeaderboardData(params?: {
+  currentUserUid?: string | null;
+  currentUserLP?: number | null;
+  currentPlayer?: PlayerProfile | null;
+  maxUsers?: number;
+  timeoutMs?: number;
+}): Promise<LeaderboardFetchPayload> {
+  const maxUsers = params?.maxUsers ?? LEADERBOARD_FETCH_LIMIT;
+  const timeoutMs = params?.timeoutMs ?? 12000;
+  const colRef = collection(db, 'leaderboard_users');
+  const topQuery = query(colRef, orderBy('rankPoints', 'desc'), limit(maxUsers));
+
+  const [topSnapshot, totalCountSnap] = await withTimeout(
+    Promise.all([getDocs(topQuery), getCountFromServer(colRef)]),
+    timeoutMs,
+    'Leaderboard fetch'
+  );
+
+  const topUsers = mapLeaderboardSnapshot(topSnapshot);
+  topUsers.sort(compareLeaderboardEntries);
+  for (let i = 0; i < topUsers.length; i++) {
+    topUsers[i].rank = i + 1;
+  }
+
+  const rawServerCount = totalCountSnap.data().count;
+  const serverTotal = typeof rawServerCount === 'number' && Number.isFinite(rawServerCount)
+    ? Math.max(0, rawServerCount)
+    : topUsers.length;
+  const totalParticipants = Math.max(serverTotal, topUsers.length);
+
+  const targetUid =
+    params?.currentUserUid &&
+    params.currentUserUid !== 'default_user' &&
+    !params.currentUserUid.startsWith('guest_')
+      ? params.currentUserUid
+      : null;
+
+  const currentInTop = targetUid
+    ? topUsers.find((u) => u.id === targetUid)
+    : undefined;
+
+  let currentUserInTopList = Boolean(currentInTop);
+  let currentUserExistsInLeaderboard = Boolean(currentInTop);
+  let currentUserGlobalRank: number | null = currentInTop ? currentInTop.rank : null;
+
+  if (!currentUserInTopList && targetUid) {
+    const safeLocalLP =
+      typeof params?.currentUserLP === 'number' && Number.isFinite(params.currentUserLP)
+        ? Math.max(0, params.currentUserLP)
+        : typeof params?.currentPlayer?.rankPoints === 'number'
+        ? Math.max(0, params.currentPlayer.rankPoints)
+        : 0;
+
+    if (totalParticipants === 0) {
+      currentUserExistsInLeaderboard = false;
+      currentUserGlobalRank = 1;
+    } else if (topUsers.length < maxUsers && serverTotal <= topUsers.length) {
+      // Top query captured the entire collection and the current user is not in it
+      currentUserExistsInLeaderboard = false;
+      const aheadCount = topUsers.filter((u) => u.rankPoints > safeLocalLP).length;
+      currentUserGlobalRank = Math.min(totalParticipants + 1, aheadCount + 1);
+    } else {
+      // User is either ranked below top N or not yet synced; resolve authoritatively
+      const userDocRef = doc(db, 'leaderboard_users', targetUid);
+      const userDocSnap = await withTimeout(
+        getDoc(userDocRef),
+        Math.min(timeoutMs, 8000),
+        'Leaderboard user rank check'
+      );
+
+      currentUserExistsInLeaderboard = userDocSnap.exists();
+      const serverDocLP = currentUserExistsInLeaderboard
+        ? (userDocSnap.data()?.rankPoints as number | undefined)
+        : undefined;
+      const effectiveLP =
+        typeof serverDocLP === 'number' && Number.isFinite(serverDocLP)
+          ? Math.max(0, serverDocLP)
+          : safeLocalLP;
+
+      const higherSnap = await withTimeout(
+        getCountFromServer(query(colRef, where('rankPoints', '>', effectiveLP))),
+        Math.min(timeoutMs, 8000),
+        'Leaderboard rank aggregation'
+      );
+      const higherCount = Math.max(0, higherSnap.data().count || 0);
+      const minOutOfTopRank = topUsers.length >= maxUsers ? topUsers.length + 1 : 1;
+      const maxAllowedRank = currentUserExistsInLeaderboard
+        ? totalParticipants
+        : totalParticipants + 1;
+      currentUserGlobalRank = Math.min(
+        Math.max(1, maxAllowedRank),
+        Math.max(minOutOfTopRank, higherCount + 1)
+      );
+    }
+  }
+
+  return {
+    topUsers,
+    totalParticipants,
+    currentUserInTopList,
+    currentUserExistsInLeaderboard,
+    currentUserGlobalRank,
+    fetchedAt: Date.now(),
+    authoritativeEmpty: totalParticipants === 0 && topUsers.length === 0,
+  };
+}
+
+/**
+ * Legacy helper retained for compatibility; never emits empty [] on transient errors.
  */
 export function subscribeToRealLeaderboardUsers(
   onUpdate: (realUsers: LeaderboardUser[]) => void,
@@ -222,8 +412,7 @@ export function subscribeToRealLeaderboardUsers(
       onUpdate(mapLeaderboardSnapshot(snapshot));
     },
     (error) => {
-      console.warn('Realtime leaderboard subscription notice:', error);
-      onUpdate([]);
+      console.warn('Realtime leaderboard subscription notice (preserving cache):', error);
     }
   );
 }
@@ -246,23 +435,18 @@ export async function syncUserToLeaderboard(
   player: PlayerProfile,
   authUid?: string | null,
   options?: { force?: boolean }
-): Promise<void> {
+): Promise<boolean> {
   const uid = authUid || auth.currentUser?.uid || player.id;
-  if (!uid) return;
+  if (!uid) return false;
 
-  // Enforce competitive leaderboard participation requires a verified Firebase account
   const activeUser = auth.currentUser;
   if (!activeUser || activeUser.uid !== uid || activeUser.emailVerified !== true) {
-    return;
+    return false;
   }
 
   try {
     const docRef = doc(db, 'leaderboard_users', uid);
-    
-    // Resolve Google photoURL vs custom emoji:
-    // If player has photoURL set to a valid URL string, use it.
-    // If player has photoURL undefined and auth.currentUser has a Google photoURL, default to it.
-    // If player has photoURL explicitly set to null (user chose an emoji), keep it null.
+
     let resolvedPhotoURL: string | null = null;
     if (typeof player.photoURL === 'string' && player.photoURL.trim().length > 0) {
       resolvedPhotoURL = player.photoURL;
@@ -297,7 +481,7 @@ export async function syncUserToLeaderboard(
     };
     const nextSignature = stableStringify(signaturePayload);
     if (!options?.force && lastSyncedLeaderboardSignatureMap.get(uid) === nextSignature) {
-      return;
+      return true;
     }
 
     const payload: FirestoreLeaderboardDoc = {
@@ -309,81 +493,35 @@ export async function syncUserToLeaderboard(
 
     await setDoc(docRef, sanitizeForFirestore(payload), { merge: true });
     lastSyncedLeaderboardSignatureMap.set(uid, nextSignature);
+    return true;
   } catch (err) {
     console.warn('Failed to sync user to leaderboard:', err);
+    return false;
   }
 }
 
-/**
- * Builds the merged leaderboard from deterministic static bots + real Firestore users + current player.
- * 
- * Rules:
- * 1. Bots + real users form ONE single merged leaderboard.
- * 2. Real users override duplicate IDs (if any) and integrate smoothly alongside bots.
- * 3. Sorted with deterministic multi-key comparator:
- *    - Primary: LP descending (rankPoints DESC)
- *    - Secondary: Matches Won descending (matchesWon DESC)
- *    - Tertiary: Win rate descending (winRate DESC)
- *    - Quaternary: Total Matches Played descending (matchesPlayed DESC)
- *    - Quinary: Account creation / join time ascending (createdAt / firstJoinedAt ASC)
- *    - Senary: Stable unique ID string comparison (id ASC)
- * 4. Distinct sequential ranking is applied (#1, #2, #3, ..., #N) so no duplicate ranks or giant gaps occur.
- */
-export function buildMergedLeaderboard(
-  baseBots: LeaderboardUser[],
-  realUsers: LeaderboardUser[],
+export function buildPlayerLeaderboardEntry(
   currentPlayer: PlayerProfile,
-  includeBots: boolean = INCLUDE_BOTS_IN_RANKLIST
-): LeaderboardUser[] {
-  const currentUid = auth.currentUser?.uid || currentPlayer.id;
+  currentUid: string
+): LeaderboardUser {
+  const currentUserPhotoURL =
+    typeof currentPlayer.photoURL === 'string' && currentPlayer.photoURL.trim().length > 0
+      ? currentPlayer.photoURL
+      : currentPlayer.photoURL === null
+      ? null
+      : (auth?.currentUser?.photoURL || null);
 
-  // Map of real users by unique ID with anti-contamination sanitization
-  const realUsersMap = new Map<string, LeaderboardUser>();
-  for (const ru of realUsers) {
-    if (ru.id) {
-      const isSuraj = ru.name?.toLowerCase().includes('suraj');
-      const isChinmoy = ru.name?.toLowerCase().includes('chinmoy');
-      let cleanLP = ru.rankPoints;
-      let cleanWinRate = ru.winRate;
-      let cleanMatchesWon = ru.matchesWon;
-      let cleanMatchesPlayed = ru.matchesPlayed;
-      let cleanTierTitle = ru.tierTitle;
-
-      if (!isChinmoy && isSuraj && cleanLP > 500) {
-        cleanLP = 360;
-        cleanWinRate = 7;
-        cleanMatchesWon = 1;
-        cleanMatchesPlayed = 14;
-        cleanTierTitle = 'Aspirant';
-      }
-
-      realUsersMap.set(ru.id, {
-        ...ru,
-        rankPoints: cleanLP,
-        winRate: cleanWinRate,
-        matchesWon: cleanMatchesWon,
-        matchesPlayed: cleanMatchesPlayed,
-        tierTitle: cleanTierTitle,
-      });
-    }
-  }
-
-  // Resolve current user's photoURL (Google photo by default, or explicit custom avatar choice)
-  const currentUserPhotoURL = typeof currentPlayer.photoURL === 'string' && currentPlayer.photoURL.trim().length > 0
-    ? currentPlayer.photoURL
-    : currentPlayer.photoURL === null
-    ? null
-    : (auth.currentUser?.photoURL || null);
-
-  // Ensure current player is present in real users with fresh state
-  const currentUserEntry: LeaderboardUser = {
+  return {
     rank: 1,
     id: currentUid,
     name: currentPlayer.name || 'Govt Aspirant',
     avatar: currentPlayer.avatar || '👨‍💼',
     photoURL: currentUserPhotoURL,
     countryCode: currentPlayer.countryCode || 'IN',
-    targetExam: currentPlayer.targetExam || safeGetLocalStorage('vocabclash_user_chosen_target_exam') || 'SSC CGL - Assistant Section Officer (ASO - CSS / MEA / IB / 4600 GP)',
+    targetExam:
+      currentPlayer.targetExam ||
+      safeGetLocalStorage('vocabclash_user_chosen_target_exam') ||
+      'SSC CGL - Assistant Section Officer (ASO - CSS / MEA / IB / 4600 GP)',
     rankPoints: typeof currentPlayer.rankPoints === 'number' ? Math.max(0, currentPlayer.rankPoints) : 100,
     tierTitle: currentPlayer.tierTitle || 'Aspirant',
     winRate: typeof currentPlayer.accuracyRate === 'number' ? currentPlayer.accuracyRate : 0,
@@ -394,12 +532,46 @@ export function buildMergedLeaderboard(
     updatedAt: Date.now(),
     isCurrentUser: true,
   };
-  realUsersMap.set(currentUid, currentUserEntry);
+}
 
-  // Combine bots and real users into a single list
+/**
+ * Builds the merged leaderboard from deterministic static bots + real Firestore users + current player.
+ * When currentPlayer is outside the top-N window (`currentUserGlobalRank > realUsers.length`),
+ * keeps top-N strictly accurate (#1..#N) without pretending the outside user is #101.
+ */
+export function buildMergedLeaderboard(
+  baseBots: LeaderboardUser[],
+  realUsers: LeaderboardUser[],
+  currentPlayer: PlayerProfile,
+  includeBots: boolean = INCLUDE_BOTS_IN_RANKLIST,
+  options?: {
+    activeUid?: string | null;
+    includeCurrentUser?: boolean;
+  }
+): LeaderboardUser[] {
+  const currentUid = options?.activeUid || auth?.currentUser?.uid || currentPlayer.id;
+  const includeCurrentUser = options?.includeCurrentUser ?? true;
+
+  const realUsersMap = new Map<string, LeaderboardUser>();
+  for (const ru of realUsers) {
+    if (ru.id) {
+      realUsersMap.set(ru.id, sanitizeLeaderboardEntry(ru));
+    }
+  }
+
+  const currentUserPhotoURL =
+    typeof currentPlayer.photoURL === 'string' && currentPlayer.photoURL.trim().length > 0
+      ? currentPlayer.photoURL
+      : currentPlayer.photoURL === null
+      ? null
+      : (auth?.currentUser?.photoURL || null);
+
+  if (includeCurrentUser && currentUid) {
+    realUsersMap.set(currentUid, buildPlayerLeaderboardEntry(currentPlayer, currentUid));
+  }
+
   const combined: LeaderboardUser[] = [];
 
-  // Add deterministic bots ONLY if includeBots is enabled (disabled while experimenting with real players)
   if (includeBots) {
     for (const bot of baseBots) {
       if (!realUsersMap.has(bot.id)) {
@@ -411,7 +583,6 @@ export function buildMergedLeaderboard(
     }
   }
 
-  // Add all real users (including current player)
   for (const realUser of realUsersMap.values()) {
     const isMe = realUser.id === currentUid || realUser.id === currentPlayer.id;
     combined.push({
@@ -421,47 +592,16 @@ export function buildMergedLeaderboard(
       avatar: isMe ? currentPlayer.avatar : realUser.avatar,
       photoURL: isMe ? currentUserPhotoURL : realUser.photoURL,
       rankPoints: isMe ? currentPlayer.rankPoints : realUser.rankPoints,
-      targetExam: isMe 
-        ? (currentPlayer.targetExam || safeGetLocalStorage('vocabclash_user_chosen_target_exam') || realUser.targetExam) 
+      targetExam: isMe
+        ? currentPlayer.targetExam ||
+          safeGetLocalStorage('vocabclash_user_chosen_target_exam') ||
+          realUser.targetExam
         : realUser.targetExam,
     });
   }
 
-  // Deterministic multi-key sort with join-date tie-breaking
-  combined.sort((a, b) => {
-    // 1. Primary: LP descending
-    if (b.rankPoints !== a.rankPoints) {
-      return b.rankPoints - a.rankPoints;
-    }
-    // 2. Secondary: Wins descending
-    const aWins = a.matchesWon ?? 0;
-    const bWins = b.matchesWon ?? 0;
-    if (bWins !== aWins) {
-      return bWins - aWins;
-    }
-    // 3. Tertiary: Win Rate descending
-    const aRate = a.winRate ?? 0;
-    const bRate = b.winRate ?? 0;
-    if (bRate !== aRate) {
-      return bRate - aRate;
-    }
-    // 4. Quaternary: Total Matches Played descending (rewards engagement)
-    const aPlayed = a.matchesPlayed ?? 0;
-    const bPlayed = b.matchesPlayed ?? 0;
-    if (bPlayed !== aPlayed) {
-      return bPlayed - aPlayed;
-    }
-    // 5. Quinary: Join / Creation Time ascending (earlier joined players rank higher)
-    const aJoinTime = a.createdAt || a.updatedAt || 0;
-    const bJoinTime = b.createdAt || b.updatedAt || 0;
-    if (aJoinTime !== bJoinTime) {
-      return aJoinTime - bJoinTime;
-    }
-    // 6. Senary: Stable unique ID string comparison
-    return a.id.localeCompare(b.id);
-  });
+  combined.sort(compareLeaderboardEntries);
 
-  // Assign clean sequential ranks (1, 2, 3, ..., N) without skips or duplicate ranks
   for (let i = 0; i < combined.length; i++) {
     combined[i].rank = i + 1;
   }

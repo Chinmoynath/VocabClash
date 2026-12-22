@@ -39,6 +39,7 @@ import {
 } from './utils/adManager';
 import { deriveSubExamsFromExamType, matchesExamFamilyFilter, matchesExamFilterSelection, normalizeSubExamSelection } from './utils/examFamilyUtils';
 import { extractCleanUserName, formatNameFromEmail, resolvePlayerName } from './utils/nameHelper';
+import { calculateAuthoritativeLevel } from './utils/levelUtils';
 import { 
   getInitialStreak, 
   saveStreakState, 
@@ -492,12 +493,14 @@ export function sanitizeAndRepairPlayerProfile(
 ): { player: PlayerProfile; wasRepaired: boolean } {
   const currentLP = typeof rawProfile.rankPoints === 'number' ? Math.max(0, rawProfile.rankPoints) : 0;
   const currentTier = getTierFromLP(currentLP);
+  const authoritativeLevel = calculateAuthoritativeLevel(rawProfile.matchesPlayed);
   return {
     player: {
       ...rawProfile,
       id: authUser.uid,
       email: authUser.email || rawProfile.email || undefined,
       rankPoints: currentLP,
+      level: authoritativeLevel,
       tier: currentTier,
       tierTitle: getTierTitle(currentTier),
     },
@@ -542,7 +545,7 @@ function sanitizeProfile(raw: any, googleUser?: FirebaseUser | null): PlayerProf
   let matchesWon = typeof raw.matchesWon === 'number' ? Math.max(0, raw.matchesWon) : 0;
   let winStreak = typeof raw.winStreak === 'number' ? Math.max(0, raw.winStreak) : 0;
   let accuracyRate = matchesPlayed > 0 ? Math.round((matchesWon / matchesPlayed) * 100) : 0;
-  let level = Math.max(1, Math.floor(matchesPlayed / 3) + 1);
+  let level = calculateAuthoritativeLevel(matchesPlayed);
 
   const userEmail = googleUser?.email;
   let effectiveName = resolvePlayerName({
@@ -620,6 +623,7 @@ export function clearUserDataOnSignOut(specificUid?: string | null) {
       localStorage.removeItem(getSubscriptionStorageKey(specificUid));
       localStorage.removeItem(getHeaderCacheKey(specificUid));
       localStorage.removeItem(`vocabclash:user:${specificUid}:stats`);
+      localStorage.removeItem(`vocabclash:user:${specificUid}:rank_snapshot_v1`);
     }
 
     // Clean up session-specific keys while preserving user's own UID-scoped streak & vault caches
@@ -1575,6 +1579,7 @@ export default function App() {
             matchesPlayed: nextMatchesPlayed,
             matchesWon: nextMatchesWon,
             rankPoints: nextLP,
+            level: calculateAuthoritativeLevel(nextMatchesPlayed),
             winStreak: 0,
             accuracyRate: nextAccuracy,
           };
@@ -1771,11 +1776,11 @@ export default function App() {
           playerRef.current.id === user.uid && typeof playerRef.current.pyqScore === 'number' ? playerRef.current.pyqScore : 0,
           computeDerivedPyqScoreFloor(user.uid)
         );
-        const immediateLevel = Math.max(
-          cachedVisual?.level ?? 1,
-          storedUserProfile?.level ?? 1,
-          playerRef.current.level > 1 ? playerRef.current.level : INITIAL_PLAYER.level
+        const immediateMatchesPlayed = Math.max(
+          storedUserProfile?.matchesPlayed || 0,
+          playerRef.current.matchesPlayed || 0
         );
+        const immediateLevel = calculateAuthoritativeLevel(immediateMatchesPlayed);
         const immediateTier = getTierFromLP(immediateLP);
         const immediateTierTitle = getTierTitle(immediateTier);
 
@@ -1790,7 +1795,7 @@ export default function App() {
           email: user.email || storedUserProfile?.email || playerRef.current.email || undefined,
           rankPoints: immediateLP,
           pyqScore: immediatePyqScore,
-          matchesPlayed: Math.max(storedUserProfile?.matchesPlayed || 0, playerRef.current.matchesPlayed || 0),
+          matchesPlayed: immediateMatchesPlayed,
           matchesWon: Math.max(storedUserProfile?.matchesWon || 0, playerRef.current.matchesWon || 0),
           level: immediateLevel,
           tier: immediateTier,
@@ -1800,7 +1805,8 @@ export default function App() {
         // Immediately update React player state: TopBar and all tabs update INSTANTLY!
         setPlayer(immediatePlayer);
         setIsProfileReady(true);
-        rankStore.updatePlayer(immediatePlayer);
+        // Perform 1 decoupled background leaderboard refresh for authenticated session init
+        rankStore.initializeAuthenticatedSession(user, immediatePlayer);
         setHeaderCache(user.uid, {
           displayName: immediatePlayer.name,
           avatar: immediatePlayer.avatar,
@@ -2202,7 +2208,7 @@ export default function App() {
             const initialAccuracy = initialMatches > 0 ? Math.round((initialWins / initialMatches) * 100) : 0;
             const initialTier = getTierFromLP(initialLP);
             const initialTierTitle = getTierTitle(initialTier);
-            const initialLevel = Math.max(1, localPlayer.level || 1, Math.floor(initialMatches / 3) + 1);
+            const initialLevel = calculateAuthoritativeLevel(initialMatches);
 
             const resolvedTargetExam = resolveTargetExam(null, localPlayer.targetExam);
             if (typeof window !== 'undefined') {
@@ -2455,14 +2461,18 @@ export default function App() {
 
             // If user had local player cache with positive progress, keep it active
             if (localPlayer && typeof localPlayer.rankPoints === 'number' && localPlayer.rankPoints > 0) {
-              setPlayer(prev => ({
-                ...prev,
-                ...localPlayer,
-                id: user.uid,
-                name: (prev.name && prev.name !== INITIAL_PLAYER.name) ? prev.name : localPlayer.name,
-                photoURL: user.photoURL || localPlayer.photoURL || prev.photoURL,
-                email: user.email || prev.email,
-              }));
+              setPlayer(prev => {
+                const resolvedMatchesPlayed = localPlayer.matchesPlayed ?? prev.matchesPlayed ?? 0;
+                return {
+                  ...prev,
+                  ...localPlayer,
+                  id: user.uid,
+                  name: (prev.name && prev.name !== INITIAL_PLAYER.name) ? prev.name : localPlayer.name,
+                  photoURL: user.photoURL || localPlayer.photoURL || prev.photoURL,
+                  email: user.email || prev.email,
+                  level: calculateAuthoritativeLevel(resolvedMatchesPlayed),
+                };
+              });
             }
             // If user had an existing UID-scoped local streak cache explicitly stored, mark ownership as user.uid
             const hadExplicitLocalStreak = Boolean(safeGetLocalStorage(getStreakStorageKey(user.uid)));
@@ -3008,6 +3018,7 @@ export default function App() {
             rankPoints: reconciledLP,
             matchesPlayed: reconciledPlayed,
             matchesWon: reconciledWon,
+            level: calculateAuthoritativeLevel(reconciledPlayed),
             tier: newTier,
             tierTitle: newTierTitle,
           };
@@ -3128,6 +3139,7 @@ export default function App() {
                 rankPoints: reconciledLP,
                 matchesPlayed: reconciledPlayed,
                 matchesWon: reconciledWon,
+                level: calculateAuthoritativeLevel(reconciledPlayed),
                 tier: newTier,
                 tierTitle: newTierTitle,
               };
@@ -3500,6 +3512,7 @@ export default function App() {
       const updated: PlayerProfile = {
         ...currentPlayer,
         rankPoints: targetLP,
+        level: calculateAuthoritativeLevel(currentPlayer.matchesPlayed),
         tier: newTier,
         tierTitle: newTierTitle,
       };
@@ -3516,12 +3529,13 @@ export default function App() {
           tierTitle: updated.tierTitle,
           email: updated.email,
         });
-        if (syncLeaderboard) {
-          syncUserToLeaderboard(updated, currentUser.uid).catch(() => {});
-        }
       }
       setPlayer(updated);
-      rankStore.updatePlayer(updated);
+      if (syncLeaderboard && currentUser?.uid) {
+        rankStore.handleRankingMutation(updated, currentUser.uid);
+      } else {
+        rankStore.updatePlayer(updated);
+      }
     };
 
     const handleDailyChallengeCompleted = (e: any) => {
@@ -3615,6 +3629,7 @@ export default function App() {
           avatar: nextAvatar,
           photoURL: nextPhoto,
           email: user.email || prev.email,
+          level: calculateAuthoritativeLevel(prev.matchesPlayed),
         };
         rankStore.updatePlayer(updatedPlayer);
         if (typeof window !== 'undefined') {
@@ -4208,7 +4223,7 @@ export default function App() {
     const nextMatchesWon = isWinner ? player.matchesWon + 1 : player.matchesWon;
     const nextWinStreak = isWinner ? player.winStreak + 1 : 0;
     const nextAccuracy = Math.round((nextMatchesWon / nextMatchesPlayed) * 100);
-    const nextLevel = Math.max(1, Math.floor(nextMatchesPlayed / 3) + 1);
+    const nextLevel = calculateAuthoritativeLevel(nextMatchesPlayed);
 
     const updatedPlayer: PlayerProfile = {
       ...player,
@@ -4532,6 +4547,7 @@ export default function App() {
         tierTitle: newTierTitle,
         matchesPlayed: nextMatchesPlayed,
         matchesWon: nextMatchesWon,
+        level: calculateAuthoritativeLevel(nextMatchesPlayed),
         winStreak: 0, // Forfeiting breaks active win streak
         accuracyRate: nextAccuracy,
       };
@@ -4655,6 +4671,7 @@ export default function App() {
     const updatedPlayer: PlayerProfile = {
       ...player,
       ...updated,
+      level: calculateAuthoritativeLevel(updated.matchesPlayed ?? player.matchesPlayed),
       targetExam: updatedTargetExam,
     };
 
@@ -4669,10 +4686,8 @@ export default function App() {
     // Fast asynchronous sync to Firestore users and leaderboard collections
     if (currentUser && !currentUser.isAnonymous) {
       try {
-        await Promise.all([
-          saveUserProfileFieldsToFirestore(currentUser.uid, updatedPlayer, currentUser),
-          syncUserToLeaderboard(updatedPlayer, currentUser.uid),
-        ]);
+        await saveUserProfileFieldsToFirestore(currentUser.uid, updatedPlayer, currentUser);
+        rankStore.handleRankingMutation(updatedPlayer, currentUser.uid);
       } catch (err) {
         console.warn('Fast profile sync notice:', err);
       }
