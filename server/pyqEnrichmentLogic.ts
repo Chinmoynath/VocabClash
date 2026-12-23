@@ -1,4 +1,4 @@
-import { GoogleGenAI, Type } from '@google/genai';
+import { GoogleGenAI } from '@google/genai';
 
 export interface EnrichmentQuestionInput {
   tempId?: string;
@@ -200,36 +200,220 @@ function extractJsonArray(raw: string): any[] | null {
   return null;
 }
 
-// Global in-memory cooldown state to prevent hammering Gemini API when 429 quota limits are hit
-let geminiQuotaCooldownUntil = 0;
+// Supported text models prioritized for high-throughput JSON enrichment and Free Tier quota headroom.
+// gemini-3.5-flash-lite defaults to minimal thinking (~4-5s per 3-question batch) unlike gemini-helium (high thinking, 20 RPD free tier).
+export const GEMINI_TEXT_MODEL_CANDIDATES = [
+  'gemini-3.5-flash-lite',
+  'gemini-helium',
+  'gemini-4-hydrogen',
+] as const;
 
-export function setGeminiQuotaCooldown(durationMs: number = 60000): void {
-  geminiQuotaCooldownUntil = Math.max(geminiQuotaCooldownUntil, Date.now() + durationMs);
+// Per-model in-memory cooldown state so one model hitting its daily/RPM quota (429)
+// immediately falls back to other healthy candidate models instead of stalling all enrichment.
+const modelQuotaCooldownUntil = new Map<string, number>();
+
+export function setGeminiQuotaCooldown(durationMs: number = 60000, modelName?: string): void {
+  const until = Date.now() + durationMs;
+  if (modelName) {
+    modelQuotaCooldownUntil.set(modelName, Math.max(modelQuotaCooldownUntil.get(modelName) || 0, until));
+    return;
+  }
+  for (const candidate of GEMINI_TEXT_MODEL_CANDIDATES) {
+    modelQuotaCooldownUntil.set(candidate, Math.max(modelQuotaCooldownUntil.get(candidate) || 0, until));
+  }
+}
+
+export function isGeminiModelInQuotaCooldown(modelName: string): boolean {
+  return Date.now() < (modelQuotaCooldownUntil.get(modelName) || 0);
 }
 
 export function isGeminiInQuotaCooldown(): boolean {
-  return Date.now() < geminiQuotaCooldownUntil;
+  const now = Date.now();
+  return GEMINI_TEXT_MODEL_CANDIDATES.every(m => now < (modelQuotaCooldownUntil.get(m) || 0));
 }
 
-function parseRetryDelayMs(err: any): number {
+function getShortestRemainingCooldownSec(): number {
+  const now = Date.now();
+  let shortest = Infinity;
+  for (const m of GEMINI_TEXT_MODEL_CANDIDATES) {
+    const remaining = (modelQuotaCooldownUntil.get(m) || 0) - now;
+    if (remaining > 0 && remaining < shortest) shortest = remaining;
+  }
+  return Number.isFinite(shortest) ? Math.ceil(shortest / 1000) : 60;
+}
+
+export function parseGeminiRetryDelayMs(err: any): number {
   try {
     const details = err?.error?.details || err?.details;
     if (Array.isArray(details)) {
       for (const d of details) {
         if (d?.['@type']?.includes('RetryInfo') && d?.retryDelay) {
           const sec = parseFloat(String(d.retryDelay).replace(/[^\d.]/g, ''));
-          if (!isNaN(sec) && sec > 0) return Math.ceil(sec * 1000) + 1000;
+          if (!isNaN(sec) && sec > 0) return Math.min(Math.ceil(sec * 1000) + 1000, 24 * 60 * 60 * 1000);
         }
       }
     }
     const msg = typeof err?.message === 'string' ? err.message : JSON.stringify(err);
-    const retryMatch = msg.match(/retry(?:Delay| in)?[:\s]+(\d+(?:\.\d+)?)\s*s/i);
-    if (retryMatch && retryMatch[1]) {
-      const sec = parseFloat(retryMatch[1]);
-      if (!isNaN(sec) && sec > 0) return Math.ceil(sec * 1000) + 1000;
+    // Support compound durations like "23h1m38s" or "1m30s"
+    const compoundMatch = msg.match(/retry(?:Delay| in)?[:\s]+(?:(\d+)h)?(?:(\d+)m)?(?:(\d+(?:\.\d+)?)s)?/i);
+    if (compoundMatch && (compoundMatch[1] || compoundMatch[2] || compoundMatch[3])) {
+      const hours = Number(compoundMatch[1] || 0);
+      const mins = Number(compoundMatch[2] || 0);
+      const secs = Number(compoundMatch[3] || 0);
+      const totalMs = (hours * 3600 + mins * 60 + secs) * 1000;
+      if (totalMs > 0) return Math.min(Math.ceil(totalMs) + 1000, 24 * 60 * 60 * 1000);
+    }
+    if (/per day|daily/i.test(msg)) {
+      return 60 * 60 * 1000; // 1h per-model cooldown if daily limit text omits exact duration
     }
   } catch {}
-  return 60000; // 60s default cooldown on 429
+  return 60000; // 60s default cooldown on 429 RPM limit
+}
+
+function getFastGenerationConfig(modelName: string): { thinking_level: 'minimal' } | undefined {
+  // Per @google/genai docs: thinking_level "minimal" is supported on gemini-helium (default is "high").
+  // gemini-3.5-flash-lite already defaults to "minimal"; gemini-4-hydrogen rejects "minimal" (400).
+  if (modelName === 'gemini-helium') {
+    return { thinking_level: 'minimal' };
+  }
+  return undefined;
+}
+
+export function isGeminiQuotaError(err: any): boolean {
+  const status = err?.status || err?.cause?.status;
+  const msg = `${err?.message || ''} ${err?.cause?.message || ''}`.toLowerCase();
+  return (
+    status === 429 ||
+    msg.includes('429') ||
+    msg.includes('resource_exhausted') ||
+    msg.includes('quota exceeded') ||
+    msg.includes('quota')
+  );
+}
+
+export function isGeminiTransientError(err: any): boolean {
+  const status = Number(err?.status || err?.cause?.status || 0);
+  if ([408, 500, 502, 503, 504].includes(status)) {
+    return true;
+  }
+
+  const code = String(err?.code || err?.cause?.code || '').toUpperCase();
+  if (
+    code === 'ECONNRESET' ||
+    code === 'ETIMEDOUT' ||
+    code === 'ECONNREFUSED' ||
+    code === 'EAI_AGAIN' ||
+    code === 'ENOTFOUND' ||
+    code === 'EPIPE' ||
+    code.startsWith('UND_ERR_')
+  ) {
+    return true;
+  }
+
+  const msg = `${err?.message || ''} ${err?.cause?.message || ''}`.toLowerCase();
+  return (
+    msg.includes('fetch failed') ||
+    msg.includes('network') ||
+    msg.includes('socket') ||
+    msg.includes('timeout') ||
+    msg.includes('timed out') ||
+    msg.includes('aborted') ||
+    msg.includes('unavailable') ||
+    msg.includes('high demand') ||
+    msg.includes('econnreset') ||
+    msg.includes('etimedout') ||
+    msg.includes('eai_again') ||
+    msg.includes('und_err') ||
+    msg.includes('502') ||
+    msg.includes('503') ||
+    msg.includes('504')
+  );
+}
+
+export function extractInteractionText(response: any): string {
+  if (!response) return '';
+  if (typeof response.output_text === 'string') {
+    return response.output_text;
+  }
+  if (typeof response.text === 'string') {
+    return response.text;
+  }
+  if (Array.isArray(response.outputs)) {
+    const parts = response.outputs
+      .filter((o: any) => o && typeof o.text === 'string')
+      .map((o: any) => o.text);
+    if (parts.length > 0) return parts.join('');
+  }
+  return '';
+}
+
+export async function runGeminiJsonInteraction(
+  ai: GoogleGenAI,
+  prompt: string,
+  options?: {
+    schema?: Record<string, any>;
+    logPrefix?: string;
+    modelCandidates?: readonly string[];
+    maxAttemptsPerModel?: number;
+  }
+): Promise<{ text: string; model: string }> {
+  const candidates = options?.modelCandidates || GEMINI_TEXT_MODEL_CANDIDATES;
+  const maxAttempts = options?.maxAttemptsPerModel ?? 3;
+  const prefix = options?.logPrefix || '[GEMINI]';
+  let lastErr: any = null;
+
+  for (const modelName of candidates) {
+    if (isGeminiModelInQuotaCooldown(modelName)) {
+      continue;
+    }
+
+    const generationConfig = getFastGenerationConfig(modelName);
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        const response = await ai.interactions.create({
+          model: modelName,
+          input: prompt,
+          store: false,
+          ...(generationConfig ? { generation_config: generationConfig } : {}),
+          response_format: options?.schema
+            ? { type: 'text', mime_type: 'application/json', schema: options.schema }
+            : { type: 'text', mime_type: 'application/json' },
+        });
+
+        const text = extractInteractionText(response).trim();
+        if (text) {
+          return { text, model: modelName };
+        }
+        lastErr = new Error(`Empty response from ${modelName}`);
+      } catch (err: any) {
+        lastErr = err;
+
+        if (isGeminiQuotaError(err)) {
+          const cooldownMs = Math.max(30000, parseGeminiRetryDelayMs(err));
+          setGeminiQuotaCooldown(cooldownMs, modelName);
+          console.warn(`${prefix} Model ${modelName} reached rate/quota limit (429). Cooling down ${modelName} for ${Math.round(cooldownMs / 1000)}s and trying next model.`);
+          break;
+        }
+
+        if (attempt < maxAttempts && isGeminiTransientError(err)) {
+          const delay = 600 * attempt + Math.floor(Math.random() * 400);
+          await new Promise(resolve => setTimeout(resolve, delay));
+          continue;
+        }
+
+        console.warn(`${prefix} Model ${modelName} unavailable (${err?.status || err?.cause?.code || err?.message || 'unknown error'}), trying next candidate...`);
+        break;
+      }
+    }
+  }
+
+  if (isGeminiInQuotaCooldown()) {
+    const quotaErr: any = new Error('Gemini rate limit exceeded');
+    quotaErr.status = 429;
+    throw quotaErr;
+  }
+
+  throw lastErr || new Error('Gemini AI unavailable');
 }
 
 export async function processPyqEnrichmentBatch(
@@ -238,10 +422,10 @@ export async function processPyqEnrichmentBatch(
 ): Promise<EnrichedQuestionOutput[]> {
   const safeBatch = batch.slice(0, 10);
 
-  // If AI is in quota cooldown or unavailable, immediately return authentic high-yield synthesis fallback
+  // If ALL AI models are in quota cooldown, immediately return authentic high-yield synthesis fallback
   if (isGeminiInQuotaCooldown()) {
-    const remainingSec = Math.ceil((geminiQuotaCooldownUntil - Date.now()) / 1000);
-    console.log(`[GEMINI ENRICHMENT] AI currently in quota cooldown (${remainingSec}s remaining). Using high-yield offline educational synthesis.`);
+    const remainingSec = getShortestRemainingCooldownSec();
+    console.log(`[GEMINI ENRICHMENT] All AI models currently in quota cooldown (${remainingSec}s remaining). Using partial offline dictionary fallback.`);
     return safeBatch.map(createFallbackOutput);
   }
 
@@ -297,9 +481,6 @@ STRICT EDUCATIONAL MANDATE (ZERO MIXED DEFINITIONS, ZERO PLACEHOLDERS):
 
 Respond strictly with a JSON array.`;
 
-    // Active candidate models prioritized for high-speed, reliable, high-yield AI vocabulary enrichment per @google/genai guidelines
-    const modelCandidates = ['gemini-3.1-flash-lite', 'gemini-3.8-flash', 'gemini-flash-latest'];
-
     const isPlaceholder = (val?: string): boolean => {
       if (!val || !val.trim()) return true;
       const lower = val.trim().toLowerCase();
@@ -319,21 +500,26 @@ Respond strictly with a JSON array.`;
       );
     };
 
-    for (const modelName of modelCandidates) {
-      if (isGeminiInQuotaCooldown()) break;
+    let lastFailureReason = '';
+    for (const modelName of GEMINI_TEXT_MODEL_CANDIDATES) {
+      if (isGeminiModelInQuotaCooldown(modelName)) continue;
       let succeeded = false;
-      for (let attempt = 1; attempt <= 2; attempt++) {
-        if (isGeminiInQuotaCooldown()) break;
+      const generationConfig = getFastGenerationConfig(modelName);
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        if (isGeminiModelInQuotaCooldown(modelName)) break;
         try {
-          const response = await ai.models.generateContent({
+          const response = await ai.interactions.create({
             model: modelName,
-            contents: prompt,
-            config: {
-              responseMimeType: 'application/json',
+            input: prompt,
+            store: false,
+            ...(generationConfig ? { generation_config: generationConfig } : {}),
+            response_format: {
+              type: 'text',
+              mime_type: 'application/json',
             },
           });
 
-          const responseText = response.text || '';
+          const responseText = extractInteractionText(response);
           if (responseText) {
             const parsedData = extractJsonArray(responseText);
 
@@ -437,30 +623,27 @@ Respond strictly with a JSON array.`;
             }
           }
         } catch (err: any) {
-          const isQuota = err?.status === 429 ||
-            err?.message?.includes('429') ||
-            err?.message?.includes('RESOURCE_EXHAUSTED') ||
-            err?.message?.includes('Quota exceeded') ||
-            err?.message?.includes('quota');
-
-          if (isQuota) {
-            const cooldownMs = Math.max(30000, parseRetryDelayMs(err));
-            setGeminiQuotaCooldown(cooldownMs);
-            console.warn(`[GEMINI ENRICHMENT] Model ${modelName} reached rate/quota limit (429). Setting cooldown for ${Math.round(cooldownMs / 1000)}s. Returning partial non-placeholder fallback.`);
+          if (isGeminiQuotaError(err)) {
+            const cooldownMs = Math.max(30000, parseGeminiRetryDelayMs(err));
+            setGeminiQuotaCooldown(cooldownMs, modelName);
+            console.warn(`[GEMINI ENRICHMENT] Model ${modelName} reached rate/quota limit (429). Cooling down ${modelName} for ${Math.round(cooldownMs / 1000)}s and trying next model.`);
             break;
           }
 
-          const isTransient = err?.status === 503 || err?.message?.includes('503');
-          if (attempt === 1 && isTransient) {
-            const delay = 1000 + Math.floor(Math.random() * 600);
+          lastFailureReason = err?.status ? `HTTP ${err.status}` : (err?.cause?.code || err?.message || 'unknown error');
+          if (attempt < 3 && isGeminiTransientError(err)) {
+            const delay = 600 * attempt + Math.floor(Math.random() * 400);
             await new Promise(resolve => setTimeout(resolve, delay));
             continue;
           }
-          console.warn(`[GEMINI ENRICHMENT] Model ${modelName} unavailable, falling back:`, err?.status || err?.message);
           break;
         }
       }
-      if (succeeded || isGeminiInQuotaCooldown()) break;
+      if (succeeded) break;
+    }
+
+    if (lastFailureReason && !isGeminiInQuotaCooldown()) {
+      console.warn(`[GEMINI ENRICHMENT] Falling back to offline synthesis (${lastFailureReason}).`);
     }
   }
 

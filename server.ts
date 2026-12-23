@@ -7,7 +7,13 @@ import { getVercelOidcToken } from '@vercel/oidc';
 import Razorpay from 'razorpay';
 import nodemailer from 'nodemailer';
 import { GoogleGenAI } from '@google/genai';
-import { processPyqEnrichmentBatch, isGeminiInQuotaCooldown, setGeminiQuotaCooldown } from './server/pyqEnrichmentLogic';
+import {
+  processPyqEnrichmentBatch,
+  isGeminiInQuotaCooldown,
+  setGeminiQuotaCooldown,
+  runGeminiJsonInteraction,
+  isGeminiQuotaError,
+} from './server/pyqEnrichmentLogic';
 import {
   handleRegisterDevice,
   handleUnregisterDevice,
@@ -46,6 +52,7 @@ function getGenAI(): GoogleGenAI | null {
         headers: {
           'User-Agent': 'aistudio-build',
         },
+        timeout: 30000,
       },
     });
   }
@@ -2296,86 +2303,51 @@ Respond strictly with a JSON object in this exact schema without markdown format
     });
   }
 
-  // Model candidates with fallback per @google/genai guidelines
-  const modelCandidates = ['gemini-3.1-flash-lite', 'gemini-3.8-flash', 'gemini-flash-latest'];
-  let lastErrorStatus = 500;
-  let lastErrorMessage = 'Gemini AI unavailable';
+  try {
+    const { text: responseText } = await runGeminiJsonInteraction(ai, prompt, {
+      logPrefix: '[GEMINI EXPLAIN]',
+    });
 
-  for (const modelName of modelCandidates) {
-    if (isGeminiInQuotaCooldown()) break;
-    for (let attempt = 1; attempt <= 2; attempt++) {
-      if (isGeminiInQuotaCooldown()) break;
+    if (responseText) {
+      let parsedData: any = null;
       try {
-        const response = await ai.models.generateContent({
-          model: modelName,
-          contents: prompt,
-          config: {
-            responseMimeType: 'application/json',
-          },
-        });
-
-        const responseText = response.text || '';
-        if (responseText) {
-          let parsedData: any = null;
-          try {
-            parsedData = JSON.parse(responseText.trim());
-          } catch {
-            const cleaned = responseText.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+        parsedData = JSON.parse(responseText.trim());
+      } catch {
+        const cleaned = responseText.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+        try {
+          parsedData = JSON.parse(cleaned);
+        } catch {
+          const firstBrace = cleaned.indexOf('{');
+          const lastBrace = cleaned.lastIndexOf('}');
+          if (firstBrace !== -1 && lastBrace > firstBrace) {
             try {
-              parsedData = JSON.parse(cleaned);
-            } catch {
-              const firstBrace = cleaned.indexOf('{');
-              const lastBrace = cleaned.lastIndexOf('}');
-              if (firstBrace !== -1 && lastBrace > firstBrace) {
-                try {
-                  parsedData = JSON.parse(cleaned.substring(firstBrace, lastBrace + 1));
-                } catch {}
-              }
-            }
-          }
-          if (parsedData && (parsedData.mnemonicHook || parsedData.rootEtymology || parsedData.meaning)) {
-            return res.json({ success: true, analysis: parsedData, source: 'gemini' });
+              parsedData = JSON.parse(cleaned.substring(firstBrace, lastBrace + 1));
+            } catch {}
           }
         }
-      } catch (err: any) {
-        const isQuota = err?.status === 429 || 
-          err?.message?.includes('429') || 
-          err?.message?.includes('RESOURCE_EXHAUSTED') || 
-          err?.message?.includes('Quota exceeded') ||
-          err?.message?.includes('quota');
-
-        if (isQuota) {
-          setGeminiQuotaCooldown(60000);
-          console.warn(`[GEMINI EXPLAIN] Model ${modelName} hit quota limit (429). Setting 60s cooldown.`);
-          return res.status(429).json({
-            success: false,
-            status: 429,
-            error: 'Gemini rate limit exceeded',
-            aiEnrichmentAvailable: false,
-          });
-        }
-
-        const isTransient = err?.status === 503 || err?.message?.includes('503');
-        if (attempt === 1 && isTransient) {
-          await new Promise(resolve => setTimeout(resolve, 500));
-          continue;
-        }
-
-        lastErrorStatus = err?.status || 500;
-        lastErrorMessage = err?.message || 'Gemini error';
-        console.warn(`[GEMINI EXPLAIN] Model ${modelName} unavailable (${err?.status || err?.message}), trying next candidate...`);
-        break;
+      }
+      if (parsedData && (parsedData.mnemonicHook || parsedData.rootEtymology || parsedData.meaning)) {
+        return res.json({ success: true, analysis: parsedData, source: 'gemini' });
       }
     }
-  }
 
-  // Do NOT return fake placeholder content. Return truthful status so client uses dictionary fallback.
-  return res.status(lastErrorStatus).json({
-    success: false,
-    status: lastErrorStatus,
-    error: lastErrorMessage,
-    aiEnrichmentAvailable: false,
-  });
+    return res.status(502).json({
+      success: false,
+      status: 502,
+      error: 'Incomplete analysis from AI model',
+      aiEnrichmentAvailable: false,
+    });
+  } catch (err: any) {
+    const isQuota = isGeminiQuotaError(err);
+    const status = isQuota ? 429 : (err?.status || 503);
+    const message = isQuota ? 'Gemini rate limit exceeded' : (err?.message || 'Gemini AI unavailable');
+    return res.status(status).json({
+      success: false,
+      status,
+      error: message,
+      aiEnrichmentAvailable: false,
+    });
+  }
 };
 
 app.post('/api/gemini/explain', handleExplainRequest);
@@ -2473,63 +2445,48 @@ STRICT GROUNDING RULES:
 }`;
 
   const ai = getGenAI();
-  if (ai) {
-    const modelCandidates = ['gemini-3.1-flash-lite', 'gemini-3.8-flash', 'gemini-flash-latest'];
-    for (const modelName of modelCandidates) {
-      for (let attempt = 1; attempt <= 2; attempt++) {
-        try {
-          const response = await ai.models.generateContent({
-            model: modelName,
-            contents: prompt,
-            config: {
-              responseMimeType: 'application/json',
-            },
-          });
+  if (ai && !isGeminiInQuotaCooldown()) {
+    try {
+      const { text: responseText } = await runGeminiJsonInteraction(ai, prompt, {
+        logPrefix: '[GEMINI MENTOR INSIGHT]',
+        maxAttemptsPerModel: 2,
+      });
 
-          const responseText = response.text || '';
-          if (responseText) {
-            let parsedData: any = null;
-            try {
-              parsedData = JSON.parse(responseText.trim());
-            } catch {
-              const cleaned = responseText.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+      if (responseText) {
+        let parsedData: any = null;
+        try {
+          parsedData = JSON.parse(responseText.trim());
+        } catch {
+          const cleaned = responseText.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+          try {
+            parsedData = JSON.parse(cleaned);
+          } catch {
+            const firstBrace = cleaned.indexOf('{');
+            const lastBrace = cleaned.lastIndexOf('}');
+            if (firstBrace !== -1 && lastBrace > firstBrace) {
               try {
-                parsedData = JSON.parse(cleaned);
-              } catch {
-                const firstBrace = cleaned.indexOf('{');
-                const lastBrace = cleaned.lastIndexOf('}');
-                if (firstBrace !== -1 && lastBrace > firstBrace) {
-                  try {
-                    parsedData = JSON.parse(cleaned.substring(firstBrace, lastBrace + 1));
-                  } catch {}
-                }
-              }
-            }
-            if (parsedData && parsedData.diagnosis) {
-              const report = {
-                diagnosis: parsedData.diagnosis,
-                whatImproved: parsedData.whatImproved || 'Keep practicing daily to build steady vocabulary recall.',
-                mainWeakness: parsedData.mainWeakness || (weakCat ? `${weakCat.toUpperCase()} is currently your lowest-scoring area.` : 'Continue practicing all categories to identify specific patterns.'),
-                whatToDoNext: Array.isArray(parsedData.whatToDoNext) ? parsedData.whatToDoNext : ['Practice questions in your weakest category', 'Clear due spaced repetition reviews', 'Review repeatedly missed words'],
-                encouragement: parsedData.encouragement || parsedData.motivationalQuote || 'Consistent daily vocabulary practice builds long-term exam mastery.',
-                // Legacy compatibility fields
-                recommendedFocus: Array.isArray(parsedData.whatToDoNext) ? parsedData.whatToDoNext : ['Root words and prefixes', 'High-frequency exam words', 'Daily mistake vault review'],
-                tacticalTip: parsedData.mainWeakness || 'Analyze question context and eliminate wrong options systematically.',
-                motivationalQuote: parsedData.encouragement || 'Consistent daily revision separates the aspirants from the selected officers.',
-              };
-              return res.json({ insight: report, report });
+                parsedData = JSON.parse(cleaned.substring(firstBrace, lastBrace + 1));
+              } catch {}
             }
           }
-        } catch (err: any) {
-          const isTransient = err?.status === 503 || err?.status === 429 || err?.message?.includes('503') || err?.message?.includes('429');
-          if (attempt === 1 && isTransient) {
-            await new Promise(resolve => setTimeout(resolve, 500));
-            continue;
-          }
-          console.warn(`[GEMINI MENTOR INSIGHT] Model ${modelName} unavailable, trying next candidate...`);
-          break;
+        }
+        if (parsedData && parsedData.diagnosis) {
+          const report = {
+            diagnosis: parsedData.diagnosis,
+            whatImproved: parsedData.whatImproved || 'Keep practicing daily to build steady vocabulary recall.',
+            mainWeakness: parsedData.mainWeakness || (weakCat ? `${weakCat.toUpperCase()} is currently your lowest-scoring area.` : 'Continue practicing all categories to identify specific patterns.'),
+            whatToDoNext: Array.isArray(parsedData.whatToDoNext) ? parsedData.whatToDoNext : ['Practice questions in your weakest category', 'Clear due spaced repetition reviews', 'Review repeatedly missed words'],
+            encouragement: parsedData.encouragement || parsedData.motivationalQuote || 'Consistent daily vocabulary practice builds long-term exam mastery.',
+            // Legacy compatibility fields
+            recommendedFocus: Array.isArray(parsedData.whatToDoNext) ? parsedData.whatToDoNext : ['Root words and prefixes', 'High-frequency exam words', 'Daily mistake vault review'],
+            tacticalTip: parsedData.mainWeakness || 'Analyze question context and eliminate wrong options systematically.',
+            motivationalQuote: parsedData.encouragement || 'Consistent daily revision separates the aspirants from the selected officers.',
+          };
+          return res.json({ insight: report, report });
         }
       }
+    } catch (err: any) {
+      console.warn('[GEMINI MENTOR INSIGHT] Falling back to grounded analytics report:', err?.status || err?.message || err);
     }
   }
 
@@ -2888,6 +2845,16 @@ async function startServer() {
         middlewareMode: true,
         hmr: false,
         allowedHosts: true,
+        watch: {
+          ignored: [
+            '**/dist/**',
+            '**/build/**',
+            '**/.git/**',
+            '**/android/**',
+            '**/.backup-admob-checkpoint/**',
+            '**/.rollback/**',
+          ],
+        },
       },
       appType: 'spa',
     });

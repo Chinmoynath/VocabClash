@@ -689,16 +689,16 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 soundManager.playTap();
                 onOpenPremium();
               }}
-              className="order-3 md:order-none bg-[#F3E8FF] hover:bg-[#E9D5FF]/70 border border-[#E9D5FF] dark:bg-[#181B22] dark:border-[#8A4423] dark:hover:border-[#FB923C]/70 rounded-2xl dark:rounded-xl p-3 md:p-3.5 flex items-center justify-between cursor-pointer transition-all dark:shadow-none"
+              className="order-3 md:order-none bg-[#FFF7ED] hover:bg-[#FFEDD5]/80 border border-[#FED7AA] dark:bg-[#181B22] dark:border-[#8A4423] dark:hover:border-[#FB923C]/70 rounded-2xl dark:rounded-xl p-3 md:p-3.5 flex items-center justify-between cursor-pointer transition-all dark:shadow-none"
             >
               <div className="flex items-center gap-2.5 min-w-0">
-                <VocabClashLogo size="md" className="rounded-xl ring-1 ring-[#E9D5FF] dark:ring-1 dark:ring-[#8A4423] shadow-xs dark:shadow-none shrink-0" />
+                <VocabClashLogo size="md" className="rounded-xl ring-1 ring-[#FDBA74]/80 dark:ring-1 dark:ring-[#8A4423] shadow-xs dark:shadow-none shrink-0" />
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <span className="text-[13px] font-semibold text-[#111318] dark:text-white">
                       {subscription.isPremium ? 'VIP Active' : 'VocabClash VIP'}
                     </span>
-                    <span className="text-[10px] bg-white text-[#6D28D9] border border-[#E9D5FF] rounded-full dark:rounded-sm dark:bg-[#C2410C] dark:text-white dark:border-transparent px-2 dark:px-1.5 py-0.5 font-bold uppercase">
+                    <span className="text-[10px] bg-white text-[#C2410C] border border-[#FED7AA] rounded-full dark:rounded-sm dark:bg-[#C2410C] dark:text-white dark:border-transparent px-2 dark:px-1.5 py-0.5 font-bold uppercase">
                       {subscription.isPremium ? (subscription.planName || 'Active') : 'Ad-Free'}
                     </span>
                   </div>
@@ -710,7 +710,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 </div>
               </div>
 
-              <div className="px-2.5 py-1 rounded-lg bg-white border border-[#E5E0D8] text-[#6D28D9] dark:bg-transparent dark:border-transparent dark:p-0 dark:text-white text-xs font-semibold flex items-center gap-0.5 shrink-0 ml-2">
+              <div className="px-2.5 py-1 rounded-lg bg-white border border-[#FED7AA] text-[#C2410C] dark:bg-transparent dark:border-transparent dark:p-0 dark:text-white text-xs font-semibold flex items-center gap-0.5 shrink-0 ml-2">
                 <span>{subscription.isPremium ? 'Manage' : 'View'}</span>
                 <ChevronRight className="w-3.5 h-3.5 dark:w-4 dark:h-4 dark:text-[#FB923C]" />
               </div>

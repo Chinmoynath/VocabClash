@@ -1,4 +1,11 @@
 {
+  "redirects": [
+    {
+      "source": "/download",
+      "destination": "https://play.google.com/store/apps/details?id=in.vocabclash.twa",
+      "permanent": false
+    }
+  ],
   "headers": [
     {
       "source": "/sw.js",

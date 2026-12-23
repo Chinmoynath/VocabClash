@@ -1954,7 +1954,8 @@ export const AdminPyqImporter: React.FC<AdminPyqImporterProps> = ({ userEmail, o
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2">
                                       {q.optionDetails.map((optDetail, oIdx) => {
                                         const optText = (optDetail as any).option || (optDetail as any).text || q.options?.[oIdx] || '';
-                                        const engMeaning = (optDetail as any).englishMeaning || (optDetail as any).meaning || (optDetail as any).explanation || (optDetail as any).shortExplanation || '';
+                                        const rawEngMeaning = ((optDetail as any).englishMeaning || (optDetail as any).meaning || '').trim();
+                                        const engMeaning = /^(correct answer|correct option)$/i.test(rawEngMeaning) ? '' : rawEngMeaning;
                                         const hinMeaning = optDetail.hindiMeaning || '';
                                         const hook = (optDetail as any).mnemonicHook || (optDetail as any).mnemonic || '';
                                         const isCorrect = oIdx === q.correctIndex;
@@ -1981,9 +1982,13 @@ export const AdminPyqImporter: React.FC<AdminPyqImporterProps> = ({ userEmail, o
                                             </div>
 
                                             {/* English Meaning / Explanation */}
-                                            {engMeaning && (
+                                            {engMeaning ? (
                                               <div className="text-slate-300 text-[11px] leading-relaxed">
                                                 <span className="text-slate-400 font-semibold">Meaning:</span> {engMeaning}
+                                              </div>
+                                            ) : (
+                                              <div className="text-slate-500 italic text-[11px] leading-relaxed">
+                                                Pending AI enrichment
                                               </div>
                                             )}
 

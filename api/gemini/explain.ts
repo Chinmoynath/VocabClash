@@ -3,9 +3,37 @@ import { GoogleGenAI } from '@google/genai';
 let aiInstance: GoogleGenAI | null = null;
 function getGenAI(): GoogleGenAI | null {
   if (!aiInstance && process.env.GEMINI_API_KEY) {
-    aiInstance = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+    aiInstance = new GoogleGenAI({
+      apiKey: process.env.GEMINI_API_KEY,
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+        timeout: 30000,
+      },
+    });
   }
   return aiInstance;
+}
+
+const MODEL_CANDIDATES = ['gemini-3.5-flash-lite', 'gemini-helium', 'gemini-4-hydrogen'] as const;
+
+function isTransientError(err: any): boolean {
+  const status = Number(err?.status || err?.cause?.status || 0);
+  if ([408, 500, 502, 503, 504].includes(status)) return true;
+  const code = String(err?.code || err?.cause?.code || '').toUpperCase();
+  if (['ECONNRESET', 'ETIMEDOUT', 'ECONNREFUSED', 'EAI_AGAIN', 'ENOTFOUND', 'EPIPE'].includes(code) || code.startsWith('UND_ERR_')) {
+    return true;
+  }
+  const msg = `${err?.message || ''} ${err?.cause?.message || ''}`.toLowerCase();
+  return (
+    msg.includes('fetch failed') ||
+    msg.includes('network') ||
+    msg.includes('socket') ||
+    msg.includes('timeout') ||
+    msg.includes('unavailable') ||
+    msg.includes('503')
+  );
 }
 
 export default async function handler(req: any, res: any) {
@@ -60,46 +88,68 @@ Respond strictly with a JSON object in this exact schema without markdown format
   "relatedWords": ["word1", "word2", "word3", "word4"]
 }`;
 
-  try {
-    const response = await ai.models.generateContent({
-      model: 'gemini-3.1-flash-lite',
-      contents: prompt,
-      config: {
-        responseMimeType: 'application/json',
-      },
-    });
-
-    const responseText = response.text || '';
-    let parsedData: any = null;
-    try {
-      parsedData = JSON.parse(responseText.trim());
-    } catch {
-      const cleaned = responseText.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+  let lastError: any = null;
+  for (const modelName of MODEL_CANDIDATES) {
+    for (let attempt = 1; attempt <= 3; attempt++) {
       try {
-        parsedData = JSON.parse(cleaned);
-      } catch {
-        const firstBrace = cleaned.indexOf('{');
-        const lastBrace = cleaned.lastIndexOf('}');
-        if (firstBrace !== -1 && lastBrace > firstBrace) {
+        const response = await ai.interactions.create({
+          model: modelName,
+          input: prompt,
+          store: false,
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+          },
+        });
+
+        const responseText = response.output_text || '';
+        let parsedData: any = null;
+        try {
+          parsedData = JSON.parse(responseText.trim());
+        } catch {
+          const cleaned = responseText.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
           try {
-            parsedData = JSON.parse(cleaned.substring(firstBrace, lastBrace + 1));
-          } catch {}
+            parsedData = JSON.parse(cleaned);
+          } catch {
+            const firstBrace = cleaned.indexOf('{');
+            const lastBrace = cleaned.lastIndexOf('}');
+            if (firstBrace !== -1 && lastBrace > firstBrace) {
+              try {
+                parsedData = JSON.parse(cleaned.substring(firstBrace, lastBrace + 1));
+              } catch {}
+            }
+          }
         }
+
+        if (parsedData && (parsedData.mnemonicHook || parsedData.rootEtymology || parsedData.meaning)) {
+          return res.status(200).json({ success: true, analysis: parsedData, source: 'gemini' });
+        }
+        lastError = new Error('Empty analysis from AI model');
+        break;
+      } catch (err: any) {
+        lastError = err;
+        const isQuota = err?.status === 429 || err?.message?.includes('429') || err?.message?.includes('RESOURCE_EXHAUSTED');
+        if (isQuota) {
+          return res.status(429).json({
+            success: false,
+            status: 429,
+            error: 'Gemini rate limit exceeded',
+            aiEnrichmentAvailable: false,
+          });
+        }
+        if (attempt < 3 && isTransientError(err)) {
+          await new Promise(resolve => setTimeout(resolve, 600 * attempt));
+          continue;
+        }
+        break;
       }
     }
-
-    if (parsedData && (parsedData.mnemonicHook || parsedData.rootEtymology || parsedData.meaning)) {
-      return res.status(200).json({ success: true, analysis: parsedData, source: 'gemini' });
-    } else {
-      return res.status(500).json({ success: false, error: 'Empty analysis from AI model', aiEnrichmentAvailable: false });
-    }
-  } catch (err: any) {
-    const isQuota = err?.status === 429 || err?.message?.includes('429') || err?.message?.includes('RESOURCE_EXHAUSTED');
-    return res.status(isQuota ? 429 : 503).json({
-      success: false,
-      status: isQuota ? 429 : 503,
-      error: isQuota ? 'Gemini rate limit exceeded' : (err?.message || 'Gemini enrichment error'),
-      aiEnrichmentAvailable: false,
-    });
   }
+
+  return res.status(lastError?.status || 503).json({
+    success: false,
+    status: lastError?.status || 503,
+    error: lastError?.message || 'Gemini enrichment error',
+    aiEnrichmentAvailable: false,
+  });
 }

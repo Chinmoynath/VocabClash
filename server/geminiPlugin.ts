@@ -1,8 +1,13 @@
 import { Plugin } from 'vite';
-import { GoogleGenAI, Type } from '@google/genai';
+import { GoogleGenAI } from '@google/genai';
 import dotenv from 'dotenv';
 import crypto from 'crypto';
-import { processPyqEnrichmentBatch, isGeminiInQuotaCooldown, setGeminiQuotaCooldown } from './pyqEnrichmentLogic';
+import {
+  processPyqEnrichmentBatch,
+  isGeminiInQuotaCooldown,
+  runGeminiJsonInteraction,
+  isGeminiQuotaError,
+} from './pyqEnrichmentLogic';
 
 dotenv.config();
 
@@ -104,6 +109,7 @@ function getGeminiClient(): GoogleGenAI | null {
       headers: {
         'User-Agent': 'aistudio-build',
       },
+      timeout: 30000,
     },
   });
 }
@@ -251,15 +257,10 @@ Respond strictly with a JSON object in this exact schema without markdown format
               }
 
               try {
-                const response = await ai.models.generateContent({
-                  model: 'gemini-3.1-flash-lite',
-                  contents: prompt,
-                  config: {
-                    responseMimeType: 'application/json',
-                  },
+                const { text: responseText } = await runGeminiJsonInteraction(ai, prompt, {
+                  logPrefix: '[GEMINI PLUGIN EXPLAIN]',
                 });
 
-                const responseText = response.text || '';
                 let parsedData: any = null;
                 try {
                   parsedData = JSON.parse(responseText.trim());
@@ -287,24 +288,12 @@ Respond strictly with a JSON object in this exact schema without markdown format
                   throw new Error('Incomplete response from AI model');
                 }
               } catch (aiErr: any) {
-                const isQuota = aiErr?.status === 429 || 
-                  aiErr?.message?.includes('429') || 
-                  aiErr?.message?.includes('RESOURCE_EXHAUSTED') || 
-                  aiErr?.message?.includes('Quota exceeded') ||
-                  aiErr?.message?.includes('quota');
-
-                if (isQuota) {
-                  setGeminiQuotaCooldown(60000);
-                  console.warn('[GEMINI PLUGIN] Model reached rate/quota limit (429). Setting 60s cooldown.');
-                } else {
-                  console.warn('[GEMINI PLUGIN] Model error:', aiErr?.status || aiErr?.message);
-                }
-
-                res.statusCode = isQuota ? 429 : 503;
+                const isQuota = isGeminiQuotaError(aiErr);
+                res.statusCode = isQuota ? 429 : (aiErr?.status || 503);
                 res.setHeader('Content-Type', 'application/json');
                 res.end(JSON.stringify({
                   success: false,
-                  status: isQuota ? 429 : 503,
+                  status: res.statusCode,
                   error: isQuota ? 'Gemini rate limit exceeded' : (aiErr?.message || 'AI enrichment error'),
                   aiEnrichmentAvailable: false,
                 }));
@@ -315,7 +304,7 @@ Respond strictly with a JSON object in this exact schema without markdown format
             if (pathname === '/api/gemini/generate-battle') {
               const { category = 'mixed', examType = 'SSC_CGL', count = 5 } = body;
 
-              if (!ai) {
+              if (!ai || isGeminiInQuotaCooldown()) {
                 res.statusCode = 200;
                 res.setHeader('Content-Type', 'application/json');
                 res.end(JSON.stringify({ questions: [] }));
@@ -325,30 +314,28 @@ Respond strictly with a JSON object in this exact schema without markdown format
               const prompt = `Generate ${count} authentic, top-tier ${examType} level English competitive exam questions for category: ${category} (Antonyms, Synonyms, One Word Substitution, or Idioms & Phrases).
 Include accurate Hindi meanings, realistic 4 options, exact correct answer index, exam repeat count, and a memory mnemonic.`;
 
-              const response = await ai.models.generateContent({
-                model: 'gemini-3.1-flash-lite',
-                contents: prompt,
-                config: {
-                  responseMimeType: 'application/json',
-                  responseSchema: {
-                    type: Type.ARRAY,
+              try {
+                const { text: responseText } = await runGeminiJsonInteraction(ai, prompt, {
+                  logPrefix: '[GEMINI PLUGIN BATTLE]',
+                  schema: {
+                    type: 'array',
                     items: {
-                      type: Type.OBJECT,
+                      type: 'object',
                       properties: {
-                        id: { type: Type.STRING },
-                        category: { type: Type.STRING },
-                        wordOrPhrase: { type: Type.STRING },
-                        instruction: { type: Type.STRING },
-                        options: { type: Type.ARRAY, items: { type: Type.STRING } },
-                        correctIndex: { type: Type.INTEGER },
-                        meaning: { type: Type.STRING },
-                        hindiMeaning: { type: Type.STRING },
-                        exampleSentence: { type: Type.STRING },
-                        mnemonic: { type: Type.STRING },
-                        examHistory: { type: Type.ARRAY, items: { type: Type.STRING } },
-                        repeatCount: { type: Type.INTEGER },
-                        importanceLevel: { type: Type.STRING },
-                        difficulty: { type: Type.STRING },
+                        id: { type: 'string' },
+                        category: { type: 'string' },
+                        wordOrPhrase: { type: 'string' },
+                        instruction: { type: 'string' },
+                        options: { type: 'array', items: { type: 'string' } },
+                        correctIndex: { type: 'integer' },
+                        meaning: { type: 'string' },
+                        hindiMeaning: { type: 'string' },
+                        exampleSentence: { type: 'string' },
+                        mnemonic: { type: 'string' },
+                        examHistory: { type: 'array', items: { type: 'string' } },
+                        repeatCount: { type: 'integer' },
+                        importanceLevel: { type: 'string' },
+                        difficulty: { type: 'string' },
                       },
                       required: [
                         'id',
@@ -365,13 +352,19 @@ Include accurate Hindi meanings, realistic 4 options, exact correct answer index
                       ],
                     },
                   },
-                },
-              });
+                });
 
-              res.statusCode = 200;
-              res.setHeader('Content-Type', 'application/json');
-              res.end(JSON.stringify({ questions: JSON.parse(response.text || '[]') }));
-              return;
+                res.statusCode = 200;
+                res.setHeader('Content-Type', 'application/json');
+                res.end(JSON.stringify({ questions: JSON.parse(responseText || '[]') }));
+                return;
+              } catch (battleErr: any) {
+                console.warn('[GEMINI PLUGIN BATTLE] Returning empty fallback list:', battleErr?.status || battleErr?.message);
+                res.statusCode = 200;
+                res.setHeader('Content-Type', 'application/json');
+                res.end(JSON.stringify({ questions: [] }));
+                return;
+              }
             }
 
             if (pathname === '/api/gemini/enrich-pyq-batch' || pathname === '/api/gemini/enrich-pyq') {

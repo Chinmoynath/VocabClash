@@ -3,7 +3,17 @@ import path from 'path';
 import { GoogleGenAI } from '@google/genai';
 import { fetchPublishedQuestionBank } from '../src/services/pyqFirestoreService';
 
-const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+const ai = new GoogleGenAI({
+  apiKey: process.env.GEMINI_API_KEY,
+  httpOptions: {
+    headers: {
+      'User-Agent': 'aistudio-build',
+    },
+    timeout: 30000,
+  },
+});
+
+const MODEL_CANDIDATES = ['gemini-3.5-flash-lite', 'gemini-helium', 'gemini-4-hydrogen'];
 
 const isBadEnglish = (eng?: string) => {
   if (!eng || typeof eng !== 'string' || eng.trim().length === 0) return true;
@@ -103,15 +113,17 @@ ${JSON.stringify(chunk, null, 2)}`;
     let attempts = 0;
     let success = false;
     while (attempts < 3 && !success) {
+      const modelName = MODEL_CANDIDATES[attempts % MODEL_CANDIDATES.length];
       attempts++;
       try {
-        const res = await ai.models.generateContent({
-          model: 'gemini-3.1-flash-lite',
-          contents: prompt,
-          config: { responseMimeType: 'application/json' },
+        const res = await ai.interactions.create({
+          model: modelName,
+          input: prompt,
+          store: false,
+          response_format: { type: 'text', mime_type: 'application/json' },
         });
 
-        const text = res.text?.trim() || '';
+        const text = res.output_text?.trim() || '';
         const parsed = JSON.parse(text);
         if (Array.isArray(parsed)) {
           for (const item of parsed) {
