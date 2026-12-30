@@ -649,8 +649,9 @@ export const AdminPyqImporter: React.FC<AdminPyqImporterProps> = ({ userEmail, o
         const registeredList = finalQuestionsToPublish.slice(0, firestoreResult.publishedCount);
         const registerResult = questionBankEngine.registerApprovedQuestions(registeredList.length > 0 ? registeredList : finalQuestionsToPublish, true);
 
-        // Synchronize with cloud question bank so cache is updated
-        questionBankEngine.refreshFromFirestore(true).then(() => {
+        // Immediately sync changed documents; full reconciliation remains scheduled
+        // by the engine for cold caches, deletions, and periodic consistency checks.
+        questionBankEngine.refreshAfterPublish().then(() => {
           setHealthData(questionBankEngine.getCloudVsRuntimeCounts());
         }).catch(syncErr => {
           console.warn('Background QuestionBank sync warning:', syncErr);
