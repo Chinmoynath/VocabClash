@@ -161,6 +161,7 @@ import {
   applyCanonicalOverridesToSscQuestions,
 } from './services/sscTop100Service';
 import { PremiumModal } from './components/PremiumModal';
+import { PremiumEntryPoint } from './services/premiumAnalytics';
 import { InterstitialAdModal } from './components/InterstitialAdModal';
 import { HouseInterstitialModal } from './components/HouseInterstitialModal';
 import { PlayStoreReviewModal } from './components/PlayStoreReviewModal';
@@ -1191,6 +1192,11 @@ export default function App() {
   const [showEditProfileModal, setShowEditProfileModal] = useState<boolean>(false);
   const [editProfileReturnToProfile, setEditProfileReturnToProfile] = useState<boolean>(false);
   const [showPremiumModal, setShowPremiumModal] = useState<boolean>(false);
+  const [premiumEntryPoint, setPremiumEntryPoint] = useState<PremiumEntryPoint>('unknown');
+  const openPremiumModal = useCallback((entryPoint: PremiumEntryPoint) => {
+    setPremiumEntryPoint(entryPoint);
+    setShowPremiumModal(true);
+  }, []);
   const [showAdModal, setShowAdModal] = useState<boolean>(false);
   const [showHouseAdModal, setShowHouseAdModal] = useState<boolean>(false);
   const [showStreakModal, setShowStreakModal] = useState<boolean>(false);
@@ -4896,13 +4902,13 @@ export default function App() {
         break;
       case 'premium':
         if (!subscription.isPremium) {
-          setShowPremiumModal(true);
+          openPremiumModal('notification');
         }
         break;
       default:
         break;
     }
-  }, [handleNavigateTab, handleStartMatchmaking, subscription.isPremium, currentUser?.email]);
+  }, [handleNavigateTab, handleStartMatchmaking, subscription.isPremium, currentUser?.email, openPremiumModal]);
 
   useEffect(() => {
     notificationService.initialize(currentUser?.uid || null).catch(() => {});
@@ -5115,7 +5121,7 @@ export default function App() {
           }}
           onOpenPremium={() => {
             soundManager.playTap();
-            setShowPremiumModal(true);
+            openPremiumModal('desktop_sidebar');
           }}
           onOpenStreak={() => {
             soundManager.playTap();
@@ -5172,7 +5178,7 @@ export default function App() {
           }}
           onOpenPremium={() => {
             soundManager.playTap();
-            setShowPremiumModal(true);
+            openPremiumModal('top_bar');
           }}
           onOpenStreak={() => {
             soundManager.playTap();
@@ -5296,7 +5302,7 @@ export default function App() {
                 subscriptionHydrated={subscriptionHydrated}
                 currentUser={currentUser}
                 onUserChange={handleUserAuthChange}
-                onOpenPremium={() => setShowPremiumModal(true)}
+                onOpenPremium={() => openPremiumModal('match_summary')}
               />
             </ErrorBoundary>
           )
@@ -5349,7 +5355,7 @@ export default function App() {
                   handleOpenFriendLobbyModal();
                 }}
                 onOpenMistakeQuiz={() => setShowMistakeQuizModal(true)}
-                onOpenPremium={() => setShowPremiumModal(true)}
+                onOpenPremium={() => openPremiumModal('arena_home')}
                 onOpenStreak={() => setShowStreakModal(true)}
                 onOpenProfile={() => setShowProfileModal(true)}
                 onOpenEditProfile={() => {
@@ -5569,7 +5575,7 @@ export default function App() {
                   setPracticeModeBannerTitle(title);
                   setCurrentTab('practice');
                 }}
-                onOpenUpgradeModal={() => setShowPremiumModal(true)}
+                onOpenUpgradeModal={() => openPremiumModal('ai_coach')}
                 onBookmarkQuestion={handleBookmarkQuestion}
               />
             )}
@@ -5691,7 +5697,7 @@ export default function App() {
           onResetStats={handleResetStats}
           onOpenPremium={() => {
             setShowProfileModal(false);
-            setShowPremiumModal(true);
+            openPremiumModal('profile_modal');
           }}
           onOpenStreak={() => {
             setShowProfileModal(false);
@@ -6000,6 +6006,7 @@ export default function App() {
           player={player}
           currentUser={currentUser}
           currentUserEmail={currentUser?.email || undefined}
+          entryPoint={premiumEntryPoint}
           onClose={() => setShowPremiumModal(false)}
           onUpdateSubscription={updated => {
             clearSubscriptionTimeoutRelease();
@@ -6057,7 +6064,7 @@ export default function App() {
           onOpenPremium={() => {
             markStudyBreakClosed();
             setShowHouseAdModal(false);
-            setShowPremiumModal(true);
+            openPremiumModal('house_interstitial');
           }}
           isPremium={subscription.isPremium}
         />
@@ -6069,7 +6076,7 @@ export default function App() {
           onClose={() => setShowAdModal(false)}
           onOpenPremium={() => {
             setShowAdModal(false);
-            setShowPremiumModal(true);
+            openPremiumModal('interstitial_ad');
           }}
         />
       )}

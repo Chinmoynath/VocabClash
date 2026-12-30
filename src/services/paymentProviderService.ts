@@ -7,6 +7,7 @@ import {
 import { createRazorpayOrder, openRazorpayCheckout } from './razorpayService';
 import { isAndroidCapacitor } from '../utils/platform';
 import { setProtectedActivity } from '../utils/adManager';
+import { PremiumEntryPoint } from './premiumAnalytics';
 
 export type PaymentProvider = 
   | 'google_play' 
@@ -85,10 +86,11 @@ export async function purchasePlan(params: {
   userEmail?: string;
   userName?: string;
   userId?: string;
+  entryPoint?: PremiumEntryPoint;
   onSuccess: (subscription: UserSubscription) => void;
   onError: (error: Error) => void;
 }): Promise<void> {
-  const { plan, userEmail, userName, userId, onSuccess, onError } = params;
+  const { plan, userEmail, userName, userId, entryPoint, onSuccess, onError } = params;
   setProtectedActivity('checkout', true);
 
   try {
@@ -101,7 +103,7 @@ export async function purchasePlan(params: {
 
     if (provider === 'capacitor_google_play') {
       console.log('[Payments] Executing Native Google Play Billing flow...');
-      const result = await purchaseWithCapacitorPlay(plan, userEmail, userId);
+      const result = await purchaseWithCapacitorPlay(plan, userEmail, userId, entryPoint);
       if (result.success && result.subscription && result.subscription.isPremium) {
         onSuccess(result.subscription);
       } else {
@@ -113,7 +115,7 @@ export async function purchasePlan(params: {
     // 2. Play-distributed TWA
     if (provider === 'google_play') {
       // Execute Google Play Billing flow
-      const updatedSub = await purchaseWithGooglePlay(plan, userId, userEmail);
+      const updatedSub = await purchaseWithGooglePlay(plan, userId, userEmail, entryPoint);
       if (updatedSub && updatedSub.isPremium) {
         onSuccess(updatedSub);
       } else {
@@ -130,6 +132,7 @@ export async function purchasePlan(params: {
       order,
       userEmail,
       userName,
+      entryPoint,
       onSuccess: () => {
         const renewDate = plan.id === 'lifetime'
           ? 'Lifetime Active'

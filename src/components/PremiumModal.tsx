@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { User as FirebaseUser } from 'firebase/auth';
 import { 
   SubscriptionPlanId, 
@@ -24,6 +24,11 @@ import { VocabClashLogo } from './VocabClashLogo';
 import { extractCleanUserName } from '../utils/nameHelper';
 import { useTheme } from '../contexts/ThemeContext';
 import { isGuestOrAnonymousUser, needsEmailVerification } from '../services/emailVerificationService';
+import {
+  PremiumEntryPoint,
+  trackPremiumOfferViewed,
+  trackPremiumBuyClicked,
+} from '../services/premiumAnalytics';
 import { 
   X, 
   Check, 
@@ -54,6 +59,7 @@ interface PremiumModalProps {
   onOpenProfile?: () => void;
   onUserChange?: (user: FirebaseUser | null) => void;
   onRequireVerification?: (reason?: string) => void;
+  entryPoint?: PremiumEntryPoint;
 }
 
 export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
@@ -117,6 +123,7 @@ export const PremiumModal: React.FC<PremiumModalProps> = ({
   onOpenProfile,
   onUserChange,
   onRequireVerification,
+  entryPoint = 'unknown',
 }) => {
   const { isDark } = useTheme();
   const [selectedPlanId, setSelectedPlanId] = useState<SubscriptionPlanId>(
@@ -130,6 +137,7 @@ export const PremiumModal: React.FC<PremiumModalProps> = ({
   const [isDetectingProvider, setIsDetectingProvider] = useState<boolean>(true);
   const [availablePlans, setAvailablePlans] = useState<SubscriptionPlan[]>(SUBSCRIPTION_PLANS);
   const [statusMessage, setStatusMessage] = useState<{ text: string; type: 'success' | 'error' | 'info' } | null>(null);
+  const offerViewedFiredRef = useRef<boolean>(false);
 
   useEffect(() => {
     let isMounted = true;
@@ -185,6 +193,20 @@ export const PremiumModal: React.FC<PremiumModalProps> = ({
 
   const selectedPlan = availablePlans.find(p => p.id === selectedPlanId) || availablePlans[1];
 
+  useEffect(() => {
+    if (isDetectingProvider || subscription.isPremium || showAuthGate || offerViewedFiredRef.current) {
+      return;
+    }
+    offerViewedFiredRef.current = true;
+    trackPremiumOfferViewed({
+      planId: selectedPlan.id,
+      price: selectedPlan.price,
+      currency: 'INR',
+      entryPoint,
+      provider: paymentProvider,
+    });
+  }, [isDetectingProvider, subscription.isPremium, showAuthGate, paymentProvider, entryPoint, selectedPlan.id, selectedPlan.price]);
+
   const featurePills = [
     { label: 'Always Ad-Free', highlight: true },
     { label: 'Unlimited PYQ Practice' },
@@ -210,6 +232,7 @@ export const PremiumModal: React.FC<PremiumModalProps> = ({
       userEmail: effectiveEmail,
       userName: effectiveName,
       userId: currentUser?.uid,
+      entryPoint,
       onSuccess: (updatedSub) => {
         if (!updatedSub || !updatedSub.isPremium) {
           console.warn('[Play Billing] onSuccess called without confirmed premium entitlement from server');
@@ -292,6 +315,16 @@ export const PremiumModal: React.FC<PremiumModalProps> = ({
 
   const handlePurchase = async () => {
     soundManager.playTap();
+
+    if (!isProcessing) {
+      trackPremiumBuyClicked({
+        planId: selectedPlan.id,
+        price: selectedPlan.price,
+        currency: 'INR',
+        entryPoint,
+        provider: paymentProvider,
+      });
+    }
 
     // Payment Guard: Check if user is logged into a non-guest account
     if (!currentUser || isGuestOrAnonymousUser(currentUser)) {

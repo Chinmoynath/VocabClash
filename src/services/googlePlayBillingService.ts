@@ -4,6 +4,14 @@ import { isAndroidCapacitor } from '../utils/platform';
 import { restoreCapacitorPlayPurchases } from './capacitorPlayBillingService';
 import { auth } from './firebaseService';
 import { needsEmailVerification } from './emailVerificationService';
+import {
+  PremiumEntryPoint,
+  classifyPurchaseResultStatus,
+  getSavedPendingCheckoutContext,
+  trackCheckoutStarted,
+  trackPaymentResult,
+  trackRecoveredPurchaseIfPending,
+} from './premiumAnalytics';
 
 const PLAY_BILLING_METHOD = 'https://play.google.com/billing';
 
@@ -205,8 +213,16 @@ export async function verifyGooglePlayPurchaseOnBackend(params: {
 export async function purchaseWithGooglePlay(
   plan: SubscriptionPlan,
   userId?: string,
-  userEmail?: string
+  userEmail?: string,
+  entryPoint?: PremiumEntryPoint
 ): Promise<UserSubscription> {
+  const analyticsCtx = {
+    planId: plan.id,
+    price: plan.price,
+    currency: 'INR',
+    entryPoint: entryPoint || 'unknown',
+    provider: 'google_play' as const,
+  };
   if (!auth.currentUser) {
     throw new Error('Please sign in with your VocabClash account before purchasing VIP.');
   }
@@ -264,6 +280,7 @@ export async function purchaseWithGooglePlay(
   // 3. Show Google Play native purchase sheet
   let paymentResponse: any = null;
   try {
+    trackCheckoutStarted(analyticsCtx);
     paymentResponse = await request.show();
     console.log(`[Play Billing] Google Play sheet opened for ${playMapping.sku}`);
   } catch (err: any) {
@@ -276,23 +293,38 @@ export async function purchaseWithGooglePlay(
       console.log(`[Play Billing] Item ${playMapping.sku} already owned in Google Play ledger. Initiating auto-recovery...`);
       const restored = await restoreGooglePlayPurchases(userId, userEmail);
       if (restored && restored.isPremium) {
+        trackPaymentResult(
+          analyticsCtx,
+          'success',
+          restored.orderId || restored.purchaseToken || `${plan.id}_already_owned`
+        );
         return restored;
       }
+      trackPaymentResult(analyticsCtx, 'failed');
       throw new Error("We found your Google Play subscription but couldn't verify cloud entitlement yet. Please tap Restore Purchases or log in.");
     }
 
+    trackPaymentResult(analyticsCtx, classifyPurchaseResultStatus(err));
     console.error(`[Play Billing] paymentRequest.show() error for ${playMapping.sku}:`, err);
     throw err;
   }
 
   if (!paymentResponse) {
+    trackPaymentResult(analyticsCtx, 'failed');
     throw new Error('Payment was not completed.');
   }
 
   const details = paymentResponse.details || {};
   const purchaseToken = details.token || details.purchaseToken || details.orderId;
 
+  if (String(details.purchaseState || '').toLowerCase() === 'pending') {
+    trackPaymentResult(analyticsCtx, 'pending', details.orderId || purchaseToken);
+    await paymentResponse.complete('unknown').catch(() => {});
+    throw new Error('Payment is pending confirmation on Google Play.');
+  }
+
   if (!purchaseToken) {
+    trackPaymentResult(analyticsCtx, 'failed');
     await paymentResponse.complete('fail').catch(() => {});
     throw new Error('No purchase token was returned from Google Play.');
   }
@@ -309,6 +341,12 @@ export async function purchaseWithGooglePlay(
   });
 
   if (!verifyResult.success || !verifyResult.verified || !verifyResult.subscription || !verifyResult.subscription.isPremium) {
+    const status = classifyPurchaseResultStatus(verifyResult.error || '');
+    trackPaymentResult(
+      analyticsCtx,
+      status,
+      status === 'pending' ? details.orderId || purchaseToken : undefined
+    );
     await paymentResponse.complete('fail').catch(() => {});
     throw new Error(verifyResult.error || 'Google Play purchase verification failed on server. No entitlement granted.');
   }
@@ -323,6 +361,12 @@ export async function purchaseWithGooglePlay(
   } catch (ackErr: any) {
     console.warn('[Play Billing] Acknowledge notice (may already be acknowledged):', ackErr?.message);
   }
+
+  trackPaymentResult(
+    analyticsCtx,
+    'success',
+    details.orderId || verifyResult.subscription.orderId || purchaseToken
+  );
 
   return {
     ...verifyResult.subscription,
@@ -374,6 +418,25 @@ export async function restoreGooglePlayPurchases(
 
       const isLifetime = matchedPlanId === 'lifetime';
 
+      if (p.purchaseState === 'pending') {
+        const savedCtx = getSavedPendingCheckoutContext(matchedPlanId);
+        if (savedCtx) {
+          trackPaymentResult(
+            {
+              planId: matchedPlanId,
+              price: savedCtx.price,
+              currency: savedCtx.currency,
+              entryPoint: savedCtx.entryPoint,
+              provider: 'google_play',
+              platform: savedCtx.platform,
+            },
+            'pending',
+            p.purchaseToken
+          );
+        }
+        continue;
+      }
+
       const verifyResult = await verifyGooglePlayPurchaseOnBackend({
         purchaseToken: p.purchaseToken,
         sku: p.itemId,
@@ -393,11 +456,34 @@ export async function restoreGooglePlayPurchases(
             console.warn('[Play Billing] Acknowledge note during restore:', ackErr);
           }
         }
+        trackRecoveredPurchaseIfPending({
+          planId: matchedPlanId,
+          provider: 'google_play',
+          dedupeKey: verifyResult.subscription.orderId || p.purchaseToken,
+        });
         return {
           ...verifyResult.subscription,
           isPremium: true,
           provider: 'google_play',
         } as UserSubscription;
+      }
+
+      if (classifyPurchaseResultStatus(verifyResult.error || '') === 'pending') {
+        const savedCtx = getSavedPendingCheckoutContext(matchedPlanId);
+        if (savedCtx) {
+          trackPaymentResult(
+            {
+              planId: matchedPlanId,
+              price: savedCtx.price,
+              currency: savedCtx.currency,
+              entryPoint: savedCtx.entryPoint,
+              provider: 'google_play',
+              platform: savedCtx.platform,
+            },
+            'pending',
+            p.purchaseToken
+          );
+        }
       }
     }
   }

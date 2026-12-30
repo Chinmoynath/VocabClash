@@ -5,6 +5,14 @@ import { isAndroidCapacitor } from '../utils/platform';
 import { verifyGooglePlayPurchaseOnBackend } from './googlePlayBillingService';
 import { auth } from './firebaseService';
 import { needsEmailVerification } from './emailVerificationService';
+import {
+  PremiumEntryPoint,
+  classifyPurchaseResultStatus,
+  trackCheckoutStarted,
+  trackPaymentResult,
+  trackRecoveredPurchaseIfPending,
+  getSavedPendingCheckoutContext,
+} from './premiumAnalytics';
 
 /**
  * Checks whether native Google Play Billing via Capgo Native Purchases is supported on this device
@@ -29,8 +37,18 @@ export async function isCapacitorPlayBillingSupported(): Promise<boolean> {
 export async function purchaseWithCapacitorPlay(
   plan: SubscriptionPlan,
   userEmail?: string,
-  userId?: string
+  userId?: string,
+  entryPoint?: PremiumEntryPoint
 ): Promise<{ success: boolean; subscription?: UserSubscription; error?: string }> {
+  const analyticsCtx = {
+    planId: plan.id,
+    price: plan.price,
+    currency: 'INR',
+    entryPoint: entryPoint || 'unknown',
+    provider: 'capacitor_google_play' as const,
+  };
+  let checkoutOpened = false;
+
   try {
     if (!isAndroidCapacitor()) {
       return { success: false, error: 'Native Google Play Billing is only available on Android devices.' };
@@ -47,6 +65,9 @@ export async function purchaseWithCapacitorPlay(
 
     console.log(`[CapacitorPlayBilling] Initiating purchase for SKU: ${mapping.sku} (Type: ${productType})`);
 
+    checkoutOpened = true;
+    trackCheckoutStarted(analyticsCtx);
+
     const transaction = await NativePurchases.purchaseProduct({
       productIdentifier: mapping.sku,
       productType,
@@ -54,7 +75,23 @@ export async function purchaseWithCapacitorPlay(
       appAccountToken: userId || userEmail || undefined,
     });
 
+    const rawTxState = (transaction as any)?.purchaseState;
+    const isTxPending =
+      String(rawTxState || '').toLowerCase() === 'pending' ||
+      rawTxState === 2 ||
+      String(rawTxState || '') === '2';
+
+    if (isTxPending) {
+      trackPaymentResult(
+        analyticsCtx,
+        'pending',
+        transaction?.orderId || transaction?.transactionId || transaction?.purchaseToken
+      );
+      return { success: false, error: 'Payment is pending confirmation on Google Play.' };
+    }
+
     if (!transaction || !transaction.purchaseToken) {
+      trackPaymentResult(analyticsCtx, 'failed');
       return { success: false, error: 'Purchase was completed but no valid purchase token was returned.' };
     }
 
@@ -72,6 +109,14 @@ export async function purchaseWithCapacitorPlay(
 
     if (!verifyResult.success || !verifyResult.verified || !verifyResult.subscription || !verifyResult.subscription.isPremium) {
       console.error('[CapacitorPlayBilling] Backend verification failed:', verifyResult.error);
+      const status = classifyPurchaseResultStatus(verifyResult.error || '');
+      trackPaymentResult(
+        analyticsCtx,
+        status,
+        status === 'pending'
+          ? transaction.orderId || transaction.transactionId || transaction.purchaseToken
+          : undefined
+      );
       return {
         success: false,
         error: verifyResult.error || 'Server-side Google Play verification failed. No entitlement granted.',
@@ -98,6 +143,12 @@ export async function purchaseWithCapacitorPlay(
       orderId: transaction.orderId || transaction.transactionId || verifyResult.subscription.orderId || `GPA-${Date.now()}`,
     };
 
+    trackPaymentResult(
+      analyticsCtx,
+      'success',
+      transaction.orderId || transaction.transactionId || verifyResult.subscription.orderId || transaction.purchaseToken
+    );
+
     return {
       success: true,
       subscription,
@@ -115,15 +166,27 @@ export async function purchaseWithCapacitorPlay(
       console.log('[CapacitorPlayBilling] Item already owned in Google Play ledger. Initiating auto-recovery...');
       const restored = await restoreCapacitorPlayPurchases(userId, userEmail);
       if (restored && restored.isPremium) {
+        trackPaymentResult(
+          analyticsCtx,
+          'success',
+          restored.orderId || restored.purchaseToken || `${plan.id}_already_owned`
+        );
         return {
           success: true,
           subscription: restored,
         };
       }
+      if (checkoutOpened) {
+        trackPaymentResult(analyticsCtx, 'failed');
+      }
       return {
         success: false,
         error: "We found your Google Play subscription but cloud entitlement could not be verified yet. Please tap Restore Purchases or log in.",
       };
+    }
+
+    if (checkoutOpened) {
+      trackPaymentResult(analyticsCtx, classifyPurchaseResultStatus(err));
     }
 
     return {
@@ -194,6 +257,31 @@ export async function restoreCapacitorPlayPurchases(
         else if (prodId === PLAY_PRODUCTS.yearly) planId = 'annual';
         else if (prodId === PLAY_PRODUCTS.lifetime) planId = 'lifetime';
 
+        const rawMatchState = match.purchaseState;
+        const isPendingMatch =
+          String(rawMatchState || '').toLowerCase() === 'pending' ||
+          rawMatchState === 2 ||
+          String(rawMatchState || '') === '2';
+
+        if (isPendingMatch) {
+          const savedCtx = getSavedPendingCheckoutContext(planId);
+          if (savedCtx) {
+            trackPaymentResult(
+              {
+                planId,
+                price: savedCtx.price,
+                currency: savedCtx.currency,
+                entryPoint: savedCtx.entryPoint,
+                provider: 'capacitor_google_play',
+                platform: savedCtx.platform,
+              },
+              'pending',
+              match.orderId || match.transactionId || match.purchaseToken
+            );
+          }
+          continue;
+        }
+
         const verifyResult = await verifyGooglePlayPurchaseOnBackend({
           purchaseToken: match.purchaseToken,
           sku: prodId,
@@ -214,11 +302,38 @@ export async function restoreCapacitorPlayPurchases(
               console.warn('[CapacitorPlayBilling] Acknowledge note:', ackErr);
             }
           }
+          trackRecoveredPurchaseIfPending({
+            planId,
+            provider: 'capacitor_google_play',
+            dedupeKey:
+              match.orderId ||
+              match.transactionId ||
+              verifyResult.subscription.orderId ||
+              match.purchaseToken,
+          });
           return {
             ...verifyResult.subscription,
             isPremium: true,
             provider: 'google_play',
           } as UserSubscription;
+        }
+
+        if (classifyPurchaseResultStatus(verifyResult.error || '') === 'pending') {
+          const savedCtx = getSavedPendingCheckoutContext(planId);
+          if (savedCtx) {
+            trackPaymentResult(
+              {
+                planId,
+                price: savedCtx.price,
+                currency: savedCtx.currency,
+                entryPoint: savedCtx.entryPoint,
+                provider: 'capacitor_google_play',
+                platform: savedCtx.platform,
+              },
+              'pending',
+              match.orderId || match.transactionId || match.purchaseToken
+            );
+          }
         }
       }
     }

@@ -2,6 +2,12 @@ import { UserSubscription, SubscriptionPlan } from '../types';
 import { auth } from './firebaseService';
 import { isGuestOrAnonymousUser, needsEmailVerification } from './emailVerificationService';
 import { setProtectedActivity } from '../utils/adManager';
+import {
+  PremiumEntryPoint,
+  classifyPurchaseResultStatus,
+  trackCheckoutStarted,
+  trackPaymentResult,
+} from './premiumAnalytics';
 
 declare global {
   interface Window {
@@ -198,6 +204,7 @@ export async function openRazorpayCheckout({
   order,
   userEmail,
   userName,
+  entryPoint,
   onSuccess,
   onError,
 }: {
@@ -205,6 +212,7 @@ export async function openRazorpayCheckout({
   order: RazorpayOrderResponse;
   userEmail?: string;
   userName?: string;
+  entryPoint?: PremiumEntryPoint;
   onSuccess: (paymentResult: any) => void;
   onError: (error: any) => void;
 }) {
@@ -229,6 +237,25 @@ export async function openRazorpayCheckout({
     return;
   }
 
+  const analyticsCtx = {
+    planId: plan.id,
+    price: plan.price,
+    currency: order.currency || 'INR',
+    entryPoint: entryPoint || 'unknown',
+    provider: 'razorpay' as const,
+  };
+  let checkoutOpened = false;
+  let terminalResultLogged = false;
+
+  const logTerminalResult = (
+    status: 'success' | 'pending' | 'failed' | 'cancelled',
+    dedupeKey?: string
+  ) => {
+    if (terminalResultLogged) return;
+    terminalResultLogged = true;
+    trackPaymentResult(analyticsCtx, status, dedupeKey);
+  };
+
   const options = {
     key: razorpayKey,
     amount: order.amount,
@@ -249,25 +276,39 @@ export async function openRazorpayCheckout({
     modal: {
       ondismiss: () => {
         setProtectedActivity('razorpay_checkout', false);
+        if (checkoutOpened) {
+          logTerminalResult('cancelled');
+        }
         onError({ reason: 'Payment window closed by user' });
       },
     },
     handler: async (response: any) => {
       try {
         if (!response || !response.razorpay_payment_id) {
+          logTerminalResult('failed');
           onError(new Error('Payment was not completed.'));
           return;
         }
 
+        const dedupeKey = response.razorpay_payment_id || response.razorpay_order_id || order.id;
+        if (String(response?.status || '').toLowerCase() === 'pending') {
+          logTerminalResult('pending', dedupeKey);
+          onError(new Error('Payment is pending confirmation.'));
+          return;
+        }
+
+        let isVerified = true;
         if (!order.isSimulation && !order.id.startsWith('order_client_')) {
-          await verifyRazorpayPayment({
+          isVerified = await verifyRazorpayPayment({
             razorpay_order_id: response.razorpay_order_id || order.id,
             razorpay_payment_id: response.razorpay_payment_id,
             razorpay_signature: response.razorpay_signature,
           });
         }
+        logTerminalResult(isVerified ? 'success' : 'failed', isVerified ? dedupeKey : undefined);
         onSuccess(response);
       } catch (err) {
+        logTerminalResult(classifyPurchaseResultStatus(err));
         onError(err);
       } finally {
         setProtectedActivity('razorpay_checkout', false);
@@ -279,9 +320,14 @@ export async function openRazorpayCheckout({
     const rzp = new window.Razorpay(options);
     rzp.on('payment.failed', (failRes: any) => {
       setProtectedActivity('razorpay_checkout', false);
+      if (checkoutOpened) {
+        logTerminalResult(classifyPurchaseResultStatus(failRes?.error || failRes));
+      }
       onError(new Error(failRes?.error?.description || 'Payment failed on Razorpay gateway'));
     });
     rzp.open();
+    checkoutOpened = true;
+    trackCheckoutStarted(analyticsCtx);
   } catch (err) {
     setProtectedActivity('razorpay_checkout', false);
     console.error('Razorpay initialization exception:', err);
