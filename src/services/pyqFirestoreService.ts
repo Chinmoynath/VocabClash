@@ -660,15 +660,39 @@ export async function publishApprovedQuestionsToFirestore(
           });
           return { success: true, publishedCount: json.publishedCount || protectedQuestionsPayload.length };
         } else {
-          console.warn(`[Publisher] REST pipeline returned non-success (status ${response.status}${!isJson ? ' non-JSON/SPA HTML' : ''}, error: ${json.error || 'none'}). Engaging direct Firestore SDK fallback.`);
+          // A failed or timed-out response is not proof that Firestore committed zero
+          // documents. The REST endpoint commits batches of 20, so retrying the entire
+          // payload through the SDK here can duplicate paid writes.
+          const isMissingRoute = !isJson && (
+            response.status === 404 ||
+            response.status === 405 ||
+            (response.status === 200 && contentType.includes('text/html'))
+          );
+          if (!isMissingRoute) {
+            const reportedCount = Number(json.publishedCount);
+            const confirmedCount = Number.isInteger(reportedCount) && reportedCount > 0
+              ? Math.min(reportedCount, protectedQuestionsPayload.length)
+              : 0;
+            return {
+              success: false,
+              publishedCount: confirmedCount,
+              error: `Publishing was not confirmed (HTTP ${response.status}). Check the existing cloud questions before retrying; automatic duplicate writes were blocked.`,
+            };
+          }
+          console.warn('[Publisher] REST route unavailable; using direct Firestore SDK.');
         }
       } catch (fetchErr: any) {
         clearTimeout(abortTimeout);
-        console.warn(`[Publisher] REST pipeline notice (${fetchErr?.name || 'FETCH_NOTICE'}): ${fetchErr?.message || 'endpoint unavailable'}. Engaging direct Firestore SDK fallback.`);
+        console.warn('[Publisher] REST publish outcome unknown; automatic retry blocked.', fetchErr?.name || 'FETCH_NOTICE');
+        return {
+          success: false,
+          publishedCount: 0,
+          error: 'Publishing outcome is unknown. Some questions may already have been saved. Check the cloud question bank before retrying.',
+        };
       }
 
       // DIRECT CLIENT FIRESTORE SDK BATCH FALLBACK
-      // Ensures publishing ALWAYS succeeds seamlessly, even if server REST endpoint is unavailable or returns an SPA HTML fallback
+      // Only used when the REST route is demonstrably absent; never after an ambiguous commit.
       try {
         onProgress?.({
           current: 0,
