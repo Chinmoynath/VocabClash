@@ -649,8 +649,14 @@ export const AdminPyqImporter: React.FC<AdminPyqImporterProps> = ({ userEmail, o
         const registeredList = finalQuestionsToPublish.slice(0, firestoreResult.publishedCount);
         const registerResult = questionBankEngine.registerApprovedQuestions(registeredList.length > 0 ? registeredList : finalQuestionsToPublish, true);
 
-        // Synchronize with cloud question bank so cache is updated
-        questionBankEngine.refreshFromFirestore(true).then(() => {
+        // Only a fully confirmed, unfiltered publish can safely use delta sync.
+        // Partial/filtered publishes need the existing full reconciliation to repair
+        // local state, since publishedCount alone does not identify skipped documents.
+        const allPublished = firestoreResult.success && firestoreResult.publishedCount === finalQuestionsToPublish.length;
+        const refreshPromise = allPublished
+          ? questionBankEngine.refreshAfterPublish()
+          : questionBankEngine.refreshFromFirestore(true);
+        refreshPromise.then(() => {
           setHealthData(questionBankEngine.getCloudVsRuntimeCounts());
         }).catch(syncErr => {
           console.warn('Background QuestionBank sync warning:', syncErr);

@@ -1099,18 +1099,23 @@ export class QuestionBankEngine {
   }
 
   // Asynchronously fetch published questions from Firestore question_bank using cache TTL & delta sync
-  public async refreshFromFirestore(force: boolean = false): Promise<number> {
+  public async refreshFromFirestore(force: boolean = false, bypassFreshness: boolean = false): Promise<number> {
     this.init();
     if (this.hydrationPromise) {
       await this.hydrationPromise;
     }
-    return this.performCloudRefresh(force);
+    return this.performCloudRefresh(force, bypassFreshness);
   }
 
-  private async performCloudRefresh(force: boolean = false): Promise<number> {
+  /** Refresh changed documents immediately after publishing, without forcing a full download. */
+  public refreshAfterPublish(): Promise<number> {
+    return this.refreshFromFirestore(false, true);
+  }
+
+  private async performCloudRefresh(force: boolean = false, bypassFreshness: boolean = false): Promise<number> {
     const now = Date.now();
     // Skip cloud reads completely when warm cache is still within TTL (10 minutes)
-    if (!force && this.cacheHydrated && this.lastCloudFetchTime && now - this.lastCloudFetchTime < QUESTION_BANK_FRESH_TTL_MS) {
+    if (!force && !bypassFreshness && this.cacheHydrated && this.lastCloudFetchTime && now - this.lastCloudFetchTime < QUESTION_BANK_FRESH_TTL_MS) {
       return this.importedPool.length;
     }
 
