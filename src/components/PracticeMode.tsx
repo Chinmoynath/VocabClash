@@ -115,6 +115,7 @@ import { User as FirebaseUser } from 'firebase/auth';
 import { GuestConversionModal } from './GuestConversionModal';
 import { safeGetLocalStorage, safeSetLocalStorage, safeGetSessionStorage } from '../utils/safeStorage';
 import { setProtectedActivity } from '../utils/adManager';
+import { usePyqFrictionTracking } from '../hooks/usePyqFrictionTracking';
 
 interface PracticeModeProps {
   pyqScore: number;
@@ -149,6 +150,7 @@ interface PracticeModeProps {
   onReviewMistakes?: () => void;
   onExitCustomQueue?: () => void;
   isActive?: boolean;
+  analyticsVisitActive?: boolean;
   showFilterGuidance?: boolean;
   onFilterGuidanceDismissed?: () => void;
 }
@@ -307,6 +309,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
   onReviewMistakes,
   onExitCustomQueue,
   isActive = true,
+  analyticsVisitActive = true,
   showFilterGuidance = false,
   onFilterGuidanceDismissed,
 }) => {
@@ -420,6 +423,11 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
     });
     return newQ;
   });
+
+  const recordPyqVisitAnswer = usePyqFrictionTracking(
+    Boolean(isActive && analyticsVisitActive && !canAdminEdit && !customTargetQueue?.length && attemptSource === 'practice'),
+    Boolean(currentQ?.id),
+  );
 
   // Keep state in sync if parent prop changes (e.g. from cloud fetch or global selector)
   useEffect(() => {
@@ -993,6 +1001,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
 
   const handleSelectOption = (idx: number) => {
     if (isAnswered || !currentQ) return;
+    recordPyqVisitAnswer();
     setHasEngagedSession(true);
     setSelectedOption(idx);
     setIsAnswered(true);

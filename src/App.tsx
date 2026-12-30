@@ -5401,6 +5401,7 @@ export default function App() {
             >
               <PracticeMode
                 isActive={currentTab === 'practice'}
+                analyticsVisitActive={!showTourModal && !isAuthResolving}
                 pyqScore={player.pyqScore || 0}
                 category={practiceFilters.category}
                 exam={practiceFilters.exam}
