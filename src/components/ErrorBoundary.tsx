@@ -1,5 +1,9 @@
 import React, { ErrorInfo, ReactNode } from 'react';
 import { RefreshCw, Home, ShieldAlert } from 'lucide-react';
+import { trackEvent } from '../services/analyticsService';
+
+// Report a bounded rendering-failure signal, never the error or its stack.
+let lastRenderErrorAt = 0;
 
 export interface ErrorBoundaryProps {
   children: ReactNode;
@@ -28,6 +32,14 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo): void {
     console.error(`[ErrorBoundary] Caught error in ${this.props.componentName || 'Component'}:`, error, errorInfo);
+    const now = Date.now();
+    if (now - lastRenderErrorAt >= 60_000) {
+      lastRenderErrorAt = now;
+      const screen = this.props.componentName === '1v1 Battle Arena' ? 'arena'
+        : this.props.componentName === '1v1 Battle Result Summary' ? 'battle_result'
+        : this.props.componentName === 'Top 100 Vocabulary' ? 'top100' : 'other';
+      trackEvent('app_render_error', { screen });
+    }
   }
 
   public handleReset = (): void => {
