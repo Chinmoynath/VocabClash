@@ -597,6 +597,7 @@ export async function publishApprovedQuestionsToFirestore(
             importanceLevel,
             manualOverride: Boolean(existingManual.manualOverride),
             manuallyVerified: Boolean(existingManual.manuallyVerified),
+            updatedAt: Date.now(), // Include changed appearances in incremental refreshes.
           }));
         } else {
           protectedQuestionsPayload.push(incomingItem);
