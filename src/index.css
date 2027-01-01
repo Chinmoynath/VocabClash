@@ -426,14 +426,5 @@ body {
 /* Fast native-webview touch feedback without disabling scrolling or pinch zoom. */
 @media (pointer: coarse) {
   button, [role="button"], a[href] { touch-action: manipulation; }
-  /* Fast color/scale feedback; no layout properties or blur animation. */
-  button:not(:disabled):active { transition-duration: 60ms; }
-  nav button, #practice-tab-container button {
-    transition-property: background-color, color, border-color, transform, scale;
-    transition-duration: 75ms;
-    transition-timing-function: ease-out;
-  }
-}
-@media (pointer: coarse) and (prefers-reduced-motion: reduce) {
-  button:not(:disabled):active, nav button, #practice-tab-container button { transition-duration: 0ms !important; }
+  button:not(:disabled):active { transition-duration: 0ms; }
 }
