@@ -1189,6 +1189,8 @@ export const latestCloudStreakMap = new Map<string, DailyStreakState>();
 export const latestCloudSubscriptionMap = new Map<string, UserSubscription>();
 export const latestCloudDailyChallengeMap = new Map<string, DailyChallengeAttempt[]>();
 export const latestCloudVaultMap = new Map<string, SavedWord[]>();
+// Last confirmed server-side canonical chunk count; cached/pending snapshots cannot trigger root repair.
+const confirmedVaultChunkCountByUid = new Map<string, number>();
 export const latestCloudTombstonesMap = new Map<string, VaultRemovalTombstone[]>();
 export const latestCloudDailyTargetMap = new Map<string, DailyTargetState>();
 
@@ -2633,8 +2635,16 @@ async function _fetchUserDataWithStatusImpl(
       // Detect if canonical `vault_state/main` needs migration/creation OR root doc was clobbered by an old client
       const rootSig = computeVaultSignature(rootVault);
       const resolvedSig = computeVaultSignature(resolvedCloudVault);
-      const rootWasClobbered = resolvedCloudVault.length > 0 && rootSig !== resolvedSig && expectedChunkCount === 0;
-      const canonicalMissing = !vaultStateSnap?.exists() && resolvedCloudVault.length > 0;
+      const rootConfirmed = !docSnap.metadata.fromCache && !docSnap.metadata.hasPendingWrites;
+      const canonicalConfirmed = Boolean(vaultStateSnap && !vaultStateSnap.metadata.fromCache && !vaultStateSnap.metadata.hasPendingWrites);
+      if (canonicalConfirmed && vaultStateSnap?.exists()) {
+        confirmedVaultChunkCountByUid.set(uid, Number(vaultStateData?.chunkCount || 0));
+      }
+      // Null means read failed/timed out, NOT that the canonical document is absent.
+      // Never migrate/repair from an incomplete read of a chunked vault.
+      const canRepairInline = rootConfirmed && canonicalConfirmed && expectedChunkCount === 0;
+      const rootWasClobbered = canRepairInline && Boolean(vaultStateSnap?.exists()) && resolvedCloudVault.length > 0 && rootSig !== resolvedSig;
+      const canonicalMissing = canRepairInline && vaultStateSnap?.exists() === false && resolvedCloudVault.length > 0;
       data.vaultNeedsHealing = rootWasClobbered || canonicalMissing;
       data.vaultTombstones = cloudTombstones;
       data.savedWords = resolvedCloudVault;
@@ -2807,6 +2817,8 @@ export function subscribeToUserCloudData(
             const isLocalEcho = Boolean(docSnap.metadata?.hasPendingWrites);
             const rootLostItems =
               !isLocalEcho &&
+              !docSnap.metadata.fromCache &&
+              confirmedVaultChunkCountByUid.get(uid) === 0 &&
               combinedVault.length > sanitizedSnapVault.length &&
               (!data.vaultChunkCount || data.vaultChunkCount === 0);
             if (rootLostItems) {
@@ -2870,6 +2882,9 @@ export function subscribeToUserCloudData(
         const updatedAt = Number(rawState.updatedAt || 0);
         const metaKey = buildVaultChunksMetaKey(chunkCount, totalCount, updatedAt);
         const hasPendingWrites = Boolean(vaultSnap.metadata?.hasPendingWrites);
+        if (!hasPendingWrites && !vaultSnap.metadata.fromCache) {
+          confirmedVaultChunkCountByUid.set(uid, chunkCount);
+        }
 
         let allItems = stateItems;
         if (chunkCount > 0) {
