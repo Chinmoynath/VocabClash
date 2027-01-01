@@ -2544,7 +2544,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
               <button
                 onClick={handleNextQuestion}
                 id="pyq-top-next-button"
-                className={`px-2.5 py-1.5 sm:px-3 sm:py-1.5 rounded-xl border transition-all shadow-xs dark:shadow-none flex items-center gap-1 group font-bold text-xs cursor-pointer ${
+                className={`px-2.5 py-1.5 sm:px-3 sm:py-1.5 rounded-xl border transition-colors duration-75 active:scale-95 shadow-xs dark:shadow-none flex items-center gap-1 group font-bold text-xs cursor-pointer ${
                   customTargetQueue && customQueueIndex === customTargetQueue.length - 1
                     ? 'bg-[#FEF3C7] border-[#FDE68A] text-[#B45309] hover:bg-[#FDE68A]/70 dark:border-[#92400E] dark:bg-[#2E2008] dark:text-[#FBBF24] dark:hover:bg-[#3B290B]'
                     : 'bg-[#FFF7ED] border-[#FDBA74] text-[#C2410C] hover:bg-[#FDBA74]/60 dark:border-[#8A4423] dark:bg-[#3A190A] dark:hover:bg-[#4A200D] dark:text-[#FB923C] dark:hover:text-white'
@@ -2620,7 +2620,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                   key={idx}
                   disabled={isAnswered}
                   onClick={() => handleSelectOption(idx)}
-                  className={`w-full min-h-[48px] sm:min-h-[58px] py-2.5 px-3 sm:p-3.5 rounded-2xl border text-left flex ${isAnswered ? 'items-start' : 'items-center'} justify-between text-[15px] font-semibold transition-all shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-none ${style}`}
+                  className={`w-full min-h-[48px] sm:min-h-[58px] py-2.5 px-3 sm:p-3.5 rounded-2xl border text-left flex ${isAnswered ? 'items-start' : 'items-center'} justify-between text-[15px] font-semibold transition-colors duration-75 shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-none ${style}`}
                 >
                   <div className={`flex ${isAnswered ? 'items-start' : 'items-start sm:items-center'} gap-3 min-w-0 flex-1`}>
                     <span className={`w-8 h-8 sm:w-9 sm:h-9 rounded-lg border text-xs font-daybreak-mono flex items-center justify-center font-semibold shrink-0 mt-0.5 transition-colors ${letterBadgeStyle}`}>
@@ -2893,7 +2893,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                 <button
                   onClick={handleNextQuestion}
                   id="pyq-bottom-next-button"
-                  className={`w-full font-bold py-3.5 px-4 rounded-xl sm:rounded-2xl text-xs sm:text-sm tracking-wide dark:uppercase dark:tracking-wider flex items-center justify-center gap-2 shadow-sm dark:shadow-none active:scale-[0.99] transition-all relative overflow-hidden group cursor-pointer ${
+                  className={`w-full font-bold py-3.5 px-4 rounded-xl sm:rounded-2xl text-xs sm:text-sm tracking-wide dark:uppercase dark:tracking-wider flex items-center justify-center gap-2 shadow-sm dark:shadow-none active:scale-[0.99] transition-colors duration-75 relative overflow-hidden group cursor-pointer ${
                     customTargetQueue && customQueueIndex === customTargetQueue.length - 1
                       ? 'bg-[#C2410C] hover:bg-[#9A3412] text-white dark:bg-[#C2410C] dark:hover:bg-[#D94E14] dark:text-white'
                       : 'bg-[#C2410C] hover:bg-[#9A3412] active:bg-[#6E2100] text-white shadow-[#9B2F00]/20 dark:bg-[#C2410C] dark:hover:bg-[#D94E14] dark:active:bg-[#A63508] dark:text-white'
