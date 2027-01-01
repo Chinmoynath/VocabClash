@@ -422,3 +422,9 @@ body {
 
 
 
+
+/* Fast native-webview touch feedback without disabling scrolling or pinch zoom. */
+@media (pointer: coarse) {
+  button, [role="button"], a[href] { touch-action: manipulation; }
+  button:not(:disabled):active { transition-duration: 0ms; }
+}
