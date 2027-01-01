@@ -358,6 +358,8 @@ export class QuestionBankEngine {
   private owsPool: Question[] = [];
   private idiomsPool: Question[] = [];
   private importedPool: Question[] = [];
+  private playablePoolCache = new Map<string, Question[]>();
+  private drillConceptPoolCache = new Map<string, ConceptGroup[]>();
 
   // Canonical Firestore overrides for bundled/generated questions & runtime hidden/deleted tracking
   private canonicalOverrides: Map<string, Question> = new Map();
@@ -1083,6 +1085,8 @@ export class QuestionBankEngine {
   }
 
   public async resetForTests(): Promise<void> {
+    this.playablePoolCache.clear();
+    this.drillConceptPoolCache.clear();
     this.synonymsPool = [];
     this.antonymsPool = [];
     this.owsPool = [];
@@ -1132,6 +1136,9 @@ export class QuestionBankEngine {
 
   // Rebuild the grouped concept directory across all 4 categories
   public rebuildConceptMap() {
+    // The canonical bank changed: never reuse stale hidden/deleted/edited pools.
+    this.playablePoolCache.clear();
+    this.drillConceptPoolCache.clear();
     // Rebuild strict exact-clone runtime inheritance index first
     this.rebuildExactCloneInheritanceIndex();
 
@@ -1205,6 +1212,9 @@ export class QuestionBankEngine {
    */
   public getPlayablePool(category: QuestionCategory | 'mixed', includeHidden: boolean = false): Question[] {
     this.init();
+    const cacheKey = `${category}:${includeHidden}`;
+    const cached = this.playablePoolCache.get(cacheKey);
+    if (cached) return cached.slice();
     const resolveAndFilter = (items: Question[]) => {
       const seen = new Set<string>();
       const out: Question[] = [];
@@ -1216,7 +1226,8 @@ export class QuestionBankEngine {
         seen.add(q.id);
         out.push(q);
       }
-      return out;
+      this.playablePoolCache.set(cacheKey, out);
+      return out.slice();
     };
 
     if (category === 'mixed') {
@@ -1265,6 +1276,8 @@ export class QuestionBankEngine {
 
   private removeQuestionByIdForSync(questionId: string): boolean {
     if (!questionId) return false;
+    this.playablePoolCache.clear();
+    this.drillConceptPoolCache.clear();
     this.deletedQuestionIds.add(questionId);
     this.canonicalOverrides.delete(questionId);
     this.bundledBaselineById.delete(questionId);
@@ -2682,6 +2695,25 @@ export class QuestionBankEngine {
    * 3. Boosts fresh unseen verified PYQ variants (20% bonus)
    * 4. Guarantees natural spacing with fuzz (8-15 gap for wrong, 25-45 for hard)
    */
+  // Cache only static exam eligibility. Adaptive due/fresh/mistake scoring still runs
+  // on every selection so current review progress and cooldowns are respected.
+  private getDrillConceptPool(category: QuestionCategory, exam: ExamType, subExams: ExamType[]): ConceptGroup[] {
+    const key = JSON.stringify([category, exam, subExams]);
+    const hit = this.drillConceptPoolCache.get(key);
+    if (hit) return hit;
+    const groups = Array.from(this.playableConcepts.get(category)?.values() || []);
+    const family = normalizeSubExamSelection(exam, subExams).family;
+    const matching = family === 'all' ? groups : groups.filter(group =>
+      group.variants.some(variant => this.matchesExam(variant, exam, subExams))
+    );
+    if (this.drillConceptPoolCache.size >= 32) {
+      const oldest = this.drillConceptPoolCache.keys().next().value;
+      if (oldest !== undefined) this.drillConceptPoolCache.delete(oldest);
+    }
+    this.drillConceptPoolCache.set(key, matching);
+    return matching;
+  }
+
   public getNextDrillQuestion(
     category: QuestionCategory | 'mixed',
     exam: ExamType = 'ALL',
@@ -2695,26 +2727,14 @@ export class QuestionBankEngine {
     const effectiveSubExams = normalizedFilter.subExams;
     const categories: QuestionCategory[] = ['synonyms', 'antonyms', 'ows', 'idioms'];
     let targetCategory = category === 'mixed' ? this.chooseMixedCategory() : category;
-    let catMap = this.playableConcepts.get(targetCategory);
-
-    // Filter concepts to only those containing variants matching the exam filter (and optional sub-exams)
-    let allConcepts = catMap ? Array.from(catMap.values()) : [];
-    let poolOfConcepts = (targetFamily !== 'all')
-      ? allConcepts.filter(group => group.variants.some(v => this.matchesExam(v, exam, effectiveSubExams)))
-      : allConcepts;
+    let poolOfConcepts = this.getDrillConceptPool(targetCategory, exam, effectiveSubExams);
 
     // If selected category has no matching concepts for this exam, check other categories ONLY IF category is 'mixed'
     if (poolOfConcepts.length === 0 && targetFamily !== 'all' && category === 'mixed') {
       for (const otherCat of categories) {
-        const otherMap = this.playableConcepts.get(otherCat);
-        if (!otherMap) continue;
-        const otherGroups = Array.from(otherMap.values()).filter(group =>
-          group.variants.some(v => this.matchesExam(v, exam, effectiveSubExams))
-        );
+        const otherGroups = this.getDrillConceptPool(otherCat, exam, effectiveSubExams);
         if (otherGroups.length > 0) {
           targetCategory = otherCat;
-          catMap = otherMap;
-          allConcepts = Array.from(otherMap.values());
           poolOfConcepts = otherGroups;
           break;
         }
@@ -2873,11 +2893,16 @@ export class QuestionBankEngine {
       }
     } else {
       // Graceful relaxation: pick least-recently-seen concept from poolOfConcepts
-      const poolWithHistory = poolOfConcepts.map(g => ({
-        group: g,
-        lastSeen: questionReviewScheduler.getReviewState(g.memoryKey)?.lastSeenAt || 0,
-      })).sort((a, b) => a.lastSeen - b.lastSeen);
-      selectedGroup = poolWithHistory[0]?.group || poolOfConcepts[Math.floor(Math.random() * poolOfConcepts.length)];
+      // A linear minimum scan preserves the original first-on-tie selection without sorting the full bank.
+      let earliest = Infinity;
+      for (const group of poolOfConcepts) {
+        const lastSeen = questionReviewScheduler.getReviewState(group.memoryKey)?.lastSeenAt || 0;
+        if (lastSeen < earliest) {
+          earliest = lastSeen;
+          selectedGroup = group;
+        }
+      }
+      selectedGroup = selectedGroup || poolOfConcepts[Math.floor(Math.random() * poolOfConcepts.length)];
       reviewReason = 'pool_exhausted_review';
     }
 
