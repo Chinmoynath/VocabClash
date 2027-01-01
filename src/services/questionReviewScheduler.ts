@@ -250,7 +250,10 @@ class QuestionReviewScheduler {
 
   // Check if a concept is due for review
   public isConceptDue(memoryKey: string, now: number = Date.now()): boolean {
-    const state = this.reviewStates.get(memoryKey.toLowerCase().trim());
+    return this.isReviewStateDue(this.reviewStates.get(memoryKey.toLowerCase().trim()), now);
+  }
+
+  private isReviewStateDue(state: ReviewState | undefined, now: number): boolean {
     if (!state || state.seenCount === 0) return false;
 
     // 1. In-session ordinal check
@@ -463,7 +466,6 @@ class QuestionReviewScheduler {
     dueCount: number;
   } {
     this.init();
-    const all = Array.from(this.reviewStates.values());
     const now = Date.now();
 
     let newCount = 0;
@@ -473,20 +475,20 @@ class QuestionReviewScheduler {
     let masteredCount = 0;
     let dueCount = 0;
 
-    for (const s of all) {
+    for (const s of this.reviewStates.values()) {
       if (s.level === 'mastered') masteredCount++;
       else if (s.level === 'strong') strongCount++;
       else if (s.level === 'familiar') familiarCount++;
       else if (s.level === 'learning') learningCount++;
       else newCount++;
 
-      if (this.isConceptDue(s.memoryKey, now)) {
+      if (this.isReviewStateDue(s, now)) {
         dueCount++;
       }
     }
 
     return {
-      totalConcepts: all.length,
+      totalConcepts: this.reviewStates.size,
       newCount,
       learningCount,
       familiarCount,
