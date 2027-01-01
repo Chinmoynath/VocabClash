@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
   PlayerProfile, 
@@ -4904,8 +4904,15 @@ export default function App() {
     });
   };
 
-  const bookmarkedIds = savedWords.filter(w => isItemSaved(w)).map(w => w.question.id);
-  const activeMistakeCount = savedWords.filter(w => isItemMistake(w)).length;
+  const { bookmarkedIds, activeMistakeCount } = useMemo(() => {
+    const ids: string[] = [];
+    let mistakes = 0;
+    for (const word of savedWords) {
+      if (isItemSaved(word)) ids.push(word.question.id);
+      if (isItemMistake(word)) mistakes++;
+    }
+    return { bookmarkedIds: ids, activeMistakeCount: mistakes };
+  }, [savedWords]);
   const activeSeoPage = activeSeoSlug ? SEO_PAGES[activeSeoSlug.replace(/^\//, '')] : null;
 
   // Handler for practice CTAs originating from articles
