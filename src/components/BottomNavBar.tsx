@@ -24,7 +24,7 @@ export const BottomNavBar: React.FC<BottomNavBarProps> = ({
   ];
 
   return (
-    <nav className="w-full md:hidden bg-white/98 dark:bg-[#0E1118]/98 backdrop-blur-lg border-t border-[#E5E0D8] dark:border-[#1F2430] px-2 pt-2 pb-[max(0.6rem,env(safe-area-inset-bottom))] flex items-center justify-around z-30 shrink-0 shadow-[0_-2px_10px_rgba(15,23,42,0.04)] dark:shadow-none mt-auto transition-colors duration-200">
+    <nav className="w-full md:hidden bg-white dark:bg-[#0E1118] border-t border-[#E5E0D8] dark:border-[#1F2430] px-2 pt-2 pb-[max(0.6rem,env(safe-area-inset-bottom))] flex items-center justify-around z-30 shrink-0 shadow-[0_-2px_10px_rgba(15,23,42,0.04)] dark:shadow-none mt-auto transition-colors duration-200">
       {tabs.map(tab => {
         const isActive = currentTab === tab.id;
         const Icon = tab.icon;
@@ -36,7 +36,7 @@ export const BottomNavBar: React.FC<BottomNavBarProps> = ({
               soundManager.playTap();
               onSelectTab(tab.id);
             }}
-            className={`flex flex-col items-center justify-center py-1.5 px-2.5 rounded-xl transition-all relative cursor-pointer ${
+            className={`flex flex-col items-center justify-center py-1.5 px-2.5 rounded-xl transition-colors duration-75 active:scale-95 relative cursor-pointer touch-manipulation ${
               isActive
                 ? 'bg-[#FFF7ED] text-[#C2410C] font-bold border border-transparent dark:bg-[#2B160C] dark:text-[#FB923C] dark:border-[#9A3412]/70'
                 : 'text-[#374151] hover:text-[#111318] dark:text-[#64748B] dark:hover:text-[#CBD5E1] font-medium'
