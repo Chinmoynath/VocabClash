@@ -1687,6 +1687,8 @@ export async function saveUserDataToFirestore(
       // Check if substantial payload (ignoring exact updatedAt timestamp & key insertion order) has actually changed
       const comparablePayload = {
         ...cleanPayload,
+        // lastUpdated is a recency marker, not progress; keep configUpdatedAt and every semantic field.
+        ...(cleanPayload.dailyTarget ? { dailyTarget: { ...cleanPayload.dailyTarget, lastUpdated: 0 } } : {}),
         ...(fullCompactedVaultForBackup !== null ? { savedWords: fullCompactedVaultForBackup } : {}),
         updatedAt: 0,
       };
@@ -2684,6 +2686,7 @@ export function subscribeToUserCloudData(
     let lastFetchedChunksMetaKey: string | null = null;
     let cachedChunkItems: SavedWord[] = [];
     let lastEmittedVaultCompositeSig: string | null = null;
+    let lastEmittedRootSig: string | null = null;
 
     const unsubRoot = onSnapshot(
       userDocRef,
@@ -2770,7 +2773,15 @@ export function subscribeToUserCloudData(
             latestCloudDailyChallengeMap.set(uid, mergedDaily);
             data.dailyChallengeHistory = mergedDaily;
           }
-          onUpdate(data);
+          const rootSig = stableStringify({
+            ...data,
+            updatedAt: 0,
+            ...(data.dailyTarget ? { dailyTarget: { ...data.dailyTarget, lastUpdated: 0 } } : {}),
+          });
+          if (rootSig !== lastEmittedRootSig || data.vaultNeedsHealing) {
+            lastEmittedRootSig = rootSig;
+            onUpdate(data);
+          }
         }
       },
       (err) => {
