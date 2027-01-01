@@ -1240,6 +1240,53 @@ function vaultChunkPayloadMatches(existing: Record<string, any> | undefined, ind
 }
 
 
+/**
+ * Preserve existing chunk membership when possible. Prepending a new mistake
+ * must not shift every later chunk. The fallback retains the original
+ * contiguous index/count contract for existing Android clients.
+ */
+function preserveVaultChunkMembership(
+  planned: SavedWord[][],
+  existing: Map<string, Record<string, any>>,
+  maxChunkBytes = 220_000
+): SavedWord[][] {
+  if (!planned.length || existing.size !== planned.length) return planned;
+  const desired = new Map<string, { item: SavedWord; size: number }>();
+  for (const item of planned.flat()) {
+    const id = item?.question?.id;
+    if (!id || desired.has(id)) return planned;
+    desired.set(id, { item, size: estimateUtf8Bytes(item) + 1 });
+  }
+  const groups: SavedWord[][] = planned.map(() => []);
+  const sizes = planned.map(() => 2);
+  const assigned = new Set<string>();
+  for (let index = 0; index < planned.length; index++) {
+    const old = existing.get(`chunk_${index}`);
+    if (!old || !Array.isArray(old.items)) return planned;
+    for (const previous of old.items) {
+      const id = previous?.question?.id;
+      const next = desired.get(id);
+      if (!next || assigned.has(id) || sizes[index] + next.size > maxChunkBytes) continue;
+      groups[index].push(next.item);
+      sizes[index] += next.size;
+      assigned.add(id);
+    }
+  }
+  for (const [id, next] of desired) {
+    if (assigned.has(id)) continue;
+    let destination = -1;
+    for (let index = groups.length - 1; index >= 0; index--) {
+      if (sizes[index] + next.size <= maxChunkBytes) { destination = index; break; }
+    }
+    if (destination < 0) return planned;
+    groups[destination].push(next.item);
+    sizes[destination] += next.size;
+    assigned.add(id);
+  }
+  // The canonical state and compatibility mirror still advertise the same contiguous count.
+  return assigned.size === desired.size ? groups : planned;
+}
+
 async function syncVaultOverflowChunks(
   uid: string,
   chunks: SavedWord[][],
@@ -1256,10 +1303,11 @@ async function syncVaultOverflowChunks(
   }
   if (!isActiveAuthenticatedOwner(uid)) throw new Error('Inactive vault owner');
   const existingById = new Map(existingSnap.docs.map(item => [item.id, item.data()]));
+  const stableChunks = preserveVaultChunkMembership(chunks, existingById);
   const batch = writeBatch(db);
   let hasOps = false;
 
-  chunks.forEach((items, index) => {
+  stableChunks.forEach((items, index) => {
     const id = `chunk_${index}`;
     if (vaultChunkPayloadMatches(existingById.get(id), index, items)) return;
     batch.set(doc(chunksCol, id), {
