@@ -185,7 +185,7 @@ export function mergeDailyTargetStates(
       targetQuestions,
       questionsSolvedToday: Math.max(local.questionsSolvedToday, cloud.questionsSolvedToday),
       isRewardClaimed: Boolean(local.isRewardClaimed || cloud.isRewardClaimed),
-      lastUpdated: Math.max(local.lastUpdated || 0, cloud.lastUpdated || 0, Date.now()),
+      lastUpdated: Math.max(local.lastUpdated || 0, cloud.lastUpdated || 0),
       ...(configUpdatedAt !== undefined ? { configUpdatedAt } : {}),
     };
   }
@@ -196,7 +196,7 @@ export function mergeDailyTargetStates(
       targetQuestions,
       questionsSolvedToday: local.questionsSolvedToday,
       isRewardClaimed: local.isRewardClaimed,
-      lastUpdated: Math.max(local.lastUpdated || 0, Date.now()),
+      lastUpdated: local.lastUpdated || 0,
       ...(configUpdatedAt !== undefined ? { configUpdatedAt } : {}),
     };
   }
@@ -207,7 +207,7 @@ export function mergeDailyTargetStates(
       targetQuestions,
       questionsSolvedToday: cloud.questionsSolvedToday,
       isRewardClaimed: cloud.isRewardClaimed,
-      lastUpdated: Math.max(cloud.lastUpdated || 0, Date.now()),
+      lastUpdated: cloud.lastUpdated || 0,
       ...(configUpdatedAt !== undefined ? { configUpdatedAt } : {}),
     };
   }
