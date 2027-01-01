@@ -1048,6 +1048,43 @@ export async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, fal
   }
 }
 
+// Firestore SDK mutations are not cancelled by a caller-side timeout.
+// Retain the original promise until it actually settles; never enqueue a second
+// identical mutation (or a conflicting newer one) merely because a UI wait expired.
+class FirestoreWaitTimeoutError extends Error {
+  constructor(label: string, timeoutMs: number) {
+    super(`${label} timed out after ${timeoutMs}ms (SDK operation may still be pending)`);
+    this.name = 'FirestoreWaitTimeoutError';
+  }
+}
+
+const sdkWriteFlights = new Map<string, { signature: string; promise: Promise<void> }>();
+
+async function awaitTrackedSdkWrite(
+  key: string,
+  signature: string,
+  start: () => Promise<void>,
+  timeoutMs: number,
+  label: string
+): Promise<void> {
+  const existing = sdkWriteFlights.get(key);
+  if (existing) {
+    await withStrictTimeout(existing.promise, timeoutMs, label);
+    if (existing.signature === signature) return;
+    // A genuinely newer payload must wait until the previous mutation settles.
+    return awaitTrackedSdkWrite(key, signature, start, timeoutMs, label);
+  }
+  const promise = Promise.resolve().then(start);
+  const flight = { signature, promise };
+  sdkWriteFlights.set(key, flight);
+  const release = () => {
+    if (sdkWriteFlights.get(key) === flight) sdkWriteFlights.delete(key);
+  };
+  // Both branches handle settlement, including when callers already timed out.
+  promise.then(release, release);
+  return withStrictTimeout(promise, timeoutMs, label);
+}
+
 // In-memory write tracking & per-UID serialization queue to prevent out-of-order overwrites
 const lastSavedPayloadMap = new Map<string, string>();
 const lastSavedVaultSigMap = new Map<string, string>();
@@ -1083,6 +1120,8 @@ async function runTransactionWithRetry<T>(
       return await withStrictTimeout(runTransaction(db, fn), timeoutMs, operationName);
     } catch (err) {
       lastError = err;
+      // Caller timeout is not an SDK failure; the original operation may still commit.
+      if (err instanceof FirestoreWaitTimeoutError) throw err;
       const isRetryable =
         isFirestoreTransactionConflictError(err) || isFirestoreTransientNetworkError(err);
       if (!isRetryable || attempt === maxAttempts) {
@@ -1113,10 +1152,23 @@ async function setDocWithConflictRetry(
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
-      await withStrictTimeout(setDoc(ref, payload, { merge: true }), timeoutMs, operationName);
+      const ownerUid = ref.path.startsWith('users/') ? ref.path.split('/')[1] : auth.currentUser?.uid;
+      const signature = stableStringify({ ...payload, updatedAt: 0 });
+      await awaitTrackedSdkWrite(
+        `merged:${ref.path}`,
+        signature,
+        async () => {
+          if (!ownerUid || !isActiveAuthenticatedOwner(ownerUid)) throw new Error('Inactive write owner');
+          await setDoc(ref, payload, { merge: true });
+        },
+        timeoutMs,
+        operationName
+      );
       return;
     } catch (err) {
       lastError = err;
+      // Caller timeout is not an SDK failure; the original operation may still commit.
+      if (err instanceof FirestoreWaitTimeoutError) throw err;
       const isRetryable =
         isFirestoreTransactionConflictError(err) || isFirestoreTransientNetworkError(err);
       if (!isRetryable || attempt === maxAttempts) {
@@ -1203,7 +1255,8 @@ async function syncVaultOverflowChunks(
   }
 
   if (hasOps) {
-    await withStrictTimeout(batch.commit(), 10000, 'syncVaultOverflowChunks');
+    // The enclosing tracked canonical operation owns the actual SDK promise.
+    await batch.commit();
   }
 }
 
@@ -1245,21 +1298,28 @@ async function writeCanonicalVaultState(
   tombstones: VaultRemovalTombstone[]
 ): Promise<void> {
   if (!isActiveAuthenticatedOwner(uid)) return;
-  const vaultStateRef = doc(db, 'users', uid, 'vault_state', 'main');
-  const hadPriorChunks = overflowChunks.length === 0 && (latestCloudVaultMap.get(uid)?.length || 0) > 100;
-  if (overflowChunks.length > 0 || hadPriorChunks) {
-    await syncVaultOverflowChunks(uid, overflowChunks, hadPriorChunks);
-  }
-  const canonicalPayload = sanitizeForFirestore({
-    items: inlineSlice,
-    tombstones: sanitizeTombstones(tombstones),
-    totalCount: compactedVault.length,
-    chunkCount: overflowChunks.length,
-    updatedAt: Date.now(),
-  });
-  await withStrictTimeout(
-    setDoc(vaultStateRef, canonicalPayload, { merge: true }),
-    15000,
+  const signature = stableStringify({ inlineSlice, overflowChunks, tombstones, totalCount: compactedVault.length });
+  await awaitTrackedSdkWrite(
+    `canonicalVault:${uid}`,
+    signature,
+    async () => {
+      if (!isActiveAuthenticatedOwner(uid)) throw new Error('Inactive vault owner');
+      const vaultStateRef = doc(db, 'users', uid, 'vault_state', 'main');
+      const hadPriorChunks = overflowChunks.length === 0 && (latestCloudVaultMap.get(uid)?.length || 0) > 100;
+      if (overflowChunks.length > 0 || hadPriorChunks) {
+        await syncVaultOverflowChunks(uid, overflowChunks, hadPriorChunks);
+      }
+      if (!isActiveAuthenticatedOwner(uid)) throw new Error('Inactive vault owner');
+      const canonicalPayload = sanitizeForFirestore({
+        items: inlineSlice,
+        tombstones: sanitizeTombstones(tombstones),
+        totalCount: compactedVault.length,
+        chunkCount: overflowChunks.length,
+        updatedAt: Date.now(),
+      });
+      await setDoc(vaultStateRef, canonicalPayload, { merge: true });
+    },
+    25000,
     'writeCanonicalVaultState'
   );
 }
@@ -1887,7 +1947,7 @@ const LEGACY_RECOVERY_FLAG_PREFIX = 'vocabclash_dc_legacy_recovered_v1_';
 function withStrictTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => {
-      reject(new Error(`${label} timed out after ${timeoutMs}ms`));
+      reject(new FirestoreWaitTimeoutError(label, timeoutMs));
     }, timeoutMs);
     promise.then(
       (val) => {
