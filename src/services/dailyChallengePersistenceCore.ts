@@ -183,6 +183,7 @@ export function createDailyChallengeCoordinator(
   const sanitize = <T>(val: T): T => (adapter.sanitizePayload ? adapter.sanitizePayload(val) : val);
 
   const inFlightFetchMap = new Map<string, Promise<DailyChallengeFetchResult>>();
+  const inFlightBackfillMap = new Map<string, Promise<DailyChallengeBackfillResult>>();
   const readCacheMap = new Map<string, ReadCacheEntry>();
   const knownCanonicalDatesMap = new Map<string, Set<string>>();
   const knownHistoryMap = new Map<string, DailyChallengeAttempt[]>();
@@ -208,11 +209,13 @@ export function createDailyChallengeCoordinator(
     if (uid) {
       readCacheMap.delete(uid);
       inFlightFetchMap.delete(uid);
+      inFlightBackfillMap.delete(uid);
       knownCanonicalDatesMap.delete(uid);
       knownHistoryMap.delete(uid);
     } else {
       readCacheMap.clear();
       inFlightFetchMap.clear();
+      inFlightBackfillMap.clear();
       knownCanonicalDatesMap.clear();
       knownHistoryMap.clear();
     }
@@ -440,64 +443,79 @@ export function createDailyChallengeCoordinator(
       };
     }
 
-    const batchLimit = Math.max(1, opts.maxBatch ?? backfillBatchLimit);
-    // Prioritize newest missing dates first so the 30-day report stabilizes immediately
-    const prioritized = [...missingAll].sort((a, b) => b.date.localeCompare(a.date));
-    const batch = prioritized.slice(0, batchLimit);
-    const remainingAfterBatch = Math.max(0, prioritized.length - batch.length);
+    const existingBackfill = inFlightBackfillMap.get(uid);
+    if (existingBackfill) {
+      return existingBackfill;
+    }
 
-    let written = 0;
-    let skippedExisting = 0;
-    const failedDates: string[] = [];
+    const runBackfill = async (): Promise<DailyChallengeBackfillResult> => {
+      const batchLimit = Math.max(1, opts.maxBatch ?? backfillBatchLimit);
+      // Prioritize newest missing dates first so the 30-day report stabilizes immediately
+      const prioritized = [...missingAll].sort((a, b) => b.date.localeCompare(a.date));
+      const batch = prioritized.slice(0, batchLimit);
+      const remainingAfterBatch = Math.max(0, prioritized.length - batch.length);
 
-    for (const att of batch) {
-      try {
-        const outcome = await adapter.runTransaction(async (tx) => {
-          const existing = await tx.getCanonicalDay(uid, att.date);
-          if (existing) {
-            return 'exists' as const;
+      let written = 0;
+      let skippedExisting = 0;
+      const failedDates: string[] = [];
+
+      for (const att of batch) {
+        try {
+          const outcome = await adapter.runTransaction(async (tx) => {
+            const existing = await tx.getCanonicalDay(uid, att.date);
+            if (existing) {
+              return 'exists' as const;
+            }
+            const payload = sanitize(
+              buildCanonicalDayPayload(uid, att, {
+                lpAwarded: (att.rankPointsAwarded || 0) > 0,
+                rankPointsAwarded: att.rankPointsAwarded || 0,
+                userEmail: att.userEmail || adapter.getCurrentEmail?.() || null,
+                nowMs: now(),
+              })
+            );
+            tx.setCanonicalDay(uid, att.date, payload);
+            return 'written' as const;
+          });
+
+          canonicalDateSet.add(att.date);
+          if (outcome === 'written') {
+            written++;
+          } else {
+            skippedExisting++;
           }
-          const payload = sanitize(
-            buildCanonicalDayPayload(uid, att, {
-              lpAwarded: (att.rankPointsAwarded || 0) > 0,
-              rankPointsAwarded: att.rankPointsAwarded || 0,
-              userEmail: att.userEmail || adapter.getCurrentEmail?.() || null,
-              nowMs: now(),
-            })
-          );
-          tx.setCanonicalDay(uid, att.date, payload);
-          return 'written' as const;
-        });
-
-        canonicalDateSet.add(att.date);
-        if (outcome === 'written') {
-          written++;
-        } else {
-          skippedExisting++;
+        } catch (err) {
+          console.warn(`[Daily Challenge Backfill] Failed for ${uid}/${att.date}:`, err);
+          failedDates.push(att.date);
         }
-      } catch (err) {
-        console.warn(`[Daily Challenge Backfill] Failed for ${uid}/${att.date}:`, err);
-        failedDates.push(att.date);
       }
-    }
 
-    const completed = failedDates.length === 0 && remainingAfterBatch === 0;
-    if (completed && opts.markLegacyRecoveryWhenComplete && options.markLegacyRecoveryDone) {
-      options.markLegacyRecoveryDone(uid);
-    }
+      const completed = failedDates.length === 0 && remainingAfterBatch === 0;
+      if (completed && opts.markLegacyRecoveryWhenComplete && options.markLegacyRecoveryDone) {
+        options.markLegacyRecoveryDone(uid);
+      }
 
-    if (written > 0) {
-      invalidateCache(uid);
-    }
+      if (written > 0) {
+        invalidateCache(uid);
+      }
 
-    return {
-      attempted: batch.length,
-      written,
-      skippedExisting,
-      failedDates,
-      remainingCount: remainingAfterBatch + failedDates.length,
-      completed,
+      return {
+        attempted: batch.length,
+        written,
+        skippedExisting,
+        failedDates,
+        remainingCount: remainingAfterBatch + failedDates.length,
+        completed,
+      };
     };
+
+    const backfillPromise = runBackfill().finally(() => {
+      if (inFlightBackfillMap.get(uid) === backfillPromise) {
+        inFlightBackfillMap.delete(uid);
+      }
+    });
+    inFlightBackfillMap.set(uid, backfillPromise);
+    return backfillPromise;
   }
 
   /**

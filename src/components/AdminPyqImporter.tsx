@@ -38,6 +38,7 @@ import {
   Swords,
   Trash2,
   Bell,
+  Link2,
 } from 'lucide-react';
 import { ADS_ENABLED, ADSENSE_CLIENT_ID, ADSENSE_BANNER_SLOT, ADSENSE_INTERSTITIAL_SLOT } from '../services/adSenseService';
 import { ADMOB_ENABLED } from '../services/adMobService';
@@ -47,6 +48,7 @@ import { questionBankEngine } from '../services/questionBankEngine';
 import { AdminPyqQualityReview } from './AdminPyqQualityReview';
 import { AdminQuestionEditModal } from './AdminQuestionEditModal';
 import { AdminNotificationSender } from './AdminNotificationSender';
+import { AdminChallengeGenerator } from './admin/AdminChallengeGenerator';
 import { 
   publishApprovedQuestionsToFirestore, 
   deduplicateAndMigrateQuestionBank, 
@@ -85,13 +87,14 @@ interface AdminPyqImporterProps {
   onClose: () => void;
   onOpenArticles?: () => void;
   onOpenAnalytics?: () => void;
+  onOpenShareableChallenge?: (token: string) => void;
 }
 
-export const AdminPyqImporter: React.FC<AdminPyqImporterProps> = ({ userEmail, onClose, onOpenArticles, onOpenAnalytics }) => {
+export const AdminPyqImporter: React.FC<AdminPyqImporterProps> = ({ userEmail, onClose, onOpenArticles, onOpenAnalytics, onOpenShareableChallenge }) => {
   const isAdmin = isUserAdmin(userEmail) || (typeof window !== 'undefined' && window.location.hostname === 'localhost');
 
   // Navigation mode
-  const [adminView, setAdminView] = useState<'importer' | 'health' | 'explorer' | 'simulation' | 'quality_review' | 'notifications'>('health');
+  const [adminView, setAdminView] = useState<'importer' | 'health' | 'explorer' | 'simulation' | 'quality_review' | 'notifications' | 'challenge'>('health');
 
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [jsonText, setJsonText] = useState<string>('');
@@ -384,8 +387,8 @@ export const AdminPyqImporter: React.FC<AdminPyqImporterProps> = ({ userEmail, o
         durationMs: result.durationMs,
       });
 
-      // Refresh runtime cache
-      await questionBankEngine.refreshFromFirestore(true);
+      // Refresh runtime cache incrementally (avoids unnecessary full question_bank download)
+      await questionBankEngine.refreshAfterPublish();
       setHealthData(questionBankEngine.getCloudVsRuntimeCounts());
     } catch (err: any) {
       setErrorMessage(`Backfill error: ${err?.message || 'Failed to backfill.'}`);
@@ -1052,6 +1055,18 @@ export const AdminPyqImporter: React.FC<AdminPyqImporterProps> = ({ userEmail, o
             >
               <Bell className="w-3.5 h-3.5" />
               Push Alerts
+            </button>
+
+            <button
+              onClick={() => setAdminView('challenge')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shrink-0 whitespace-nowrap ${
+                adminView === 'challenge'
+                  ? 'bg-orange-500 text-slate-950 shadow-md'
+                  : 'bg-slate-800 text-slate-300 hover:text-white'
+              }`}
+            >
+              <Link2 className="w-3.5 h-3.5" />
+              5-Q Challenge
             </button>
 
             {onOpenArticles && (
@@ -3115,6 +3130,20 @@ export const AdminPyqImporter: React.FC<AdminPyqImporterProps> = ({ userEmail, o
         {/* VIEW 5: ADMIN MANUAL PUSH NOTIFICATIONS */}
         {adminView === 'notifications' && (
           <AdminNotificationSender />
+        )}
+
+        {/* VIEW 6: ADMIN-ONLY 5-QUESTION CHALLENGE LINK GENERATOR */}
+        {adminView === 'challenge' && (
+          <AdminChallengeGenerator
+            onPreviewChallenge={
+              onOpenShareableChallenge
+                ? (token) => {
+                    onClose();
+                    onOpenShareableChallenge(token);
+                  }
+                : undefined
+            }
+          />
         )}
       </div>
 

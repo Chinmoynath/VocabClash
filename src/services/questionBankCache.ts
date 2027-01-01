@@ -5,11 +5,64 @@ export const QUESTION_BANK_CACHE_STORE_NAME = 'kv';
 export const QUESTION_BANK_CACHE_SCHEMA_VERSION = 1;
 
 export const QUESTION_BANK_FRESH_TTL_MS = 10 * 60 * 1000; // 10 minutes
-export const QUESTION_BANK_FULL_RECONCILE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+export const QUESTION_BANK_MANIFEST_CHECK_TTL_MS = 10 * 60 * 1000; // 10 minutes throttle for manifest version checks
+export const QUESTION_BANK_FULL_RECONCILE_TTL_MS = 24 * 60 * 60 * 1000; // Legacy fallback only (when server manifest does not exist yet)
+export const QUESTION_BANK_MANIFEST_SCHEMA_VERSION = 1;
+export const QUESTION_BANK_MANIFEST_MAX_TOMBSTONES = 100;
+export const QUESTION_BANK_MANIFEST_MAX_RECENT_CHANGES = 100;
+export const QUESTION_BANK_MANIFEST_COLLECTION = 'question_bank_meta';
+export const QUESTION_BANK_MANIFEST_DOC_ID = 'manifest';
+
+export type QuestionBankManifestOperation =
+  | 'bootstrap'
+  | 'publish'
+  | 'edit'
+  | 'hide'
+  | 'restore'
+  | 'delete'
+  | 'batch_delete'
+  | 'enrich'
+  | 'dedupe'
+  | 'purge';
+
+export interface QuestionBankDeletionTombstone {
+  id: string;
+  version: number;
+  deletedAt: number;
+}
+
+export interface QuestionBankRecentChange {
+  id: string;
+  version: number;
+  updatedAt: number;
+}
+
+export interface QuestionBankManifest {
+  schemaVersion: number;
+  version: number;
+  updatedAt: number;
+  docCount?: number;
+  minIncrementalVersion: number;
+  fullReconcileRequiredVersion?: number;
+  lastOperation?: QuestionBankManifestOperation;
+  recentChanges?: QuestionBankRecentChange[];
+  recentDeletedIds?: QuestionBankDeletionTombstone[];
+}
+
+export type QuestionBankManifestFetchResult =
+  | { status: 'ok'; manifest: QuestionBankManifest }
+  | { status: 'missing' }
+  | { status: 'unavailable'; reason?: string };
 
 export interface QuestionBankCacheMeta {
   schemaVersion: number;
   manifestVersion: number;
+  syncedManifestVersion?: number;
+  manifestUpdatedAt?: number;
+  lastManifestCheckAt?: number;
+  pendingManifestVersion?: number;
+  syncInProgress?: boolean;
+  sourceMode?: 'manifest' | 'legacy';
   lastFetchedAt: number;
   lastSyncedUpdatedAt: number;
   lastFullReconcileAt: number;

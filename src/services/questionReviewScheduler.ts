@@ -2,7 +2,15 @@ import { Question, QuestionCategory } from '../types';
 import { db, auth, isActiveAuthenticatedOwner } from './firebaseService';
 import { collection, doc, writeBatch, getDocs, query, where, orderBy, limit, startAfter, DocumentData, QueryDocumentSnapshot } from 'firebase/firestore';
 import { syncHistoryWithReviewStates, setHistoryAuthUid } from '../utils/questionHistoryManager';
-import { safeGetLocalStorage, safeSetLocalStorage } from '../utils/safeStorage';
+import { safeGetLocalStorage, safeSetLocalStorage, safeRemoveLocalStorage } from '../utils/safeStorage';
+import {
+  loadReviewCursorFromCache,
+  loadReviewStatesFromCache,
+  mergeReviewStateEntry,
+  removeReviewStatesFromCache,
+  saveReviewCursorToCache,
+  saveReviewStatesToCache,
+} from './reviewStateCache';
 
 export type ReviewLevel = 'new' | 'learning' | 'familiar' | 'strong' | 'mastered';
 export type ReviewGrade = 'again' | 'hard' | 'good' | 'easy';
@@ -62,6 +70,11 @@ class QuestionReviewScheduler {
   private isReconciling: boolean = false;
   private listenersAttached: boolean = false;
   private lastCloudCursorByUid: Map<string, number> = new Map();
+  private idbHydrationPromiseByScope: Map<string, Promise<void>> = new Map();
+  private idbAvailableByScope: Map<string, boolean> = new Map();
+  private localSaveTimer: any = null;
+  private localStorageQuotaWarned: boolean = false;
+  private inFlightHydrateByUid: Map<string, Promise<number>> = new Map();
 
   public init() {
     if (this.initialized) return;
@@ -69,6 +82,12 @@ class QuestionReviewScheduler {
     this.performLegacyMigration();
     this.setupLifecycleListeners();
     this.initialized = true;
+    // Non-blocking IndexedDB hydration + safe one-time migration off localStorage
+    this.ensureIndexedDBHydrated(this.currentAuthUid).catch(() => {});
+  }
+
+  private getScopeKey(uid: string | null = this.currentAuthUid): string {
+    return uid ? uid : 'guest';
   }
 
   private getStorageKey(): string {
@@ -90,16 +109,85 @@ class QuestionReviewScheduler {
     const prev = this.getCloudCursor(uid);
     const next = Math.max(prev, cursorMs);
     this.lastCloudCursorByUid.set(uid, next);
-    safeSetLocalStorage(`${STORAGE_KEY_REVIEW_CURSOR_PREFIX}_${uid}`, String(next));
+    saveReviewCursorToCache(uid, next).then((ok) => {
+      // Only fall back to localStorage cursor if IndexedDB write failed
+      if (!ok) {
+        safeSetLocalStorage(`${STORAGE_KEY_REVIEW_CURSOR_PREFIX}_${uid}`, String(next));
+      }
+    });
+  }
+
+  private ensureIndexedDBHydrated(uid: string | null): Promise<void> {
+    if (typeof window === 'undefined') return Promise.resolve();
+    const scopeKey = this.getScopeKey(uid);
+    const existing = this.idbHydrationPromiseByScope.get(scopeKey);
+    if (existing) return existing;
+
+    const promise = (async () => {
+      const [idbStates, idbCursor] = await Promise.all([
+        loadReviewStatesFromCache(scopeKey),
+        uid ? loadReviewCursorFromCache(uid) : Promise.resolve(0),
+      ]);
+
+      // Abort if user switched mid-hydration
+      if (this.getScopeKey(this.currentAuthUid) !== scopeKey) return;
+
+      if (uid && idbCursor > 0) {
+        const prev = this.lastCloudCursorByUid.get(uid) || 0;
+        if (idbCursor > prev) {
+          this.lastCloudCursorByUid.set(uid, idbCursor);
+        }
+      }
+
+      let mergedAnyFromIdb = false;
+      if (Array.isArray(idbStates) && idbStates.length > 0) {
+        for (const item of idbStates) {
+          if (item && item.memoryKey) {
+            const k = item.memoryKey.toLowerCase().trim();
+            const merged = mergeReviewStateEntry(this.reviewStates.get(k), item);
+            this.reviewStates.set(k, merged);
+            mergedAnyFromIdb = true;
+          }
+        }
+      }
+
+      // If we have local states (e.g. migrated from localStorage), persist them safely to IndexedDB
+      // and ONLY remove our own oversized localStorage key once IndexedDB confirms durability.
+      if (this.reviewStates.size > 0) {
+        const snapshot = Array.from(this.reviewStates.values());
+        const savedOk = await saveReviewStatesToCache(scopeKey, snapshot);
+        if (savedOk) {
+          this.idbAvailableByScope.set(scopeKey, true);
+          this.localStorageQuotaWarned = false;
+          // Remove only our own review-states key to reclaim localStorage quota (never clearAll!)
+          safeRemoveLocalStorage(this.getStorageKey());
+          if (uid && this.lastCloudCursorByUid.get(uid)) {
+            await saveReviewCursorToCache(uid, this.lastCloudCursorByUid.get(uid)!);
+          }
+        } else {
+          this.idbAvailableByScope.set(scopeKey, false);
+        }
+      } else {
+        // Test IDB availability lazily only on first real save
+      }
+
+      if (mergedAnyFromIdb && this.reviewStates.size > 0) {
+        syncHistoryWithReviewStates(Array.from(this.reviewStates.values()));
+      }
+    })();
+
+    this.idbHydrationPromiseByScope.set(scopeKey, promise);
+    return promise;
   }
 
   private setupLifecycleListeners() {
     if (this.listenersAttached || typeof window === 'undefined') return;
     this.listenersAttached = true;
 
-    // 1. Visibility change: flush pending on hide, throttled reconcile on show
+    // 1. Visibility change: flush pending local & cloud writes on hide, throttled reconcile on show
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') {
+        this.flushLocalSave();
         this.flushCloudSync().catch(() => {});
       } else if (document.visibilityState === 'visible') {
         if (this.currentAuthUid) {
@@ -110,6 +198,7 @@ class QuestionReviewScheduler {
 
     // 2. Page / App hide
     window.addEventListener('pagehide', () => {
+      this.flushLocalSave();
       this.flushCloudSync().catch(() => {});
     });
 
@@ -125,7 +214,8 @@ class QuestionReviewScheduler {
     window.addEventListener('online', () => {
       this.flushCloudSync().catch(() => {});
       if (this.currentAuthUid && document.visibilityState !== 'hidden') {
-        this.reconcileWithCloud(this.currentAuthUid, Date.now() - this.lastReconcileTime > 15000).catch(() => {});
+        const force = this.lastReconcileTime > 0 && Date.now() - this.lastReconcileTime > 30000;
+        this.reconcileWithCloud(this.currentAuthUid, force).catch(() => {});
       }
     });
   }
@@ -443,15 +533,47 @@ class QuestionReviewScheduler {
     }
   }
 
-  private saveToLocalStorage() {
-    if (typeof window === 'undefined') return;
-    try {
-      if (!window.localStorage) return;
-      const array = Array.from(this.reviewStates.values());
-      localStorage.setItem(this.getStorageKey(), JSON.stringify(array));
-    } catch (e) {
-      console.warn('Failed to save review states to localStorage:', e);
+  private flushLocalSave() {
+    if (this.localSaveTimer) {
+      clearTimeout(this.localSaveTimer);
+      this.localSaveTimer = null;
     }
+    this.saveToLocalStorage(true);
+  }
+
+  private saveToLocalStorage(immediate: boolean = false) {
+    if (typeof window === 'undefined') return;
+    if (!immediate) {
+      if (this.localSaveTimer) clearTimeout(this.localSaveTimer);
+      this.localSaveTimer = setTimeout(() => {
+        this.localSaveTimer = null;
+        this.saveToLocalStorage(true);
+      }, 250);
+      return;
+    }
+
+    const scopeKey = this.getScopeKey(this.currentAuthUid);
+    const snapshot = Array.from(this.reviewStates.values());
+    saveReviewStatesToCache(scopeKey, snapshot).then((ok) => {
+      if (ok) {
+        this.idbAvailableByScope.set(scopeKey, true);
+        this.localStorageQuotaWarned = false;
+        // Clean up only our own legacy localStorage copy after verified IDB write
+        safeRemoveLocalStorage(this.getStorageKey());
+        return;
+      }
+      this.idbAvailableByScope.set(scopeKey, false);
+      // Fallback to localStorage only when IndexedDB is unavailable/failed
+      try {
+        if (!window.localStorage) return;
+        localStorage.setItem(this.getStorageKey(), JSON.stringify(snapshot));
+      } catch (e) {
+        if (!this.localStorageQuotaWarned) {
+          this.localStorageQuotaWarned = true;
+          console.warn('Failed to save review states (IndexedDB unavailable and localStorage quota reached):', e);
+        }
+      }
+    });
   }
 
   // Migration from legacy mastery data (vocabclash_pyq_mastery_v2)
@@ -580,6 +702,11 @@ class QuestionReviewScheduler {
       clearTimeout(this.syncTimer);
       this.syncTimer = null;
     }
+    if (this.localSaveTimer) {
+      clearTimeout(this.localSaveTimer);
+      this.localSaveTimer = null;
+    }
+    const prevUid = this.currentAuthUid;
     this.pendingSyncKeys.clear();
     this.reviewStates.clear();
     this.sessionOrdinal = 0;
@@ -588,22 +715,24 @@ class QuestionReviewScheduler {
     this.currentAuthUid = null;
     this.initialized = false;
     this.lastReconcileTime = 0;
+    this.localStorageQuotaWarned = false;
+    this.idbHydrationPromiseByScope.clear();
+    this.inFlightHydrateByUid.clear();
     if (typeof window !== 'undefined') {
-      try {
-        if (window.localStorage) {
-          localStorage.removeItem(STORAGE_KEY_REVIEWS_PREFIX);
-        }
-      } catch (e) {
-        console.warn('Failed to clear review states from localStorage:', e);
+      safeRemoveLocalStorage(STORAGE_KEY_REVIEWS_PREFIX);
+      if (prevUid) {
+        safeRemoveLocalStorage(`${STORAGE_KEY_REVIEWS_PREFIX}_${prevUid}`);
+        removeReviewStatesFromCache(prevUid).catch(() => {});
       }
+      removeReviewStatesFromCache('guest').catch(() => {});
     }
   }
 
-  // Hydrate user progress from Firestore subcollection on login or user switch
+  // Hydrate user progress from IndexedDB + Firestore subcollection on login or user switch
   public setAuthUser(uid: string | null) {
     setHistoryAuthUid(uid);
     if (this.currentAuthUid && !uid) {
-      // Authenticated user logged out: clean memory and localStorage
+      // Authenticated user logged out: clean memory and scoped review cache (never clear all localStorage!)
       this.reset();
       return;
     }
@@ -620,13 +749,28 @@ class QuestionReviewScheduler {
 
   /**
    * Incremental & paginated cloud hydration for review_progress subcollection.
-   * Uses persisted updatedAt cursor when local states already exist so resume reconciles
-   * fetch ONLY changed records instead of scanning all 500-doc pages.
+   * Awaits IndexedDB hydration first so the persisted updatedAt cursor prevents
+   * falling back to a full 500-doc scan when localStorage is full.
    */
   public async hydrateUserProgressFromCloud(uid: string): Promise<number> {
     if (!isActiveAuthenticatedOwner(uid)) return 0;
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return 0;
+    const existingFlight = this.inFlightHydrateByUid.get(uid);
+    if (existingFlight) return existingFlight;
+
+    const task = this._executeHydrateUserProgressFromCloud(uid).finally(() => {
+      if (this.inFlightHydrateByUid.get(uid) === task) {
+        this.inFlightHydrateByUid.delete(uid);
+      }
+    });
+    this.inFlightHydrateByUid.set(uid, task);
+    return task;
+  }
+
+  private async _executeHydrateUserProgressFromCloud(uid: string): Promise<number> {
     try {
+      await this.ensureIndexedDBHydrated(uid);
+      if (!isActiveAuthenticatedOwner(uid)) return 0;
       const colRef = collection(db, 'users', uid, 'review_progress');
       const cursorMs = this.getCloudCursor(uid);
       const useIncremental = cursorMs > 0 && this.reviewStates.size > 0;

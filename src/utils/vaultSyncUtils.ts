@@ -554,4 +554,61 @@ export function computeVaultSignature(vault: SavedWord[]): string {
     .join('|');
 }
 
+export function computeVaultTombstonesSignature(tombstones: VaultRemovalTombstone[]): string {
+  if (!Array.isArray(tombstones) || tombstones.length === 0) return 'empty';
+  return tombstones
+    .map((t) => `${t?.id || ''}:${t?.scope || ''}:${t?.removedAt || 0}`)
+    .sort()
+    .join('|');
+}
+
+export function buildVaultChunksMetaKey(
+  chunkCount: number,
+  totalCount: number,
+  updatedAt: number
+): string {
+  return `${Number(chunkCount) || 0}:${Number(totalCount) || 0}:${Number(updatedAt) || 0}`;
+}
+
+export function shouldFetchVaultChunksForSnapshot(params: {
+  chunkCount: number;
+  hasPendingWrites: boolean;
+  metaKey: string;
+  lastFetchedMetaKey: string | null;
+  hasCachedItems: boolean;
+}): boolean {
+  if ((Number(params.chunkCount) || 0) <= 0) return false;
+  if (params.hasPendingWrites) return false;
+  if (params.hasCachedItems && params.lastFetchedMetaKey === params.metaKey) return false;
+  return true;
+}
+
+export const VAULT_AUTO_HEAL_COOLDOWN_MS = 30_000;
+
+export function shouldTriggerVaultAutoHeal(params: {
+  uid: string;
+  mergedSig: string;
+  cloudCompactedSig: string;
+  vaultNeedsHealing?: boolean;
+  inFlight: boolean;
+  lastAttempt: { uid: string; sig: string; at: number } | null;
+  now?: number;
+  cooldownMs?: number;
+}): boolean {
+  const needsHeal = Boolean(params.vaultNeedsHealing || params.mergedSig !== params.cloudCompactedSig);
+  if (!needsHeal) return false;
+  if (params.inFlight) return false;
+  const now = params.now ?? Date.now();
+  const cooldownMs = params.cooldownMs ?? VAULT_AUTO_HEAL_COOLDOWN_MS;
+  if (
+    params.lastAttempt &&
+    params.lastAttempt.uid === params.uid &&
+    params.lastAttempt.sig === params.mergedSig &&
+    now - params.lastAttempt.at < cooldownMs
+  ) {
+    return false;
+  }
+  return true;
+}
+
 export { sanitizeVaultItem, sanitizeVaultList, isItemSaved, isItemMistake };

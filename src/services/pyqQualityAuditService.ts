@@ -13,7 +13,14 @@ import { db, auth, handleFirestoreError, OperationType, isFirestoreQuotaExhauste
 import { Question } from '../types';
 import { QuestionQualityResult, QualityAuditStats, UserQuestionReport } from '../types/pyqQuality';
 import { validateQuestionBatchQuality, validateQuestionQuality } from './pyqQualityValidator';
-import { fetchPublishedQuestionBank, fetchCanonicalQuestionFromFirestore, sanitizeForFirestore, permanentlyDeleteAdminQuestion, saveAdminQuestionEdit } from './pyqFirestoreService';
+import {
+  fetchPublishedQuestionBank,
+  fetchCanonicalQuestionFromFirestore,
+  sanitizeForFirestore,
+  permanentlyDeleteAdminQuestion,
+  saveAdminQuestionEdit,
+  publishQuestionBankManifestUpdate,
+} from './pyqFirestoreService';
 import { questionBankEngine } from './questionBankEngine';
 import { generateCanonicalQuestionId } from '../utils/questionFingerprint';
 
@@ -320,6 +327,7 @@ class PyqQualityAuditService {
       }
 
       const idToken = await currentUser.getIdToken(true);
+      const operationId = `op_qr_${targetDocId}_${Date.now()}`.slice(0, 128);
       const response = await fetch('/api/admin/publish-questions', {
         method: 'POST',
         headers: {
@@ -328,13 +336,26 @@ class PyqQualityAuditService {
         },
         body: JSON.stringify({
           merge: true,
+          operation: 'publish',
+          operationId,
           questions: [payload],
         }),
       });
 
-      if (!response.ok) {
-        const errJson = await response.json().catch(() => ({}));
-        throw new Error(errJson?.error || `Publish failed with HTTP status ${response.status}`);
+      const resJson = await response.json().catch(() => ({}));
+      if (!response.ok || resJson?.success === false) {
+        throw new Error(resJson?.error || `Publish failed with HTTP status ${response.status}`);
+      }
+
+      if (
+        resJson?.manifestUpdated !== true &&
+        resJson?.manifestStatus !== 'missing' &&
+        resJson?.manifestStatus !== 'permission_denied'
+      ) {
+        await publishQuestionBankManifestUpdate({
+          operation: 'publish',
+          changedIds: [targetDocId],
+        });
       }
 
       // Update linked user reports in Firestore by updating status to 'resolved' (preserving history)

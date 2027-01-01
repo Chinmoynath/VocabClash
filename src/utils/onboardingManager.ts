@@ -403,7 +403,9 @@ export function isRouteBypassingOnboarding(
   return (
     rawPath.startsWith('/admin') ||
     rawPath.startsWith('/articles') ||
+    rawPath.startsWith('/challenge') ||
     rawHash.includes('admin-') ||
+    rawHash.startsWith('#/challenge') ||
     rawPath.includes('/pyq-drill') ||
     rawPath.includes('/mistake-vault') ||
     rawPath.includes('/ranks') ||

@@ -79,6 +79,7 @@ import {
 import {
   clearLocalVaultForSignOut,
   clearVaultRemovalTombstone,
+  compactVaultForCloud,
   computeVaultSignature,
   getVaultPrimaryStorageKey,
   getVaultTombstonesStorageKey,
@@ -87,6 +88,7 @@ import {
   readLocalVaultCache,
   readVaultTombstones,
   recordVaultRemovalTombstone,
+  shouldTriggerVaultAutoHeal,
   writeLocalVaultCache,
   writeVaultTombstones
 } from './utils/vaultSyncUtils';
@@ -95,6 +97,10 @@ import {
   safeSetLocalStorage,
   safeRemoveLocalStorage,
 } from './utils/safeStorage';
+import {
+  shouldForceOnlineReconcile,
+  shouldRunResumeReconcile,
+} from './utils/resumeSyncGuard';
 import { 
   auth, 
   saveUserDataToFirestore, 
@@ -196,6 +202,16 @@ import { AdminPyqImporter } from './components/AdminPyqImporter';
 import { UserStatsModal } from './components/UserStatsModal';
 import { OfflineWarningModal } from './components/OfflineWarningModal';
 import { SeoPublicPage } from './components/SeoPublicPage';
+import { ShareableChallengeView } from './components/ShareableChallengeView';
+import {
+  extractChallengeTokenFromLocation,
+  extractSafeUtmParams,
+  type SafeUtmParams,
+} from './services/shareableChallengeService';
+import {
+  isYearWiseSupportedForExamSelection,
+  parseValidExamYear,
+} from './services/yearWisePyqProgress';
 import { SEO_PAGES } from './data/seoContentData';
 import { updatePageSeo } from './utils/seoMetaManager';
 import { isAppBackgrounded, subscribeAppLifecycle } from './utils/appLifecycleManager';
@@ -720,6 +736,7 @@ function getVirtualRouteDetails(params: {
   activeArticleSlug?: string | null;
   isViewingArticlesIndex?: boolean;
   isViewingTop100?: boolean;
+  activeChallengeToken?: string | null;
   showAdminArticles?: boolean;
   matchState: MatchState | null;
   isMatchmaking: boolean;
@@ -766,6 +783,13 @@ function getVirtualRouteDetails(params: {
     return {
       page_path: '/top-100',
       page_title: 'Top 100 High-Yield Vocabulary',
+    };
+  }
+
+  if (params.activeChallengeToken) {
+    return {
+      page_path: `/challenge/${encodeURIComponent(params.activeChallengeToken)}`,
+      page_title: '5-Question PYQ Vocab Challenge',
     };
   }
 
@@ -866,6 +890,12 @@ export default function App() {
   const lastVaultTabSyncAtMapRef = useRef<Map<string, number>>(new Map());
   const vaultSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const vaultRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const vaultHealInFlightRef = useRef<boolean>(false);
+  const lastVaultHealAttemptRef = useRef<{ uid: string; sig: string; at: number } | null>(null);
+  const lastCloudSnapshotAtRef = useRef<{ uid: string; at: number } | null>(null);
+  const lastResumeReconcileAtRef = useRef<{ uid: string; at: number } | null>(null);
+  const resumeReconcileInFlightRef = useRef<boolean>(false);
+  const vaultBackgroundFlushInFlightRef = useRef<boolean>(false);
 
   // VIP / Premium Subscription state & tri-state entitlement tracker
   const initialSubscriptionResolutionRef = useRef(resolveInitialSubscriptionEntitlement());
@@ -1067,33 +1097,37 @@ export default function App() {
   }, []);
 
   // Persistent PYQ Practice Filters (Persists across tabs, sessions, and cloud devices)
-  const [practiceFilters, setPracticeFilters] = useState<{ category: QuestionCategory | 'mixed'; exam: ExamType; subExams?: ExamType[] }>(() => {
+  const [practiceFilters, setPracticeFilters] = useState<{ category: QuestionCategory | 'mixed'; exam: ExamType; subExams?: ExamType[]; year?: number | null }>(() => {
     if (typeof window !== 'undefined') {
       try {
-        const saved = localStorage.getItem('vocabclash_pyq_filter_pref') || localStorage.getItem('vocabclash_pyq_filter_preferences_v1');
+        const saved = localStorage.getItem('vocabclash_pyq_filter_preferences_v1') || localStorage.getItem('vocabclash_pyq_filter_pref');
         if (saved) {
           const parsed = JSON.parse(saved);
           if (parsed && (parsed.category || parsed.exam)) {
             const normalized = normalizeSubExamSelection(parsed.exam || 'ALL', Array.isArray(parsed.subExams) ? parsed.subExams : undefined);
+            const yearSupported = isYearWiseSupportedForExamSelection(normalized.canonicalExam, normalized.subExams);
             return {
               category: parsed.category || 'mixed',
               exam: normalized.canonicalExam,
               subExams: normalized.subExams,
+              year: yearSupported ? parseValidExamYear(parsed.year) : null,
             };
           }
         }
       } catch {}
     }
-    return { category: 'mixed', exam: 'ALL', subExams: [] };
+    return { category: 'mixed', exam: 'ALL', subExams: [], year: null };
   });
 
   const handleSelectExam = (newExam: ExamType) => {
     const normalized = normalizeSubExamSelection(newExam, deriveSubExamsFromExamType(newExam));
     setSelectedExam(normalized.canonicalExam);
+    const yearSupported = isYearWiseSupportedForExamSelection(normalized.canonicalExam, normalized.subExams);
     const nextFilters = {
       ...practiceFilters,
       exam: normalized.canonicalExam,
       subExams: normalized.subExams,
+      year: yearSupported ? (practiceFilters.year ?? null) : null,
     };
     setPracticeFilters(nextFilters);
     try {
@@ -1115,12 +1149,24 @@ export default function App() {
     }
   };
 
-  const handleUpdatePracticeFilter = (newCat: QuestionCategory | 'mixed', newExam: ExamType, newSubExams?: ExamType[]) => {
+  const handleUpdatePracticeFilter = (
+    newCat: QuestionCategory | 'mixed',
+    newExam: ExamType,
+    newSubExams?: ExamType[],
+    newYear?: number | null
+  ) => {
     const normalized = normalizeSubExamSelection(newExam, newSubExams);
+    const yearSupported = isYearWiseSupportedForExamSelection(normalized.canonicalExam, normalized.subExams);
+    const nextYear = !yearSupported
+      ? null
+      : newYear !== undefined
+      ? parseValidExamYear(newYear)
+      : parseValidExamYear(practiceFilters.year);
     const nextFilters = {
       category: newCat,
       exam: normalized.canonicalExam,
       subExams: normalized.subExams,
+      year: nextYear,
     };
     setPracticeFilters(nextFilters);
     setSelectedExam(normalized.canonicalExam);
@@ -1281,6 +1327,46 @@ export default function App() {
     }
     return false;
   });
+  const [activeChallengeToken, setActiveChallengeToken] = useState<string | null>(() => {
+    if (typeof window !== 'undefined') {
+      return extractChallengeTokenFromLocation(window.location.pathname, window.location.hash);
+    }
+    return null;
+  });
+  const [challengeUtmParams, setChallengeUtmParams] = useState<SafeUtmParams>(() => {
+    if (typeof window !== 'undefined') {
+      return extractSafeUtmParams(window.location.search);
+    }
+    return {};
+  });
+  const openShareableChallenge = useCallback((token: string) => {
+    setActiveChallengeToken(token);
+    setIsViewingTop100(false);
+    setIsViewingArticlesIndex(false);
+    setActiveArticleSlug(null);
+    setActiveSeoSlug(null);
+    if (typeof window !== 'undefined') {
+      try {
+        const nextUrl = `/challenge/${encodeURIComponent(token)}${window.location.search || ''}`;
+        window.history.pushState(null, '', nextUrl);
+      } catch {
+        // ignore history error
+      }
+    }
+  }, []);
+  const closeShareableChallenge = useCallback((navigateTab?: 'arena' | 'practice') => {
+    setActiveChallengeToken(null);
+    if (navigateTab) {
+      setCurrentTab(navigateTab);
+    }
+    if (typeof window !== 'undefined' && window.location.pathname.toLowerCase().startsWith('/challenge')) {
+      try {
+        window.history.replaceState(null, '', navigateTab === 'practice' ? '/pyq-drill' : '/');
+      } catch {
+        // ignore
+      }
+    }
+  }, []);
   const [friendLobbyInitialCode, setFriendLobbyInitialCode] = useState<string>('');
   const [forfeitNotice, setForfeitNotice] = useState<string | null>(null);
   const [showAdminImporter, setShowAdminImporter] = useState<boolean>(() => {
@@ -1391,13 +1477,27 @@ export default function App() {
       // 4b. Standalone Top 100 Route (/top-100 or #/top-100)
       if (rawPath === '/top-100' || rawPath === '/top-100/' || hash === '#/top-100') {
         setIsViewingTop100(true);
+        setActiveChallengeToken(null);
         setIsViewingArticlesIndex(false);
         setActiveArticleSlug(null);
         setActiveSeoSlug(null);
         return;
       }
 
-      // Clear article & standalone Top 100 views if navigating away
+      // 4c. Shareable 5-Question Vocab Challenge Route (/challenge/:token or #/challenge/:token)
+      const detectedChallengeToken = extractChallengeTokenFromLocation(window.location.pathname, window.location.hash);
+      if (detectedChallengeToken) {
+        setActiveChallengeToken(detectedChallengeToken);
+        setChallengeUtmParams(extractSafeUtmParams(window.location.search));
+        setIsViewingTop100(false);
+        setIsViewingArticlesIndex(false);
+        setActiveArticleSlug(null);
+        setActiveSeoSlug(null);
+        return;
+      }
+
+      // Clear article, standalone Top 100 & challenge views if navigating away
+      setActiveChallengeToken(null);
       setIsViewingTop100(false);
       setIsViewingArticlesIndex(false);
       setActiveArticleSlug(null);
@@ -1440,14 +1540,15 @@ export default function App() {
       activeArticleSlug,
       isViewingArticlesIndex,
       isViewingTop100,
+      activeChallengeToken,
       showAdminArticles,
       matchState,
       isMatchmaking,
       currentTab,
     });
 
-    // Synchronize browser history URL if switching views inside the SPA
-    if (!activeSeoSlug && !activeArticleSlug && !isViewingArticlesIndex && !showAdminArticles && window.location.pathname !== route.page_path) {
+    // Synchronize browser history URL if switching views inside the SPA (never overwrite /challenge or strip UTMs)
+    if (!activeChallengeToken && !activeSeoSlug && !activeArticleSlug && !isViewingArticlesIndex && !showAdminArticles && window.location.pathname !== route.page_path) {
       try {
         window.history.replaceState(null, '', route.page_path);
       } catch {
@@ -1462,13 +1563,16 @@ export default function App() {
       initializeAnalyticsUserType();
     }
 
-    // Safely fire virtual page_view (analyticsService deduplicates identical successive paths)
+    // Safely fire virtual page_view (analyticsService deduplicates identical successive paths; preserve UTMs on challenge URLs)
+    const locationUrl = activeChallengeToken
+      ? window.location.href
+      : window.location.origin + route.page_path;
     trackPageView(
       route.page_path,
       route.page_title,
-      window.location.origin + route.page_path
+      locationUrl
     );
-  }, [currentTab, activeSeoSlug, activeArticleSlug, isViewingArticlesIndex, isViewingTop100, showAdminArticles, Boolean(matchState), isMatchmaking]);
+  }, [currentTab, activeSeoSlug, activeArticleSlug, isViewingArticlesIndex, isViewingTop100, activeChallengeToken, showAdminArticles, Boolean(matchState), isMatchmaking]);
 
   // Track current main tab for smart cold-launch routing
   useEffect(() => {
@@ -1871,6 +1975,9 @@ export default function App() {
           if (activeAuthUidRef.current !== user.uid) {
             console.log(`[Sync] Stale cloud data response ignored for inactive UID: ${user.uid} (active is: ${activeAuthUidRef.current})`);
             return;
+          }
+          if (fetchResult.status === 'FOUND') {
+            lastResumeReconcileAtRef.current = { uid: user.uid, at: Date.now() };
           }
 
           const cloudData = fetchResult.data;
@@ -2893,6 +3000,7 @@ export default function App() {
         console.warn('[Sync] Ignored stale real-time cloud data for:', listenerUid);
         return;
       }
+      lastCloudSnapshotAtRef.current = { uid: listenerUid, at: Date.now() };
       if (cloudData.subscription && activeAuthUidRef.current === listenerUid && currentUser.uid === listenerUid) {
         clearSubscriptionTimeoutRelease();
         const manualEntitlement = resolveManualEntitlement(listenerUid, currentUser.email);
@@ -2943,10 +3051,24 @@ export default function App() {
             clearLegacy: true,
           });
         }
+        const mergedCompactedSig = computeVaultSignature(compactVaultForCloud(mergedVault));
+        const cloudCompactedSig = computeVaultSignature(compactVaultForCloud(cloudData.savedWords));
         if (
-          cloudData.vaultNeedsHealing ||
-          computeVaultSignature(mergedVault) !== computeVaultSignature(cloudData.savedWords)
+          shouldTriggerVaultAutoHeal({
+            uid: listenerUid,
+            mergedSig: mergedCompactedSig,
+            cloudCompactedSig,
+            vaultNeedsHealing: cloudData.vaultNeedsHealing,
+            inFlight: vaultHealInFlightRef.current,
+            lastAttempt: lastVaultHealAttemptRef.current,
+          })
         ) {
+          vaultHealInFlightRef.current = true;
+          lastVaultHealAttemptRef.current = {
+            uid: listenerUid,
+            sig: mergedCompactedSig,
+            at: Date.now(),
+          };
           saveVaultToFirestore(listenerUid, mergedVault, tombstones, currentUser, {
             explicitVaultMutation: vaultExplicitMutationRef.current,
           })
@@ -2957,6 +3079,9 @@ export default function App() {
             })
             .catch(() => {
               vaultDirtyRef.current = true;
+            })
+            .finally(() => {
+              vaultHealInFlightRef.current = false;
             });
         }
       }
@@ -3085,24 +3210,34 @@ export default function App() {
   useEffect(() => {
     if (!currentUser || currentUser.uid === 'default_user') return;
 
-    let lastReconcileTime = 0;
-    const RECONCILE_THROTTLE_MS = 90000; // 90s throttle (onSnapshot handles real-time foreground updates)
-
     const performReconcile = async (force: boolean = false) => {
-      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-      if (!force && typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      const uid = currentUser.uid;
       const now = Date.now();
-      if (!force && now - lastReconcileTime < RECONCILE_THROTTLE_MS) {
+      const lastReconcileAt = lastResumeReconcileAtRef.current?.uid === uid ? lastResumeReconcileAtRef.current.at : 0;
+      const lastSnapshotAt = lastCloudSnapshotAtRef.current?.uid === uid ? lastCloudSnapshotAtRef.current.at : 0;
+      if (
+        !shouldRunResumeReconcile({
+          uid,
+          lastReconcileAt,
+          lastSnapshotAt,
+          inFlight: resumeReconcileInFlightRef.current,
+          force,
+          online: typeof navigator === 'undefined' ? true : navigator.onLine !== false,
+          hidden: typeof document === 'undefined' ? false : document.visibilityState === 'hidden',
+          now,
+        })
+      ) {
         return;
       }
-      lastReconcileTime = now;
+      resumeReconcileInFlightRef.current = true;
+      lastResumeReconcileAtRef.current = { uid, at: now };
       console.log('[Sync] Resume trigger detected -> checking cloud state...');
 
       try {
-        const freshCloud = await fetchUserDataFromFirestore(currentUser.uid, 4500);
+        const freshCloud = await fetchUserDataFromFirestore(uid, 4500);
         // ACTIVE-UID GUARD: Verify that this UID is still the active authenticated user
-        if (!currentUser?.uid || activeAuthUidRef.current !== currentUser.uid) {
-          console.log('[Sync] Stale resume reconcile ignored for inactive UID:', currentUser?.uid);
+        if (!currentUser?.uid || activeAuthUidRef.current !== uid) {
+          console.log('[Sync] Stale resume reconcile ignored for inactive UID:', uid);
           return;
         }
         if (freshCloud) {
@@ -3278,11 +3413,23 @@ export default function App() {
                 clearLegacy: true,
               });
             }
-            const needsPush =
-              vaultDirtyRef.current ||
-              Boolean(freshCloud.vaultNeedsHealing) ||
-              computeVaultSignature(mergedVault) !== computeVaultSignature(freshCloud.savedWords);
-            if (needsPush) {
+            const mergedCompactedSig = computeVaultSignature(compactVaultForCloud(mergedVault));
+            const cloudCompactedSig = computeVaultSignature(compactVaultForCloud(freshCloud.savedWords));
+            const shouldHealVault = shouldTriggerVaultAutoHeal({
+              uid: currentUser.uid,
+              mergedSig: mergedCompactedSig,
+              cloudCompactedSig,
+              vaultNeedsHealing: freshCloud.vaultNeedsHealing,
+              inFlight: vaultHealInFlightRef.current,
+              lastAttempt: lastVaultHealAttemptRef.current,
+            });
+            if (vaultDirtyRef.current || shouldHealVault) {
+              vaultHealInFlightRef.current = true;
+              lastVaultHealAttemptRef.current = {
+                uid: currentUser.uid,
+                sig: mergedCompactedSig,
+                at: Date.now(),
+              };
               saveVaultToFirestore(currentUser.uid, mergedVault, tombstones, currentUser, {
                 explicitVaultMutation: vaultExplicitMutationRef.current,
               })
@@ -3291,12 +3438,17 @@ export default function App() {
                 })
                 .catch(() => {
                   vaultDirtyRef.current = true;
+                })
+                .finally(() => {
+                  vaultHealInFlightRef.current = false;
                 });
             }
           }
         }
       } catch (err) {
         console.warn('[Sync] Reconcile notice:', err);
+      } finally {
+        resumeReconcileInFlightRef.current = false;
       }
     };
 
@@ -3305,10 +3457,12 @@ export default function App() {
         !currentUser?.uid ||
         activeAuthUidRef.current !== currentUser.uid ||
         !vaultDirtyRef.current ||
-        vaultHydratedUidRef.current !== currentUser.uid
+        vaultHydratedUidRef.current !== currentUser.uid ||
+        vaultBackgroundFlushInFlightRef.current
       ) {
         return;
       }
+      vaultBackgroundFlushInFlightRef.current = true;
       const tombstones = readVaultTombstones(currentUser.uid);
       saveVaultToFirestore(currentUser.uid, savedWordsRef.current, tombstones, currentUser, {
         explicitVaultMutation: vaultExplicitMutationRef.current,
@@ -3318,7 +3472,10 @@ export default function App() {
             vaultDirtyRef.current = false;
           }
         })
-        .catch(() => {});
+        .catch(() => {})
+        .finally(() => {
+          vaultBackgroundFlushInFlightRef.current = false;
+        });
     };
 
     // 1. Web visibilitychange
@@ -3351,8 +3508,13 @@ export default function App() {
     window.addEventListener('pagehide', handlePageHide);
     window.addEventListener('storage', handleStorageSync);
 
-    // 3. Online event (throttle reconnect reconciles > 15s)
-    const handleOnline = () => performReconcile(Date.now() - lastReconcileTime > 15000);
+    // 3. Online event (do NOT force right after mount when lastReconcileAt is 0)
+    const handleOnline = () => {
+      const lastReconcileAt = lastResumeReconcileAtRef.current?.uid === currentUser.uid
+        ? lastResumeReconcileAtRef.current.at
+        : 0;
+      performReconcile(shouldForceOnlineReconcile(lastReconcileAt));
+    };
     window.addEventListener('online', handleOnline);
 
     // 4. Capacitor AppState change (for native Android app resume from background)
@@ -3432,17 +3594,34 @@ export default function App() {
               clearLegacy: true,
             });
           }
+          const mergedCompactedSig = computeVaultSignature(compactVaultForCloud(merged));
+          const cloudCompactedSig = computeVaultSignature(compactVaultForCloud(res.data.savedWords));
           if (
-            res.data.vaultNeedsHealing ||
-            computeVaultSignature(merged) !== computeVaultSignature(res.data.savedWords)
+            shouldTriggerVaultAutoHeal({
+              uid,
+              mergedSig: mergedCompactedSig,
+              cloudCompactedSig,
+              vaultNeedsHealing: res.data.vaultNeedsHealing,
+              inFlight: vaultHealInFlightRef.current,
+              lastAttempt: lastVaultHealAttemptRef.current,
+            })
           ) {
+            vaultHealInFlightRef.current = true;
+            lastVaultHealAttemptRef.current = {
+              uid,
+              sig: mergedCompactedSig,
+              at: Date.now(),
+            };
             saveVaultToFirestore(uid, merged, mergedTombstones, currentUser, {
               explicitVaultMutation: vaultExplicitMutationRef.current,
             })
               .then(() => {
                 vaultDirtyRef.current = false;
               })
-              .catch(() => {});
+              .catch(() => {})
+              .finally(() => {
+                vaultHealInFlightRef.current = false;
+              });
           }
         }
       })
@@ -4815,6 +4994,7 @@ export default function App() {
       if (activeSeoSlug) { setActiveSeoSlug(null); return; }
       if (isViewingArticlesIndex) { setIsViewingArticlesIndex(false); return; }
       if (isViewingTop100) { setIsViewingTop100(false); return; }
+      if (activeChallengeToken) { closeShareableChallenge('arena'); return; }
 
       // Active Drill
       if (practiceCustomQueue || activeSscTop100Category) {
@@ -4859,7 +5039,7 @@ export default function App() {
     showStreakModal, showStatsModal, showAppGuideModal, showTourModal, showPlayModeModal,
     showFriendLobbyModal, showOfflineWarningModal, showDueRevisionModal, showPlayStoreReviewModal,
     showAdminArticles, showAdminImporter, showAdminPushModal, showBattleAnalytics, showSscTop100CompletionModal,
-    activeAiQuestion, activeArticleSlug, activeSeoSlug, isViewingArticlesIndex, isViewingTop100,
+    activeAiQuestion, activeArticleSlug, activeSeoSlug, isViewingArticlesIndex, isViewingTop100, activeChallengeToken, closeShareableChallenge,
     practiceCustomQueue, activeSscTop100Category, isMatchmaking, matchState, currentTab, player.id
   ]);
 
@@ -5306,6 +5486,24 @@ export default function App() {
               />
             </ErrorBoundary>
           )
+        ) : activeChallengeToken ? (
+          /* Shareable 5-Question Vocab Challenge Deep Link View (Guest-Instant, No Onboarding Gate) */
+          <ErrorBoundary
+            componentName="5-Question Vocab Challenge"
+            onReset={() => closeShareableChallenge('arena')}
+          >
+            <ShareableChallengeView
+              token={activeChallengeToken}
+              utmParams={challengeUtmParams}
+              isGuest={!currentUser || Boolean(currentUser.isAnonymous)}
+              bookmarkedIds={bookmarkedIds}
+              onBookmarkQuestion={handleBookmarkQuestion}
+              onContinuePyqPractice={() => closeShareableChallenge('practice')}
+              onOpenSignIn={() => setShowProfileModal(true)}
+              onOpenFreshChallenge={(newToken) => openShareableChallenge(newToken)}
+              onExitChallenge={() => closeShareableChallenge('arena')}
+            />
+          </ErrorBoundary>
         ) : isViewingTop100 ? (
           /* Standalone Top 100 High-Yield Vocabulary Page */
           <ErrorBoundary
@@ -5392,6 +5590,14 @@ export default function App() {
                     }).catch(() => {});
                   }
                 }}
+                pyqFilterCategory={practiceFilters.category}
+                pyqFilterExam={practiceFilters.exam}
+                pyqFilterSubExams={practiceFilters.subExams}
+                pyqFilterYear={practiceFilters.year ?? null}
+                onContinuePyqYearDrill={({ category: cat, exam: ex, subExams: subs, year }) => {
+                  handleUpdatePracticeFilter(cat, ex, subs, year);
+                  handleNavigateTab('practice', { skipAdBreak: true });
+                }}
               />
             )}
 
@@ -5406,6 +5612,7 @@ export default function App() {
                 category={practiceFilters.category}
                 exam={practiceFilters.exam}
                 subExams={practiceFilters.subExams}
+                year={practiceFilters.year ?? null}
                 onFilterChange={handleUpdatePracticeFilter}
                 onUpdatePyqScore={handleUpdatePyqScore}
                 onBookmarkQuestion={handleBookmarkQuestion}
@@ -5417,6 +5624,12 @@ export default function App() {
                 onSolveQuestion={handleRecordQuestionSolved}
                 onRecordMistake={handleRecordMistake}
                 bookmarkedIds={bookmarkedIds}
+                onStartYearMistakesDrill={(questions, title) => {
+                  setActiveSscTop100Category(null);
+                  setPracticeCustomBadge('YEAR MISTAKES');
+                  setPracticeModeBannerTitle(title);
+                  setPracticeCustomQueue(questions);
+                }}
                 isPremium={subscription.isPremium}
                 isAdmin={isUserAdmin(currentUser?.email)}
                 currentUser={currentUser}
@@ -6129,6 +6342,7 @@ export default function App() {
               window.history.pushState(null, '', '/admin/analytics');
             }
           }}
+          onOpenShareableChallenge={openShareableChallenge}
         />
       )}
 

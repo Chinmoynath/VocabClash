@@ -86,17 +86,21 @@ import {
 import { validateProperEmail } from '../utils/emailValidator';
 import {
   VaultRemovalTombstone,
+  buildVaultChunksMetaKey,
   compactVaultForCloud,
   computeVaultSignature,
+  computeVaultTombstonesSignature,
   estimateUtf8Bytes,
   mergeTombstones,
   mergeVaultLists,
   sanitizeTombstones,
   sanitizeVaultList,
   selectInlineVaultSlice,
+  shouldFetchVaultChunksForSnapshot,
   splitVaultIntoChunks,
 } from '../utils/vaultSyncUtils';
 import { safeGetLocalStorage } from '../utils/safeStorage';
+import { readReviewMetaFlag, writeReviewMetaFlag } from './reviewStateCache';
 
 // Suppress internal Firestore connection retry & offline warnings
 try {
@@ -387,6 +391,9 @@ export function handleFirestoreError(error: unknown, operationType: OperationTyp
 
 // Initial connection test (warms up Firestore transport on boot and checks offline config)
 export async function testFirestoreConnection(): Promise<void> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return;
+  }
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
@@ -1200,6 +1207,11 @@ async function syncVaultOverflowChunks(
   }
 }
 
+const lastVaultChunksCacheByUid = new Map<string, { metaKey: string; items: SavedWord[] }>();
+const inFlightUserFetchMap = new Map<string, Promise<ProfileFetchResult>>();
+const legacyRecoveryDoneMemorySet = new Set<string>();
+const legacyRecoveryFlagHydratedSet = new Set<string>();
+
 async function fetchVaultOverflowChunks(uid: string): Promise<SavedWord[]> {
   if (!isActiveAuthenticatedOwner(uid)) return [];
   try {
@@ -1350,6 +1362,7 @@ export async function saveVaultToFirestore(
       latestCloudVaultMap.set(uid, compactedVault);
       latestCloudTombstonesMap.set(uid, mergedTombstones);
       lastSavedVaultSigMap.set(uid, computeVaultSignature(compactedVault));
+      lastVaultChunksCacheByUid.delete(uid);
     } catch (err) {
       if (!isActiveAuthenticatedOwner(uid) && isFirestorePermissionDeniedError(err)) {
         return;
@@ -1987,18 +2000,33 @@ const dailyChallengeCoordinator = createDailyChallengeCoordinator(
   },
   {
     isLegacyRecoveryDone(uid) {
+      if (legacyRecoveryDoneMemorySet.has(uid)) return true;
       if (typeof window === 'undefined') return false;
       try {
-        return localStorage.getItem(`${LEGACY_RECOVERY_FLAG_PREFIX}${uid}`) === 'done';
-      } catch {
-        return false;
+        if (localStorage.getItem(`${LEGACY_RECOVERY_FLAG_PREFIX}${uid}`) === 'done') {
+          legacyRecoveryDoneMemorySet.add(uid);
+          return true;
+        }
+      } catch {}
+      // Lazy non-blocking check in IndexedDB so quota-exhausted localStorage never loops forever
+      if (!legacyRecoveryFlagHydratedSet.has(uid)) {
+        legacyRecoveryFlagHydratedSet.add(uid);
+        readReviewMetaFlag(`${LEGACY_RECOVERY_FLAG_PREFIX}${uid}`).then((val) => {
+          if (val === 'done') {
+            legacyRecoveryDoneMemorySet.add(uid);
+          }
+        }).catch(() => {});
       }
+      return false;
     },
     markLegacyRecoveryDone(uid) {
+      legacyRecoveryDoneMemorySet.add(uid);
       if (typeof window === 'undefined') return;
       try {
         localStorage.setItem(`${LEGACY_RECOVERY_FLAG_PREFIX}${uid}`, 'done');
       } catch {}
+      // Mirror to IndexedDB so it survives reloads even when localStorage is full
+      writeReviewMetaFlag(`${LEGACY_RECOVERY_FLAG_PREFIX}${uid}`, 'done').catch(() => {});
     },
   }
 );
@@ -2019,6 +2047,10 @@ export function clearDailyChallengeFirestoreState(uid?: string): void {
   dailyChallengeCoordinator.clearUserState(uid);
   if (uid) {
     latestCloudDailyChallengeMap.delete(uid);
+    lastVaultChunksCacheByUid.delete(uid);
+    inFlightUserFetchMap.delete(uid);
+    legacyRecoveryDoneMemorySet.delete(uid);
+    legacyRecoveryFlagHydratedSet.delete(uid);
     const prefix = `${uid}_`;
     dailyChallengeReviewCacheMap.forEach((_val, key) => {
       if (key.startsWith(prefix)) {
@@ -2027,6 +2059,10 @@ export function clearDailyChallengeFirestoreState(uid?: string): void {
     });
   } else {
     latestCloudDailyChallengeMap.clear();
+    lastVaultChunksCacheByUid.clear();
+    inFlightUserFetchMap.clear();
+    legacyRecoveryDoneMemorySet.clear();
+    legacyRecoveryFlagHydratedSet.clear();
     dailyChallengeReviewCacheMap.clear();
   }
 }
@@ -2401,6 +2437,22 @@ export async function fetchUserDataWithStatus(
   timeoutMs: number = 8000
 ): Promise<ProfileFetchResult> {
   if (!isActiveAuthenticatedOwner(uid)) return { status: 'ERROR_OR_TIMEOUT', data: null };
+  const existingFlight = inFlightUserFetchMap.get(uid);
+  if (existingFlight) return existingFlight;
+
+  const flight = _fetchUserDataWithStatusImpl(uid, timeoutMs).finally(() => {
+    if (inFlightUserFetchMap.get(uid) === flight) {
+      inFlightUserFetchMap.delete(uid);
+    }
+  });
+  inFlightUserFetchMap.set(uid, flight);
+  return flight;
+}
+
+async function _fetchUserDataWithStatusImpl(
+  uid: string,
+  timeoutMs: number = 8000
+): Promise<ProfileFetchResult> {
   const path = `users/${uid}`;
   
   try {
@@ -2495,7 +2547,20 @@ export async function fetchUserDataWithStatus(
 
       let chunkItems: SavedWord[] = [];
       if (expectedChunkCount > 0) {
-        chunkItems = await fetchVaultOverflowChunks(uid);
+        const metaKey = buildVaultChunksMetaKey(
+          expectedChunkCount,
+          Number(vaultStateData?.totalCount || data.vaultTotalCount || canonicalVault.length || 0),
+          Number(vaultStateData?.updatedAt || data.updatedAt || 0)
+        );
+        const sharedChunkCache = lastVaultChunksCacheByUid.get(uid);
+        if (sharedChunkCache && sharedChunkCache.metaKey === metaKey && sharedChunkCache.items.length > 0) {
+          chunkItems = sharedChunkCache.items;
+        } else {
+          chunkItems = await fetchVaultOverflowChunks(uid);
+          if (chunkItems.length > 0) {
+            lastVaultChunksCacheByUid.set(uid, { metaKey, items: chunkItems });
+          }
+        }
       }
 
       let resolvedCloudVault = mergeVaultLists(rootVault, canonicalVault, cloudTombstones);
@@ -2616,6 +2681,9 @@ export function subscribeToUserCloudData(
   try {
     const userDocRef = doc(db, 'users', uid);
     const vaultStateRef = doc(db, 'users', uid, 'vault_state', 'main');
+    let lastFetchedChunksMetaKey: string | null = null;
+    let cachedChunkItems: SavedWord[] = [];
+    let lastEmittedVaultCompositeSig: string | null = null;
 
     const unsubRoot = onSnapshot(
       userDocRef,
@@ -2673,7 +2741,9 @@ export function subscribeToUserCloudData(
             // Anti-clobber: even if root savedWords shrank or came from an older build without tombstones,
             // merge with canonical knownVault honoring tombstones rather than wiping!
             const combinedVault = mergeVaultLists(sanitizedSnapVault, knownVault, knownTombstones);
+            const isLocalEcho = Boolean(docSnap.metadata?.hasPendingWrites);
             const rootLostItems =
+              !isLocalEcho &&
               combinedVault.length > sanitizedSnapVault.length &&
               (!data.vaultChunkCount || data.vaultChunkCount === 0);
             if (rootLostItems) {
@@ -2724,18 +2794,54 @@ export function subscribeToUserCloudData(
         );
         latestCloudTombstonesMap.set(uid, cloudTombstones);
 
+        const chunkCount = Number(rawState.chunkCount || 0);
+        const totalCount = Number(rawState.totalCount || stateItems.length || 0);
+        const updatedAt = Number(rawState.updatedAt || 0);
+        const metaKey = buildVaultChunksMetaKey(chunkCount, totalCount, updatedAt);
+        const hasPendingWrites = Boolean(vaultSnap.metadata?.hasPendingWrites);
+
         let allItems = stateItems;
-        if (Number(rawState.chunkCount || 0) > 0) {
-          const chunkItems = await fetchVaultOverflowChunks(uid);
-          if (authInstance?.currentUser?.uid !== uid) return;
-          if (chunkItems.length > 0) {
-            allItems = mergeVaultLists(stateItems, chunkItems, cloudTombstones);
+        if (chunkCount > 0) {
+          const sharedChunkCache = lastVaultChunksCacheByUid.get(uid);
+          if (sharedChunkCache && sharedChunkCache.metaKey === metaKey && sharedChunkCache.items.length > 0 && !lastFetchedChunksMetaKey) {
+            cachedChunkItems = sharedChunkCache.items;
+            lastFetchedChunksMetaKey = metaKey;
           }
+          if (
+            shouldFetchVaultChunksForSnapshot({
+              chunkCount,
+              hasPendingWrites,
+              metaKey,
+              lastFetchedMetaKey: lastFetchedChunksMetaKey,
+              hasCachedItems: cachedChunkItems.length > 0,
+            })
+          ) {
+            const chunkItems = await fetchVaultOverflowChunks(uid);
+            if (authInstance?.currentUser?.uid !== uid) return;
+            cachedChunkItems = chunkItems;
+            lastFetchedChunksMetaKey = metaKey;
+            if (chunkItems.length > 0) {
+              lastVaultChunksCacheByUid.set(uid, { metaKey, items: chunkItems });
+            }
+          }
+          if (cachedChunkItems.length > 0) {
+            allItems = mergeVaultLists(stateItems, cachedChunkItems, cloudTombstones);
+          }
+        } else {
+          cachedChunkItems = [];
+          lastFetchedChunksMetaKey = metaKey;
+          lastVaultChunksCacheByUid.delete(uid);
         }
 
         // Apply incoming tombstones to knownVault cleanly
         const merged = mergeVaultLists(allItems, latestCloudVaultMap.get(uid) || [], cloudTombstones);
         latestCloudVaultMap.set(uid, merged);
+
+        const compositeSig = `${computeVaultSignature(merged)}::${computeVaultTombstonesSignature(cloudTombstones)}`;
+        if (compositeSig === lastEmittedVaultCompositeSig) {
+          return;
+        }
+        lastEmittedVaultCompositeSig = compositeSig;
 
         onUpdate({
           uid,

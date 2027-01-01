@@ -6,6 +6,7 @@ import {
   writeBatch,
   setDoc,
   deleteDoc,
+  runTransaction,
   query,
   where,
   orderBy,
@@ -21,6 +22,18 @@ import {
 } from './firebaseService';
 import { Question, QuestionCategory, QuestionOptionDetail, ExamAppearance, QuestionEditHistoryEntry } from '../types';
 import { ImportBatch, AnswerConflictDetails } from '../types/pyqImport';
+import {
+  QUESTION_BANK_MANIFEST_COLLECTION,
+  QUESTION_BANK_MANIFEST_DOC_ID,
+  QUESTION_BANK_MANIFEST_MAX_RECENT_CHANGES,
+  QUESTION_BANK_MANIFEST_MAX_TOMBSTONES,
+  QUESTION_BANK_MANIFEST_SCHEMA_VERSION,
+  type QuestionBankDeletionTombstone,
+  type QuestionBankManifest,
+  type QuestionBankManifestFetchResult,
+  type QuestionBankManifestOperation,
+  type QuestionBankRecentChange,
+} from './questionBankCache';
 import { formatExamTag, normalizeExamDate } from './jsonPyqParser';
 import { 
   computeQuestionFingerprint, 
@@ -281,6 +294,302 @@ export async function fetchPublishedQuestionBankDeltaWithStatus(
 export async function fetchPublishedQuestionBank(): Promise<Question[]> {
   const res = await fetchPublishedQuestionBankWithStatus();
   return res.questions;
+}
+
+/**
+ * Validate and normalize a raw Firestore manifest document into a typed QuestionBankManifest.
+ */
+export function normalizeQuestionBankManifest(raw: any): QuestionBankManifest | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const schemaVersion = Number(raw.schemaVersion);
+  const version = Number(raw.version);
+  if (!Number.isFinite(schemaVersion) || schemaVersion !== QUESTION_BANK_MANIFEST_SCHEMA_VERSION) {
+    return null;
+  }
+  if (!Number.isInteger(version) || version < 1) {
+    return null;
+  }
+  const updatedAt = typeof raw.updatedAt === 'number' && Number.isFinite(raw.updatedAt) ? raw.updatedAt : 0;
+  const minIncrementalVersionRaw = Number(raw.minIncrementalVersion);
+  const minIncrementalVersion =
+    Number.isInteger(minIncrementalVersionRaw) && minIncrementalVersionRaw >= 0
+      ? minIncrementalVersionRaw
+      : 0;
+  const fullReconcileRequiredVersion =
+    typeof raw.fullReconcileRequiredVersion === 'number' && Number.isInteger(raw.fullReconcileRequiredVersion)
+      ? raw.fullReconcileRequiredVersion
+      : undefined;
+  const docCount =
+    typeof raw.docCount === 'number' && Number.isFinite(raw.docCount) && raw.docCount >= 0
+      ? Math.floor(raw.docCount)
+      : undefined;
+
+  const recentChanges: QuestionBankRecentChange[] = Array.isArray(raw.recentChanges)
+    ? raw.recentChanges
+        .filter((item: any) => item && typeof item.id === 'string' && item.id.trim() !== '' && Number.isInteger(Number(item.version)))
+        .map((item: any) => ({
+          id: String(item.id).trim(),
+          version: Number(item.version),
+          updatedAt: typeof item.updatedAt === 'number' ? item.updatedAt : updatedAt,
+        }))
+        .slice(-QUESTION_BANK_MANIFEST_MAX_RECENT_CHANGES)
+    : [];
+
+  const recentDeletedIds: QuestionBankDeletionTombstone[] = Array.isArray(raw.recentDeletedIds)
+    ? raw.recentDeletedIds
+        .filter((item: any) => item && typeof item.id === 'string' && item.id.trim() !== '' && Number.isInteger(Number(item.version)))
+        .map((item: any) => ({
+          id: String(item.id).trim(),
+          version: Number(item.version),
+          deletedAt: typeof item.deletedAt === 'number' ? item.deletedAt : updatedAt,
+        }))
+        .slice(-QUESTION_BANK_MANIFEST_MAX_TOMBSTONES)
+    : [];
+
+  return {
+    schemaVersion: QUESTION_BANK_MANIFEST_SCHEMA_VERSION,
+    version,
+    updatedAt,
+    docCount,
+    minIncrementalVersion,
+    fullReconcileRequiredVersion,
+    lastOperation: typeof raw.lastOperation === 'string' ? (raw.lastOperation as QuestionBankManifestOperation) : undefined,
+    recentChanges,
+    recentDeletedIds,
+  };
+}
+
+/**
+ * Read-only fetch of the small server-controlled question-bank version manifest.
+ * Ordinary learner clients NEVER write metadata.
+ */
+export async function fetchQuestionBankManifestWithStatus(): Promise<QuestionBankManifestFetchResult> {
+  if (isFirestoreQuotaExhausted()) {
+    return { status: 'unavailable', reason: 'quota_exhausted' };
+  }
+  try {
+    const manifestRef = doc(db, QUESTION_BANK_MANIFEST_COLLECTION, QUESTION_BANK_MANIFEST_DOC_ID);
+    const snap = await getDoc(manifestRef);
+    if (!snap.exists()) {
+      return { status: 'missing' };
+    }
+    const parsed = normalizeQuestionBankManifest(snap.data());
+    if (!parsed) {
+      return { status: 'unavailable', reason: 'invalid_manifest' };
+    }
+    return { status: 'ok', manifest: parsed };
+  } catch (err: any) {
+    const code = String(err?.code || '').toLowerCase();
+    const msg = String(err?.message || '').toLowerCase();
+    if (code === 'permission-denied' || msg.includes('missing or insufficient permissions')) {
+      return { status: 'unavailable', reason: 'permission_denied' };
+    }
+    if (code === 'unavailable' || msg.includes('offline')) {
+      return { status: 'unavailable', reason: 'offline' };
+    }
+    return { status: 'unavailable', reason: code || 'fetch_error' };
+  }
+}
+
+/**
+ * Fetch an exact bounded set of changed question_bank documents by ID.
+ * Distinguishes transient read errors (`ok: false`) from genuinely absent docs (`missingIds`).
+ */
+export async function fetchQuestionsByIdsWithStatus(
+  questionIds: string[]
+): Promise<{ questions: Question[]; missingIds: string[]; ok: boolean }> {
+  const uniqueIds = Array.from(new Set(questionIds.map(id => String(id || '').trim()).filter(Boolean)));
+  if (uniqueIds.length === 0) {
+    return { questions: [], missingIds: [], ok: true };
+  }
+  if (isFirestoreQuotaExhausted()) {
+    return { questions: [], missingIds: [], ok: false };
+  }
+
+  const questions: Question[] = [];
+  const missingIds: string[] = [];
+  const CONCURRENCY = 8;
+
+  try {
+    for (let i = 0; i < uniqueIds.length; i += CONCURRENCY) {
+      const batchIds = uniqueIds.slice(i, i + CONCURRENCY);
+      const snaps = await Promise.all(
+        batchIds.map(id => getDoc(doc(db, 'question_bank', id)))
+      );
+      snaps.forEach((snap, idx) => {
+        const requestedId = batchIds[idx];
+        if (!snap.exists()) {
+          missingIds.push(requestedId);
+          return;
+        }
+        const mapped = mapFirestoreDocToQuestion(snap.id, snap.data());
+        if (mapped) {
+          questions.push(mapped);
+        } else {
+          missingIds.push(requestedId);
+        }
+      });
+    }
+    return { questions, missingIds, ok: true };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, 'question_bank');
+    return { questions: [], missingIds: [], ok: false };
+  }
+}
+
+export interface QuestionBankManifestUpdateInput {
+  operation: QuestionBankManifestOperation;
+  changedIds?: string[];
+  deletedIds?: string[];
+  docCount?: number;
+  forceFullReconcile?: boolean;
+  /** Internal override for tests; defaults to Date.now() */
+  now?: number;
+}
+
+/**
+ * Pure deterministic manifest transition used by `publishQuestionBankManifestUpdate`
+ * inside a Firestore transaction (and directly testable in isolated unit tests).
+ *
+ * Keeps `recentChanges` and `recentDeletedIds` strictly bounded to prevent unbounded doc growth.
+ * Whenever tombstones or recent changes overflow, or on bulk operations (`purge`/`dedupe`),
+ * `minIncrementalVersion` advances so older caches safely perform a single controlled full reconcile.
+ */
+export function applyManifestUpdatePure(
+  prevRaw: QuestionBankManifest | null,
+  input: QuestionBankManifestUpdateInput,
+  nowMs: number = input.now ?? Date.now()
+): QuestionBankManifest {
+  const prev = prevRaw && prevRaw.schemaVersion === QUESTION_BANK_MANIFEST_SCHEMA_VERSION ? prevRaw : null;
+  const nextVersion = (prev?.version || 0) + 1;
+
+  const uniqueChangedIds = Array.from(new Set((input.changedIds || []).map(id => String(id || '').trim()).filter(Boolean)));
+  const uniqueDeletedIds = Array.from(new Set((input.deletedIds || []).map(id => String(id || '').trim()).filter(Boolean)));
+  const deletedSetNow = new Set(uniqueDeletedIds);
+
+  let minIncrementalVersion = prev?.minIncrementalVersion ?? 0;
+  let fullReconcileRequiredVersion = prev?.fullReconcileRequiredVersion;
+
+  // Deduplicate existing recent changes, dropping IDs that are overwritten or deleted in this commit
+  const prevChanges = (prev?.recentChanges || []).filter(
+    c => !uniqueChangedIds.includes(c.id) && !deletedSetNow.has(c.id)
+  );
+  const appendedChanges: QuestionBankRecentChange[] = uniqueChangedIds
+    .filter(id => !deletedSetNow.has(id))
+    .map(id => ({ id, version: nextVersion, updatedAt: nowMs }));
+
+  let nextRecentChanges = [...prevChanges, ...appendedChanges];
+  if (nextRecentChanges.length > QUESTION_BANK_MANIFEST_MAX_RECENT_CHANGES) {
+    // Overflow means older incremental change records are evicted; advance floor conservatively.
+    const overflowCount = nextRecentChanges.length - QUESTION_BANK_MANIFEST_MAX_RECENT_CHANGES;
+    const evicted = nextRecentChanges.slice(0, overflowCount);
+    const maxEvictedVer = evicted.reduce((max, item) => Math.max(max, item.version), 0);
+    if (maxEvictedVer > minIncrementalVersion) {
+      minIncrementalVersion = maxEvictedVer;
+    }
+    nextRecentChanges = nextRecentChanges.slice(overflowCount);
+  }
+
+  // Deduplicate tombstones, dropping any ID that was explicitly re-published in this commit
+  const changedSetNow = new Set(uniqueChangedIds);
+  const prevDeleted = (prev?.recentDeletedIds || []).filter(
+    t => !deletedSetNow.has(t.id) && !changedSetNow.has(t.id)
+  );
+  const appendedDeleted: QuestionBankDeletionTombstone[] = uniqueDeletedIds.map(id => ({
+    id,
+    version: nextVersion,
+    deletedAt: nowMs,
+  }));
+
+  let nextRecentDeleted = [...prevDeleted, ...appendedDeleted];
+  if (nextRecentDeleted.length > QUESTION_BANK_MANIFEST_MAX_TOMBSTONES) {
+    const overflowCount = nextRecentDeleted.length - QUESTION_BANK_MANIFEST_MAX_TOMBSTONES;
+    const evicted = nextRecentDeleted.slice(0, overflowCount);
+    const maxEvictedVer = evicted.reduce((max, item) => Math.max(max, item.version), 0);
+    if (maxEvictedVer > minIncrementalVersion) {
+      minIncrementalVersion = maxEvictedVer;
+    }
+    nextRecentDeleted = nextRecentDeleted.slice(overflowCount);
+  }
+
+  if (
+    input.forceFullReconcile ||
+    uniqueChangedIds.length > QUESTION_BANK_MANIFEST_MAX_RECENT_CHANGES ||
+    uniqueDeletedIds.length > QUESTION_BANK_MANIFEST_MAX_TOMBSTONES
+  ) {
+    minIncrementalVersion = nextVersion;
+    fullReconcileRequiredVersion = nextVersion;
+    nextRecentChanges = [];
+    if (uniqueDeletedIds.length > QUESTION_BANK_MANIFEST_MAX_TOMBSTONES || input.forceFullReconcile) {
+      nextRecentDeleted = [];
+    }
+  }
+
+  const nextDocCount =
+    typeof input.docCount === 'number' && Number.isFinite(input.docCount) && input.docCount >= 0
+      ? Math.floor(input.docCount)
+      : prev?.docCount;
+
+  const manifest: QuestionBankManifest = {
+    schemaVersion: QUESTION_BANK_MANIFEST_SCHEMA_VERSION,
+    version: nextVersion,
+    updatedAt: nowMs,
+    minIncrementalVersion,
+    lastOperation: input.operation,
+    recentChanges: nextRecentChanges,
+    recentDeletedIds: nextRecentDeleted,
+  };
+
+  if (typeof nextDocCount === 'number') {
+    manifest.docCount = nextDocCount;
+  }
+  if (typeof fullReconcileRequiredVersion === 'number') {
+    manifest.fullReconcileRequiredVersion = fullReconcileRequiredVersion;
+  }
+
+  return manifest;
+}
+
+/**
+ * Atomically publish a question-bank manifest update AFTER committed admin changes.
+ * Strictly admin-only (never writes metadata from ordinary learner clients).
+ * Fails gracefully if the manifest rule/document has not been migrated yet, without
+ * rolling back already-committed question_bank documents.
+ */
+export async function publishQuestionBankManifestUpdate(
+  input: QuestionBankManifestUpdateInput
+): Promise<{ updated: boolean; version?: number; reason?: string }> {
+  const hasMutations =
+    Boolean(input.forceFullReconcile) ||
+    (input.changedIds && input.changedIds.length > 0) ||
+    (input.deletedIds && input.deletedIds.length > 0);
+  if (!hasMutations) {
+    return { updated: false, reason: 'no_changes' };
+  }
+
+  const currentUser = auth.currentUser;
+  if (!currentUser || !isUserAdmin(currentUser.email)) {
+    return { updated: false, reason: 'unauthorized' };
+  }
+  if (isFirestoreQuotaExhausted()) {
+    return { updated: false, reason: 'quota_exhausted' };
+  }
+
+  try {
+    const manifestRef = doc(db, QUESTION_BANK_MANIFEST_COLLECTION, QUESTION_BANK_MANIFEST_DOC_ID);
+    const nextVersion = await runTransaction(db, async (tx) => {
+      const snap = await tx.get(manifestRef);
+      const prev = snap.exists() ? normalizeQuestionBankManifest(snap.data()) : null;
+      const nextManifest = applyManifestUpdatePure(prev, input, input.now ?? Date.now());
+      tx.set(manifestRef, sanitizeForFirestore(nextManifest));
+      return nextManifest.version;
+    });
+    return { updated: true, version: nextVersion };
+  } catch (err: any) {
+    const code = String(err?.code || 'manifest_update_failed');
+    console.warn(`[QuestionBankManifest] Could not advance manifest after ${input.operation} (${code}):`, err?.message || err);
+    return { updated: false, reason: code };
+  }
 }
 
 /**
@@ -617,6 +926,7 @@ export async function publishApprovedQuestionsToFirestore(
         return { success: true, publishedCount: 0 };
       }
 
+      const operationId = `op_pub_${batch?.batchId || Date.now()}_${Math.random().toString(36).slice(2, 8)}`.slice(0, 128);
       console.log('[Publisher] rest_fetch_start url=/api/admin/publish-questions');
       const restStart = performance.now();
       const abortController = new AbortController();
@@ -631,6 +941,8 @@ export async function publishApprovedQuestionsToFirestore(
           },
           body: JSON.stringify({
             merge: true,
+            operation: 'publish',
+            operationId,
             questions: protectedQuestionsPayload,
             batchMetadata: batch ? sanitizeForFirestore({
               ...batch,
@@ -653,13 +965,31 @@ export async function publishApprovedQuestionsToFirestore(
         console.log(`[Publisher] rest_response_body=`, json);
 
         if (response.ok && json.success) {
-          console.log(`[Publisher] publish_finished via high-speed REST pipeline in ${(performance.now() - restStart).toFixed(2)}ms, publishedCount=${json.publishedCount || protectedQuestionsPayload.length}`);
+          const confirmedPublishedCount = json.publishedCount || protectedQuestionsPayload.length;
+          console.log(`[Publisher] publish_finished via high-speed REST pipeline in ${(performance.now() - restStart).toFixed(2)}ms, publishedCount=${confirmedPublishedCount} manifestUpdated=${Boolean(json.manifestUpdated)} manifestStatus=${json.manifestStatus || 'unknown'}`);
+          // Avoid double-bumping when the server already committed the manifest atomically
+          // or explicitly reported that the manifest rule/doc is not deployed yet.
+          if (
+            json.manifestUpdated !== true &&
+            json.manifestStatus !== 'missing' &&
+            json.manifestStatus !== 'permission_denied'
+          ) {
+            const committedIds = protectedQuestionsPayload
+              .slice(0, confirmedPublishedCount)
+              .map((item: any) => String(item.canonicalQuestionId || item.id || '').trim())
+              .filter(Boolean);
+            await publishQuestionBankManifestUpdate({
+              operation: 'publish',
+              changedIds: committedIds,
+              forceFullReconcile: committedIds.length > QUESTION_BANK_MANIFEST_MAX_RECENT_CHANGES,
+            });
+          }
           onProgress?.({
-            current: json.publishedCount || protectedQuestionsPayload.length,
+            current: confirmedPublishedCount,
             total: questions.length,
             stage: 'Publish completed successfully!'
           });
-          return { success: true, publishedCount: json.publishedCount || protectedQuestionsPayload.length };
+          return { success: true, publishedCount: confirmedPublishedCount };
         } else {
           // A failed or timed-out response is not proof that Firestore committed zero
           // documents. The REST endpoint commits batches of 20, so retrying the entire
@@ -677,7 +1007,7 @@ export async function publishApprovedQuestionsToFirestore(
             return {
               success: false,
               publishedCount: confirmedCount,
-              error: `Publishing was not confirmed (HTTP ${response.status}). Check the existing cloud questions before retrying; automatic duplicate writes were blocked.`,
+              error: json.error || `Publishing was not confirmed (HTTP ${response.status}). Check the existing cloud questions before retrying; automatic duplicate writes were blocked.`,
             };
           }
           console.warn('[Publisher] REST route unavailable; using direct Firestore SDK.');
@@ -706,12 +1036,24 @@ export async function publishApprovedQuestionsToFirestore(
         for (let bStart = 0; bStart < protectedQuestionsPayload.length; bStart += BATCH_LIMIT) {
           const chunk = protectedQuestionsPayload.slice(bStart, bStart + BATCH_LIMIT);
           const batchInstance = writeBatch(db);
+          const chunkIds: string[] = [];
           for (const item of chunk) {
             const docRef = doc(db, 'question_bank', item.id);
             batchInstance.set(docRef, item, { merge: true });
+            const cid = String(item.canonicalQuestionId || item.id || '').trim();
+            if (cid) chunkIds.push(cid);
           }
           await batchInstance.commit();
           sdkCommitted += chunk.length;
+          // Advance manifest after EVERY committed SDK chunk so an interrupted multi-batch
+          // fallback never silently leaves committed chunks unrecorded.
+          if (chunkIds.length > 0) {
+            await publishQuestionBankManifestUpdate({
+              operation: 'publish',
+              changedIds: chunkIds,
+              forceFullReconcile: chunkIds.length > QUESTION_BANK_MANIFEST_MAX_RECENT_CHANGES,
+            });
+          }
           onProgress?.({
             current: sdkCommitted,
             total: protectedQuestionsPayload.length,
@@ -978,6 +1320,14 @@ export async function deduplicateAndMigrateQuestionBank(
 
   const canonicalCount = fingerprintGroups.size;
 
+  if (!dryRun && (duplicateGroupsFound > 0 || deletedDocCount > 0)) {
+    await publishQuestionBankManifestUpdate({
+      operation: 'dedupe',
+      forceFullReconcile: true,
+      docCount: canonicalCount,
+    });
+  }
+
   return {
     totalScanned: questions.length,
     originalCount: questions.length,
@@ -1043,6 +1393,46 @@ export async function updateQuestionEnrichment(
       ...nonEmptyFields,
       updatedAt: Date.now(),
     });
+    const isAdminWriter = Boolean(auth.currentUser && isUserAdmin(auth.currentUser.email));
+    if (isAdminWriter) {
+      const manifestRef = doc(db, QUESTION_BANK_MANIFEST_COLLECTION, QUESTION_BANK_MANIFEST_DOC_ID);
+      try {
+        const txResult = await runTransaction(db, async (tx) => {
+          const txDocSnap = await tx.get(docRef);
+          if (txDocSnap.exists()) {
+            const txData = txDocSnap.data();
+            if (txData?.manualOverride || txData?.manuallyVerified) {
+              return 'protected' as const;
+            }
+          }
+          const manifestSnap = await tx.get(manifestRef);
+          tx.set(docRef, sanitized, { merge: true });
+          if (manifestSnap.exists()) {
+            const prevManifest = normalizeQuestionBankManifest(manifestSnap.data());
+            if (prevManifest) {
+              const nextManifest = applyManifestUpdatePure(
+                prevManifest,
+                { operation: 'enrich', changedIds: [questionId] },
+                Date.now()
+              );
+              tx.set(manifestRef, sanitizeForFirestore(nextManifest));
+            }
+          }
+          return 'committed' as const;
+        });
+        if (txResult === 'protected') {
+          console.warn(`[Enrichment] Blocked overwrite on manually protected document ${questionId}`);
+          return false;
+        }
+        return true;
+      } catch (txErr: any) {
+        if (String(txErr?.code || '') === 'permission-denied') {
+          await setDoc(docRef, sanitized, { merge: true });
+          return true;
+        }
+        throw txErr;
+      }
+    }
     await setDoc(docRef, sanitized, { merge: true });
     return true;
   } catch (err) {
@@ -1059,12 +1449,14 @@ export async function backfillBatchEnrichments(
 ): Promise<{ updatedCount: number; failedCount: number }> {
   let updatedCount = 0;
   let failedCount = 0;
+  const committedIds: string[] = [];
   const CHUNK_SIZE = 15;
 
   for (let i = 0; i < updates.length; i += CHUNK_SIZE) {
     const chunk = updates.slice(i, i + CHUNK_SIZE);
     const batchInstance = writeBatch(db);
     let chunkWriteCount = 0;
+    const chunkCommittedIds: string[] = [];
 
     for (const item of chunk) {
       const docRef = doc(db, 'question_bank', item.id);
@@ -1097,6 +1489,7 @@ export async function backfillBatchEnrichments(
       });
       batchInstance.set(docRef, sanitized, { merge: true });
       chunkWriteCount++;
+      chunkCommittedIds.push(item.id);
     }
 
     if (chunkWriteCount === 0) continue;
@@ -1104,6 +1497,16 @@ export async function backfillBatchEnrichments(
     try {
       await batchInstance.commit();
       updatedCount += chunkWriteCount;
+      committedIds.push(...chunkCommittedIds);
+      // Advance manifest immediately after each committed chunk so interrupted multi-batch
+      // backfills never leave committed enrichments unrecorded.
+      if (chunkCommittedIds.length > 0) {
+        await publishQuestionBankManifestUpdate({
+          operation: 'enrich',
+          changedIds: chunkCommittedIds,
+          forceFullReconcile: chunkCommittedIds.length > QUESTION_BANK_MANIFEST_MAX_RECENT_CHANGES,
+        });
+      }
       if (i + CHUNK_SIZE < updates.length) {
         await new Promise(r => setTimeout(r, 200));
       }
@@ -1166,6 +1569,7 @@ export async function deleteQuestionFromFirestore(exactDocId: string): Promise<b
     const abortController = new AbortController();
     const timeoutId = setTimeout(() => abortController.abort(), 10000);
 
+    const operationId = `op_del_${cleanDocId}_${Date.now()}`.slice(0, 128);
     try {
       const response = await fetch('/api/admin/delete-question', {
         method: 'POST',
@@ -1175,6 +1579,7 @@ export async function deleteQuestionFromFirestore(exactDocId: string): Promise<b
         },
         body: JSON.stringify({
           questionIds: [cleanDocId],
+          operationId,
         }),
         signal: abortController.signal,
       });
@@ -1188,7 +1593,17 @@ export async function deleteQuestionFromFirestore(exactDocId: string): Promise<b
 
       // Treat API response as successful ONLY when HTTP is OK AND valid JSON explicitly confirms success
       if (response.ok && isJson && data && data.success === true) {
-        console.log(`[Quality Delete] document_verified_absent id=${cleanDocId}`);
+        console.log(`[Quality Delete] document_verified_absent id=${cleanDocId} manifestUpdated=${Boolean(data.manifestUpdated)} manifestStatus=${data.manifestStatus || 'unknown'}`);
+        if (
+          data.manifestUpdated !== true &&
+          data.manifestStatus !== 'missing' &&
+          data.manifestStatus !== 'permission_denied'
+        ) {
+          await publishQuestionBankManifestUpdate({
+            operation: 'delete',
+            deletedIds: [cleanDocId],
+          });
+        }
         return true;
       }
 
@@ -1207,9 +1622,36 @@ export async function deleteQuestionFromFirestore(exactDocId: string): Promise<b
       console.warn('[Quality Delete] REST request error; falling back to authorized Firestore SDK:', restErr?.message || restErr);
     }
 
-    // Authorized Firestore Web SDK fallback (enforces Firestore security rules)
+    // Authorized Firestore Web SDK fallback (atomic delete + manifest update when manifest exists)
     const docRef = doc(db, 'question_bank', cleanDocId);
-    await withFirestoreTimeout(deleteDoc(docRef), 10000, 'Deleting question from Firestore');
+    const manifestRef = doc(db, QUESTION_BANK_MANIFEST_COLLECTION, QUESTION_BANK_MANIFEST_DOC_ID);
+    try {
+      await withFirestoreTimeout(
+        runTransaction(db, async (tx) => {
+          const manifestSnap = await tx.get(manifestRef);
+          tx.delete(docRef);
+          if (manifestSnap.exists()) {
+            const prevManifest = normalizeQuestionBankManifest(manifestSnap.data());
+            if (prevManifest) {
+              const nextManifest = applyManifestUpdatePure(
+                prevManifest,
+                { operation: 'delete', deletedIds: [cleanDocId] },
+                Date.now()
+              );
+              tx.set(manifestRef, sanitizeForFirestore(nextManifest));
+            }
+          }
+        }),
+        10000,
+        'Deleting question from Firestore'
+      );
+    } catch (txErr: any) {
+      if (String(txErr?.code || '') === 'permission-denied') {
+        await withFirestoreTimeout(deleteDoc(docRef), 10000, 'Deleting question from Firestore');
+      } else {
+        throw txErr;
+      }
+    }
     console.log(`[Quality Delete] document_verified_absent via Web SDK id=${cleanDocId}`);
     return true;
   } catch (err: any) {
@@ -1227,6 +1669,7 @@ export async function deleteQuestionsBatch(
 ): Promise<{ deletedCount: number; failedCount: number }> {
   let deletedCount = 0;
   let failedCount = 0;
+  const committedDeletedIds: string[] = [];
   const CHUNK_SIZE = 25;
 
   for (let i = 0; i < questionIds.length; i += CHUNK_SIZE) {
@@ -1241,6 +1684,15 @@ export async function deleteQuestionsBatch(
     try {
       await batchInstance.commit();
       deletedCount += chunk.length;
+      committedDeletedIds.push(...chunk);
+      // Advance manifest immediately after each committed delete chunk
+      if (chunk.length > 0) {
+        await publishQuestionBankManifestUpdate({
+          operation: 'batch_delete',
+          deletedIds: chunk,
+          forceFullReconcile: chunk.length > QUESTION_BANK_MANIFEST_MAX_TOMBSTONES,
+        });
+      }
       onProgress?.({
         current: deletedCount,
         total: questionIds.length,
@@ -1341,79 +1793,91 @@ export async function purgeQuestionsByExam(
       stage: `Found ${docsToDelete.length} documents to delete and ${docsToUpdate.length} to update. Processing deletions...`
     });
 
-    // 1. Process deletions in chunks
+    // 1. Process deletions & updates in chunks, guaranteeing manifest advancement in `finally`
+    // even if a mid-purge chunk throws after earlier chunks already committed.
     let deletedDocCount = 0;
-    const CHUNK_SIZE = 25;
-    for (let i = 0; i < docsToDelete.length; i += CHUNK_SIZE) {
-      const chunk = docsToDelete.slice(i, i + CHUNK_SIZE);
-      const writeBatchInstance = writeBatch(db);
-      for (const docId of chunk) {
-        writeBatchInstance.delete(doc(db, 'question_bank', docId));
-      }
-      await writeBatchInstance.commit();
-      deletedDocCount += chunk.length;
-      onProgress?.({
-        current: 40 + Math.floor((deletedDocCount / Math.max(docsToDelete.length, 1)) * 30),
-        total: 100,
-        stage: `Deleted ${deletedDocCount}/${docsToDelete.length} ${examName} questions from Firestore...`
-      });
-      if (i + CHUNK_SIZE < docsToDelete.length) {
-        await new Promise(r => setTimeout(r, 150));
-      }
-    }
-
-    // 2. Process updates in chunks
     let updatedDocCount = 0;
-    for (let i = 0; i < docsToUpdate.length; i += CHUNK_SIZE) {
-      const chunk = docsToUpdate.slice(i, i + CHUNK_SIZE);
-      const writeBatchInstance = writeBatch(db);
-      for (const item of chunk) {
-        const docRef = doc(db, 'question_bank', item.id);
-        writeBatchInstance.set(docRef, sanitizeForFirestore({
-          appearances: item.appearances,
-          examHistory: item.examHistory,
-          repeatCount: item.repeatCount,
-          importanceLevel: item.importanceLevel,
-          exam: item.primaryApp.exam,
-          examFamily: item.primaryApp.examFamily || 'SSC',
-          year: item.primaryApp.year || 2024,
-          tier: item.primaryApp.tier || '',
-          shift: item.primaryApp.shift || null,
-          examDate: item.primaryApp.examDate || null,
-          updatedAt: Date.now(),
-        }), { merge: true });
-      }
-      await writeBatchInstance.commit();
-      updatedDocCount += chunk.length;
-      if (i + CHUNK_SIZE < docsToUpdate.length) {
-        await new Promise(r => setTimeout(r, 150));
-      }
-    }
-
-    // 3. Clean up pyq_import_batches matching examName
-    onProgress?.({ current: 85, total: 100, stage: `Cleaning up import batch records for ${examName}...` });
     let deletedBatchesCount = 0;
+    const CHUNK_SIZE = 25;
     try {
-      const batchCol = collection(db, 'pyq_import_batches');
-      const batchSnap = await getDocs(batchCol);
-      const batchDeletes: string[] = [];
-      batchSnap.forEach(bSnap => {
-        const bData = bSnap.data();
-        if (bData && String(bData.exam || '').toLowerCase().includes(targetNorm)) {
-          batchDeletes.push(bSnap.id);
+      for (let i = 0; i < docsToDelete.length; i += CHUNK_SIZE) {
+        const chunk = docsToDelete.slice(i, i + CHUNK_SIZE);
+        const writeBatchInstance = writeBatch(db);
+        for (const docId of chunk) {
+          writeBatchInstance.delete(doc(db, 'question_bank', docId));
         }
-      });
-
-      if (batchDeletes.length > 0) {
-        const batchWrite = writeBatch(db);
-        for (const bId of batchDeletes) {
-          batchWrite.delete(doc(db, 'pyq_import_batches', bId));
+        await writeBatchInstance.commit();
+        deletedDocCount += chunk.length;
+        onProgress?.({
+          current: 40 + Math.floor((deletedDocCount / Math.max(docsToDelete.length, 1)) * 30),
+          total: 100,
+          stage: `Deleted ${deletedDocCount}/${docsToDelete.length} ${examName} questions from Firestore...`
+        });
+        if (i + CHUNK_SIZE < docsToDelete.length) {
+          await new Promise(r => setTimeout(r, 150));
         }
-        await batchWrite.commit();
-        deletedBatchesCount = batchDeletes.length;
       }
-    } catch (bErr) {
-      console.warn('Could not clean import batches:', bErr);
+
+      // 2. Process updates in chunks
+      for (let i = 0; i < docsToUpdate.length; i += CHUNK_SIZE) {
+        const chunk = docsToUpdate.slice(i, i + CHUNK_SIZE);
+        const writeBatchInstance = writeBatch(db);
+        for (const item of chunk) {
+          const docRef = doc(db, 'question_bank', item.id);
+          writeBatchInstance.set(docRef, sanitizeForFirestore({
+            appearances: item.appearances,
+            examHistory: item.examHistory,
+            repeatCount: item.repeatCount,
+            importanceLevel: item.importanceLevel,
+            exam: item.primaryApp.exam,
+            examFamily: item.primaryApp.examFamily || 'SSC',
+            year: item.primaryApp.year || 2024,
+            tier: item.primaryApp.tier || '',
+            shift: item.primaryApp.shift || null,
+            examDate: item.primaryApp.examDate || null,
+            updatedAt: Date.now(),
+          }), { merge: true });
+        }
+        await writeBatchInstance.commit();
+        updatedDocCount += chunk.length;
+        if (i + CHUNK_SIZE < docsToUpdate.length) {
+          await new Promise(r => setTimeout(r, 150));
+        }
+      }
+
+      // 3. Clean up pyq_import_batches matching examName
+      onProgress?.({ current: 85, total: 100, stage: `Cleaning up import batch records for ${examName}...` });
+      try {
+        const batchCol = collection(db, 'pyq_import_batches');
+        const batchSnap = await getDocs(batchCol);
+        const batchDeletes: string[] = [];
+        batchSnap.forEach(bSnap => {
+          const bData = bSnap.data();
+          if (bData && String(bData.exam || '').toLowerCase().includes(targetNorm)) {
+            batchDeletes.push(bSnap.id);
+          }
+        });
+
+        if (batchDeletes.length > 0) {
+          const batchWrite = writeBatch(db);
+          for (const bId of batchDeletes) {
+            batchWrite.delete(doc(db, 'pyq_import_batches', bId));
+          }
+          await batchWrite.commit();
+          deletedBatchesCount = batchDeletes.length;
+        }
+      } catch (bErr) {
+        console.warn('Could not clean import batches:', bErr);
+      }
+    } finally {
+      if (deletedDocCount > 0 || updatedDocCount > 0) {
+        await publishQuestionBankManifestUpdate({
+          operation: 'purge',
+          deletedIds: docsToDelete.slice(0, QUESTION_BANK_MANIFEST_MAX_TOMBSTONES),
+          forceFullReconcile: true,
+          docCount: Math.max(0, snapshot.size - deletedDocCount),
+        });
+      }
     }
 
     onProgress?.({
@@ -1819,7 +2283,11 @@ export async function saveAdminQuestionEdit(
 
   // 2. Persist to Firestore question_bank/{id} using merge semantics (updateMask on REST, merge:true on SDK)
   // so every unedited Firestore field (e.g. sourceBatchId, legacy metadata) is strictly preserved.
+  const manifestOp: QuestionBankManifestOperation =
+    action === 'hide' ? 'hide' : action === 'restore' ? 'restore' : 'edit';
+  const operationId = `op_edit_${targetId}_${now}`.slice(0, 128);
   let persisted = false;
+  let serverHandledManifest = false;
   let lastError = '';
 
   try {
@@ -1831,7 +2299,12 @@ export async function saveAdminQuestionEdit(
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${idToken}`,
       },
-      body: JSON.stringify({ merge: true, questions: [firestorePayload] }),
+      body: JSON.stringify({
+        merge: true,
+        operation: manifestOp,
+        operationId,
+        questions: [firestorePayload],
+      }),
       signal: abortController.signal,
     });
     clearTimeout(timer);
@@ -1840,6 +2313,10 @@ export async function saveAdminQuestionEdit(
     const json = contentType.includes('application/json') ? await response.json().catch(() => ({})) : {};
     if (response.ok && json.success) {
       persisted = true;
+      serverHandledManifest =
+        json.manifestUpdated === true ||
+        json.manifestStatus === 'missing' ||
+        json.manifestStatus === 'permission_denied';
     } else if (response.status === 401 || response.status === 403) {
       return { success: false, error: json.error || 'Permission denied by Firestore security rules.' };
     } else {
@@ -1850,18 +2327,52 @@ export async function saveAdminQuestionEdit(
   }
 
   if (!persisted) {
+    const qDocRef = doc(db, 'question_bank', targetId);
+    const manifestRef = doc(db, QUESTION_BANK_MANIFEST_COLLECTION, QUESTION_BANK_MANIFEST_DOC_ID);
     try {
       await withFirestoreTimeout(
-        setDoc(doc(db, 'question_bank', targetId), firestorePayload, { merge: true }),
+        runTransaction(db, async (tx) => {
+          const manifestSnap = await tx.get(manifestRef);
+          tx.set(qDocRef, firestorePayload, { merge: true });
+          if (manifestSnap.exists()) {
+            const prevManifest = normalizeQuestionBankManifest(manifestSnap.data());
+            if (prevManifest) {
+              const nextManifest = applyManifestUpdatePure(
+                prevManifest,
+                { operation: manifestOp, changedIds: [targetId] },
+                now
+              );
+              tx.set(manifestRef, sanitizeForFirestore(nextManifest));
+            }
+          }
+        }),
         15000,
         'Saving question to Firestore'
       );
       persisted = true;
+      serverHandledManifest = true;
     } catch (sdkErr: any) {
-      return {
-        success: false,
-        error: sdkErr?.message || lastError || 'Failed to save changes to Firestore.',
-      };
+      if (String(sdkErr?.code || '') === 'permission-denied') {
+        try {
+          await withFirestoreTimeout(
+            setDoc(qDocRef, firestorePayload, { merge: true }),
+            15000,
+            'Saving question to Firestore'
+          );
+          persisted = true;
+          serverHandledManifest = true;
+        } catch (fallbackErr: any) {
+          return {
+            success: false,
+            error: fallbackErr?.message || lastError || 'Failed to save changes to Firestore.',
+          };
+        }
+      } else {
+        return {
+          success: false,
+          error: sdkErr?.message || lastError || 'Failed to save changes to Firestore.',
+        };
+      }
     }
   }
 
@@ -1882,6 +2393,13 @@ export async function saveAdminQuestionEdit(
   };
 
   await persistAuditHistoryEntry(historyEntry, idToken);
+
+  if (!serverHandledManifest) {
+    await publishQuestionBankManifestUpdate({
+      operation: manifestOp,
+      changedIds: [targetId],
+    });
+  }
 
   return {
     success: true,

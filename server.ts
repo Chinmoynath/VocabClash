@@ -28,6 +28,11 @@ import {
 import { requireVerifiedAdmin as requireNotifAdmin } from './lib/notifications/auth';
 import { getNotificationsGoogleAccessToken } from './lib/notifications/googleAuth';
 import { getGlobalSystemConfig } from './lib/notifications/store';
+import {
+  commitWritesAtomicallyWithManifest,
+  toFsValue as toManifestFsValue,
+  ManifestOperationType,
+} from './server/questionBankManifest';
 
 dotenv.config();
 
@@ -1791,26 +1796,28 @@ app.get('/api/match/room/:roomId', (req, res) => {
   res.json({ success: true, room });
 });
 
-// Admin Publish to Firestore Endpoint
+// Admin Publish to Firestore Endpoint (Atomic with question_bank_meta/manifest)
 app.post('/api/admin/publish-questions', async (req, res) => {
   console.log('[Publish API] request_received');
   try {
     const authHeader = req.headers.authorization || '';
     const isBearer = authHeader.startsWith('Bearer ');
     const token = isBearer ? authHeader.slice(7).trim() : '';
-    const tokenSegments = token ? token.split('.').length : 0;
-
-    console.log(`[Publish API] authorization_present=${Boolean(authHeader)}`);
-    console.log(`[Publish API] auth_scheme=${isBearer ? 'Bearer' : 'unknown'}`);
-    console.log(`[Publish API] token_length=${token.length}`);
-    console.log(`[Publish API] token_segments=${tokenSegments}`);
 
     if (!isBearer || !token) {
       console.warn('[Publish API] Rejected: Missing or invalid Authorization header');
       return res.status(401).json({ success: false, error: 'Unauthorized: Missing admin authorization token' });
     }
 
-    const { questions, batchMetadata, merge } = req.body;
+    const {
+      questions,
+      batchMetadata,
+      merge,
+      operation,
+      operationId,
+      forceFullReconcile,
+      requireManifest,
+    } = req.body || {};
     const useMergeMask = merge !== false;
     console.log(`[Publish API] payload_question_count=${Array.isArray(questions) ? questions.length : 0} merge=${useMergeMask}`);
 
@@ -1818,47 +1825,43 @@ app.post('/api/admin/publish-questions', async (req, res) => {
       return res.status(400).json({ success: false, error: 'No questions provided for publishing' });
     }
 
+    const ALLOWED_PUBLISH_OPS = new Set<ManifestOperationType>([
+      'publish',
+      'edit',
+      'hide',
+      'restore',
+      'enrich',
+      'dedupe',
+      'purge',
+    ]);
+    const manifestOperation: ManifestOperationType = ALLOWED_PUBLISH_OPS.has(operation)
+      ? operation
+      : 'publish';
+
+    const sanitizedOperationId =
+      typeof operationId === 'string' && /^[A-Za-z0-9._:-]{1,128}$/.test(operationId.trim())
+        ? operationId.trim()
+        : undefined;
+
     const projectId = 'tactile-world-jq6d2';
     const databaseId = 'ai-studio-vocabclashgovtex-f49a3d8d-a36c-4264-be13-35bd86c794c3';
-    const baseUrl = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/${databaseId}/documents`;
-    const commitUrl = `${baseUrl}:commit`;
-
-    function toFsValue(val: any): any {
-      if (val === null || val === undefined) return { nullValue: null };
-      if (typeof val === 'boolean') return { booleanValue: val };
-      if (typeof val === 'number') {
-        if (Number.isInteger(val)) return { integerValue: String(val) };
-        return { doubleValue: val };
-      }
-      if (typeof val === 'string') return { stringValue: val };
-      if (Array.isArray(val)) {
-        return { arrayValue: { values: val.map(toFsValue) } };
-      }
-      if (typeof val === 'object') {
-        const fields: Record<string, any> = {};
-        for (const [k, v] of Object.entries(val)) {
-          if (v !== undefined) {
-            fields[k] = toFsValue(v);
-          }
-        }
-        return { mapValue: { fields } };
-      }
-      return { stringValue: String(val) };
-    }
 
     function formatFieldPath(key: string): string {
       return /^[A-Za-z_][A-Za-z0-9_]*$/.test(key) ? key : `\`${key.replace(/`/g, '\\`')}\``;
     }
 
-    // Chunk writes in batches of 20
     const CHUNK_SIZE = 20;
-    let totalCommitted = 0;
+    const chunks: Array<{ writes: any[]; changedIds: string[]; itemCount: number }> = [];
 
     for (let i = 0; i < questions.length; i += CHUNK_SIZE) {
-      const chunk = questions.slice(i, i + CHUNK_SIZE);
+      const slice = questions.slice(i, i + CHUNK_SIZE);
       const writes: any[] = [];
+      const changedIds: string[] = [];
 
-      for (const q of chunk) {
+      for (const q of slice) {
+        if (!q || typeof q !== 'object') {
+          return res.status(400).json({ success: false, error: 'Invalid question payload entry.' });
+        }
         const rawDocId = String(q.canonicalQuestionId || q.id || `q_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`).trim();
         if (!rawDocId || rawDocId.includes('/') || rawDocId.includes('..') || rawDocId.length > 300) {
           return res.status(400).json({ success: false, error: 'Invalid question document ID.' });
@@ -1868,7 +1871,7 @@ app.post('/api/admin/publish-questions', async (req, res) => {
         const fieldPaths: string[] = [];
         for (const [k, v] of Object.entries(q)) {
           if (v !== undefined) {
-            fields[k] = toFsValue(v);
+            fields[k] = toManifestFsValue(v);
             fieldPaths.push(formatFieldPath(k));
           }
         }
@@ -1883,78 +1886,77 @@ app.post('/api/admin/publish-questions', async (req, res) => {
           writeOp.updateMask = { fieldPaths };
         }
         writes.push(writeOp);
+        changedIds.push(docId);
       }
 
-      console.log(`[Publish API] firestore_url=${commitUrl}`);
-      console.log(`[Publish API] auth_scheme=Bearer`);
-      console.log(`[Publish API] outbound_token_length=${token.length}`);
-      console.log(`[Publish API] writes_count=${writes.length}`);
-      console.log(`[Publish API] firestore_request_started chunk=${Math.floor(i / CHUNK_SIZE) + 1} count=${chunk.length}`);
-
-      const commitRes = await fetch(commitUrl, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ writes }),
-      });
-
-      console.log(`[Publish API] firestore_response_status=${commitRes.status}`);
-
-      if (!commitRes.ok) {
-        const errorText = await commitRes.text();
-        let errorJson: any = null;
-        try {
-          errorJson = JSON.parse(errorText);
-        } catch {}
-
-        console.error(`[Publish API] firestore_request_failed HTTP ${commitRes.status}:`, errorJson?.error?.status || 'UNKNOWN', errorJson?.error?.message || errorText);
-        return res.status(commitRes.status).json({
-          success: false,
-          error: `Firestore commit error (${commitRes.status}): ${errorJson?.error?.message || errorText}`,
-          publishedCount: totalCommitted,
-        });
-      }
-
-      console.log(`[Publish API] firestore_response_finished chunk=${Math.floor(i / CHUNK_SIZE) + 1}`);
-      totalCommitted += chunk.length;
+      chunks.push({ writes, changedIds, itemCount: slice.length });
     }
 
-    // Also record batch metadata if provided
-    if (batchMetadata && batchMetadata.batchId) {
-      try {
-        const batchDocId = batchMetadata.batchId;
+    const extraWritesOnFinalChunk: any[] = [];
+    if (batchMetadata && typeof batchMetadata === 'object' && typeof batchMetadata.batchId === 'string') {
+      const batchDocId = batchMetadata.batchId.trim();
+      if (batchDocId && !batchDocId.includes('/') && !batchDocId.includes('..') && batchDocId.length <= 300) {
         const batchFields: Record<string, any> = {};
         for (const [k, v] of Object.entries(batchMetadata)) {
           if (v !== undefined) {
-            batchFields[k] = toFsValue(v);
+            batchFields[k] = toManifestFsValue(v);
           }
         }
-
-        await fetch(commitUrl, {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${token}`,
-            'Content-Type': 'application/json',
+        extraWritesOnFinalChunk.push({
+          update: {
+            name: `projects/${projectId}/databases/${databaseId}/documents/pyq_import_batches/${batchDocId}`,
+            fields: batchFields,
           },
-          body: JSON.stringify({
-            writes: [{
-              update: {
-                name: `projects/${projectId}/databases/${databaseId}/documents/pyq_import_batches/${batchDocId}`,
-                fields: batchFields,
-              },
-            }],
-          }),
         });
-      } catch (batchLogErr) {
-        console.warn('[Publish API] Batch metadata log warning:', batchLogErr);
       }
     }
 
+    const effectiveOperationId =
+      sanitizedOperationId ||
+      (chunks.length > 1 ? `op_pub_${Date.now()}_${crypto.randomBytes(4).toString('hex')}` : undefined);
+
+    const result = await commitWritesAtomicallyWithManifest(
+      {
+        chunks,
+        operation: manifestOperation,
+        operationId: effectiveOperationId,
+        forceFullReconcile: Boolean(forceFullReconcile),
+        extraWritesOnFinalChunk,
+        requireManifest: Boolean(requireManifest),
+      },
+      {
+        fetchImpl: fetch,
+        projectId,
+        databaseId,
+        authToken: token,
+      }
+    );
+
+    if (!result.success) {
+      console.error(`[Publish API] atomic_commit_failed status=${result.errorStatus || 503} manifestStatus=${result.manifestStatus}`);
+      return res.status(result.errorStatus || 503).json({
+        success: false,
+        publishedCount: result.committedCount,
+        manifestUpdated: result.manifestUpdated,
+        manifestVersion: result.manifestVersion,
+        manifestStatus: result.manifestStatus,
+        skippedDuplicateChunks: result.skippedDuplicateChunks || 0,
+        operationId: result.operationId,
+        error: result.error || 'Atomic publish failed.',
+      });
+    }
+
+    console.log(
+      `[Publish API] atomic_commit_ok count=${result.committedCount} manifestUpdated=${result.manifestUpdated} manifestVersion=${result.manifestVersion ?? 'none'} manifestStatus=${result.manifestStatus}`
+    );
     return res.json({
       success: true,
-      publishedCount: totalCommitted,
+      publishedCount: result.committedCount,
+      manifestUpdated: result.manifestUpdated,
+      manifestVersion: result.manifestVersion,
+      manifestStatus: result.manifestStatus,
+      skippedDuplicateChunks: result.skippedDuplicateChunks || 0,
+      operationId: result.operationId,
     });
   } catch (err: any) {
     console.error('[Publish API] firestore_request_failed exception:', err);
@@ -1962,7 +1964,7 @@ app.post('/api/admin/publish-questions', async (req, res) => {
   }
 });
 
-// Admin Delete Question & Linked Reports from Firestore Endpoint
+// Admin Delete Question & Linked Reports from Firestore Endpoint (Atomic with question_bank_meta/manifest)
 app.post('/api/admin/delete-question', async (req, res) => {
   console.log('[Delete API] request_received');
   try {
@@ -1975,59 +1977,117 @@ app.post('/api/admin/delete-question', async (req, res) => {
       return res.status(401).json({ success: false, error: 'Unauthorized: Missing admin authorization token' });
     }
 
-    const { questionIds, reportIds } = req.body;
-    const targetQuestionIds: string[] = Array.isArray(questionIds) 
-      ? questionIds.filter(Boolean) 
-      : (req.body.questionId ? [String(req.body.questionId)] : []);
-    const targetReportIds: string[] = Array.isArray(reportIds) 
-      ? reportIds.filter(Boolean) 
-      : (req.body.reportId ? [String(req.body.reportId)] : []);
+    const { questionIds, reportIds, operationId, requireManifest } = req.body || {};
+    const targetQuestionIds: string[] = Array.isArray(questionIds)
+      ? questionIds.map((id: any) => String(id || '').trim()).filter(Boolean)
+      : (req.body?.questionId ? [String(req.body.questionId).trim()] : []);
+    const targetReportIds: string[] = Array.isArray(reportIds)
+      ? reportIds.map((id: any) => String(id || '').trim()).filter(Boolean)
+      : (req.body?.reportId ? [String(req.body.reportId).trim()] : []);
 
     if (targetQuestionIds.length === 0 && targetReportIds.length === 0) {
       return res.status(400).json({ success: false, error: 'No questionIds or reportIds provided for deletion' });
     }
 
+    for (const id of [...targetQuestionIds, ...targetReportIds]) {
+      if (id.includes('/') || id.includes('..') || id.length > 300) {
+        return res.status(400).json({ success: false, error: 'Invalid document ID.' });
+      }
+    }
+
+    const sanitizedOperationId =
+      typeof operationId === 'string' && /^[A-Za-z0-9._:-]{1,128}$/.test(operationId.trim())
+        ? operationId.trim()
+        : undefined;
+
     const projectId = 'tactile-world-jq6d2';
     const databaseId = 'ai-studio-vocabclashgovtex-f49a3d8d-a36c-4264-be13-35bd86c794c3';
-    const baseUrl = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/${databaseId}/documents`;
-    const commitUrl = `${baseUrl}:commit`;
 
-    const writes: any[] = [];
-    for (const qId of targetQuestionIds) {
-      writes.push({
+    const reportDeleteWrites = targetReportIds.map((rId) => ({
+      delete: `projects/${projectId}/databases/${databaseId}/documents/question_reports/${rId}`,
+    }));
+
+    const CHUNK_SIZE = 20;
+    const chunks: Array<{ writes: any[]; deletedIds: string[]; itemCount: number }> = [];
+
+    if (targetQuestionIds.length === 0) {
+      // Deleting reports only — no question_bank manifest mutation needed
+      const commitUrl = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/${databaseId}/documents:commit`;
+      const commitRes = await fetch(commitUrl, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ writes: reportDeleteWrites }),
+      });
+      if (!commitRes.ok) {
+        const errorText = await commitRes.text().catch(() => '');
+        return res.status(commitRes.status).json({ success: false, error: `Firestore delete error: ${errorText}` });
+      }
+      return res.json({
+        success: true,
+        deletedQuestions: 0,
+        deletedReports: targetReportIds.length,
+        manifestUpdated: false,
+        manifestStatus: 'not_applicable',
+      });
+    }
+
+    for (let i = 0; i < targetQuestionIds.length; i += CHUNK_SIZE) {
+      const slice = targetQuestionIds.slice(i, i + CHUNK_SIZE);
+      const writes = slice.map((qId) => ({
         delete: `projects/${projectId}/databases/${databaseId}/documents/question_bank/${qId}`,
-      });
+      }));
+      chunks.push({ writes, deletedIds: slice, itemCount: slice.length });
     }
 
-    for (const rId of targetReportIds) {
-      writes.push({
-        delete: `projects/${projectId}/databases/${databaseId}/documents/question_reports/${rId}`,
-      });
-    }
+    const effectiveOperationId =
+      sanitizedOperationId ||
+      (chunks.length > 1 ? `op_del_${Date.now()}_${crypto.randomBytes(4).toString('hex')}` : undefined);
 
-    console.log(`[Delete API] deleting ${targetQuestionIds.length} question docs and ${targetReportIds.length} report docs via Firestore REST`);
+    console.log(`[Delete API] atomically deleting ${targetQuestionIds.length} question docs and ${targetReportIds.length} report docs`);
 
-    const commitRes = await fetch(commitUrl, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${token}`,
-        'Content-Type': 'application/json',
+    const result = await commitWritesAtomicallyWithManifest(
+      {
+        chunks,
+        operation: targetQuestionIds.length > 1 ? 'batch_delete' : 'delete',
+        operationId: effectiveOperationId,
+        extraWritesOnFinalChunk: reportDeleteWrites,
+        requireManifest: Boolean(requireManifest),
       },
-      body: JSON.stringify({ writes }),
-    });
+      {
+        fetchImpl: fetch,
+        projectId,
+        databaseId,
+        authToken: token,
+      }
+    );
 
-    console.log(`[Delete API] firestore_response_status=${commitRes.status}`);
-
-    if (!commitRes.ok) {
-      const errorText = await commitRes.text();
-      console.error(`[Delete API] commit failed HTTP ${commitRes.status}:`, errorText);
-      return res.status(commitRes.status).json({ success: false, error: `Firestore delete error: ${errorText}` });
+    if (!result.success) {
+      console.error(`[Delete API] atomic_delete_failed status=${result.errorStatus || 503} manifestStatus=${result.manifestStatus}`);
+      return res.status(result.errorStatus || 503).json({
+        success: false,
+        deletedQuestions: result.committedCount,
+        deletedReports: 0,
+        manifestUpdated: result.manifestUpdated,
+        manifestVersion: result.manifestVersion,
+        manifestStatus: result.manifestStatus,
+        skippedDuplicateChunks: result.skippedDuplicateChunks || 0,
+        operationId: result.operationId,
+        error: result.error || 'Atomic delete failed.',
+      });
     }
 
-    return res.json({ 
-      success: true, 
-      deletedQuestions: targetQuestionIds.length, 
-      deletedReports: targetReportIds.length 
+    return res.json({
+      success: true,
+      deletedQuestions: result.committedCount,
+      deletedReports: targetReportIds.length,
+      manifestUpdated: result.manifestUpdated,
+      manifestVersion: result.manifestVersion,
+      manifestStatus: result.manifestStatus,
+      skippedDuplicateChunks: result.skippedDuplicateChunks || 0,
+      operationId: result.operationId,
     });
   } catch (err: any) {
     console.error('[Delete API] exception:', err);
@@ -2838,7 +2898,14 @@ app.get('/healthz', (_req, res) => {
 });
 
 async function startServer() {
-  if (!isProduction) {
+  const isAiStudioPreview =
+    !isProduction && Boolean(process.env.CONTROL_PLANE_PORT);
+  const candidateDist = path.join(process.cwd(), 'dist');
+  const candidateBuild = path.join(process.cwd(), 'build');
+  const useCompiledDistInPreview =
+    isAiStudioPreview && fs.existsSync(path.join(candidateDist, 'index.html'));
+
+  if (!isProduction && !useCompiledDistInPreview) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: {
@@ -2882,19 +2949,43 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    const candidateDist = path.join(process.cwd(), 'dist');
-    const candidateBuild = path.join(process.cwd(), 'build');
     const distPath = fs.existsSync(path.join(candidateDist, 'index.html'))
       ? candidateDist
       : candidateBuild;
-    app.use(express.static(distPath));
-    app.get('*all', (req, res) => {
-      res.sendFile(path.join(distPath, 'index.html'));
-    });
+    if (useCompiledDistInPreview) {
+      app.use(
+        express.static(distPath, {
+          setHeaders: (res, filePath) => {
+            if (filePath.endsWith('index.html')) {
+              res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+            } else if (
+              filePath.includes(`${path.sep}assets${path.sep}`) &&
+              /\.(js|css|woff2?|png|webp|svg)$/i.test(filePath)
+            ) {
+              res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+            }
+          },
+        })
+      );
+      app.get('*all', (req, res) => {
+        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+        res.sendFile(path.join(distPath, 'index.html'));
+      });
+    } else {
+      app.use(express.static(distPath));
+      app.get('*all', (req, res) => {
+        res.sendFile(path.join(distPath, 'index.html'));
+      });
+    }
   }
 
+  const serverMode = isProduction
+    ? 'production'
+    : useCompiledDistInPreview
+    ? 'preview-compiled'
+    : 'development';
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Server listening on port ${PORT} (mode=${isProduction ? 'production' : 'development'})`);
+    console.log(`Server listening on port ${PORT} (mode=${serverMode})`);
   });
 }
 

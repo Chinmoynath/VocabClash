@@ -325,7 +325,12 @@ async function run() {
     assert.ok(firebaseSrc.includes('persistentLocalCache'), 'Firestore persistentLocalCache must be configured');
     assert.ok(schedulerSrc.includes('STORAGE_KEY_REVIEW_CURSOR_PREFIX'), 'Scheduler must persist incremental sync cursor per UID');
     assert.ok(schedulerSrc.includes('REVIEW_RECONCILE_THROTTLE_MS = 120000'), 'Scheduler reconcile must throttle >= 120s');
-    assert.ok(appSrc.includes('RECONCILE_THROTTLE_MS = 90000'), 'App resume reconcile must throttle >= 90s');
+    const resumeGuardSrc = fs.readFileSync(path.join(process.cwd(), 'src/utils/resumeSyncGuard.ts'), 'utf8');
+    assert.ok(
+      resumeGuardSrc.includes('RESUME_RECONCILE_THROTTLE_MS = 90_000') &&
+        appSrc.includes('shouldRunResumeReconcile'),
+      'App resume reconcile must throttle >= 90s via resumeSyncGuard'
+    );
     assert.ok(appSrc.includes('lastVaultTabSyncAtMapRef'), 'Mistake Vault tab switch must avoid redundant refetches');
   });
 

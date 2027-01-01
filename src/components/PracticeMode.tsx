@@ -39,7 +39,9 @@ import {
   BarChart3,
   Trophy,
   XCircle,
-  Filter
+  Filter,
+  Calendar,
+  Share2
 } from 'lucide-react';
 import { AdSenseUnit } from './AdSenseUnit';
 import { ADSENSE_BANNER_SLOT, ADS_ENABLED } from '../services/adSenseService';
@@ -116,13 +118,20 @@ import { GuestConversionModal } from './GuestConversionModal';
 import { safeGetLocalStorage, safeSetLocalStorage, safeGetSessionStorage } from '../utils/safeStorage';
 import { setProtectedActivity } from '../utils/adManager';
 import { usePyqFrictionTracking } from '../hooks/usePyqFrictionTracking';
+import {
+  computeYearWisePyqSummary,
+  isYearWiseSupportedForExamSelection,
+  parseValidExamYear,
+  pickNextQuestionForYearPool,
+} from '../services/yearWisePyqProgress';
 
 interface PracticeModeProps {
   pyqScore: number;
   category?: QuestionCategory | 'mixed';
   exam?: ExamType;
   subExams?: ExamType[];
-  onFilterChange?: (category: QuestionCategory | 'mixed', exam: ExamType, subExams?: ExamType[]) => void;
+  year?: number | null;
+  onFilterChange?: (category: QuestionCategory | 'mixed', exam: ExamType, subExams?: ExamType[], year?: number | null) => void;
   onUpdatePyqScore: (delta: number) => void;
   onBookmarkQuestion: (question: Question) => void;
   onOpenAiTutor: (question: Question) => void;
@@ -153,6 +162,7 @@ interface PracticeModeProps {
   analyticsVisitActive?: boolean;
   showFilterGuidance?: boolean;
   onFilterGuidanceDismissed?: () => void;
+  onStartYearMistakesDrill?: (questions: Question[], title: string) => void;
 }
 
 export const STORAGE_KEY_ACTIVE_DRILL = 'vocabclash_active_drill_question_v1';
@@ -201,6 +211,7 @@ export interface PyqFilterPreferences {
   category: QuestionCategory | 'mixed';
   exam: ExamType;
   subExams?: ExamType[];
+  year?: number | null;
 }
 
 export const getStoredPyqFilterPreferences = (): PyqFilterPreferences => {
@@ -214,10 +225,15 @@ export const getStoredPyqFilterPreferences = (): PyqFilterPreferences => {
             parsed.exam || 'ALL',
             Array.isArray(parsed.subExams) ? parsed.subExams : undefined
           );
+          const yearSupported = isYearWiseSupportedForExamSelection(
+            normalized.canonicalExam,
+            normalized.subExams
+          );
           return {
             category: parsed.category || 'mixed',
             exam: normalized.canonicalExam,
             subExams: normalized.subExams,
+            year: yearSupported ? parseValidExamYear(parsed.year) : null,
           };
         }
       }
@@ -227,13 +243,29 @@ export const getStoredPyqFilterPreferences = (): PyqFilterPreferences => {
     category: 'mixed',
     exam: 'ALL',
     subExams: [],
+    year: null,
   };
 };
 
 export const saveStoredPyqFilterPreferences = (prefs: PyqFilterPreferences) => {
   if (typeof window !== 'undefined') {
     try {
-      localStorage.setItem(STORAGE_KEY_PYQ_FILTER, JSON.stringify(prefs));
+      const normalized = normalizeSubExamSelection(prefs.exam, prefs.subExams);
+      const safeYear = isYearWiseSupportedForExamSelection(
+        normalized.canonicalExam,
+        normalized.subExams
+      )
+        ? parseValidExamYear(prefs.year)
+        : null;
+      localStorage.setItem(
+        STORAGE_KEY_PYQ_FILTER,
+        JSON.stringify({
+          ...prefs,
+          exam: normalized.canonicalExam,
+          subExams: normalized.subExams,
+          year: safeYear,
+        })
+      );
     } catch { /* ignore */ }
   }
 };
@@ -282,6 +314,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
   category: categoryProp,
   exam: examProp,
   subExams: subExamsProp,
+  year: yearProp,
   onFilterChange,
   onUpdatePyqScore,
   onBookmarkQuestion,
@@ -312,6 +345,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
   analyticsVisitActive = true,
   showFilterGuidance = false,
   onFilterGuidanceDismissed,
+  onStartYearMistakesDrill,
 }) => {
   const [category, setCategory] = useState<QuestionCategory | 'mixed'>(() => {
     return categoryProp || getStoredPyqFilterPreferences().category;
@@ -324,6 +358,19 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
     const stored = getStoredPyqFilterPreferences();
     return normalizeSubExamSelection(examProp || stored.exam, subExamsProp !== undefined ? subExamsProp : stored.subExams).subExams;
   });
+  const [selectedYear, setSelectedYear] = useState<number | null>(() => {
+    const stored = getStoredPyqFilterPreferences();
+    const initialNormalized = normalizeSubExamSelection(
+      examProp || stored.exam,
+      subExamsProp !== undefined ? subExamsProp : stored.subExams
+    );
+    if (!isYearWiseSupportedForExamSelection(initialNormalized.canonicalExam, initialNormalized.subExams)) {
+      return null;
+    }
+    return yearProp !== undefined ? parseValidExamYear(yearProp) : parseValidExamYear(stored.year);
+  });
+  const [yearPoolRevision, setYearPoolRevision] = useState<number>(0);
+  const recentYearQuestionIdsRef = useRef<string[]>([]);
 
   // Strict admin check for inline PYQ editing (never visible to non-admins or guests)
   const canAdminEdit = Boolean(currentUser?.email && isUserAdmin(currentUser.email)) || Boolean(isAdmin && currentUser?.email);
@@ -486,6 +533,43 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
       }
     }
   }, [examProp, subExamsProp, exam, subExams, category, recentWordsHistory, currentQ]);
+
+  useEffect(() => {
+    if (yearProp === undefined) return;
+    const normalizedYear = isYearWiseSupportedForExamSelection(exam, subExams)
+      ? parseValidExamYear(yearProp)
+      : null;
+    if (normalizedYear === selectedYear) return;
+    setSelectedYear(normalizedYear);
+    setPendingYear(normalizedYear);
+    if (normalizedYear !== null && !customTargetQueue) {
+      const pool = questionBankEngine.getPlayablePool(category);
+      const yearPicked = pickNextQuestionForYearPool({
+        playablePool: pool,
+        category,
+        exam,
+        subExams,
+        year: normalizedYear,
+        recentQuestionIds: recentYearQuestionIdsRef.current,
+      });
+      if (yearPicked) {
+        recentYearQuestionIdsRef.current = [...recentYearQuestionIdsRef.current.slice(-20), yearPicked.id];
+        setCurrentQ(yearPicked);
+        setSelectedOption(null);
+        setIsAnswered(false);
+        setCountdown(0);
+        setIsCountdownPaused(false);
+        saveStoredActiveDrill({
+          question: yearPicked,
+          selectedOption: null,
+          isAnswered: false,
+          category,
+          exam,
+          subExams,
+        });
+      }
+    }
+  }, [yearProp, exam, subExams, category, selectedYear, customTargetQueue]);
 
   // Custom targeted coaching drill state
   const validInitialIndex = useMemo(() => {
@@ -798,7 +882,79 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
   const [pendingExam, setPendingExam] = useState<ExamType>(exam);
   const [pendingSubExams, setPendingSubExams] = useState<ExamType[]>(subExams);
   const [isAppliedAnimation, setIsAppliedAnimation] = useState<boolean>(false);
+  const [pendingYear, setPendingYear] = useState<number | null>(selectedYear);
   const filterPopoverRef = useRef<HTMLDivElement | null>(null);
+
+  // Recompute cache-only year pools on canonical edits/syncs & local attempt updates (zero Firestore calls)
+  useEffect(() => {
+    const unsubBank = questionBankEngine.subscribeToQuestionUpdates(() => {
+      setYearPoolRevision((prev) => prev + 1);
+    });
+    const onStatsUpdated = () => {
+      setYearPoolRevision((prev) => prev + 1);
+    };
+    window.addEventListener('user-stats-updated', onStatsUpdated);
+    return () => {
+      unsubBank();
+      window.removeEventListener('user-stats-updated', onStatsUpdated);
+    };
+  }, []);
+
+  const isYearWiseSupported = useMemo(
+    () => isYearWiseSupportedForExamSelection(exam, subExams),
+    [exam, subExams]
+  );
+
+  const isPendingYearWiseSupported = useMemo(
+    () => isYearWiseSupportedForExamSelection(pendingExam, pendingSubExams),
+    [pendingExam, pendingSubExams]
+  );
+
+  const yearWiseSummary = useMemo(() => {
+    if (!isYearWiseSupported) return null;
+    const pool = questionBankEngine.getPlayablePool(category);
+    return computeYearWisePyqSummary({
+      playablePool: pool,
+      category,
+      exam,
+      subExams,
+      selectedYear,
+    });
+  }, [isYearWiseSupported, category, exam, subExams, selectedYear, yearPoolRevision]);
+
+  const pendingYearSummary = useMemo(() => {
+    if (!isFilterOpen || !isPendingYearWiseSupported) return null;
+    const pool = questionBankEngine.getPlayablePool(pendingCategory);
+    return computeYearWisePyqSummary({
+      playablePool: pool,
+      category: pendingCategory,
+      exam: pendingExam,
+      subExams: pendingSubExams,
+      selectedYear: pendingYear,
+    });
+  }, [isFilterOpen, isPendingYearWiseSupported, pendingCategory, pendingExam, pendingSubExams, pendingYear, yearPoolRevision]);
+
+  // Clear active & pending year filter safely whenever switching to an unsupported/mixed selection
+  // or when hidden/deleted questions remove that year from the cached pool.
+  useEffect(() => {
+    if (!isYearWiseSupported) {
+      if (selectedYear !== null) {
+        setSelectedYear(null);
+        setPendingYear(null);
+        saveStoredPyqFilterPreferences({ category, exam, subExams, year: null });
+      }
+      return;
+    }
+    if (
+      selectedYear !== null &&
+      yearWiseSummary &&
+      yearWiseSummary.availableYears.length > 0 &&
+      !yearWiseSummary.availableYears.includes(selectedYear)
+    ) {
+      setSelectedYear(null);
+      saveStoredPyqFilterPreferences({ category, exam, subExams, year: null });
+    }
+  }, [isYearWiseSupported, selectedYear, yearWiseSummary, category, exam, subExams]);
 
   // Click outside to dismiss filter dropdown
   useEffect(() => {
@@ -959,19 +1115,55 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isActive, isAnswered, currentQ, showReportModal, showSupportModal, showAdminEditModal, bookmarkedIds]);
 
-  const handleApplyFilter = (newCat: QuestionCategory | 'mixed', newExam: ExamType, newSubExams?: ExamType[]) => {
+  const handleApplyFilter = (
+    newCat: QuestionCategory | 'mixed',
+    newExam: ExamType,
+    newSubExams?: ExamType[],
+    newYear?: number | null
+  ) => {
     soundManager.playTap();
     const normalized = normalizeSubExamSelection(newExam, newSubExams);
+    const targetYearSupported = isYearWiseSupportedForExamSelection(
+      normalized.canonicalExam,
+      normalized.subExams
+    );
+    const resolvedYear = !targetYearSupported
+      ? null
+      : newYear !== undefined
+      ? parseValidExamYear(newYear)
+      : selectedYear;
+
+    // Validate resolvedYear exists in the target cached pool (never fabricate empty years)
+    let effectiveYear: number | null = resolvedYear;
+    if (effectiveYear !== null) {
+      const checkPool = questionBankEngine.getPlayablePool(newCat);
+      const checkSummary = computeYearWisePyqSummary({
+        playablePool: checkPool,
+        category: newCat,
+        exam: normalized.canonicalExam,
+        subExams: normalized.subExams,
+        selectedYear: effectiveYear,
+      });
+      if (!checkSummary.availableYears.includes(effectiveYear)) {
+        effectiveYear = null;
+      }
+    }
+
     setCategory(newCat);
     setExam(normalized.canonicalExam);
     setSubExams(normalized.subExams);
+    setSelectedYear(effectiveYear);
+    if (!targetYearSupported) {
+      setPendingYear(null);
+    }
     saveStoredPyqFilterPreferences({
       category: newCat,
       exam: normalized.canonicalExam,
       subExams: normalized.subExams,
+      year: effectiveYear,
     });
     if (onFilterChange) {
-      onFilterChange(newCat, normalized.canonicalExam, normalized.subExams);
+      onFilterChange(newCat, normalized.canonicalExam, normalized.subExams, effectiveYear);
     }
     if (customTargetQueue && onExitCustomQueue) {
       const allMatch = customTargetQueue.every(q =>
@@ -983,7 +1175,28 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
     }
     hasFiredPracticeStartRef.current = false;
     batchCorrectCountRef.current = 0;
-    const nextQ = getNextDrillQuestion(newCat, normalized.canonicalExam, recentWordsHistory, normalized.subExams);
+
+    let nextQ: Question;
+    if (effectiveYear !== null) {
+      const pool = questionBankEngine.getPlayablePool(newCat);
+      const yearPicked = pickNextQuestionForYearPool({
+        playablePool: pool,
+        category: newCat,
+        exam: normalized.canonicalExam,
+        subExams: normalized.subExams,
+        year: effectiveYear,
+        recentQuestionIds: recentYearQuestionIdsRef.current,
+      });
+      if (yearPicked) {
+        recentYearQuestionIdsRef.current = [...recentYearQuestionIdsRef.current.slice(-20), yearPicked.id];
+        nextQ = yearPicked;
+      } else {
+        nextQ = getNextDrillQuestion(newCat, normalized.canonicalExam, recentWordsHistory, normalized.subExams);
+      }
+    } else {
+      nextQ = getNextDrillQuestion(newCat, normalized.canonicalExam, recentWordsHistory, normalized.subExams);
+    }
+
     setCurrentQ(nextQ);
     setSelectedOption(null);
     setIsAnswered(false);
@@ -1231,11 +1444,33 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
       return;
     }
 
-    // Pull next adaptive repetition question strictly respecting exam filter
-    const nextQ = getNextDrillQuestion(category, exam, [...recentWordsHistory, currentQ.wordOrPhrase], subExams);
-    const safeQ = !matchesExamFilterSelection(nextQ, exam, subExams)
-      ? questionBankEngine.getNextDrillQuestion(category, exam, recentWordsHistory, subExams)
-      : nextQ;
+    // Pull next question strictly inside selected year pool when active on supported exams, otherwise keep existing adaptive PYQ selection
+    let safeQ: Question;
+    if (isYearWiseSupported && selectedYear !== null) {
+      const pool = questionBankEngine.getPlayablePool(category);
+      const yearPicked = pickNextQuestionForYearPool({
+        playablePool: pool,
+        category,
+        exam,
+        subExams,
+        year: selectedYear,
+        recentQuestionIds: [...recentYearQuestionIdsRef.current, currentQ.id],
+      });
+      if (yearPicked) {
+        recentYearQuestionIdsRef.current = [...recentYearQuestionIdsRef.current.slice(-20), yearPicked.id];
+        safeQ = yearPicked;
+      } else {
+        const nextQ = getNextDrillQuestion(category, exam, [...recentWordsHistory, currentQ.wordOrPhrase], subExams);
+        safeQ = !matchesExamFilterSelection(nextQ, exam, subExams)
+          ? questionBankEngine.getNextDrillQuestion(category, exam, recentWordsHistory, subExams)
+          : nextQ;
+      }
+    } else {
+      const nextQ = getNextDrillQuestion(category, exam, [...recentWordsHistory, currentQ.wordOrPhrase], subExams);
+      safeQ = !matchesExamFilterSelection(nextQ, exam, subExams)
+        ? questionBankEngine.getNextDrillQuestion(category, exam, recentWordsHistory, subExams)
+        : nextQ;
+    }
     setCurrentQ(safeQ);
     
     setQuestionNumber(prev => {
@@ -1738,6 +1973,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                       setPendingCategory(category);
                       setPendingExam(exam);
                       setPendingSubExams(subExams);
+                      setPendingYear(isYearWiseSupported ? selectedYear : null);
                       setIsAppliedAnimation(false);
                     }
                     setIsFilterOpen(prev => !prev);
@@ -1745,17 +1981,17 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                   className={`flex items-center justify-center gap-1 sm:gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold transition-all shadow-xs dark:shadow-none cursor-pointer select-none active:scale-95 shrink-0 ${
                     showFilterGuidance && !isFilterOpen
                       ? 'bg-[#FEF3C7] border-[#D97706] text-[#B45309] ring-2 ring-[#F59E0B]/40 dark:bg-[#2E2008] dark:border-[#FBBF24] dark:text-[#FBBF24] dark:ring-[#FBBF24]/50'
-                      : isFilterOpen || normalizeFilterToFamily(exam) !== 'all'
+                      : isFilterOpen || normalizeFilterToFamily(exam) !== 'all' || (isYearWiseSupported && selectedYear !== null)
                       ? 'bg-[#FFF7ED] border-[#C2410C]/40 text-[#C2410C] dark:bg-[#3A190A] dark:border-[#8A4423] dark:text-[#FB923C]'
                       : 'bg-white hover:bg-[#F3EFE9] border-[#E5E0D8] text-[#111318] dark:bg-[#181B22] dark:hover:bg-[#222630] dark:border-[#272B36] dark:text-[#D1D5DB] dark:hover:text-white'
                   }`}
-                  title="Filter Exam Board & Vocab Section"
+                  title={isYearWiseSupported ? 'Filter Exam Board, Vocab Section & Year' : 'Filter Exam Board & Vocab Section'}
                   aria-expanded={isFilterOpen}
                   aria-haspopup="true"
                 >
                   <Filter className="w-3.5 h-3.5 text-[#C2410C] dark:text-[#FB923C] shrink-0" />
                   <span className="text-[11px] font-bold whitespace-nowrap">
-                    {formatPyqFilterButtonLabel(exam, subExams)}
+                    {formatPyqFilterButtonLabel(exam, subExams)}{isYearWiseSupported && selectedYear ? ` · ${selectedYear}` : ''}
                   </span>
                   <ChevronDown className={`w-3 h-3 text-[#6B7280] dark:text-[#9CA3AF] transition-transform duration-200 shrink-0 ${isFilterOpen ? 'rotate-180 text-[#C2410C] dark:text-[#FB923C]' : ''}`} />
                 </button>
@@ -1772,6 +2008,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                       setPendingCategory(category);
                       setPendingExam(exam);
                       setPendingSubExams(subExams);
+                      setPendingYear(isYearWiseSupported ? selectedYear : null);
                       setIsAppliedAnimation(false);
                       setIsFilterOpen(true);
                     }}
@@ -1848,9 +2085,13 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                                 if (pill.id === 'ALL') {
                                   setPendingExam('ALL');
                                   setPendingSubExams([]);
+                                  setPendingYear(null);
                                 } else if (pill.family !== activeFam) {
                                   setPendingExam(pill.id as ExamType);
                                   setPendingSubExams([]);
+                                  if (!isYearWiseSupportedForExamSelection(pill.id as ExamType, [])) {
+                                    setPendingYear(null);
+                                  }
                                 }
                               }}
                               className={`px-2.5 py-1.5 rounded-xl border text-xs font-bold transition-all text-center cursor-pointer flex items-center justify-center gap-1 active:scale-95 ${
@@ -1940,48 +2181,66 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                       })()}
                     </div>
 
-                    {/* Vocab Section / Category Option */}
-                    <div className="space-y-1.5 border-t border-[#E5E0D8] dark:border-[#272B36] pt-2.5">
-                      <div className="flex items-center justify-between text-[11px] font-bold text-[#111318] dark:text-[#D1D5DB]">
-                        <span className="flex items-center gap-1">
-                          <Layers className="w-3 h-3 text-[#0F766E] dark:text-[#2DD4BF]" />
-                          Vocab Category:
-                        </span>
-                        <span className="text-[10px] text-[#0F766E] dark:text-[#2DD4BF] font-daybreak-mono">
-                          {pendingCategory === 'mixed' ? 'All PYQs' : pendingCategory.toUpperCase()}
-                        </span>
-                      </div>
+                    {/* Optional Exam Year Filter (Enabled only for SSC and Defence) */}
+                    {isPendingYearWiseSupported && (
+                      <div className="space-y-1.5 border-t border-[#E5E0D8] dark:border-[#272B36] pt-2.5">
+                        <div className="flex items-center justify-between text-[11px] font-bold text-[#111318] dark:text-[#D1D5DB]">
+                          <span className="flex items-center gap-1">
+                            <Calendar className="w-3 h-3 text-[#C2410C] dark:text-[#FB923C]" />
+                            Exam Year (Optional):
+                          </span>
+                          <span className="text-[10px] text-[#C2410C] dark:text-[#FBBF24] font-daybreak-mono">
+                            {pendingYear && pendingYearSummary?.availableYears.includes(pendingYear)
+                              ? String(pendingYear)
+                              : 'All Years'}
+                          </span>
+                        </div>
 
-                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-1">
-                        {[
-                          { id: 'mixed', label: 'All PYQs' },
-                          { id: 'antonyms', label: 'Antonyms' },
-                          { id: 'synonyms', label: 'Synonyms' },
-                          { id: 'ows', label: 'One Word' },
-                          { id: 'idioms', label: 'Idioms' },
-                        ].map(tab => {
-                          const isSelected = pendingCategory === tab.id;
-                          return (
+                        {pendingYearSummary && pendingYearSummary.isYearDataAvailable ? (
+                          <div className="flex flex-wrap gap-1 max-h-24 overflow-y-auto pr-0.5">
                             <button
-                              key={tab.id}
                               type="button"
                               onClick={() => {
                                 soundManager.playTap();
-                                setPendingCategory(tab.id as QuestionCategory | 'mixed');
+                                setPendingYear(null);
                               }}
-                              className={`px-2 py-1.5 rounded-lg border text-[11px] font-bold transition-all text-center cursor-pointer active:scale-95 flex items-center justify-center gap-1 ${
-                                isSelected
-                                  ? 'bg-[#0F766E] border-[#0F766E] text-white font-bold shadow-xs dark:bg-[#0F766E] dark:border-[#14B8A6] dark:text-white'
-                                  : 'bg-[#FAF8F5] border-[#E5E0D8] text-[#374151] hover:text-[#111318] dark:bg-[#181B22] dark:border-[#272B36] dark:text-[#9CA3AF] dark:hover:text-white'
+                              className={`px-2 py-1 rounded-lg border text-[11px] font-bold transition-all cursor-pointer active:scale-95 ${
+                                !pendingYear || !pendingYearSummary.availableYears.includes(pendingYear)
+                                  ? 'bg-[#C2410C] border-[#C2410C] text-white'
+                                  : 'bg-[#FAF8F5] border-[#E5E0D8] text-[#374151] dark:bg-[#181B22] dark:border-[#272B36] dark:text-[#9CA3AF]'
                               }`}
                             >
-                              {isSelected && <Check className="w-2.5 h-2.5 stroke-[3] text-white shrink-0" />}
-                              <span>{tab.label}</span>
+                              All Years
                             </button>
-                          );
-                        })}
+                            {pendingYearSummary.availableYears.map(yr => {
+                              const stats = pendingYearSummary.statsByYear[yr];
+                              const isSelected = pendingYear === yr;
+                              return (
+                                <button
+                                  key={yr}
+                                  type="button"
+                                  onClick={() => {
+                                    soundManager.playTap();
+                                    setPendingYear(isSelected ? null : yr);
+                                  }}
+                                  className={`px-2 py-1 rounded-lg border text-[11px] font-bold transition-all cursor-pointer active:scale-95 tabular-nums ${
+                                    isSelected
+                                      ? 'bg-[#FFF7ED] border-[#C2410C] text-[#9A3412] dark:bg-[#3A190A] dark:border-[#FB923C]/80 dark:text-[#FDBA74]'
+                                      : 'bg-white border-[#E5E0D8] text-[#374151] dark:bg-[#181B22] dark:border-[#272B36] dark:text-[#9CA3AF]'
+                                  }`}
+                                >
+                                  {yr} <span className="opacity-70 font-daybreak-mono text-[10px]">({stats?.total ?? 0})</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <p className="text-[11px] text-[#6B7280] dark:text-[#9CA3AF] italic">
+                            Year metadata unavailable for this exam/category pool.
+                          </p>
+                        )}
                       </div>
-                    </div>
+                    )}
 
                     {/* Footer Apply & Close Button with Real Click Feedback */}
                     <div className="pt-2 border-t border-[#E5E0D8] dark:border-[#272B36]">
@@ -1991,7 +2250,12 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                         onClick={() => {
                           soundManager.playTap();
                           setIsAppliedAnimation(true);
-                          handleApplyFilter(pendingCategory, pendingExam, pendingSubExams);
+                          handleApplyFilter(
+                            pendingCategory,
+                            pendingExam,
+                            pendingSubExams,
+                            isPendingYearWiseSupported ? pendingYear : null
+                          );
                           setTimeout(() => {
                             setIsFilterOpen(false);
                             setIsAppliedAnimation(false);
@@ -2109,6 +2373,57 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
               </button>
             ))}
           </div>
+
+          {/* Compact Year Dropdown & Slim Progress Bar (SSC & Defence only; hidden completely for unsupported families) */}
+          {isYearWiseSupported && yearWiseSummary?.isYearDataAvailable && (
+            <div
+              id="practice-year-progress-bar"
+              className="space-y-1.5"
+              title="Unique completed verified PYQs vs. currently available verified PYQs in this filter"
+            >
+              <div className="flex items-center justify-between gap-3 min-w-0">
+                <div className="relative inline-flex items-center shrink-0">
+                  <select
+                    id="practice-year-select"
+                    aria-label="Filter by exam year"
+                    value={yearWiseSummary.selectedYearStats ? String(yearWiseSummary.selectedYearStats.year) : ''}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      const nextYear = val ? parseValidExamYear(val) : null;
+                      handleApplyFilter(category, exam, subExams, nextYear);
+                    }}
+                    className="appearance-none bg-white dark:bg-[#111318] border border-[#E5E0D8] dark:border-[#272B36] hover:border-[#C2410C]/40 dark:hover:border-[#8A4423] rounded-xl pl-3 pr-7 py-1.5 text-xs font-daybreak-mono font-bold text-[#111318] dark:text-[#F8FAFC] cursor-pointer focus:outline-none focus:ring-1 focus:ring-[#C2410C]/40 transition-colors tabular-nums"
+                  >
+                    <option value="">All Years</option>
+                    {yearWiseSummary.availableYears.map((yr) => (
+                      <option key={yr} value={String(yr)}>
+                        {yr}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown className="w-3.5 h-3.5 text-[#6B7280] dark:text-[#9CA3AF] pointer-events-none absolute right-2" />
+                </div>
+
+                {yearWiseSummary.selectedYearStats && (
+                  <span className="text-[11px] sm:text-xs text-[#374151] dark:text-[#9CA3AF] tabular-nums truncate">
+                    <strong className="font-daybreak-mono font-bold text-[#111318] dark:text-[#F8FAFC]">
+                      {yearWiseSummary.selectedYearStats.attempted}/{yearWiseSummary.selectedYearStats.total}
+                    </strong>{' '}
+                    completed
+                  </span>
+                )}
+              </div>
+
+              {yearWiseSummary.selectedYearStats && (
+                <div className="w-full h-1 rounded-full bg-[#E5E0D8]/80 dark:bg-[#1E2430] overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-[#C2410C] dark:bg-[#FB923C] transition-all duration-300"
+                    style={{ width: `${yearWiseSummary.selectedYearStats.progressPercent}%` }}
+                  />
+                </div>
+              )}
+            </div>
+          )}
         </>
       )}
 

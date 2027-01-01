@@ -30,6 +30,7 @@ import { DailyCommandCenterCard } from './DailyCommandCenterCard';
 import { OneVsOneArenaCard } from './OneVsOneArenaCard';
 import { DailyChallengeCard } from './DailyChallengeCard';
 import { Top100HomeCard } from './Top100HomeCard';
+import { PyqProgressHomeCard } from './PyqProgressHomeCard';
 import { SscTop100Category } from '../data/sscTop100';
 import { SavedWord } from '../types';
 import { isItemMistake } from '../utils/vaultManager';
@@ -67,6 +68,16 @@ interface ArenaHomeProps {
   onToggleBookmarkQuestion?: (question: Question) => void;
   onDailyChallengeLpUpdated?: () => void;
   onDailyChallengeCompleted?: () => void;
+  pyqFilterCategory?: QuestionCategory | 'mixed';
+  pyqFilterExam?: ExamType;
+  pyqFilterSubExams?: ExamType[];
+  pyqFilterYear?: number | null;
+  onContinuePyqYearDrill?: (params: {
+    category: QuestionCategory | 'mixed';
+    exam: ExamType;
+    subExams: ExamType[];
+    year: number;
+  }) => void;
 }
 
 export const ArenaHome: React.FC<ArenaHomeProps> = ({
@@ -102,6 +113,11 @@ export const ArenaHome: React.FC<ArenaHomeProps> = ({
   onToggleBookmarkQuestion,
   onDailyChallengeLpUpdated,
   onDailyChallengeCompleted,
+  pyqFilterCategory,
+  pyqFilterExam,
+  pyqFilterSubExams,
+  pyqFilterYear,
+  onContinuePyqYearDrill,
 }) => {
   const mistakeCount = savedWords.filter(isItemMistake).length;
 
@@ -237,6 +253,17 @@ export const ArenaHome: React.FC<ArenaHomeProps> = ({
               />
             </div>
           </div>
+
+          {/* Compact PYQ Progress Card (SSC & Defence only) */}
+          {onContinuePyqYearDrill && (
+            <PyqProgressHomeCard
+              category={pyqFilterCategory || selectedCategory || 'mixed'}
+              exam={pyqFilterExam || selectedExam}
+              subExams={pyqFilterSubExams}
+              selectedYear={pyqFilterYear}
+              onContinuePractice={onContinuePyqYearDrill}
+            />
+          )}
 
           {/* Top 100 High-Yield Vocabulary Entry Card */}
           {onOpenTop100 && (

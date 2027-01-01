@@ -7,11 +7,16 @@ import { IDIOM_MASTER_EXTENDED, IdiomEntry } from '../data/idiomMasterData';
 import {
   fetchPublishedQuestionBankWithStatus,
   fetchPublishedQuestionBankDeltaWithStatus,
+  fetchQuestionBankManifestWithStatus,
+  fetchQuestionsByIdsWithStatus,
 } from './pyqFirestoreService';
 import {
   QUESTION_BANK_CACHE_SCHEMA_VERSION,
   QUESTION_BANK_FRESH_TTL_MS,
   QUESTION_BANK_FULL_RECONCILE_TTL_MS,
+  QUESTION_BANK_MANIFEST_CHECK_TTL_MS,
+  type QuestionBankManifest,
+  type QuestionBankManifestFetchResult,
   loadQuestionBankCache,
   saveQuestionBankCache,
   touchQuestionBankCacheMeta,
@@ -384,12 +389,23 @@ export class QuestionBankEngine {
 
   private initialized: boolean = false;
   private isFetchingCloudQuestions: boolean = false;
+  private inFlightRefreshPromise: Promise<number> | null = null;
   private lastCloudFetchTime: number = 0;
+  private lastManifestCheckAt: number = 0;
   private lastSyncedUpdatedAt: number = 0;
   private lastFullReconcileAt: number = 0;
   private manifestVersion: number = 0;
+  private syncedManifestVersion: number = 0;
+  private manifestUpdatedAt: number = 0;
+  private pendingManifestVersion: number | undefined = undefined;
+  private syncInProgress: boolean = false;
+  private sourceMode: 'manifest' | 'legacy' = 'legacy';
   private cacheHydrated: boolean = false;
   private hydrationPromise: Promise<void> | null = null;
+  private broadcastChannel: BroadcastChannel | null = null;
+  private crossTabListenersBound: boolean = false;
+  private cloudManifestFetcher: () => Promise<QuestionBankManifestFetchResult> = fetchQuestionBankManifestWithStatus;
+  private cloudDocsByIdsFetcher: (ids: string[]) => Promise<{ questions: Question[]; missingIds: string[]; ok: boolean }> = fetchQuestionsByIdsWithStatus;
   private cloudFullFetcher: () => Promise<{ questions: Question[]; ok: boolean }> = fetchPublishedQuestionBankWithStatus;
   private cloudDeltaFetcher: (sinceUpdatedAt: number) => Promise<{ questions: Question[]; ok: boolean }> = fetchPublishedQuestionBankDeltaWithStatus;
   private lastSelectedCategory: QuestionCategory | null = null;
@@ -877,31 +893,120 @@ export class QuestionBankEngine {
     this.initialized = true;
 
     // 4. Hydrate cached cloud questions from IndexedDB, then run delta/full refresh only when needed
+    this.bindCrossTabCoordination();
     this.hydrationPromise = this.hydrateFromCacheAndSync();
+  }
+
+  private static readonly CROSS_TAB_CHANNEL_NAME = 'vocabclash_qb_sync_v1';
+  private static readonly CROSS_TAB_CHECK_TS_KEY = 'vocabclash_qb_manifest_check_ts_v1';
+
+  private bindCrossTabCoordination(): void {
+    if (this.crossTabListenersBound || typeof window === 'undefined') return;
+    this.crossTabListenersBound = true;
+    try {
+      if (typeof BroadcastChannel !== 'undefined') {
+        this.broadcastChannel = new BroadcastChannel(QuestionBankEngine.CROSS_TAB_CHANNEL_NAME);
+        this.broadcastChannel.onmessage = (evt: MessageEvent) => {
+          const msg = evt?.data;
+          if (!msg || typeof msg !== 'object') return;
+          if (msg.type === 'manifest_checked' && typeof msg.checkedAt === 'number') {
+            if (msg.checkedAt > this.lastManifestCheckAt) {
+              this.lastManifestCheckAt = msg.checkedAt;
+              this.lastCloudFetchTime = Math.max(this.lastCloudFetchTime, msg.checkedAt);
+            }
+          } else if (msg.type === 'bank_updated' && typeof msg.syncedManifestVersion === 'number') {
+            if (msg.syncedManifestVersion > this.syncedManifestVersion) {
+              void this.reloadFromPersistedCacheAfterSiblingSync();
+            }
+          }
+        };
+      }
+    } catch {
+      this.broadcastChannel = null;
+    }
+  }
+
+  private getSharedCrossTabManifestCheckAt(): number {
+    if (typeof window === 'undefined') return this.lastManifestCheckAt;
+    try {
+      const raw = window.localStorage?.getItem(QuestionBankEngine.CROSS_TAB_CHECK_TS_KEY);
+      const parsed = raw ? Number(raw) : 0;
+      if (Number.isFinite(parsed) && parsed > this.lastManifestCheckAt) {
+        return parsed;
+      }
+    } catch {}
+    return this.lastManifestCheckAt;
+  }
+
+  private recordSharedCrossTabEvent(
+    type: 'manifest_checked' | 'bank_updated',
+    checkedAt: number,
+    syncedManifestVersion?: number
+  ): void {
+    if (typeof window === 'undefined') return;
+    try {
+      window.localStorage?.setItem(QuestionBankEngine.CROSS_TAB_CHECK_TS_KEY, String(checkedAt));
+    } catch {}
+    try {
+      this.broadcastChannel?.postMessage({
+        type,
+        checkedAt,
+        syncedManifestVersion,
+      });
+    } catch {}
+  }
+
+  private async reloadFromPersistedCacheAfterSiblingSync(): Promise<void> {
+    try {
+      const cached = await loadQuestionBankCache();
+      if (!cached || cached.meta.schemaVersion !== QUESTION_BANK_CACHE_SCHEMA_VERSION) return;
+      if (cached.meta.syncInProgress) return;
+      const incomingSyncedVer = cached.meta.syncedManifestVersion || 0;
+      if (incomingSyncedVer <= this.syncedManifestVersion && this.cacheHydrated) return;
+      this.applyCacheSnapshotToMemory(cached);
+      this.emitQuestionUpdate({
+        type: 'sync',
+        questionId: '*',
+        timestamp: Date.now(),
+      });
+    } catch {}
+  }
+
+  private applyCacheSnapshotToMemory(cached: { meta: any; questions?: Question[]; canonicalOverrides?: Question[] }): number {
+    if (Array.isArray(cached.meta.deletedQuestionIds)) {
+      for (const delId of cached.meta.deletedQuestionIds) {
+        if (delId) this.deletedQuestionIds.add(delId);
+      }
+    }
+    this.manifestVersion = cached.meta.manifestVersion || 0;
+    this.syncedManifestVersion = cached.meta.syncedManifestVersion || 0;
+    this.manifestUpdatedAt = cached.meta.manifestUpdatedAt || 0;
+    this.sourceMode = cached.meta.sourceMode === 'manifest' ? 'manifest' : 'legacy';
+    this.lastManifestCheckAt = this.sourceMode === 'manifest'
+      ? (cached.meta.lastManifestCheckAt || cached.meta.lastFetchedAt || 0)
+      : (cached.meta.lastFetchedAt || 0);
+    this.lastCloudFetchTime = cached.meta.lastFetchedAt || 0;
+    this.lastSyncedUpdatedAt = cached.meta.lastSyncedUpdatedAt || 0;
+    this.lastFullReconcileAt = cached.meta.lastFullReconcileAt || 0;
+    this.syncInProgress = Boolean(cached.meta.syncInProgress);
+    this.pendingManifestVersion = cached.meta.pendingManifestVersion;
+
+    const combined = [...(cached.questions || []), ...(cached.canonicalOverrides || [])].filter(
+      (q) => q && !this.deletedQuestionIds.has(q.id)
+    );
+    if (combined.length > 0) {
+      this.registerApprovedQuestions(combined, false);
+    }
+    this.cacheHydrated = combined.length > 0 || this.lastFullReconcileAt > 0;
+    return combined.length;
   }
 
   private async hydrateFromCacheAndSync(): Promise<void> {
     try {
       const cached = await loadQuestionBankCache();
       if (cached && cached.meta.schemaVersion === QUESTION_BANK_CACHE_SCHEMA_VERSION) {
-        if (Array.isArray(cached.meta.deletedQuestionIds)) {
-          for (const delId of cached.meta.deletedQuestionIds) {
-            if (delId) this.deletedQuestionIds.add(delId);
-          }
-        }
-        this.manifestVersion = cached.meta.manifestVersion || 0;
-        this.lastCloudFetchTime = cached.meta.lastFetchedAt || 0;
-        this.lastSyncedUpdatedAt = cached.meta.lastSyncedUpdatedAt || 0;
-        this.lastFullReconcileAt = cached.meta.lastFullReconcileAt || 0;
-
-        const combined = [...(cached.questions || []), ...(cached.canonicalOverrides || [])].filter(
-          (q) => q && !this.deletedQuestionIds.has(q.id)
-        );
-        if (combined.length > 0) {
-          this.registerApprovedQuestions(combined, false);
-        }
-        this.cacheHydrated = combined.length > 0 || this.lastFullReconcileAt > 0;
-        if (combined.length > 0) {
+        const loadedCount = this.applyCacheSnapshotToMemory(cached);
+        if (loadedCount > 0) {
           this.emitQuestionUpdate({
             type: 'sync',
             questionId: '*',
@@ -920,6 +1025,12 @@ export class QuestionBankEngine {
     const meta = {
       schemaVersion: QUESTION_BANK_CACHE_SCHEMA_VERSION,
       manifestVersion: this.manifestVersion,
+      syncedManifestVersion: this.syncedManifestVersion,
+      manifestUpdatedAt: this.manifestUpdatedAt,
+      lastManifestCheckAt: this.lastManifestCheckAt,
+      pendingManifestVersion: this.pendingManifestVersion,
+      syncInProgress: this.syncInProgress,
+      sourceMode: this.sourceMode,
       lastFetchedAt: this.lastCloudFetchTime,
       lastSyncedUpdatedAt: this.lastSyncedUpdatedAt,
       lastFullReconcileAt: this.lastFullReconcileAt,
@@ -937,10 +1048,16 @@ export class QuestionBankEngine {
   public getCacheSyncDebugState() {
     return {
       cacheHydrated: this.cacheHydrated,
+      sourceMode: this.sourceMode,
       lastCloudFetchTime: this.lastCloudFetchTime,
+      lastManifestCheckAt: this.lastManifestCheckAt,
       lastSyncedUpdatedAt: this.lastSyncedUpdatedAt,
       lastFullReconcileAt: this.lastFullReconcileAt,
       manifestVersion: this.manifestVersion,
+      syncedManifestVersion: this.syncedManifestVersion,
+      manifestUpdatedAt: this.manifestUpdatedAt,
+      syncInProgress: this.syncInProgress,
+      pendingManifestVersion: this.pendingManifestVersion,
       importedCount: this.importedPool.length,
       overrideCount: this.canonicalOverrides.size,
       deletedCount: this.deletedQuestionIds.size,
@@ -948,9 +1065,19 @@ export class QuestionBankEngine {
   }
 
   public setCloudFetchHandlersForTests(handlers: {
+    manifest?: () => Promise<QuestionBankManifestFetchResult>;
+    docsByIds?: (ids: string[]) => Promise<{ questions: Question[]; missingIds: string[]; ok: boolean }>;
     full?: () => Promise<{ questions: Question[]; ok: boolean }>;
     delta?: (sinceUpdatedAt: number) => Promise<{ questions: Question[]; ok: boolean }>;
   } | null): void {
+    // When test harnesses provide only full/delta handlers without a manifest handler,
+    // default manifest to 'missing' so isolated tests never hit live Firestore.
+    if (handlers && !handlers.manifest) {
+      this.cloudManifestFetcher = async () => ({ status: 'missing' });
+    } else {
+      this.cloudManifestFetcher = handlers?.manifest || fetchQuestionBankManifestWithStatus;
+    }
+    this.cloudDocsByIdsFetcher = handlers?.docsByIds || fetchQuestionsByIdsWithStatus;
     this.cloudFullFetcher = handlers?.full || fetchPublishedQuestionBankWithStatus;
     this.cloudDeltaFetcher = handlers?.delta || fetchPublishedQuestionBankDeltaWithStatus;
   }
@@ -972,12 +1099,24 @@ export class QuestionBankEngine {
     this.playableConcepts.clear();
     this.initialized = false;
     this.isFetchingCloudQuestions = false;
+    this.inFlightRefreshPromise = null;
     this.lastCloudFetchTime = 0;
+    this.lastManifestCheckAt = 0;
     this.lastSyncedUpdatedAt = 0;
     this.lastFullReconcileAt = 0;
     this.manifestVersion = 0;
+    this.syncedManifestVersion = 0;
+    this.manifestUpdatedAt = 0;
+    this.pendingManifestVersion = undefined;
+    this.syncInProgress = false;
+    this.sourceMode = 'legacy';
     this.cacheHydrated = false;
     this.hydrationPromise = null;
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage?.removeItem(QuestionBankEngine.CROSS_TAB_CHECK_TS_KEY);
+      } catch {}
+    }
     await clearQuestionBankCache();
   }
 
@@ -1098,11 +1237,23 @@ export class QuestionBankEngine {
     return [];
   }
 
-  // Asynchronously fetch published questions from Firestore question_bank using cache TTL & delta sync
+  // Asynchronously sync published questions from Firestore using versioned manifest + incremental sync
   public async refreshFromFirestore(force: boolean = false, bypassFreshness: boolean = false): Promise<number> {
+    const wasInitialized = this.initialized;
     this.init();
     if (this.hydrationPromise) {
       await this.hydrationPromise;
+      // Clear reference once resolved so future calls run a fresh check when TTL/dirty allows
+      this.hydrationPromise = null;
+      if (!force && !bypassFreshness && (!wasInitialized || this.inFlightRefreshPromise === null)) {
+        return this.importedPool.length;
+      }
+    }
+    if (this.inFlightRefreshPromise) {
+      if (!force) {
+        return this.inFlightRefreshPromise;
+      }
+      await this.inFlightRefreshPromise.catch(() => undefined);
     }
     return this.performCloudRefresh(force, bypassFreshness);
   }
@@ -1112,10 +1263,62 @@ export class QuestionBankEngine {
     return this.refreshFromFirestore(false, true);
   }
 
-  private async performCloudRefresh(force: boolean = false, bypassFreshness: boolean = false): Promise<number> {
+  private removeQuestionByIdForSync(questionId: string): boolean {
+    if (!questionId) return false;
+    this.deletedQuestionIds.add(questionId);
+    this.canonicalOverrides.delete(questionId);
+    this.bundledBaselineById.delete(questionId);
+    this.derivedCloneCache.delete(questionId);
+
+    const prevImported = this.importedPool.length;
+    this.importedPool = this.importedPool.filter(q => q.id !== questionId && q.canonicalQuestionId !== questionId);
+    const prevSyn = this.synonymsPool.length;
+    this.synonymsPool = this.synonymsPool.filter(q => q.id !== questionId);
+    const prevAnt = this.antonymsPool.length;
+    this.antonymsPool = this.antonymsPool.filter(q => q.id !== questionId);
+    const prevOws = this.owsPool.length;
+    this.owsPool = this.owsPool.filter(q => q.id !== questionId);
+    const prevIdm = this.idiomsPool.length;
+    this.idiomsPool = this.idiomsPool.filter(q => q.id !== questionId);
+
+    return (
+      this.importedPool.length !== prevImported ||
+      this.synonymsPool.length !== prevSyn ||
+      this.antonymsPool.length !== prevAnt ||
+      this.owsPool.length !== prevOws ||
+      this.idiomsPool.length !== prevIdm
+    );
+  }
+
+  private performCloudRefresh(force: boolean = false, bypassFreshness: boolean = false): Promise<number> {
+    if (this.inFlightRefreshPromise) {
+      return this.inFlightRefreshPromise;
+    }
+
+    const promise = this.executeCloudRefresh(force, bypassFreshness).finally(() => {
+      this.isFetchingCloudQuestions = false;
+      this.inFlightRefreshPromise = null;
+    });
+    this.inFlightRefreshPromise = promise;
+    this.isFetchingCloudQuestions = true;
+    return promise;
+  }
+
+  private async executeCloudRefresh(force: boolean = false, bypassFreshness: boolean = false): Promise<number> {
     const now = Date.now();
-    // Skip cloud reads completely when warm cache is still within TTL (10 minutes)
-    if (!force && !bypassFreshness && this.cacheHydrated && this.lastCloudFetchTime && now - this.lastCloudFetchTime < QUESTION_BANK_FRESH_TTL_MS) {
+    const sharedLastCheck = this.sourceMode === 'manifest'
+      ? Math.max(this.lastManifestCheckAt, this.lastCloudFetchTime, this.getSharedCrossTabManifestCheckAt())
+      : Math.max(this.lastCloudFetchTime, this.getSharedCrossTabManifestCheckAt());
+
+    // Skip ALL cloud reads (even manifest read) when warm cache is clean and within throttle TTL
+    if (
+      !force &&
+      !bypassFreshness &&
+      this.cacheHydrated &&
+      !this.syncInProgress &&
+      sharedLastCheck > 0 &&
+      now - sharedLastCheck < Math.min(QUESTION_BANK_FRESH_TTL_MS, QUESTION_BANK_MANIFEST_CHECK_TTL_MS)
+    ) {
       return this.importedPool.length;
     }
 
@@ -1124,85 +1327,230 @@ export class QuestionBankEngine {
       return this.importedPool.length;
     }
 
-    if (this.isFetchingCloudQuestions) return this.importedPool.length;
-    this.isFetchingCloudQuestions = true;
-
     try {
-      const needsFullReconcile =
-        force ||
-        !this.cacheHydrated ||
-        this.lastFullReconcileAt <= 0 ||
-        this.lastSyncedUpdatedAt <= 0 ||
-        (now - this.lastFullReconcileAt) >= QUESTION_BANK_FULL_RECONCILE_TTL_MS;
+      // STEP 1: Check the small server-controlled manifest document (read-only; learners NEVER write metadata)
+      const manifestResult = await this.cloudManifestFetcher();
 
-      if (!needsFullReconcile) {
-        const sinceCursor = Math.max(0, this.lastSyncedUpdatedAt - 5000);
-        const deltaRes = await this.cloudDeltaFetcher(sinceCursor);
-        if (!deltaRes.ok) {
+      if (manifestResult.status === 'ok') {
+        const manifest = manifestResult.manifest;
+        this.sourceMode = 'manifest';
+        this.recordSharedCrossTabEvent('manifest_checked', now);
+
+        const cacheMatchesManifest =
+          !force &&
+          this.cacheHydrated &&
+          !this.syncInProgress &&
+          this.syncedManifestVersion === manifest.version;
+
+        if (cacheMatchesManifest) {
+          // Version unchanged -> 0 full-bank queries, 0 delta queries!
+          this.lastManifestCheckAt = now;
+          this.lastCloudFetchTime = now;
+          await touchQuestionBankCacheMeta({
+            lastManifestCheckAt: now,
+            lastFetchedAt: now,
+            sourceMode: 'manifest',
+          });
           return this.importedPool.length;
         }
 
-        if (deltaRes.questions.length > 0) {
-          this.registerApprovedQuestions(deltaRes.questions, false);
-          let maxDocTs = this.lastSyncedUpdatedAt;
-          for (const q of deltaRes.questions) {
-            const ts = Math.max(q.updatedAt || 0, q.lastEditedAt || 0, q.createdAt || 0);
-            if (ts > maxDocTs) maxDocTs = ts;
-          }
-          this.lastSyncedUpdatedAt = maxDocTs;
-          this.lastCloudFetchTime = now;
-          this.manifestVersion += 1;
-          this.cacheHydrated = true;
-          await this.persistToCacheSnapshot();
-          this.emitQuestionUpdate({
-            type: 'sync',
-            questionId: '*',
-            timestamp: Date.now(),
-          });
-        } else {
-          this.lastCloudFetchTime = now;
-          await touchQuestionBankCacheMeta({ lastFetchedAt: now });
+        // Determine if incremental sync is safe against this server manifest
+        const requiredFloor = Math.max(
+          manifest.minIncrementalVersion || 0,
+          manifest.fullReconcileRequiredVersion || 0
+        );
+        const canIncrementalSync =
+          !force &&
+          this.cacheHydrated &&
+          this.syncedManifestVersion > 0 &&
+          this.syncedManifestVersion < manifest.version &&
+          this.syncedManifestVersion >= requiredFloor;
+
+        if (canIncrementalSync) {
+          return await this.executeManifestIncrementalSync(manifest, now);
         }
+
+        // Also handle rare rollback/downgrade of server manifest conservatively via full reconcile
+        return await this.executeFullReconcile(now, force, manifest);
+      }
+
+      if (manifestResult.status === 'unavailable') {
+        // Manifest unavailable (e.g. offline, quota exhausted, or rules not yet deployed):
+        // Preserve existing valid cache completely without triggering unnecessary full downloads.
+        if (this.cacheHydrated && !force) {
+          return this.importedPool.length;
+        }
+        // Only fall through to legacy full fetch when cache is genuinely missing or admin forced sync
+        return await this.executeLegacyFallbackRefresh(now, force);
+      }
+
+      // manifestResult.status === 'missing' (before migration/bootstrap doc exists):
+      // Preserve existing safe legacy behavior without writing any metadata from learner clients.
+      return await this.executeLegacyFallbackRefresh(now, force);
+    } catch (e) {
+      console.warn('Could not sync questions from Firestore:', e);
+      return this.importedPool.length;
+    }
+  }
+
+  private async executeManifestIncrementalSync(manifest: QuestionBankManifest, now: number): Promise<number> {
+    const previousSyncedVersion = this.syncedManifestVersion;
+
+    // Mark sync in-progress BEFORE applying updates so an interrupted sync never looks current
+    this.syncInProgress = true;
+    this.pendingManifestVersion = manifest.version;
+    await touchQuestionBankCacheMeta({
+      syncInProgress: true,
+      pendingManifestVersion: manifest.version,
+      sourceMode: 'manifest',
+    });
+
+    const changesSince = (manifest.recentChanges || []).filter(c => c.version > previousSyncedVersion);
+    const tombstonesSince = (manifest.recentDeletedIds || []).filter(t => t.version > previousSyncedVersion);
+
+    const changeById = new Map<string, number>();
+    for (const c of changesSince) {
+      changeById.set(c.id, Math.max(changeById.get(c.id) || 0, c.version));
+    }
+    const tombstoneById = new Map<string, number>();
+    for (const t of tombstonesSince) {
+      tombstoneById.set(t.id, Math.max(tombstoneById.get(t.id) || 0, t.version));
+    }
+
+    // Reconcile any ID appearing in both lists using highest version number
+    const idsToFetch: string[] = [];
+    for (const [id, ver] of changeById.entries()) {
+      const delVer = tombstoneById.get(id) || 0;
+      if (ver >= delVer) {
+        idsToFetch.push(id);
+      }
+    }
+    const idsToDelete: string[] = [];
+    for (const [id, delVer] of tombstoneById.entries()) {
+      const chgVer = changeById.get(id) || 0;
+      if (delVer > chgVer) {
+        idsToDelete.push(id);
+      }
+    }
+
+    let fetchedQuestions: Question[] = [];
+    let didMutate = false;
+
+    if (idsToFetch.length > 0) {
+      const byIdsRes = await this.cloudDocsByIdsFetcher(idsToFetch);
+      if (!byIdsRes.ok) {
+        // Leave syncInProgress = true and DO NOT advance syncedManifestVersion
+        return this.importedPool.length;
+      }
+      fetchedQuestions = byIdsRes.questions;
+      // Treat genuinely absent docs returned in missingIds as deleted so cache stays accurate
+      for (const missingId of byIdsRes.missingIds || []) {
+        if (!idsToDelete.includes(missingId)) {
+          idsToDelete.push(missingId);
+        }
+      }
+    } else if (idsToDelete.length === 0 && manifest.version > previousSyncedVersion) {
+      // Defensive fallback if manifest advanced without itemized recentChanges (e.g. legacy writer)
+      const sinceCursor = Math.max(0, this.lastSyncedUpdatedAt - 5000);
+      const deltaRes = await this.cloudDeltaFetcher(sinceCursor);
+      if (!deltaRes.ok) {
+        return this.importedPool.length;
+      }
+      fetchedQuestions = deltaRes.questions;
+    }
+
+    // Apply deletion tombstones cleanly
+    for (const delId of idsToDelete) {
+      if (this.removeQuestionByIdForSync(delId)) {
+        didMutate = true;
+      } else {
+        didMutate = true; // Ensure tombstone persists in deletedQuestionIds
+      }
+    }
+
+    // Un-tombstone any ID explicitly re-published with a newer version than any prior delete
+    for (const q of fetchedQuestions) {
+      const qId = q.canonicalQuestionId || q.id;
+      if (qId) this.deletedQuestionIds.delete(qId);
+    }
+
+    let maxDocTs = this.lastSyncedUpdatedAt;
+    if (fetchedQuestions.length > 0) {
+      this.registerApprovedQuestions(fetchedQuestions, false);
+      didMutate = true;
+      for (const q of fetchedQuestions) {
+        const ts = Math.max(q.updatedAt || 0, q.lastEditedAt || 0, q.createdAt || 0);
+        if (ts > maxDocTs) maxDocTs = ts;
+      }
+    } else if (idsToDelete.length > 0) {
+      this.rebuildConceptMap();
+    }
+
+    // Commit version advance ONLY after ALL reads and tombstones succeeded
+    this.syncedManifestVersion = manifest.version;
+    this.manifestUpdatedAt = manifest.updatedAt || now;
+    this.lastSyncedUpdatedAt = Math.max(maxDocTs, manifest.updatedAt || 0);
+    this.lastManifestCheckAt = now;
+    this.lastCloudFetchTime = now;
+    this.manifestVersion += 1;
+    this.syncInProgress = false;
+    this.pendingManifestVersion = undefined;
+    this.sourceMode = 'manifest';
+    this.cacheHydrated = true;
+
+    if (didMutate) {
+      await this.persistToCacheSnapshot();
+      this.recordSharedCrossTabEvent('bank_updated', now, this.syncedManifestVersion);
+      this.emitQuestionUpdate({
+        type: 'sync',
+        questionId: '*',
+        timestamp: Date.now(),
+      });
+    } else {
+      await touchQuestionBankCacheMeta({
+        syncedManifestVersion: this.syncedManifestVersion,
+        manifestUpdatedAt: this.manifestUpdatedAt,
+        lastManifestCheckAt: now,
+        lastFetchedAt: now,
+        lastSyncedUpdatedAt: this.lastSyncedUpdatedAt,
+        syncInProgress: false,
+        pendingManifestVersion: undefined,
+        sourceMode: 'manifest',
+      });
+      this.recordSharedCrossTabEvent('manifest_checked', now, this.syncedManifestVersion);
+    }
+
+    return this.importedPool.length;
+  }
+
+  private async executeLegacyFallbackRefresh(now: number, force: boolean): Promise<number> {
+    const needsFullReconcile =
+      force ||
+      !this.cacheHydrated ||
+      this.syncInProgress ||
+      this.lastFullReconcileAt <= 0 ||
+      this.lastSyncedUpdatedAt <= 0 ||
+      (now - this.lastFullReconcileAt) >= QUESTION_BANK_FULL_RECONCILE_TTL_MS;
+
+    if (!needsFullReconcile) {
+      const sinceCursor = Math.max(0, this.lastSyncedUpdatedAt - 5000);
+      const deltaRes = await this.cloudDeltaFetcher(sinceCursor);
+      if (!deltaRes.ok) {
         return this.importedPool.length;
       }
 
-      const fullRes = await this.cloudFullFetcher();
-      if (!fullRes.ok) {
-        return this.importedPool.length;
-      }
-
-      const cloudQuestions = fullRes.questions;
-      if (cloudQuestions && cloudQuestions.length > 0) {
-        if (force || (now - this.lastFullReconcileAt) >= QUESTION_BANK_FULL_RECONCILE_TTL_MS) {
-          // On full reconcile, remove docs deleted in cloud while preserving any newer
-          // in-memory manual edits whose IDs still exist in cloudQuestions so a stale response
-          // can never downgrade a fresher local manual edit.
-          const cloudIdSet = new Set(cloudQuestions.map(q => q.canonicalQuestionId || q.id));
-          this.importedPool = this.importedPool.filter(
-            existing => (existing.manualOverride || existing.manuallyVerified) && cloudIdSet.has(existing.id)
-          );
-          for (const overrideId of Array.from(this.canonicalOverrides.keys())) {
-            const existingOv = this.canonicalOverrides.get(overrideId);
-            if (!cloudIdSet.has(overrideId) || !(existingOv?.manualOverride || existingOv?.manuallyVerified)) {
-              if (!cloudIdSet.has(overrideId)) {
-                this.canonicalOverrides.delete(overrideId);
-              }
-            }
-          }
-        }
-
-        this.registerApprovedQuestions(cloudQuestions, false);
-
-        let maxDocTs = 0;
-        for (const q of cloudQuestions) {
+      if (deltaRes.questions.length > 0) {
+        this.registerApprovedQuestions(deltaRes.questions, false);
+        let maxDocTs = this.lastSyncedUpdatedAt;
+        for (const q of deltaRes.questions) {
           const ts = Math.max(q.updatedAt || 0, q.lastEditedAt || 0, q.createdAt || 0);
           if (ts > maxDocTs) maxDocTs = ts;
         }
-
-        this.lastSyncedUpdatedAt = Math.max(this.lastSyncedUpdatedAt, maxDocTs, now - 5000);
-        this.lastFullReconcileAt = now;
+        this.lastSyncedUpdatedAt = maxDocTs;
         this.lastCloudFetchTime = now;
+        this.lastManifestCheckAt = now;
         this.manifestVersion += 1;
+        this.sourceMode = 'legacy';
         this.cacheHydrated = true;
         await this.persistToCacheSnapshot();
         this.emitQuestionUpdate({
@@ -1210,28 +1558,137 @@ export class QuestionBankEngine {
           questionId: '*',
           timestamp: Date.now(),
         });
-      } else if (cloudQuestions && cloudQuestions.length === 0) {
-        if (force || this.importedPool.length > 0) {
-          this.importedPool = [];
-          this.canonicalOverrides.clear();
-          this.rebuildConceptMap();
-        }
-        this.lastSyncedUpdatedAt = Math.max(this.lastSyncedUpdatedAt, now);
-        this.lastFullReconcileAt = now;
+      } else {
         this.lastCloudFetchTime = now;
-        this.manifestVersion += 1;
-        this.cacheHydrated = true;
-        await this.persistToCacheSnapshot();
-        this.emitQuestionUpdate({
-          type: 'sync',
-          questionId: '*',
-          timestamp: Date.now(),
+        this.lastManifestCheckAt = now;
+        await touchQuestionBankCacheMeta({
+          lastFetchedAt: now,
+          lastManifestCheckAt: now,
+          sourceMode: 'legacy',
         });
       }
-    } catch (e) {
-      console.warn('Could not sync questions from Firestore:', e);
-    } finally {
-      this.isFetchingCloudQuestions = false;
+      return this.importedPool.length;
+    }
+
+    return await this.executeFullReconcile(now, force, null);
+  }
+
+  private async executeFullReconcile(
+    now: number,
+    force: boolean,
+    manifest: QuestionBankManifest | null
+  ): Promise<number> {
+    if (manifest) {
+      this.syncInProgress = true;
+      this.pendingManifestVersion = manifest.version;
+      await touchQuestionBankCacheMeta({
+        syncInProgress: true,
+        pendingManifestVersion: manifest.version,
+        sourceMode: 'manifest',
+      });
+    }
+
+    const fullRes = await this.cloudFullFetcher();
+    if (!fullRes.ok) {
+      return this.importedPool.length;
+    }
+
+    const cloudQuestions = fullRes.questions;
+    if (cloudQuestions && cloudQuestions.length > 0) {
+      const shouldPruneMissing =
+        force ||
+        Boolean(manifest) ||
+        (now - this.lastFullReconcileAt) >= QUESTION_BANK_FULL_RECONCILE_TTL_MS;
+
+      if (shouldPruneMissing) {
+        // On full reconcile, remove docs deleted in cloud while preserving any newer
+        // in-memory manual edits whose IDs still exist in cloudQuestions so a stale response
+        // can never downgrade a fresher local manual edit.
+        const cloudIdSet = new Set(cloudQuestions.map(q => q.canonicalQuestionId || q.id));
+        this.importedPool = this.importedPool.filter(
+          existing => (existing.manualOverride || existing.manuallyVerified) && cloudIdSet.has(existing.id)
+        );
+        for (const overrideId of Array.from(this.canonicalOverrides.keys())) {
+          if (!cloudIdSet.has(overrideId)) {
+            this.canonicalOverrides.delete(overrideId);
+          }
+        }
+        // Clear stale local deletions for IDs genuinely present in the authoritative cloud snapshot
+        for (const cloudId of cloudIdSet) {
+          this.deletedQuestionIds.delete(cloudId);
+        }
+      }
+
+      this.registerApprovedQuestions(cloudQuestions, false);
+
+      let maxDocTs = 0;
+      for (const q of cloudQuestions) {
+        const ts = Math.max(q.updatedAt || 0, q.lastEditedAt || 0, q.createdAt || 0);
+        if (ts > maxDocTs) maxDocTs = ts;
+      }
+
+      this.lastSyncedUpdatedAt = Math.max(this.lastSyncedUpdatedAt, maxDocTs, now - 5000);
+      this.lastFullReconcileAt = now;
+      this.lastCloudFetchTime = now;
+      this.lastManifestCheckAt = now;
+      this.manifestVersion += 1;
+      if (manifest) {
+        this.syncedManifestVersion = manifest.version;
+        this.manifestUpdatedAt = manifest.updatedAt || now;
+        this.sourceMode = 'manifest';
+      } else {
+        this.sourceMode = 'legacy';
+      }
+      this.syncInProgress = false;
+      this.pendingManifestVersion = undefined;
+      this.cacheHydrated = true;
+      await this.persistToCacheSnapshot();
+      if (manifest) {
+        this.recordSharedCrossTabEvent('bank_updated', now, this.syncedManifestVersion);
+      }
+      this.emitQuestionUpdate({
+        type: 'sync',
+        questionId: '*',
+        timestamp: Date.now(),
+      });
+    } else if (cloudQuestions && cloudQuestions.length === 0) {
+      // Never wipe a valid non-empty local cache with an unexpectedly empty response
+      // unless explicitly forced OR the server manifest confirms docCount === 0.
+      const manifestConfirmsEmpty = manifest && manifest.docCount === 0;
+      if (this.importedPool.length > 0 && !force && !manifestConfirmsEmpty) {
+        console.warn('[QuestionBankEngine] Refusing to wipe valid local cache with unexpected empty cloud response.');
+        return this.importedPool.length;
+      }
+
+      if (force || this.importedPool.length > 0 || manifestConfirmsEmpty) {
+        this.importedPool = [];
+        this.canonicalOverrides.clear();
+        this.rebuildConceptMap();
+      }
+      this.lastSyncedUpdatedAt = Math.max(this.lastSyncedUpdatedAt, now);
+      this.lastFullReconcileAt = now;
+      this.lastCloudFetchTime = now;
+      this.lastManifestCheckAt = now;
+      this.manifestVersion += 1;
+      if (manifest) {
+        this.syncedManifestVersion = manifest.version;
+        this.manifestUpdatedAt = manifest.updatedAt || now;
+        this.sourceMode = 'manifest';
+      } else {
+        this.sourceMode = 'legacy';
+      }
+      this.syncInProgress = false;
+      this.pendingManifestVersion = undefined;
+      this.cacheHydrated = true;
+      await this.persistToCacheSnapshot();
+      if (manifest) {
+        this.recordSharedCrossTabEvent('bank_updated', now, this.syncedManifestVersion);
+      }
+      this.emitQuestionUpdate({
+        type: 'sync',
+        questionId: '*',
+        timestamp: Date.now(),
+      });
     }
 
     return this.importedPool.length;
