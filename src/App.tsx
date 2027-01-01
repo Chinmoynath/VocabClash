@@ -2246,7 +2246,7 @@ export default function App() {
                   },
                   user,
                   {
-                    vaultHydrated: true,
+                    vaultHydrated: hasVaultDiff,
                     explicitVaultMutation: false,
                     tombstones: userTombstones,
                   }
@@ -2891,7 +2891,7 @@ export default function App() {
         if (activeAuthUidRef.current !== currentUser.uid || streakHydratedUidRef.current !== currentUser.uid) {
           return;
         }
-        const canWriteVault = vaultHydratedUidRef.current === currentUser.uid;
+        const canWriteVault = vaultHydratedUidRef.current === currentUser.uid && vaultDirtyRef.current;
         saveUserDataToFirestore(
           currentUser.uid,
           { 
@@ -3054,6 +3054,7 @@ export default function App() {
         const mergedCompactedSig = computeVaultSignature(compactVaultForCloud(mergedVault));
         const cloudCompactedSig = computeVaultSignature(compactVaultForCloud(cloudData.savedWords));
         if (
+          (vaultDirtyRef.current || cloudData.vaultNeedsHealing === true) &&
           shouldTriggerVaultAutoHeal({
             uid: listenerUid,
             mergedSig: mergedCompactedSig,
@@ -3423,7 +3424,7 @@ export default function App() {
               inFlight: vaultHealInFlightRef.current,
               lastAttempt: lastVaultHealAttemptRef.current,
             });
-            if (vaultDirtyRef.current || shouldHealVault) {
+            if (!vaultHealInFlightRef.current && (vaultDirtyRef.current || (freshCloud.vaultNeedsHealing === true && shouldHealVault))) {
               vaultHealInFlightRef.current = true;
               lastVaultHealAttemptRef.current = {
                 uid: currentUser.uid,
