@@ -1216,20 +1216,53 @@ export interface SaveUserDataOptions {
 
 const MAX_INLINE_VAULT_BYTES = 340_000;
 
+// Compare only substantive vault fields. Server timestamps never force a re-upload.
+const confirmedVaultCanonicalPayloadByUid = new Map<string, string>();
+const confirmedVaultMirrorPayloadByUid = new Map<string, string>();
+function vaultCanonicalPayloadSignature(data: Record<string, any>): string {
+  return stableStringify(sanitizeForFirestore({
+    items: Array.isArray(data.items) ? data.items : [],
+    tombstones: Array.isArray(data.tombstones) ? data.tombstones : [],
+    chunkCount: Number(data.chunkCount || 0),
+    totalCount: Number(data.totalCount || 0),
+  }));
+}
+function vaultMirrorPayloadSignature(data: Record<string, any>): string {
+  return stableStringify(sanitizeForFirestore({
+    savedWords: Array.isArray(data.savedWords) ? data.savedWords : [],
+    vaultChunkCount: Number(data.vaultChunkCount || 0),
+    vaultTotalCount: Number(data.vaultTotalCount || 0),
+  }));
+}
+function vaultChunkPayloadMatches(existing: Record<string, any> | undefined, index: number, items: SavedWord[]): boolean {
+  return Boolean(existing && Number(existing.index) === index &&
+    stableStringify(sanitizeForFirestore(existing.items)) === stableStringify(sanitizeForFirestore(items)));
+}
+
+
 async function syncVaultOverflowChunks(
   uid: string,
   chunks: SavedWord[][],
   hadPriorChunks: boolean = false
-): Promise<void> {
-  if (!isActiveAuthenticatedOwner(uid)) return;
-  if (chunks.length === 0 && !hadPriorChunks) return;
+): Promise<boolean> {
+  if (!isActiveAuthenticatedOwner(uid)) throw new Error('Inactive vault owner');
+  if (chunks.length === 0 && !hadPriorChunks) return false;
   const chunksCol = collection(db, 'users', uid, 'vault_chunks');
+  // We already read existing chunks for cleanup. Reuse that authoritative read
+  // to upload only changed chunks; a timeout must NOT cause a blind full rewrite.
+  const existingSnap = await withTimeout(getDocs(query(chunksCol, limit(30))), 12000, null);
+  if (!existingSnap || existingSnap.metadata.fromCache || existingSnap.metadata.hasPendingWrites) {
+    throw new Error('Vault chunk comparison pending authoritative read');
+  }
+  if (!isActiveAuthenticatedOwner(uid)) throw new Error('Inactive vault owner');
+  const existingById = new Map(existingSnap.docs.map(item => [item.id, item.data()]));
   const batch = writeBatch(db);
   let hasOps = false;
 
   chunks.forEach((items, index) => {
-    const chunkRef = doc(chunksCol, `chunk_${index}`);
-    batch.set(chunkRef, {
+    const id = `chunk_${index}`;
+    if (vaultChunkPayloadMatches(existingById.get(id), index, items)) return;
+    batch.set(doc(chunksCol, id), {
       index,
       items: sanitizeForFirestore(items),
       updatedAt: Date.now(),
@@ -1237,29 +1270,15 @@ async function syncVaultOverflowChunks(
     hasOps = true;
   });
 
-  // Remove any obsolete trailing chunk docs if vault shrank
-  try {
-    const existingSnap = await withTimeout(getDocs(query(chunksCol, limit(30))), 4000, null);
-    if (existingSnap && !existingSnap.empty) {
-      existingSnap.forEach((docSnap) => {
-        const match = /^chunk_(\d+)$/.exec(docSnap.id);
-        if (match) {
-          const idx = Number(match[1]);
-          if (idx >= chunks.length) {
-            batch.delete(docSnap.ref);
-            hasOps = true;
-          }
-        }
-      });
+  existingSnap.forEach((docSnap) => {
+    const match = /^chunk_(\d+)$/.exec(docSnap.id);
+    if (match && Number(match[1]) >= chunks.length) {
+      batch.delete(docSnap.ref);
+      hasOps = true;
     }
-  } catch {
-    // non-fatal cleanup notice
-  }
-
-  if (hasOps) {
-    // The enclosing tracked canonical operation owns the actual SDK promise.
-    await batch.commit();
-  }
+  });
+  if (hasOps) await batch.commit();
+  return hasOps;
 }
 
 const lastVaultChunksCacheByUid = new Map<string, { metaKey: string; items: SavedWord[] }>();
@@ -1308,9 +1327,9 @@ async function writeCanonicalVaultState(
       if (!isActiveAuthenticatedOwner(uid)) throw new Error('Inactive vault owner');
       const vaultStateRef = doc(db, 'users', uid, 'vault_state', 'main');
       const hadPriorChunks = overflowChunks.length === 0 && (latestCloudVaultMap.get(uid)?.length || 0) > 100;
-      if (overflowChunks.length > 0 || hadPriorChunks) {
-        await syncVaultOverflowChunks(uid, overflowChunks, hadPriorChunks);
-      }
+      const chunksChanged = overflowChunks.length > 0 || hadPriorChunks
+        ? await syncVaultOverflowChunks(uid, overflowChunks, hadPriorChunks)
+        : false;
       if (!isActiveAuthenticatedOwner(uid)) throw new Error('Inactive vault owner');
       const canonicalPayload = sanitizeForFirestore({
         items: inlineSlice,
@@ -1319,7 +1338,12 @@ async function writeCanonicalVaultState(
         chunkCount: overflowChunks.length,
         updatedAt: Date.now(),
       });
-      await setDoc(vaultStateRef, canonicalPayload, { merge: true });
+      const canonicalSig = vaultCanonicalPayloadSignature(canonicalPayload);
+      // A changed chunk requires a new state timestamp so subscribers refresh it.
+      if (chunksChanged || confirmedVaultCanonicalPayloadByUid.get(uid) !== canonicalSig) {
+        await setDoc(vaultStateRef, canonicalPayload, { merge: true });
+        confirmedVaultCanonicalPayloadByUid.set(uid, canonicalSig);
+      }
     },
     25000,
     'writeCanonicalVaultState'
@@ -1416,10 +1440,14 @@ export async function saveVaultToFirestore(
         vaultTotalCount: compactedVault.length,
         updatedAt: Date.now(),
       });
-      await setDocWithConflictRetry(userDocRef, mirrorPayload, 'saveVaultMirror', {
-        maxAttempts: 3,
-        timeoutMs: 15000,
-      });
+      const mirrorSig = vaultMirrorPayloadSignature(mirrorPayload);
+      if (confirmedVaultMirrorPayloadByUid.get(uid) !== mirrorSig) {
+        await setDocWithConflictRetry(userDocRef, mirrorPayload, 'saveVaultMirror', {
+          maxAttempts: 3,
+          timeoutMs: 15000,
+        });
+        confirmedVaultMirrorPayloadByUid.set(uid, mirrorSig);
+      }
 
       latestCloudVaultMap.set(uid, compactedVault);
       latestCloudTombstonesMap.set(uid, mergedTombstones);
@@ -1777,6 +1805,14 @@ export async function saveUserDataToFirestore(
 
       if (!isActiveAuthenticatedOwner(uid)) return;
 
+      // Do not attach the heavy compatibility mirror to an otherwise small profile update
+      // when its contents already match the last confirmed server snapshot.
+      const intendedMirrorSig = shouldWriteVault ? vaultMirrorPayloadSignature(cleanPayload) : null;
+      if (intendedMirrorSig && confirmedVaultMirrorPayloadByUid.get(uid) === intendedMirrorSig) {
+        delete cleanPayload.savedWords;
+        delete cleanPayload.vaultChunkCount;
+        delete cleanPayload.vaultTotalCount;
+      }
       // Use strict timeout so timed-out writes NEVER falsely update lastSavedPayloadMap
       await setDocWithConflictRetry(userDocRef, cleanPayload, 'saveUserDataToFirestore', {
         maxAttempts: 3,
@@ -1784,6 +1820,7 @@ export async function saveUserDataToFirestore(
       });
 
       lastSavedPayloadMap.set(uid, serialized);
+      if (intendedMirrorSig) confirmedVaultMirrorPayloadByUid.set(uid, intendedMirrorSig);
 
       if (fullCompactedVaultForBackup !== null) {
         latestCloudVaultMap.set(uid, fullCompactedVaultForBackup);
@@ -2637,7 +2674,9 @@ async function _fetchUserDataWithStatusImpl(
       const resolvedSig = computeVaultSignature(resolvedCloudVault);
       const rootConfirmed = !docSnap.metadata.fromCache && !docSnap.metadata.hasPendingWrites;
       const canonicalConfirmed = Boolean(vaultStateSnap && !vaultStateSnap.metadata.fromCache && !vaultStateSnap.metadata.hasPendingWrites);
-      if (canonicalConfirmed && vaultStateSnap?.exists()) {
+      if (rootConfirmed) confirmedVaultMirrorPayloadByUid.set(uid, vaultMirrorPayloadSignature(data));
+      if (canonicalConfirmed && vaultStateSnap?.exists() && vaultStateData) {
+        confirmedVaultCanonicalPayloadByUid.set(uid, vaultCanonicalPayloadSignature(vaultStateData));
         confirmedVaultChunkCountByUid.set(uid, Number(vaultStateData?.chunkCount || 0));
       }
       // Null means read failed/timed out, NOT that the canonical document is absent.
@@ -2769,6 +2808,9 @@ export function subscribeToUserCloudData(
         }
         if (docSnap.exists()) {
           const data = docSnap.data() as UserCloudData;
+          if (!docSnap.metadata.fromCache && !docSnap.metadata.hasPendingWrites) {
+            confirmedVaultMirrorPayloadByUid.set(uid, vaultMirrorPayloadSignature(data));
+          }
           if (data.player && typeof data.player.rankPoints === 'number') {
             latestCloudLPMap.set(uid, {
               rankPoints: data.player.rankPoints,
@@ -2883,6 +2925,7 @@ export function subscribeToUserCloudData(
         const metaKey = buildVaultChunksMetaKey(chunkCount, totalCount, updatedAt);
         const hasPendingWrites = Boolean(vaultSnap.metadata?.hasPendingWrites);
         if (!hasPendingWrites && !vaultSnap.metadata.fromCache) {
+          confirmedVaultCanonicalPayloadByUid.set(uid, vaultCanonicalPayloadSignature(rawState));
           confirmedVaultChunkCountByUid.set(uid, chunkCount);
         }
 
