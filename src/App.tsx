@@ -890,6 +890,9 @@ export default function App() {
   const lastVaultTabSyncAtMapRef = useRef<Map<string, number>>(new Map());
   const vaultSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const vaultRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const vaultMutationRevisionRef = useRef(0);
+  const vaultMutationFlightUidRef = useRef<string | null>(null);
+  const vaultBatchStartRef = useRef<{ uid: string; at: number } | null>(null);
   const vaultHealInFlightRef = useRef<boolean>(false);
   const lastVaultHealAttemptRef = useRef<{ uid: string; sig: string; at: number } | null>(null);
   const lastCloudSnapshotAtRef = useRef<{ uid: string; at: number } | null>(null);
@@ -2891,27 +2894,20 @@ export default function App() {
         if (activeAuthUidRef.current !== currentUser.uid || streakHydratedUidRef.current !== currentUser.uid) {
           return;
         }
-        const canWriteVault = vaultHydratedUidRef.current === currentUser.uid && vaultDirtyRef.current;
+        // Vault has its own locally durable, batched mutation pipeline.
         saveUserDataToFirestore(
           currentUser.uid,
           { 
             player, 
             subscription: (subscriptionStatusRef.current === 'unknown' && !subscription.isPremium) ? undefined : subscription, 
             streak, 
-            savedWords: savedWordsRef.current, 
             dailyTarget: getDailyTargetState(currentUser.uid),
           },
           currentUser,
           {
-            vaultHydrated: canWriteVault,
-            explicitVaultMutation: vaultExplicitMutationRef.current,
-            tombstones: readVaultTombstones(currentUser.uid),
+            vaultHydrated: false,
           }
-        ).then(() => {
-          if (canWriteVault) {
-            vaultDirtyRef.current = false;
-          }
-        }).catch(() => {});
+        ).catch(() => {});
       }, 1000);
       return () => clearTimeout(timer);
     }
@@ -3464,12 +3460,15 @@ export default function App() {
         return;
       }
       vaultBackgroundFlushInFlightRef.current = true;
+      if (vaultSyncTimerRef.current) { clearTimeout(vaultSyncTimerRef.current); vaultSyncTimerRef.current = null; }
+      vaultBatchStartRef.current = null;
+      const revision = vaultMutationRevisionRef.current;
       const tombstones = readVaultTombstones(currentUser.uid);
       saveVaultToFirestore(currentUser.uid, savedWordsRef.current, tombstones, currentUser, {
         explicitVaultMutation: vaultExplicitMutationRef.current,
       })
         .then(() => {
-          if (activeAuthUidRef.current === currentUser.uid) {
+          if (activeAuthUidRef.current === currentUser.uid && vaultMutationRevisionRef.current === revision) {
             vaultDirtyRef.current = false;
           }
         })
@@ -4508,89 +4507,73 @@ export default function App() {
     setSavedWords(nextVault);
     vaultExplicitMutationRef.current = true;
     vaultDirtyRef.current = true;
+    vaultMutationRevisionRef.current += 1;
 
     const uid = currentUser?.uid || null;
-    if (uid) {
-      writeLocalVaultCache(uid, nextVault, {
-        explicitEmpty: nextVault.length === 0,
-        clearLegacy: true,
-      });
-    } else {
-      writeLocalVaultCache(null, nextVault, {
-        explicitEmpty: nextVault.length === 0,
-      });
-    }
+    writeLocalVaultCache(uid, nextVault, {
+      explicitEmpty: nextVault.length === 0,
+      ...(uid ? { clearLegacy: true } : {}),
+    });
 
-    if (uid && uid !== 'default_user' && activeAuthUidRef.current === uid) {
-      if (vaultSyncTimerRef.current) {
-        clearTimeout(vaultSyncTimerRef.current);
-      }
-      if (vaultRetryTimerRef.current) {
-        clearTimeout(vaultRetryTimerRef.current);
-      }
+    if (!uid || uid === 'default_user' || activeAuthUidRef.current !== uid) return;
+    if (vaultSyncTimerRef.current) clearTimeout(vaultSyncTimerRef.current);
+    if (vaultRetryTimerRef.current) clearTimeout(vaultRetryTimerRef.current);
 
-      const pushVaultNow = () => {
-        if (activeAuthUidRef.current !== uid) return;
-        const tombstones = readVaultTombstones(uid);
-        if (vaultHydratedUidRef.current === uid) {
-          saveVaultToFirestore(uid, savedWordsRef.current, tombstones, currentUser, {
-            explicitVaultMutation: true,
-          })
-            .then(() => {
-              if (activeAuthUidRef.current === uid) {
-                vaultDirtyRef.current = false;
-              }
-            })
-            .catch(() => {
-              vaultDirtyRef.current = true;
-              // Retry once after transient network error
-              if (vaultRetryTimerRef.current) clearTimeout(vaultRetryTimerRef.current);
-              vaultRetryTimerRef.current = setTimeout(() => {
-                if (activeAuthUidRef.current !== uid || !vaultDirtyRef.current) return;
-                saveVaultToFirestore(uid, savedWordsRef.current, readVaultTombstones(uid), currentUser, {
-                  explicitVaultMutation: true,
-                })
-                  .then(() => {
-                    if (activeAuthUidRef.current === uid) {
-                      vaultDirtyRef.current = false;
-                    }
-                  })
-                  .catch(() => {});
-              }, 3500);
-            });
-        } else {
-          // If startup fetch previously timed out, hydrate-merge safely and immediately push local items
-          fetchUserDataWithStatus(uid, 8000)
-            .then((res) => {
-              if (activeAuthUidRef.current !== uid) return;
-              if (res.status === 'FOUND' && res.data) {
-                const mergedTombstones = mergeTombstones(readVaultTombstones(uid), res.data.vaultTombstones || []);
-                writeVaultTombstones(uid, mergedTombstones);
-                const cloudCur = Array.isArray(res.data.savedWords) ? res.data.savedWords : [];
-                const merged = mergeVaultLists(savedWordsRef.current, cloudCur, mergedTombstones);
-                vaultHydratedUidRef.current = uid;
-                setVaultHydratedUid(uid);
-                savedWordsRef.current = merged;
-                setSavedWords(merged);
-                writeLocalVaultCache(uid, merged, {
-                  explicitEmpty: merged.length === 0,
-                  clearLegacy: true,
-                });
-                saveVaultToFirestore(uid, merged, mergedTombstones, currentUser, {
-                  explicitVaultMutation: true,
-                })
-                  .then(() => {
-                    vaultDirtyRef.current = false;
-                  })
-                  .catch(() => {});
-              }
-            })
-            .catch(() => {});
+    const pushVaultNow = async (isRetry = false) => {
+      if (activeAuthUidRef.current !== uid || !vaultDirtyRef.current) return;
+      // If a batch is still awaiting acknowledgement, keep edits local and do not enqueue more full saves.
+      if (vaultMutationFlightUidRef.current === uid) {
+        vaultSyncTimerRef.current = setTimeout(() => { void pushVaultNow(isRetry); }, 2000);
+        return;
+      }
+      vaultSyncTimerRef.current = null;
+      vaultBatchStartRef.current = null;
+      vaultMutationFlightUidRef.current = uid;
+      let revision = vaultMutationRevisionRef.current;
+      try {
+        if (vaultHydratedUidRef.current !== uid) {
+          const res = await fetchUserDataWithStatus(uid, 8000);
+          if (activeAuthUidRef.current !== uid) return;
+          if (res.status !== 'FOUND' || !res.data) throw new Error('Vault hydration pending');
+          const mergedTombstones = mergeTombstones(readVaultTombstones(uid), res.data.vaultTombstones || []);
+          writeVaultTombstones(uid, mergedTombstones);
+          const cloudCur = Array.isArray(res.data.savedWords) ? res.data.savedWords : [];
+          const merged = mergeVaultLists(savedWordsRef.current, cloudCur, mergedTombstones);
+          vaultHydratedUidRef.current = uid;
+          setVaultHydratedUid(uid);
+          savedWordsRef.current = merged;
+          setSavedWords(merged);
+          writeLocalVaultCache(uid, merged, { explicitEmpty: merged.length === 0, clearLegacy: true });
         }
-      };
+        if (activeAuthUidRef.current !== uid) return;
+        revision = vaultMutationRevisionRef.current;
+        await saveVaultToFirestore(uid, savedWordsRef.current, readVaultTombstones(uid), currentUser, {
+          explicitVaultMutation: true,
+        });
+        if (activeAuthUidRef.current !== uid) return;
+        // Do not mark newer local edits as saved by an earlier batch.
+        if (vaultMutationRevisionRef.current === revision) {
+          vaultDirtyRef.current = false;
+        }
+      } catch {
+        if (activeAuthUidRef.current === uid) {
+          vaultDirtyRef.current = true;
+          if (!isRetry && vaultMutationRevisionRef.current === revision) {
+            if (vaultRetryTimerRef.current) clearTimeout(vaultRetryTimerRef.current);
+            vaultRetryTimerRef.current = setTimeout(() => { void pushVaultNow(true); }, 6000);
+          }
+        }
+      } finally {
+        if (vaultMutationFlightUidRef.current === uid) vaultMutationFlightUidRef.current = null;
+      }
+    };
 
-      vaultSyncTimerRef.current = setTimeout(pushVaultNow, 150);
-    }
+    // Keep local progress immediate; combine nearby answers into one cloud sync.
+    // Bound the delay during continuous practice and flush on hide via the existing lifecycle handler.
+    const now = Date.now();
+    if (vaultBatchStartRef.current?.uid !== uid) vaultBatchStartRef.current = { uid, at: now };
+    const remaining = Math.max(0, 20000 - (now - vaultBatchStartRef.current.at));
+    vaultSyncTimerRef.current = setTimeout(() => { void pushVaultNow(); }, Math.min(8000, remaining));
   };
 
   // Record question mistake in vault (does NOT mark as Saved/Bookmarked)
